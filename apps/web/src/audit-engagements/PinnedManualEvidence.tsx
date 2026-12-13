@@ -1,5 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
@@ -8,7 +6,7 @@ import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, ListRow, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -88,7 +86,13 @@ export default function PinnedManualEvidence({
         onAuthFailure();
         return;
       }
-      if (target && (response.evidence.controlRevision !== target.controlRevision || response.evidence.documentDigest !== target.documentDigest)) {
+      if (
+        target
+        && (
+          response.evidence.controlRevision !== target.controlRevision
+          || (response.evidence.documentDigest ?? null) !== (target.documentDigest ?? null)
+        )
+      ) {
         setInspection({ selection, target, result: { kind: "error", message: "The selected custody record does not match this feedback." } });
         return;
       }
@@ -130,61 +134,52 @@ export default function PinnedManualEvidence({
             const selected = Boolean(active && selectionKey(active.selection) === key);
             const disposition = dispositions?.get(manualSelectionKey(selection));
             return (
-              <ListItem
+              <ListRow
                 key={key}
-                label={<Text>{label}</Text>}
-                description={disposition ? (
+                title={<Text>{label}</Text>}
+                status={disposition ? (
                   <DispositionText
                     disposition={disposition.disposition}
                     reviewer={disposition.reviewerName}
                   />
                 ) : undefined}
-                endContent={
-                  <InlineRow>
-                    <Button
-                      label={`Inspect ${label}`}
-                      variant="ghost"
-                      aria-current={selected ? "true" : undefined}
-                      onClick={() => void inspect(selection)}
-                    >
-                      Inspect
-                    </Button>
-                    {selected && ready && onOpenFeedback && (
-                      <MoreMenu
-                        label={`Review actions for ${label}`}
-                        alignment="end"
-                        items={[
-                          {
-                            label: "Record disposition",
-                            onClick: () => {
-                              const target: DispositionSelection = {
-                                kind: "manual_evidence",
-                                controlId: ready.selection.controlId,
-                                manualEvidenceId: ready.selection.manualEvidenceId,
-                                controlRevision: ready.evidence.controlRevision,
-                                documentDigest: ready.evidence.documentDigest,
-                              };
-                              onOpenFeedback(target, label, "disposition");
-                            },
-                          },
-                          {
-                            label: "Open follow-up",
-                            onClick: () => {
-                              const target: DispositionSelection = {
-                                kind: "manual_evidence",
-                                controlId: ready.selection.controlId,
-                                manualEvidenceId: ready.selection.manualEvidenceId,
-                                controlRevision: ready.evidence.controlRevision,
-                                documentDigest: ready.evidence.documentDigest,
-                              };
-                              onOpenFeedback(target, label, "follow_up");
-                            },
-                          },
-                        ]}
-                      />
-                    )}
-                  </InlineRow>
-                }
+                onActivate={() => void inspect(selection)}
+                activateLabel={`Inspect ${label}`}
+                isCurrent={selected}
+                menu={selected && ready && onOpenFeedback ? (
+                  <MoreMenu
+                    label={`Review actions for ${label}`}
+                    alignment="end"
+                    items={[
+                      {
+                        label: "Record disposition",
+                        onClick: () => {
+                          const target: DispositionSelection = {
+                            kind: "manual_evidence",
+                            controlId: ready.selection.controlId,
+                            manualEvidenceId: ready.selection.manualEvidenceId,
+                            controlRevision: ready.evidence.controlRevision,
+                            documentDigest: ready.evidence.documentDigest,
+                          };
+                          onOpenFeedback(target, label, "disposition");
+                        },
+                      },
+                      {
+                        label: "Open follow-up",
+                        onClick: () => {
+                          const target: DispositionSelection = {
+                            kind: "manual_evidence",
+                            controlId: ready.selection.controlId,
+                            manualEvidenceId: ready.selection.manualEvidenceId,
+                            controlRevision: ready.evidence.controlRevision,
+                            documentDigest: ready.evidence.documentDigest,
+                          };
+                          onOpenFeedback(target, label, "follow_up");
+                        },
+                      },
+                    ]}
+                  />
+                ) : undefined}
               />
             );
           })}

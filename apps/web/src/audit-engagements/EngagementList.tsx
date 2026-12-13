@@ -11,7 +11,7 @@ import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
-import { engagementHref } from "./helpers";
+import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
 /** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
@@ -57,7 +57,37 @@ export function AccessWindowText({ engagement }: { engagement: AuditEngagement }
 function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
   return engagement.asOfOn
     ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>;
+    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>;
+}
+
+function reviewProgressPrimary(engagement: AuditEngagement): string {
+  if (engagement.reviewItems === 0) return "No items";
+  const reviewed = engagement.reviewedItems ?? Math.max(0, engagement.reviewItems - engagement.itemsToReview);
+  const total = engagement.reviewedItems !== undefined
+    ? reviewed + engagement.itemsToReview
+    : engagement.reviewItems;
+  return `${reviewed} of ${total} reviewed`;
+}
+
+function reviewProgressFlagged(engagement: AuditEngagement): string | null {
+  if (engagement.reviewItems === 0) return null;
+  const flagged = engagement.flaggedItems ?? 0;
+  return flagged > 0 ? `${flagged} flagged` : null;
+}
+
+function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
+  const open = engagement.openFollowUps ?? 0;
+  if (open <= 0) return null;
+  const answered = Math.min(open, engagement.answeredFollowUps ?? 0);
+  const unanswered = Math.max(0, open - answered);
+  const parts: string[] = [];
+  if (unanswered > 0) {
+    parts.push(`${unanswered} ${unanswered === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
+  }
+  if (answered > 0) {
+    parts.push(`${answered} answered · awaiting reviewer`);
+  }
+  return parts.join(" · ");
 }
 
 function isPlainClick(event: MouseEvent) {
@@ -105,6 +135,9 @@ export function EngagementList({
                 isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
                 <EngagementPeriodText engagement={engagement} />,
                 operator && teamSummary(engagement),
+                reviewProgressPrimary(engagement),
+                reviewProgressFlagged(engagement),
+                reviewProgressFollowUps(engagement),
               ]}
             />
             <InlineRow>
@@ -160,6 +193,21 @@ export function EngagementList({
         <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
       ),
     }] : []),
+    {
+      key: "progress",
+      header: "Review progress",
+      width: proportional(1.4),
+      renderCell: (engagement: AuditEngagement) => {
+        const flagged = reviewProgressFlagged(engagement);
+        const followUps = reviewProgressFollowUps(engagement);
+        return (
+          <TightStack>
+            <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
+            {(flagged || followUps) && <InlineFacts items={[flagged, followUps]} />}
+          </TightStack>
+        );
+      },
+    },
     {
       key: "status",
       header: "Status",

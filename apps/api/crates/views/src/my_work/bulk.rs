@@ -528,6 +528,18 @@ async fn assign_control_owner(
     owner_member_id: &str,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
+    let retired: bool = sqlx::query_scalar(
+        "SELECT retired_at IS NOT NULL FROM program_controls WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    if retired {
+        return Ok(Some(BulkSkipReason::NotOpen));
+    }
     let reassigned = reassign_owner_revision(
         connection,
         member,
@@ -550,11 +562,14 @@ async fn assign_evidence_request_owner(
     per_item_request_id: &str,
     digest: &[u8],
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (control_revision, current_assignee, awaiting) =
-        sqlx::query_as::<_, (i32, String, bool)>(&format!(
+    let (control_revision, current_assignee, awaiting, retired) =
+        sqlx::query_as::<_, (i32, String, bool, bool)>(&format!(
             "SELECT request.control_revision, request.assignee_member_id,
-                    ({REQUEST_AWAITING_SUBMISSION}) AS awaiting
+                    ({REQUEST_AWAITING_SUBMISSION}) AS awaiting,
+                    (control.retired_at IS NOT NULL) AS retired
              FROM control_evidence_requests request
+             JOIN program_controls control
+               ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
              WHERE (request.workspace_id, request.control_id, request.id) = ($1, $2, $3)"
         ))
         .bind(&member.workspace_id)
@@ -564,7 +579,7 @@ async fn assign_evidence_request_owner(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
-    if !awaiting {
+    if retired || !awaiting {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
     if current_assignee == owner_member_id {
@@ -762,11 +777,16 @@ async fn assign_risk_owner(
     owner_member_id: &str,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, current_owner) = sqlx::query_as::<_, (i32, String)>(
-        "SELECT revision, owner_member_id
-         FROM program_risk_snapshots
-         WHERE workspace_id = $1 AND risk_id = $2
-         ORDER BY revision DESC LIMIT 1",
+    let (current_rev, current_owner, closed) = sqlx::query_as::<_, (i32, String, bool)>(
+        "SELECT snapshot.revision, snapshot.owner_member_id, (risk.closed_at IS NOT NULL)
+         FROM program_risks risk
+         JOIN LATERAL (
+             SELECT revision, owner_member_id
+             FROM program_risk_snapshots
+             WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         WHERE risk.workspace_id = $1 AND risk.id = $2",
     )
     .bind(&member.workspace_id)
     .bind(risk_id)
@@ -774,6 +794,9 @@ async fn assign_risk_owner(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if closed {
+        return Ok(Some(BulkSkipReason::NotOpen));
+    }
     if current_owner == owner_member_id {
         return Ok(Some(BulkSkipReason::Unchanged));
     }
@@ -908,11 +931,14 @@ async fn move_evidence_request_due_date(
     due_on: NaiveDate,
     reason: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (control_revision, current_due_on, awaiting) =
-        sqlx::query_as::<_, (i32, NaiveDate, bool)>(&format!(
+    let (control_revision, current_due_on, awaiting, retired) =
+        sqlx::query_as::<_, (i32, NaiveDate, bool, bool)>(&format!(
             "SELECT request.control_revision, request.due_on,
-                    ({REQUEST_AWAITING_SUBMISSION}) AS awaiting
+                    ({REQUEST_AWAITING_SUBMISSION}) AS awaiting,
+                    (control.retired_at IS NOT NULL) AS retired
              FROM control_evidence_requests request
+             JOIN program_controls control
+               ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
              WHERE (request.workspace_id, request.control_id, request.id) = ($1, $2, $3)"
         ))
         .bind(&member.workspace_id)
@@ -922,7 +948,7 @@ async fn move_evidence_request_due_date(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
-    if !awaiting {
+    if retired || !awaiting {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
     if current_due_on == due_on {
@@ -1056,7 +1082,7 @@ async fn move_control_review_due_date(
     due_on: NaiveDate,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_due_on, movable) = sqlx::query_as::<_, (Option<NaiveDate>, bool)>(&format!(
+    let Some((current_due_on, movable)) = sqlx::query_as::<_, (Option<NaiveDate>, bool)>(&format!(
         "SELECT {due_expr} AS due_on,
                 {movable_expr} AS movable
          FROM ({definitions}) current
@@ -1070,7 +1096,9 @@ async fn move_control_review_due_date(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    else {
+        return Ok(Some(BulkSkipReason::NotOpen));
+    };
     let Some(current_due_on) = current_due_on else {
         return Ok(Some(BulkSkipReason::NotOpen));
     };

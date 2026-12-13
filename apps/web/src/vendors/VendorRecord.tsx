@@ -6,10 +6,12 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -18,7 +20,9 @@ import {
   Actions,
   ContentStack,
   Facts,
+  InlineFacts,
   InlineRow,
+  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -28,14 +32,20 @@ import {
   TightStack,
   type FactItem,
 } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
 import { isHttpsLink, vendorMark } from "./catalog";
+import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
+import { catalogQuery } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
+  changeVendor,
   dataSharedLabels,
   decisionLabels,
   dispositionLabels,
@@ -45,10 +55,11 @@ import {
   type Vendor,
   type VendorDetail,
   type VendorReview,
+  type VendorTier,
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
-import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 
 export type VendorCapabilities = {
@@ -85,6 +96,7 @@ export interface VendorRecordProps {
   overlays?: ReactNode;
   onTask: (task: VendorTask) => void;
   onRetry: () => void;
+  onOwnerSaved: (vendor: Vendor) => void;
   onSaved: (message: string) => void;
   onBack: () => void;
   onTab: (tab: VendorTab) => void;
@@ -92,9 +104,10 @@ export interface VendorRecordProps {
 }
 
 export function VendorRecord({
-  route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
+  route, state, access, overlays, onTask, onRetry, onOwnerSaved, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const host = usePageHostContext();
   const tabBase = useId();
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
@@ -114,11 +127,18 @@ export function VendorRecord({
       <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
     </Breadcrumbs>
   );
+  const resolvedCrumbs = (
+    <WayfindingBreadcrumbs
+      areaBreadcrumbs={host?.areaBreadcrumbs}
+      screenBreadcrumbs={crumbs}
+      breadcrumbSuffix={host?.breadcrumbSuffix}
+    />
+  );
   if (state.status === "missing") {
     return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
-          {crumbs}
+          {resolvedCrumbs}
           <EmptyState headingLevel={1} title="Vendor not found"
             description="It may not exist, or it may not be shared with you."
             actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
@@ -131,7 +151,7 @@ export function VendorRecord({
       return (
         <Page type="record" hideHeader overlays={overlays}>
           <ContentStack>
-            {crumbs}
+            {resolvedCrumbs}
             <PageSkeleton kind="record" label="Loading vendor" />
           </ContentStack>
         </Page>
@@ -146,14 +166,18 @@ export function VendorRecord({
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = primaryTask(vendor, { canManage, canApprove });
-  const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null;
-  const menu = canManage && vendor.status !== "ended" ? [
-    { label: "Edit details", onClick: () => runTask("edit") },
-    ...(primary !== "tier" ? [{ label: "Answer tier questions", onClick: () => runTask("tier") }] : []),
-    ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => runTask("review") }] : []),
-    { type: "divider" as const },
-    { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
-  ] : [];
+  const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
+  const menu = canManage
+    ? vendor.status === "ended"
+      ? [{ label: "Reopen vendor", onClick: () => runTask("reopen") }]
+      : [
+        { label: "Edit details", onClick: () => runTask("edit") },
+        ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => runTask("tier") }] : []),
+        ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => runTask("review") }] : []),
+        { type: "divider" as const },
+        { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
+      ]
+    : [];
   const questionnaireLink = canOpenQuestionnaire ? (
     <Button
       label="Review questionnaire"
@@ -177,10 +201,32 @@ export function VendorRecord({
         placement="page"
         items={[
           { label: "Status", value: <VendorStatusText status={vendor.status} /> },
-          { label: "Owner", value: <VendorOwner vendor={vendor} /> },
-          { label: "Tier", value: <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
+          {
+            label: "Owner",
+            value: (
+              <OwnerField
+                access={access}
+                owner={vendor.owner}
+                canChange={canManage && vendor.status !== "ended"}
+                onSave={async (ownerMemberId, requestId) => {
+                  const { vendor: updated } = await changeVendor(access, vendor, "owner", requestId, { ownerMemberId }, new AbortController().signal);
+                  onOwnerSaved(updated);
+                }}
+                onReload={onRetry}
+                onAuthFailure={onAccessChange}
+              />
+            ),
+          },
+          {
+            label: "Tier",
+            value: (
+              <Text color={vendor.tier ? undefined : "secondary"}>
+                {vendor.tier ? tierLabels[vendor.tier] : "No tier"}
+              </Text>
+            ),
+          },
           { label: "Next review", value: <ReviewDue vendor={vendor} /> },
-          { label: "Certificate", value: <CertificateText vendor={vendor} /> },
+          { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
       />
     </ContentStack>
@@ -211,7 +257,6 @@ export function VendorRecord({
       breadcrumbs={crumbs}
       title={vendor.name}
       mark={mark}
-      description={vendor.service}
       headingRef={heading}
       primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => runTask(primary)} /> : undefined}
       secondaryActions={secondaryActions}
@@ -222,10 +267,18 @@ export function VendorRecord({
     >
       <TabPanel id={panelId(route.tab)} aria-labelledby={tabId(route.tab)}>
         {route.tab === "reviews" && (
-          <Reviews detail={detail} access={access} item={route.item} onRecord={() => runTask(vendor.tier ? "review" : "tier")}
-            onSaved={onSaved} onAccessChange={onAccessChange} />
+          <Reviews
+            detail={detail}
+            access={access}
+            primary={primary}
+            canOpenQuestionnaire={canOpenQuestionnaire}
+            item={route.item}
+            onRecord={() => runTask(vendor.tier ? "review" : "tier")}
+            onSaved={onSaved}
+            onAccessChange={onAccessChange}
+          />
         )}
-        {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
+        {route.tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
         {route.tab === "history" && (
           <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
             nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
@@ -235,9 +288,11 @@ export function VendorRecord({
   );
 }
 
-function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
+  primary: VendorTask | null;
+  canOpenQuestionnaire: boolean;
   item: string | null;
   onRecord: () => void;
   onSaved: (message: string) => void;
@@ -247,17 +302,25 @@ function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
   if (detail.reviews.length === 0) {
     const ended = detail.vendor.status === "ended";
     const description = ended
-      ? "No reviews were recorded before this vendor was offboarded."
+      ? "No reviews were recorded before this vendor ended."
       : detail.vendor.tier
-        ? "A review records what was examined, the findings and the decision."
+        ? canOpenQuestionnaire && primary === "review"
+          ? "Work through the review questionnaire first, or record a review directly when you already have a report or certificate."
+          : "A review records what was examined, the findings, and the decision."
         : canManage
           ? "Answer the tier questions first; the tier sets what a review must examine."
           : "Tier questions have not been answered yet.";
+    const action = !canManage || ended
+      ? undefined
+      : !detail.vendor.tier
+        ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier ?? ""} variant="secondary" onClick={onRecord} />)
+        : primary === "review"
+          ? undefined
+          : <Button label="Record review" variant="secondary" onClick={onRecord} />;
     return (
       <EmptyState headingLevel={2} title={ended ? "No reviews recorded" : "No reviews yet"}
         description={description}
-        actions={canManage && !ended
-          ? <Button label={detail.vendor.tier ? "Record review" : "Answer questions"} variant="secondary" onClick={onRecord} /> : undefined} />
+        actions={action} />
     );
   }
   return (
@@ -280,66 +343,72 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   const opensDocuments = access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
-  const examined = [
-    review.report && { label: "Report", document: review.report },
-    review.questionnaire && { label: "Questionnaire", document: review.questionnaire },
-  ].filter((entry): entry is { label: string; document: NonNullable<VendorReview["report"]> } => Boolean(entry));
+  const examinedDocument = (document: NonNullable<VendorReview["report"]>) => (
+    <Text dir="auto">
+      {opensDocuments ? (
+        <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit" hasUnderline>
+          {document.title}, version {document.version}
+        </Link>
+      ) : (
+        `${document.title}, version ${document.version}`
+      )}
+      {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
+    </Text>
+  );
+  const inAppAnswers = review.questionnaireAnswerCount ?? 0;
+  const certificate = review.certificate;
+  const examined: FactItem[] = [
+    ...(review.report ? [{ label: "Report", value: examinedDocument(review.report) }] : []),
+    ...(review.questionnaire || inAppAnswers > 0
+      ? [{
+        label: "Questionnaire",
+        value: (
+          <TightStack>
+            {review.questionnaire && examinedDocument(review.questionnaire)}
+            {inAppAnswers > 0 && (
+              <Text>{inAppAnswers} {inAppAnswers === 1 ? "answer" : "answers"} recorded in app</Text>
+            )}
+          </TightStack>
+        ),
+      }]
+      : []),
+    ...(certificate
+      ? [{
+        label: "Certificate",
+        value: (
+          <TightStack>
+            <Text dir="auto">{certificate.name}, expires <DateText value={certificate.expiresOn} /></Text>
+            {certificate.document
+              ? examinedDocument(certificate.document)
+              : <Text type="supporting" color="secondary">No document</Text>}
+          </TightStack>
+        ),
+      }]
+      : []),
+  ];
   return (
     <ListItem
       label={(
-        <InlineRow>
-          <Heading level={2}>Review of <DateText value={review.reviewedOn} /></Heading>
-          <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
-        </InlineRow>
+        <ItemLines
+          lead={<Heading level={3} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>}
+          supporting={<InlineFacts items={[personInSentence(review.reviewer), decisionLabels[review.decision]]} />}
+        />
       )}
       description={(
         <ContentStack>
-          <Person person={review.reviewer} secondary="Reviewer" inline />
-          {examined.map(({ label, document }) => (
-            <Text key={label} dir="auto">
-              {label}:{" "}
-              {opensDocuments ? (
-                <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit" hasUnderline>
-                  {document.title}, version {document.version}
-                </Link>
-              ) : (
-                `${document.title}, version ${document.version}`
-              )}
-              {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
-            </Text>
-          ))}
-          {review.certificate && (
-            <Text dir="auto">
-              Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} />
-              {review.certificate.document && (
-                <>
-                  {" · "}
-                  {opensDocuments ? (
-                    <Link href={hrefForViewSearch(documentSearch(review.certificate.document.documentId))} type="inherit" hasUnderline>
-                      {review.certificate.document.title}, version {review.certificate.document.version}
-                    </Link>
-                  ) : (
-                    `${review.certificate.document.title}, version ${review.certificate.document.version}`
-                  )}
-                  {review.certificate.document.uploadedThrough && (
-                    <> · Uploaded<ThroughApiToken name={review.certificate.document.uploadedThrough} /></>
-                  )}
-                </>
-              )}
-            </Text>
-          )}
+          {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
+          {examined.length > 0
+            ? <Facts placement="stack" items={examined} />
+            : review.documentsNotShared === 0 && <Text color="secondary">Nothing examined was recorded.</Text>}
           {review.documentsNotShared > 0 && (
             <Text color="secondary">
               {review.documentsNotShared === 1 ? "1 examined document is" : `${review.documentsNotShared} examined documents are`} not
               shared with your engagement.
             </Text>
           )}
-          {examined.length === 0 && !review.certificate && review.documentsNotShared === 0
-            && <Text color="secondary">Nothing examined was recorded.</Text>}
-          {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
             <ContentStack>
-              <Heading level={3}>Findings</Heading>
+              <Text type="label" color="secondary">Findings</Text>
               {review.findings.map((finding) => (
                 <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
                   onSaved={onSaved} onAccessChange={onAccessChange} />
@@ -376,12 +445,33 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
   );
 }
 
-function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
-  const answers = tiering.questions.map((question) => {
-    const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
-    return { label: question.text, value: answer?.label ?? "Not answered" };
-  });
-  const items: FactItem[] = [
+const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
+
+function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess; catalogVendorId: string }) {
+  const id = useId();
+  const canRead = meets(access, READ_VENDOR_CATALOG_REQUIRES);
+  const catalog = useQuery({ ...catalogQuery(access), enabled: canRead });
+  const entry = catalog.data?.vendors.find((vendor) => vendor.id === catalogVendorId);
+  if (!canRead || !entry) return null;
+  return (
+    <Region title="Catalog reference" headingId={id}>
+      <CatalogFacts access={access} vendor={entry} context="record" showDivider={false} />
+    </Region>
+  );
+}
+
+function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor: Vendor; tiering: Tiering }) {
+  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  const answers = tiering.questions
+    .filter((question) => {
+      if (vendor.tierAnswers?.[question.id]) return true;
+      return question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]);
+    })
+    .map((question) => {
+      const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
+      return { label: question.text, value: answer?.label ?? "Not answered" };
+    });
+  const shortItems: FactItem[] = [
     { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
     { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
     { label: "Country", value: vendor.country },
@@ -399,6 +489,9 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
         : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded",
     },
     ...answers,
+  ];
+  const longItems: FactItem[] = [
+    { label: "Service", value: vendor.service },
     {
       label: "Approval",
       value: vendor.approvedOn && vendor.approvedBy ? (
@@ -416,9 +509,11 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
       : []),
   ];
   return (
-    <>
-      <Facts placement="stack" items={items} />
+    <ContentStack>
+      <Facts placement="pane" items={shortItems} />
+      <Facts placement="stack" items={longItems} />
       <VendorLinks vendor={vendor} />
-    </>
+      {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
+    </ContentStack>
   );
 }

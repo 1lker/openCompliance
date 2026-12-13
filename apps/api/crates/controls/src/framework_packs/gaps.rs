@@ -29,6 +29,7 @@ use crate::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
         policies::links::PolicyStanding,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
@@ -62,6 +63,8 @@ pub(crate) struct MappedControl {
     requirement_id: i64,
     #[serde(skip)]
     control_row_id: i64,
+    #[serde(skip)]
+    retired: bool,
     control_id: String,
     title: String,
     owner_member_id: String,
@@ -91,6 +94,10 @@ struct RequirementRow {
     details: Option<JsonColumn<RequirementDetails>>,
 }
 
+fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Requirement {
@@ -109,6 +116,10 @@ pub(crate) struct Requirement {
     #[serde(skip_serializing_if = "Option::is_none")]
     readiness: Option<RequirementReadiness>,
     controls: Vec<MappedControl>,
+    /// Number of retired controls still mapped to this requirement when no active control is mapped.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    retired_control_count: i64,
     /// Starter controls for this requirement the team chose not to adopt.
     not_adopted: Vec<NotAdoptedEntry>,
     /// Policies currently linked to the mapped controls, each once.
@@ -152,6 +163,7 @@ pub struct GapView {
 pub struct GapQuery {
     state: Option<RequirementState>,
     section: Option<String>,
+    preview: Option<bool>,
 }
 
 #[utoipa::path(
@@ -162,7 +174,8 @@ pub struct GapQuery {
         ("framework" = String, Path, description = "Pack framework identifier"),
         ("edition" = String, Path, description = "Pack edition"),
         ("state" = Option<RequirementState>, Query, description = "Only requirements in this state"),
-        ("section" = Option<String>, Query, description = "Only this requirement and its descendants")
+        ("section" = Option<String>, Query, description = "Only this requirement and its descendants"),
+        ("preview" = Option<bool>, Query, description = "Preview an inactive framework's requirements without activating it")
     ),
     responses(
         (status = 200, description = "Requirement tree with mapped controls and a No control state", body = GapView),
@@ -183,7 +196,46 @@ pub async fn requirements(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let pack = packs::active_summary_base(&mut tx, &member, &path).await?;
+    let target =
+        packs::requirements_target(&mut tx, &member, &path, query.preview == Some(true)).await?;
+    let pack = match target {
+        packs::PackTargetBase::Active(pack) => pack,
+        packs::PackTargetBase::InactiveRecorded { id, summary } => {
+            let rows = sqlx::query_as::<_, RequirementRow>(&format!(
+                "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
+                        {REQUIREMENT_IS_SECTION} AS section
+                 FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
+                 ORDER BY r.position"
+            ))
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(database_unavailable)?;
+            tx.commit().await.map_err(database_unavailable)?;
+            return preview_response(member, summary, rows, &query);
+        }
+        packs::PackTargetBase::InactiveShipped(valid) => {
+            tx.commit().await.map_err(database_unavailable)?;
+            let mappable = valid.mappable();
+            let rows: Vec<RequirementRow> = valid
+                .file
+                .requirements
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| RequirementRow {
+                    id: index as i64,
+                    identifier: entry.identifier.clone(),
+                    title: entry.title.clone(),
+                    parent_identifier: entry.parent.clone(),
+                    description: entry.description.clone(),
+                    section: !mappable.contains(entry.identifier.as_str()),
+                    details: (!entry.details.is_empty()).then(|| JsonColumn(entry.details.clone())),
+                })
+                .collect();
+            return preview_response(member, packs::unrecorded(valid), rows, &query);
+        }
+    };
     let rows = sqlx::query_as::<_, RequirementRow>(&format!(
         "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
                 {REQUIREMENT_IS_SECTION} AS section
@@ -195,8 +247,9 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let mappings = sqlx::query_as::<_, MappedControl>(&format!(
-        "SELECT m.requirement_id, m.control_id AS control_row_id, c.id::text AS control_id,
+    let all_mappings = sqlx::query_as::<_, MappedControl>(&format!(
+        "SELECT m.requirement_id, m.control_id AS control_row_id,
+                (c.retired_at IS NOT NULL) AS retired, c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id,
                 COALESCE(latest.definition->>'applicability', c.applicability::text) AS applicability,
@@ -205,7 +258,8 @@ pub async fn requirements(
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
          {CONTROL_SNAPSHOT}
-         WHERE m.workspace_id = $1 AND r.pack_id = $2 AND m.unmapped_at IS NULL
+         WHERE m.workspace_id = $1 AND r.pack_id = $2
+           AND m.unmapped_at IS NULL
          ORDER BY m.id"
     ))
     .bind(&member.workspace_id)
@@ -213,6 +267,22 @@ pub async fn requirements(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
+    let mut mappings = Vec::with_capacity(all_mappings.len());
+    let mut retired_ids: HashMap<i64, HashSet<i64>> = HashMap::new();
+    for mapping in all_mappings {
+        if mapping.retired {
+            retired_ids
+                .entry(mapping.requirement_id)
+                .or_default()
+                .insert(mapping.control_row_id);
+        } else {
+            mappings.push(mapping);
+        }
+    }
+    let retired_controls: HashMap<i64, i64> = retired_ids
+        .into_iter()
+        .map(|(req_id, ids)| (req_id, ids.len() as i64))
+        .collect();
     let unmapped_citations = if pack.has_legacy_framework {
         sqlx::query_as::<_, UnmappedCitation>(&format!(
             "SELECT DISTINCT c.id::text AS control_id,
@@ -226,6 +296,7 @@ pub async fn requirements(
              LEFT JOIN framework_pack_requirements r
                ON (r.workspace_id, r.pack_id) = (p.workspace_id, p.id) AND upper(r.identifier) = f.reference_code
              WHERE p.workspace_id = $1 AND p.id = $2
+               AND c.retired_at IS NULL
                AND NOT EXISTS (
                    SELECT 1 FROM framework_requirement_mappings m
                    WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
@@ -258,6 +329,7 @@ pub async fn requirements(
             .iter()
             .map(|mapping| (mapping.requirement_id, mapping.control_row_id))
             .collect(),
+        retired_controls: retired_controls.clone(),
     };
     let judged = readiness::compute_with_preloaded(
         &mut tx, &member, pack.id, &path, window, preloaded, true,
@@ -311,6 +383,11 @@ pub async fn requirements(
             }
         }
         let policies = requirement_policies.into_values().cloned().collect();
+        let retired_control_count = if controls.is_empty() {
+            retired_controls.get(&row.id).copied().unwrap_or(0)
+        } else {
+            0
+        };
         requirements.push(Requirement {
             identifier: row.identifier.clone(),
             title: row.title.clone(),
@@ -324,6 +401,7 @@ pub async fn requirements(
             state,
             readiness: judged.requirements.get(&row.id).copied(),
             controls,
+            retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
             policies,
         });
@@ -355,6 +433,67 @@ pub async fn requirements(
         counts,
         requirements,
         unmapped_citations,
+    }))
+}
+
+fn preview_response(
+    access: Member,
+    summary: packs::PackSummary,
+    rows: Vec<RequirementRow>,
+    query: &GapQuery,
+) -> Result<Json<GapView>, AppError> {
+    let section = match query.section.as_deref() {
+        Some(section) => Some(subtree(&rows, section).ok_or_else(invalid)?),
+        None => None,
+    };
+    let mut counts = StateCounts::default();
+    let mut requirements = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let state = if row.section {
+            RequirementState::Section
+        } else {
+            counts.no_control += 1;
+            RequirementState::NoControl
+        };
+        requirements.push(Requirement {
+            identifier: row.identifier.clone(),
+            title: row.title.clone(),
+            parent: row.parent_identifier.clone(),
+            description: row.description.clone(),
+            details: row
+                .details
+                .as_ref()
+                .map(|details| details.0.clone())
+                .unwrap_or_default(),
+            state,
+            readiness: None,
+            controls: Vec::new(),
+            retired_control_count: 0,
+            not_adopted: Vec::new(),
+            policies: Vec::new(),
+        });
+    }
+    let summary = summary.with_counts(counts.no_control as i64, 0);
+    if let Some(section) = &section {
+        requirements.retain(|requirement| section.contains(requirement.identifier.as_str()));
+    }
+    if let Some(wanted) = query
+        .state
+        .filter(|state| *state != RequirementState::Section)
+    {
+        let keep: HashSet<String> = requirements
+            .iter()
+            .filter(|requirement| requirement.state == wanted)
+            .flat_map(|requirement| ancestors(&rows, &requirement.identifier))
+            .collect();
+        requirements.retain(|requirement| keep.contains(&requirement.identifier));
+    }
+    Ok(Json(GapView {
+        access,
+        pack: summary,
+        counts,
+        requirements,
+        unmapped_citations: Vec::new(),
     }))
 }
 
@@ -553,6 +692,7 @@ pub async fn map(
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
+    require_not_retired(&mut tx, &member, control_id).await?;
     let revision = current_revision(&mut tx, &member, control_id).await?;
     // Insert a new mapping or re-open an ended row in place, keeping its original mapped_at,
     // control_revision and mapped_by_member_id so undo and remapping never duplicate rows.
@@ -672,6 +812,7 @@ pub async fn unmap(
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
+    require_not_retired(&mut tx, &member, control_id).await?;
     let mapping = sqlx::query_as::<_, Mapping>(&format!(
         "UPDATE framework_requirement_mappings m
          SET unmapped_at = statement_timestamp(), unmapped_by_member_id = $4

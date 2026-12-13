@@ -7,15 +7,18 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { viewForPath, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, Rows, TightStack } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   clearOpenedPolicy,
   clearPolicyRecordHandoff,
+  peekOpenedPolicyQuery,
   peekPolicyRecordHandoff,
   rememberOpenedPolicy,
 } from "./policyHandoff";
@@ -42,7 +45,9 @@ export default function PolicyRecordPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const host = usePageHostContext();
   const [initialHandoff] = useState(() => peekPolicyRecordHandoff(sessionKey, target.policyId));
+  const [listQuery] = useState(() => peekOpenedPolicyQuery(sessionKey, target.policyId));
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft | undefined>(() => initialHandoff?.templateDraft);
   const vm = usePolicyRecord(access, sessionKey, target.policyId, initialHandoff, onAccessChange);
   const { state } = vm;
@@ -60,9 +65,9 @@ export default function PolicyRecordPage({
     };
   }, [sessionKey, target.policyId]);
 
-  const backHref = workspaceHref("policies");
+  const backHref = hrefForViewSearch(policyListSearch(listQuery));
   const title = recordTitle ?? "Policy";
-  const crumbs = (
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Policy navigation">
       <BreadcrumbItem
         href={backHref}
@@ -72,28 +77,25 @@ export default function PolicyRecordPage({
           if (vm.writing) return;
           setTemplateDraft(undefined);
           clearPolicyRecordHandoff(sessionKey, target.policyId ?? undefined);
-          if (target.policyId) rememberOpenedPolicy(sessionKey, target.policyId);
-          onNavigateSearch(policyListSearch(), { replace: false, settled: true });
+          if (target.policyId) rememberOpenedPolicy(sessionKey, target.policyId, listQuery);
+          onNavigateSearch(policyListSearch(listQuery), { replace: false, settled: true });
         }}
       >
         Policies
       </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (state.kind === "missing") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Policy not found"
-            description="It may not exist in this workspace, or you may not have access to it."
-            actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
+        <EmptyState
+          headingLevel={2}
+          title="Policy not found"
+          description="It may not exist in this workspace, or you may not have access to it."
+          actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
+        />
       </Page>
     );
   }
@@ -102,7 +104,10 @@ export default function PolicyRecordPage({
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          {crumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs(recordTitle ?? "Loading")}
+          />
           <PageSkeleton kind="record" label="Loading policy" />
         </ContentStack>
       </Page>
@@ -112,7 +117,7 @@ export default function PolicyRecordPage({
   if (state.kind === "error") {
     const receipt = state.receipt;
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Load error")}>
         <PageFailure
           kind={receipt ? "refresh" : "load"}
           announcement="alert"
@@ -126,7 +131,7 @@ export default function PolicyRecordPage({
 
   if (state.kind === "stale") {
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Revision changed")}>
         <Banner
           status="warning"
           role="alert"
@@ -146,9 +151,10 @@ export default function PolicyRecordPage({
       detail={state.detail}
       access={access}
       vm={vm}
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(state.detail.policy.title)}
       initialTab={target.tab}
       initialStatus={target.status}
+      onAccessChange={onAccessChange}
       onRouteChange={({ tab, status }) => {
         onNavigateSearch(
           policyRecordSearch(state.detail.policy.id, {
@@ -160,7 +166,13 @@ export default function PolicyRecordPage({
         );
       }}
       notice={templateDraft && startsFrom(templateDraft, state.detail)
-        ? <TemplateDraftNotice draft={templateDraft} onDismiss={() => setTemplateDraft(undefined)} />
+        ? (
+          <TemplateDraftNotice
+            draft={templateDraft}
+            currentRevision={state.detail.currentRevision}
+            onDismiss={() => setTemplateDraft(undefined)}
+          />
+        )
         : undefined}
     />
   );
@@ -175,9 +187,20 @@ function startsFrom(draft: TemplateDraft, { policy, currentRevision }: PolicyDet
  * What follows a draft started from a template: the placeholders it holds to fill in, and the controls the template
  * names that the draft is not linked to because the workspace has not added them.
  */
-function TemplateDraftNotice({ draft, onDismiss }: { draft: TemplateDraft; onDismiss: () => void }) {
+function TemplateDraftNotice({
+  draft,
+  currentRevision,
+  onDismiss,
+}: {
+  draft: TemplateDraft;
+  currentRevision: PolicyDetail["currentRevision"];
+  onDismiss: () => void;
+}) {
   const { template, notLinked } = draft;
-  const count = template.placeholders.length;
+  const remaining = template.placeholders.filter(
+    (token) => currentRevision.title.includes(token) || currentRevision.content.includes(token),
+  );
+  const count = remaining.length;
   if (count === 0 && notLinked.length === 0) return null;
   return (
     <Banner
@@ -189,7 +212,7 @@ function TemplateDraftNotice({ draft, onDismiss }: { draft: TemplateDraft; onDis
         ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
         : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
       description={count > 0
-        ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left."
+        ? "Edit the draft and replace each bracketed placeholder. Submitting is refused while one is left."
         : undefined}
     >
       {notLinked.length > 0 && (

@@ -6,6 +6,7 @@ import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type CreateScopeEntry = components["schemas"]["CreateScopeEntry"];
 type CreateControl = components["schemas"]["CreateControl"];
@@ -120,6 +121,7 @@ async function mockProgramScope(page: Page) {
     return route.fulfill({ json: { access: operator, entries, nextBefore: existingEntry.id } });
   });
 
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/24", (route) => {
     const entry = createdEntry ?? existingEntry;
     return route.fulfill({
@@ -303,7 +305,7 @@ test("briefly highlights a newly added register row once without layout shift or
   await expect(page.getByRole("dialog", { name: "Billing service" })).toHaveCount(0);
 
   const readsBeforeRefresh = getListReads();
-  await page.getByRole("button", { name: "Load older scope entries", exact: true }).click();
+  await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Go to next page" }).click();
   await expect(table.getByRole("row").filter({ hasText: olderEntry.name })).toBeVisible();
 
   const filterSelect = page.getByRole("combobox", { name: "Show", exact: true });
@@ -403,7 +405,7 @@ test("does not replay a saved-row highlight when a filtered-out save mounts afte
   await installSavedRowObserver(page);
 
   await page.getByRole("button", { name: "New control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New control definition", exact: true });
+  const form = page.getByRole("dialog", { name: "New control", exact: true });
   await expect(form).toBeVisible();
   await form.getByLabel("Title").fill("Verify backup restores");
   await form.getByLabel("Objective").fill("Backups are restored quarterly.");

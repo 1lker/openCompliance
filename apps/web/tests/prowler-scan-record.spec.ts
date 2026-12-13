@@ -12,6 +12,7 @@ import type {
   ProwlerScopeAssessmentView,
 } from "../src/prowler-scans/prowlerRecordTransport";
 import { truncateMiddle } from "../src/ui/truncate";
+import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
 
 const ACCOUNT_ID = "111122223333";
 const REPORT_JSON = JSON.stringify([
@@ -548,13 +549,13 @@ test("sends all findings filter query parameters, renders muted failure note, an
   await expect(page).not.toHaveURL(/after=/);
 
   // Apply all 6 API filters and verify every query parameter reaches GET /api/prowler-imports/77/findings.
-  await findingsSection.getByRole("button", { name: /^Prowler check/ }).click();
+  await (await revealFilterButton(page, /^Prowler check/, findingsSection)).click();
   await page.getByRole("option", { name: "cloudtrail_multi_region_enabled", exact: true }).click();
   await expect.poll(() =>
     findingRequests.some((url) => url.searchParams.get("checkId") === "cloudtrail_multi_region_enabled"),
   ).toBe(true);
 
-  await findingsSection.getByRole("button", { name: /^AWS region/ }).click();
+  await (await revealFilterButton(page, /^AWS region/, findingsSection)).click();
   await page.getByRole("option", { name: "us-east-1", exact: true }).click();
   await expect.poll(() =>
     findingRequests.some(
@@ -564,25 +565,25 @@ test("sends all findings filter query parameters, renders muted failure note, an
     ),
   ).toBe(true);
 
-  await findingsSection.getByRole("button", { name: /^AWS service/ }).click();
+  await (await revealFilterButton(page, /^AWS service/, findingsSection)).click();
   await page.getByRole("option", { name: "cloudtrail", exact: true }).click();
   await expect.poll(() =>
     findingRequests.some((url) => url.searchParams.get("service") === "cloudtrail"),
   ).toBe(true);
 
-  await findingsSection.getByRole("combobox", { name: /^Reported verdict/ }).click();
+  await (await revealFilterCombobox(page, /^Reported verdict/, findingsSection)).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
   await expect.poll(() =>
     findingRequests.some((url) => url.searchParams.get("verdict") === "fail"),
   ).toBe(true);
 
-  await findingsSection.getByRole("combobox", { name: /^Scanner suppression/ }).click();
+  await (await revealFilterCombobox(page, /^Scanner suppression/, findingsSection)).click();
   await page.getByRole("option", { name: "Suppressed by scanner", exact: true }).click();
   await expect.poll(() =>
     findingRequests.some((url) => url.searchParams.get("suppressed") === "true"),
   ).toBe(true);
 
-  await findingsSection.getByRole("button", { name: /^Control/ }).click();
+  await (await revealFilterButton(page, /^Control/, findingsSection)).click();
   await page.getByRole("option", { name: "Centralised AWS audit logging", exact: true }).click();
   await expect.poll(() => {
     const last = findingRequests.at(-1);

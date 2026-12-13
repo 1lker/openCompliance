@@ -3,18 +3,15 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import ControlPeek from "../controls/ControlPeek";
+import type { WorkspaceAccess } from "../api";
+import ControlPeekById from "../controls/ControlPeekById";
 import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
 import { awaitsSubmission, readEvidenceRequest } from "../controls/evidenceRequestTransport";
-import type { ControlTab } from "../controls/links";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
-import { ControlScopeError, listControlRevisions } from "../controls/transport";
-import { controlRegisterKeys, type PeekedControlState } from "../controls/useControlRegister";
+import { ControlScopeError } from "../controls/transport";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
-import { isProgramRecordId } from "../program-scope/transport";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
@@ -48,87 +45,6 @@ export function workPeekSearch(currentSearch: string, nextPeek: string | null): 
   else params.delete("peek");
   const query = params.toString();
   return query ? `?${query}` : "";
-}
-
-function ControlWorkItemPeek({
-  access,
-  controlId,
-  tab,
-  revision,
-  originLabel,
-  focusKey,
-  onPrevious,
-  onNext,
-  hasNavigation,
-  onClose,
-}: {
-  access: WorkspaceAccess;
-  controlId: string;
-  tab?: ControlTab;
-  revision?: number;
-  originLabel?: string;
-  focusKey?: string | null;
-  onPrevious?: () => void;
-  onNext?: () => void;
-  hasNavigation?: boolean;
-  onClose: () => void;
-}) {
-  const validId = isProgramRecordId(controlId);
-  const query = useQuery({
-    queryKey: controlRegisterKeys.peek(access, controlId),
-    enabled: validId,
-    queryFn: ({ signal }) => listControlRevisions(access, controlId, null, withRequestTimeout(signal)),
-    retry: false,
-  });
-
-  const unavailable = query.isError && (
-    query.error instanceof ControlScopeError
-    || isNotFoundError(query.error)
-    || isAuthError(query.error)
-    || (query.error instanceof ApiError && query.error.status === 400)
-  );
-  const latest = !unavailable ? query.data?.revisions[0] : undefined;
-  const loadedControl = latest && latest.id === controlId ? latest : undefined;
-
-  let peekState: Exclude<PeekedControlState, { kind: "closed" }>;
-  if (!validId) {
-    peekState = { kind: "unavailable" };
-  } else if (query.isPending && !loadedControl) {
-    peekState = { kind: "loading" };
-  } else if (unavailable) {
-    peekState = { kind: "unavailable" };
-  } else if (loadedControl) {
-    peekState = {
-      kind: "ready",
-      control: loadedControl,
-      refreshFailure: query.isError
-        ? {
-          loadedAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined,
-          onRetry: () => void query.refetch(),
-          isRetrying: query.isRefetching,
-        }
-        : undefined,
-    };
-  } else if (query.isError) {
-    peekState = { kind: "error", onRetry: () => void query.refetch() };
-  } else {
-    peekState = { kind: "unavailable" };
-  }
-
-  return (
-    <ControlPeek
-      access={access}
-      peek={peekState}
-      tab={tab}
-      revision={revision}
-      originLabel={originLabel}
-      focusKey={focusKey}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      hasNavigation={hasNavigation}
-      onClose={onClose}
-    />
-  );
 }
 
 function EvidenceRequestPeek({
@@ -275,6 +191,8 @@ function EvidenceRequestPeek({
 export type WorkItemPeekProps = {
   access: WorkspaceAccess;
   rows: readonly QueueRow[];
+  /** Open items the list does not show (a preview of the queue). A `?peek=` link to one opens it; stepping stays within `rows`. */
+  unlistedRows?: readonly QueueRow[];
   ready?: boolean;
   peekKey: string | null;
   actionItem?: WorkItem;
@@ -296,6 +214,7 @@ export type WorkItemPeekProps = {
 export default function WorkItemPeek({
   access,
   rows,
+  unlistedRows,
   ready = true,
   peekKey,
   actionItem,
@@ -312,7 +231,13 @@ export default function WorkItemPeek({
     [rows, access],
   );
 
-  const remediationTask = actionItem?.kind === "remediation_task" ? actionItem : null;
+  const peekRemediationTaskId = !actionItem && peekKey?.startsWith("remediation_task:")
+    ? peekKey.slice("remediation_task:".length).trim() || null
+    : null;
+  const remediationTaskId = actionItem?.kind === "remediation_task"
+    ? actionItem.id
+    : peekRemediationTaskId;
+  const remediationOpenedViaPeek = actionItem?.kind !== "remediation_task" && peekRemediationTaskId !== null;
   const evidenceRequest = useMemo(
     () => (actionItem?.kind === "evidence_request" && actionItem.parentId
       ? { id: actionItem.id, parentId: actionItem.parentId }
@@ -322,8 +247,9 @@ export default function WorkItemPeek({
 
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
   const activePeek = useMemo(() => {
-    if (actionItem || !peekKey || !ready) return null;
-    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey);
+    if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
+    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
+      ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
     if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
       return { kind: "unavailable" as const, hasItem: Boolean(peekItem) };
     }
@@ -342,20 +268,21 @@ export default function WorkItemPeek({
       hasNavigation,
       openHref,
     };
-  }, [access, actionItem, peekKey, ready, rows, steppableRows]);
+  }, [access, actionItem, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
 
   return (
     <>
-      <OverlayPresence value={remediationTask}>
-        {(activeItem) => (
+      <OverlayPresence value={remediationTaskId}>
+        {(taskId) => (
           <RemediationTaskDrawer
             access={access}
-            taskId={activeItem.id}
+            taskId={taskId}
             originLabel={originLabel}
-            onClose={onCloseAction}
+            onClose={remediationOpenedViaPeek ? onClosePeek : onCloseAction}
             onAccessError={onAccessError}
             onFixed={(message) => {
-              onCloseAction();
+              if (remediationOpenedViaPeek) onClosePeek();
+              else onCloseAction();
               onMutated(message, false);
             }}
           />
@@ -404,7 +331,7 @@ export default function WorkItemPeek({
             const controlId = peekItem.kind === "setup_evidence" ? peekItem.parentId : peekItem.id;
             if (controlId) {
               return (
-                <ControlWorkItemPeek
+                <ControlPeekById
                   access={access}
                   controlId={controlId}
                   tab={peekItem.kind === "setup_evidence" ? "evidence" : undefined}
@@ -442,6 +369,11 @@ export default function WorkItemPeek({
                 onPrevious={onPrevious}
                 onNext={onNext}
                 hasNavigation={hasNavigation}
+                onAccessError={onAccessError}
+                onAssigned={(message) => {
+                  onClosePeek();
+                  onMutated(message, true);
+                }}
                 onClose={onClosePeek}
               />
             );

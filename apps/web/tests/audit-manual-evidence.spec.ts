@@ -110,7 +110,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period end").fill("2026-11-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   await chooseEvidenceTypes(page, ["Manual evidence"], form);
@@ -198,13 +198,12 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
       .getByRole("link", { name: /^Reviewer feedback/ })
       .click();
   await openFeedback();
-  const ledger = page.getByRole("region", { name: "Feedback ledger" });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();
   // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
   await expect(ledger.getByText("Unknown member")).toBeVisible();
   await expect(ledger.getByText(reviewer.memberId, { exact: true })).toHaveCount(0);
-  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
-  await page.getByRole("menuitem", { name: "Open thread 71" }).click();
+  await ledger.getByRole("button", { name: `View thread for ${ledgerLabel}` }).click();
   await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
@@ -228,7 +227,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(ledger).not.toContainText("for control 12");
   await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
-  const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
+  const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback" });
   await expect(mismatch).toBeVisible();
   await pinned.getByRole("button", { name: "Retry" }).click();
   await expect(mismatch).toBeVisible();
@@ -266,4 +265,77 @@ test("the pinned record names its stored file, and only an operator downloads it
       await expect(download).toHaveCount(0);
     }
   }
+});
+
+test("pinned manual evidence with no checksum omits the fingerprint row and supports reviewer feedback", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const unhashedEvidence: components["schemas"]["ManualEvidence"] = {
+    ...evidence,
+    id: "25",
+    title: "Cloud access sheet",
+    documentReference: "https://drive.example.com/Shared Drive/access sheet.pdf",
+    documentDigest: null,
+  };
+  const unhashedPinned = pinnedEvidence(unhashedEvidence.id, unhashedEvidence.title);
+  const unhashedLabel = manualLabel(unhashedEvidence.title);
+  const target = {
+    kind: "manual_evidence" as const,
+    controlId: control.id,
+    manualEvidenceId: unhashedEvidence.id,
+    controlRevision: 1,
+    documentDigest: null,
+  };
+  const followUp = {
+    id: "88",
+    selection: target,
+    kind: "follow_up" as const,
+    message: "Please confirm folder permissions.",
+    authorMemberId: reviewer.memberId,
+    authorRole: "reviewer" as const,
+    recordedAt: engagement.createdAt,
+  };
+  const feedbackWrites: Array<Record<string, unknown>> = [];
+  let recordedEntries: Array<typeof followUp> = [];
+
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: reviewer, engagement, selections: [], manualEvidenceSelections: [unhashedPinned] },
+  }));
+  await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/25", (route) =>
+    route.fulfill({ json: { access: reviewer, evidence: unhashedEvidence } }));
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      feedbackWrites.push(body);
+      recordedEntries = [followUp];
+      return route.fulfill({ status: 201, json: followUp });
+    }
+    return route.fulfill({ json: { access: reviewer, entries: recordedEntries, nextBefore: null } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1&section=evidence");
+  const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
+  await pinned.getByRole("button", { name: `Inspect ${unhashedLabel}` }).click();
+  await expect(pinned.getByText(unhashedEvidence.documentReference, { exact: true })).toBeVisible();
+  await expect(pinned.getByText("Fingerprint", { exact: true })).toHaveCount(0);
+
+  await pinned.getByRole("button", { name: `Review actions for ${unhashedLabel}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open follow-up", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Open follow-up question", exact: true });
+  await drawer.getByLabel("Follow-up prompt").fill("Please confirm folder permissions.");
+  await drawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(feedbackWrites).toHaveLength(1);
+  expect(feedbackWrites[0]?.selection).toEqual(target);
+
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
+    .getByRole("link", { name: /^Reviewer feedback/ })
+    .click();
+  const ledger = page.getByRole("region", { name: "Reviewer feedback" });
+  await expect(ledger.getByText(followUp.message)).toBeVisible();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${unhashedLabel}` }).click();
+  await page.getByRole("menuitem", { name: `Inspect ${unhashedLabel}` }).click();
+  await expect(pinned.getByText(unhashedEvidence.documentReference, { exact: true })).toBeVisible();
+  await expect(pinned.getByRole("alert")).toHaveCount(0);
 });

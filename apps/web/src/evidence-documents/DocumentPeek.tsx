@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,6 +9,7 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
+import { KEPT_INDEFINITELY } from "../evidence-retention/types";
 import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -16,14 +17,17 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
+import { canPinDocumentToControl } from "./controlPinning";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
+import { retentionHolderHref } from "./holderLinks";
+import { PinToControlDrawer } from "./PinToControlDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
 import {
   classificationLabels,
@@ -68,24 +72,35 @@ function DocumentVersionRow({
   const showRetentionLine = !isTombstoned && (
     retentionDueAt !== null || blockers.length > 0 || (canReadRetention && retentionStatus.isSuccess)
   );
-  const holderSummary = blockers.length === 1
-    ? `Held by ${blockers[0]!.label}`
-    : blockers.length > 1
-      ? `Held by ${blockers.length} active holders`
-      : false;
+  const holderSummary = blockers.length > 0
+    ? (
+      <Fragment key="holders">
+        Held by{" "}
+        {blockers.map((blocker, index) => {
+          const href = retentionHolderHref(blocker, access);
+          return (
+            <Fragment key={`${blocker.kind}:${blocker.id}`}>
+              {index > 0 ? ", " : null}
+              {href ? <Link href={href} type="inherit">{blocker.label}</Link> : blocker.label}
+              {blocker.reason ? ` — ${blocker.reason}` : ""}
+            </Fragment>
+          );
+        })}
+      </Fragment>
+    )
+    : false;
+  const canDownload = !isTombstoned && isStorageSetUp;
 
   return (
-    <ListItem
-      align="first-line"
-      label={(
-        <InlineRow>
-          <Text weight="semibold">Version {version.version}</Text>
-          {isTombstoned && <LifecycleText kind="retention" state="tombstoned" />}
-          {!isTombstoned && hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
-        </InlineRow>
-      )}
-      description={(
-        <TightStack>
+    <ListRow
+      title={`Version ${version.version}`}
+      status={isTombstoned
+        ? <LifecycleText kind="retention" state="tombstoned" />
+        : hasLegalHold
+          ? <LifecycleText kind="retention" state="active_hold" />
+          : undefined}
+      body={(
+        <>
           <InlineFacts
             items={[
               !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
@@ -95,6 +110,8 @@ function DocumentVersionRow({
                 <ThroughApiToken name={version.uploadedThrough} />
               </Fragment>,
               <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
+              isTombstoned && "Deleted under retention",
+              !isTombstoned && !isStorageSetUp && "Download not available",
             ]}
           />
           {showRetentionLine && (
@@ -102,16 +119,14 @@ function DocumentVersionRow({
               items={[
                 retentionDueAt
                   ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
-                  : "Retention not set",
+                  : KEPT_INDEFINITELY,
                 holderSummary,
               ]}
             />
           )}
-        </TightStack>
+        </>
       )}
-      endContent={isTombstoned ? (
-        <Text type="supporting" color="secondary">Deleted under retention</Text>
-      ) : isStorageSetUp ? (
+      menu={canDownload ? (
         <Link
           href={downloadHref(documentId, version.version)}
           download
@@ -120,45 +135,8 @@ function DocumentVersionRow({
         >
           Download
         </Link>
-      ) : (
-        <Text type="supporting" color="secondary">Not available</Text>
-      )}
+      ) : undefined}
     />
-  );
-}
-
-function DocumentVersionHoldersFact({
-  access,
-  documentId,
-  version,
-  canReadRetention,
-  onAccessChange,
-}: {
-  access?: WorkspaceAccess;
-  documentId: string;
-  version: DocumentVersion;
-  canReadRetention: boolean;
-  onAccessChange?: (error?: ApiError) => void;
-}) {
-  const retentionStatus = useRecordRetentionStatus(
-    canReadRetention && access ? access : null,
-    "uploaded_documents",
-    canReadRetention ? `${documentId}:v${version.version}` : null,
-    onAccessChange,
-  );
-  const blockers = retentionStatus.data?.blockers ?? [];
-  if (blockers.length === 0) return null;
-  return (
-    <MetadataListItem label={`Version ${version.version} active holders`}>
-      <TightStack>
-        {blockers.map((blocker) => (
-          <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
-            {blocker.label}
-            {blocker.reason ? ` — ${blocker.reason}` : ""}
-          </Text>
-        ))}
-      </TightStack>
-    </MetadataListItem>
   );
 }
 
@@ -212,30 +190,23 @@ function DocumentVersionRedactions({
     <ContentStack>
       <Rows aria-label={`Redacted derivatives for version ${version.version}`}>
         {redactions.map((redaction) => (
-          <ListItem
+          <ListRow
             key={redaction.id}
-            align="first-line"
-            label={(
-              <Text weight="semibold">
-                Version {version.version}
-                {redaction.redactedFileName ? ` · ${redaction.redactedFileName}` : ""}
-              </Text>
-            )}
-            description={(
-              <TightStack>
+            title={`Version ${version.version}`}
+            body={(
+              <>
                 <InlineFacts
                   items={[
+                    redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
                     <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
                     `Redacted fields: ${redaction.redactedFields.join(", ")}`,
                     <DateText key="created" value={redaction.createdAt} withTime />,
                   ]}
                 />
-                <Text color="secondary">
-                  Reason: {redaction.reason}
-                </Text>
-              </TightStack>
+                <Text color="secondary">Reason: {redaction.reason}</Text>
+              </>
             )}
-            endContent={isStorageSetUp ? (
+            menu={isStorageSetUp ? (
               <Link
                 href={redactionDownloadHref(documentId, version.version, redaction.id)}
                 download
@@ -325,9 +296,6 @@ function DocumentPeekBody({
           <MetadataListItem label="Classification">
             <Text>{classificationLabels[document.classification]}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Versions">
-            <Text hasTabularNumbers>{document.versionCount === 1 ? "1 version" : `${document.versionCount} versions`}</Text>
-          </MetadataListItem>
           <MetadataListItem label="Last uploaded">
             <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
           </MetadataListItem>
@@ -368,9 +336,6 @@ function DocumentPeekBody({
             />
           ) : undefined}
         >
-          <Text color="secondary">
-            Redacted copies carry their own SHA-256 digest and reference the unchanged original digest.
-          </Text>
           {detail.versions.map((version) => (
             <DocumentVersionRedactions
               key={version.version}
@@ -385,16 +350,6 @@ function DocumentPeekBody({
       )}
       <PeekBlock title="Details">
         <Facts placement="peek">
-          {detail.versions.map((version) => (
-            <DocumentVersionHoldersFact
-              key={`holders-${version.version}`}
-              access={access}
-              documentId={document.id}
-              version={version}
-              canReadRetention={canReadRetention}
-              onAccessChange={onAccessChange}
-            />
-          ))}
           {detail.versions.map((version) => (
             <MetadataListItem key={version.version} label={`Version ${version.version} fingerprint`}>
               <Identifier value={version.digest} label={`version ${version.version} fingerprint`} />
@@ -420,6 +375,7 @@ export function DocumentPeek({
   isStorageSetUp,
   isRetrying,
   isLoadingMoreVersions,
+  updateDocumentTitle = true,
   onClose,
   onPrevious,
   onNext,
@@ -438,30 +394,35 @@ export function DocumentPeek({
   isStorageSetUp: boolean;
   isRetrying: boolean;
   isLoadingMoreVersions: boolean;
+  /** Sets the browser tab title to the open document. Pass `false` when peeking over another record page. */
+  updateDocumentTitle?: boolean;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
-  onNewVersion: (documentId: string, title: string) => void;
+  onNewVersion?: (documentId: string, title: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const lastTitle = useRef("Document");
-  const lastChildActionRef = useRef<"redaction" | "hold" | null>(null);
+  const lastChildActionRef = useRef<"redaction" | "hold" | "pin" | null>(null);
   const createRedactionButtonRef = useRef<HTMLButtonElement | null>(null);
   const placeHoldButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pinToControlButtonRef = useRef<HTMLButtonElement | null>(null);
   const hadChildOpenRef = useRef(false);
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
+  const [pinningToControl, setPinningToControl] = useState(false);
 
   if (detail.kind === "ready") lastTitle.current = detail.value.document.title;
-  useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);
+  useRecordTitle(updateDocumentTitle && detail.kind === "ready" ? detail.value.document.title : undefined);
 
   const readyDetail = detail.kind === "ready" ? detail.value : null;
   const readyDocumentId = readyDetail?.document.id ?? null;
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
+  const canPinToControl = canPinDocumentToControl(access);
   const nonTombstonedVersions = readyDetail
     ? readyDetail.versions.filter((version) => !version.tombstonedAt && version.fileName !== "[deleted]")
     : [];
@@ -472,12 +433,13 @@ export function DocumentPeek({
         label: `Version ${version.version} (${readyDetail.document.id}:v${version.version}) — ${version.fileName}`,
       }))
     : undefined;
-  const hasChildOpen = redactingVersion !== null || holdingRecordId !== null;
+  const hasChildOpen = redactingVersion !== null || holdingRecordId !== null || pinningToControl;
 
   useEffect(() => {
     if (!isOpen) {
       setRedactingVersion(null);
       setHoldingRecordId(null);
+      setPinningToControl(false);
       lastChildActionRef.current = null;
     }
   }, [isOpen]);
@@ -485,6 +447,7 @@ export function DocumentPeek({
   useEffect(() => {
     setRedactingVersion(null);
     setHoldingRecordId(null);
+    setPinningToControl(false);
     lastChildActionRef.current = null;
   }, [readyDocumentId]);
 
@@ -499,12 +462,13 @@ export function DocumentPeek({
         ? createRedactionButtonRef.current
         : action === "hold"
           ? placeHoldButtonRef.current
-          : null
+          : action === "pin"
+            ? pinToControlButtonRef.current
+            : null
     ));
   }, [hasChildOpen, isOpen]);
 
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
-  const subtitle = readyDetail ? "Document" : undefined;
   const peekVisible = isOpen && !hasChildOpen;
   const headerEndContent = readyDetail && peekVisible && canPlaceLegalHold && defaultHoldTarget ? (
     <MoreMenu
@@ -522,22 +486,39 @@ export function DocumentPeek({
       ]}
     />
   ) : undefined;
-  const footer = readyDetail && isStorageSetUp ? (
-    <Button
-      label="Upload new version"
-      variant="primary"
-      onClick={(event) => {
-        event.currentTarget.focus();
-        onNewVersion(readyDetail.document.id, readyDetail.document.title);
-      }}
-    />
+  const showPinAction = canPinToControl && defaultHoldTarget !== null;
+  const showUploadAction = isStorageSetUp && Boolean(onNewVersion);
+  const footer = readyDetail && (showPinAction || showUploadAction) ? (
+    <Actions>
+      {showPinAction && (
+        <Button
+          ref={pinToControlButtonRef}
+          label="Pin to control"
+          variant="secondary"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            lastChildActionRef.current = "pin";
+            setPinningToControl(true);
+          }}
+        />
+      )}
+      {showUploadAction && onNewVersion && (
+        <Button
+          label="Upload new version"
+          variant="primary"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            onNewVersion(readyDetail.document.id, readyDetail.document.title);
+          }}
+        />
+      )}
+    </Actions>
   ) : undefined;
 
   return (
     <>
       <PeekPanel
         title={title}
-        subtitle={subtitle}
         isOpen={peekVisible}
         focusKey={focusKey}
         onClose={onClose}
@@ -548,6 +529,22 @@ export function DocumentPeek({
         footer={footer}
       >
         {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
+        {detail.kind === "denied" && (
+          <PageFailure
+            kind="denied"
+            headingLevel={3}
+            title="Document unavailable"
+            description="Your role in this workspace does not include this document."
+          />
+        )}
+        {detail.kind === "missing" && (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="Document not found"
+            description="This document may have been removed or is no longer available."
+          />
+        )}
         {detail.kind === "error" && (
           <PageFailure
             kind="load"
@@ -600,6 +597,22 @@ export function DocumentPeek({
           defaultRecordId={holdingRecordId ?? undefined}
           recordOptions={holdVersionOptions}
           onPlaced={() => setHoldingRecordId(null)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {access && readyDetail && canPinToControl && (
+        <PinToControlDrawer
+          isOpen={isOpen && pinningToControl}
+          access={access}
+          documentId={readyDetail.document.id}
+          documentTitle={readyDetail.document.title}
+          versions={nonTombstonedVersions}
+          defaultVersion={defaultHoldTarget}
+          hasMoreVersions={readyDetail.nextBefore !== null}
+          isLoadingMoreVersions={isLoadingMoreVersions}
+          onLoadMoreVersions={onLoadMoreVersions}
+          onClose={() => setPinningToControl(false)}
+          onPinned={() => setPinningToControl(false)}
           onAccessChange={onAccessChange}
         />
       )}

@@ -18,6 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, ControlQuery, PAGE_SIZE, record_activity,
+    retirement::require_not_retired,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -310,6 +311,7 @@ pub async fn attach(
         ));
     }
 
+    require_not_retired(&mut tx, &member, id).await?;
     let account_id = scope
         .as_ref()
         .and_then(|scope| scope.account_for(&member))

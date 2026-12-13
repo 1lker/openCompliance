@@ -146,7 +146,7 @@ test("a run whose rule and target has an exception waiting for a decision shows 
     const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
     await expect(chain.getByRole("listitem")).toHaveCount(1);
     await expect(chain.locator('[data-status-form="plain"]', { hasText: "Rejected" })).toBeVisible();
-    await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
+    await expect(governance(page).locator('[data-status-tone="error"], [data-status-tone="warning"]')).toHaveCount(0);
   });
 
 test("a reviewer sees the exception waiting for a decision without being told to propose", async ({ page }) => {
@@ -208,7 +208,7 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await expect(chain.getByRole("listitem")).toHaveCount(1);
   await expect(chain.locator('[data-status-form="plain"]', { hasText: "Can no longer be decided" })).toBeVisible();
   await expect(chain.getByText(/^Waiting since/)).toHaveCount(0);
-  await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
+  await expect(governance(page).locator('[data-status-tone="error"], [data-status-tone="warning"]')).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Record exception decision/ })).toHaveCount(0);
   // It has no expiry, and the check offers one way to propose.
   await expect(chain.locator(`time[datetime="${undecidable.expiresAt}"]`)).toHaveCount(0);
@@ -219,10 +219,10 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   const form = page.getByRole("dialog", { name: "Propose exception", exact: true });
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-  await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.label }).check();
+  await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
   await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
-  await form.getByRole("button", { name: "Submit exception proposal", exact: true }).click();
+  await form.getByRole("button", { name: "Propose exception", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" });
   expect(writes[0]).not.toHaveProperty("renewsExceptionId");
@@ -287,7 +287,7 @@ test("earlier exceptions that fail to load keep the page and can be retried", as
   await page.goto(`/?view=evidence&check=${later.id}`);
   const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
   await chain.getByRole("button", { name: "Show earlier exceptions", exact: true }).click();
-  const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions." });
+  const failure = governance(page).getByRole("alert").filter({ hasText: "Could not load earlier exceptions" });
   await expect(failure).toBeVisible();
   await expect(chain.getByRole("listitem")).toHaveCount(1);
   await governance(page).getByRole("button", { name: "Retry", exact: true }).click();
@@ -340,14 +340,14 @@ test("the expiry picker stops at the server's limit and a renewal from a later r
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
     await form.getByRole("combobox", { name: /^Exception owner/ }).click();
     await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.label }).check();
+    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.shortLabel }).check();
     await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
     await expiry.fill("2027-09-05T09:00");
-    await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
+    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
     await expect(fieldError(form, "Choose an expiry within 9 months. Renew with a new decision after that.")).toBeVisible();
     expect(writes).toEqual([]);
     await expiry.fill("2027-09-04T09:00");
-    await form.getByRole("button", { name: "Submit renewal proposal", exact: true }).click();
+    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).toMatchObject({
       reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",

@@ -1,7 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { partialReadReason, requirementsByFramework } from "../test-catalog/display";
+import { featureOffReason, partialReadReason, requirementsByFramework } from "../test-catalog/display";
 import { MachineText, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -113,8 +113,13 @@ export function notCountedReason(connector: CoverageConnector, test: CoverageTes
     return "Its latest run did not read its whole scope.";
   }
   const reason = partialReadReason(test.partialRunReason, test.partialReasons);
-  if (reason || test.lastCompleteRunAt) {
-    return `Its latest run did not read its whole scope${reason ? `: ${reason}` : "."}`;
+  if (reason) {
+    return `Its latest run did not read its whole scope: ${reason}`;
+  }
+  if (test.lastCompleteRunAt) {
+    const offReason = featureOffReason(test.ruleId);
+    if (offReason) return `${offReason}.`;
+    return "Its latest run did not read its whole scope.";
   }
   return state.notRun ?? "This test has not completed a run yet.";
 }

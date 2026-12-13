@@ -1,10 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
+import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
+import { chooseSectionPicker } from "./support/sectionPicker";
+import { dismissToasts } from "./support/toast";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -71,6 +75,19 @@ function addDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * The calendar day on the browser's own clock. The policy review form takes "today" from it, and it differs from the
+ * server's UTC day for part of every day wherever the browser's time zone is not UTC.
+ */
+async function browserToday(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${now.getFullYear()}-${month}-${day}`;
+  });
+}
+
 async function readChecklist(context: BrowserContext): Promise<SetupChecklist> {
   const response = await context.request.get("/api/workspace/setup-checklist");
   expect(response.status()).toBe(200);
@@ -102,8 +119,10 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(nav).toBeVisible();
     return nav;
   }
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   await expect(toggle).toBeVisible();
+  // A toast over the bottom bar covers "More" until it is closed, as it would for a person.
+  await dismissToasts(page);
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
@@ -178,8 +197,7 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   await expect(queueRegion.getByText("Not available", { exact: true })).toHaveCount(0);
   await expect(
     queueRegion
-      .getByRole("heading", { name: "Nothing is waiting for you", exact: true })
-      .or(queueRegion.getByRole("table"))
+      .getByText("Nothing is waiting for you.", { exact: true })
       .or(queueRegion.getByRole("list")),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toBeVisible();
@@ -189,10 +207,28 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   return checklist;
 }
 
+/** My work once it has read: the empty line, or the queue's list rows under their group headings. */
+async function expectMyWorkRead(page: Page) {
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByRole("status")
+      .filter({ hasText: "Nothing is assigned to you." })
+      .or(main.getByRole("region").getByRole("listitem"))
+      .first(),
+  ).toBeVisible();
+}
+
 async function expectStageDone(page: Page, stageTitle: string) {
   const row = stageRow(page, stageTitle);
-  await expect(row).toBeVisible();
-  await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0);
+  // A stage that is done leaves the open ones and sits folded behind the "stages done" trigger.
+  await expect(async () => {
+    if (!(await row.isVisible())) {
+      await checklistRegion(page).getByRole("button", { name: /^\d+ stages? done$/ }).click({ timeout: 1_000 });
+    }
+    await expect(row).toBeVisible({ timeout: 1_000 });
+    await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
+  }).toPass();
 }
 
 async function signInUi(page: Page, path: string, code: string) {
@@ -240,7 +276,7 @@ async function openRecord(page: Page, title: string) {
   const peekDialog = page.getByRole("dialog", { name: title, exact: true });
   await expect(fullHeading.or(peekDialog)).toBeVisible();
   if (await peekDialog.isVisible()) {
-    await peekDialog.getByRole("link", { name: "Open full record", exact: true }).click();
+    await (await peekFooterLink(peekDialog, "Open full record")).click();
   }
   await expect(fullHeading).toBeVisible();
 }
@@ -256,9 +292,11 @@ test(
     const participantCode = issueAccessCode(workspace, "setup-participant", "participant");
     const reviewerCode = issueAccessCode(workspace, "setup-auditor", "reviewer");
 
-    const operatorContext = await browser.newContext({ baseURL, viewport });
-    const participantContext = await browser.newContext({ baseURL, viewport });
-    const reviewerContext = await browser.newContext({ baseURL, viewport });
+    // The journey is about the work, not the motion: with reduced motion the rail, drawers and toasts change at once,
+    // so a click never meets a surface that is still moving. The motion itself has its own specs.
+    const operatorContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
+    const participantContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
+    const reviewerContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
 
     const controlTitle = "Production change control";
     const statementTitle = "Initial applicability statement";
@@ -302,7 +340,13 @@ test(
       await clickStageAction(page, "Frameworks and scope", /\/frameworks$/);
       // Wait for FrameworksScreen to replace the route skeleton so the header ImportPackDrawer does not remount.
       await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Import custom pack", exact: true }).click();
+      const importBtn = page.getByRole("button", { name: "Import custom pack", exact: true });
+      if (await importBtn.isVisible()) {
+        await importBtn.click();
+      } else {
+        await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+      }
       const importDrawer = page.getByRole("dialog", { name: "Import custom pack", exact: true });
       await expect(importDrawer).toBeVisible();
       await importDrawer.locator('input[type="file"]').setInputFiles({
@@ -357,7 +401,7 @@ test(
       await navigateTo(page, "Controls", /\/controls$/);
       await expect(page.getByRole("heading", { level: 2, name: "No controls yet", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "New control", exact: true }).click();
-      const controlDrawer = page.getByRole("dialog", { name: "New control definition", exact: true });
+      const controlDrawer = page.getByRole("dialog", { name: "New control", exact: true });
       await expect(controlDrawer).toBeVisible();
       await controlDrawer.getByLabel(/^Title/).fill(controlTitle);
       await controlDrawer.getByLabel(/^Objective/).fill("Every production release is reviewed before deployment.");
@@ -395,7 +439,7 @@ test(
         page,
         "Frameworks and scope",
         /\/applicability-statements$/,
-        /\/frameworks\?pack=custom%2Finternal-ops%2F2026&tab=applicability$/,
+        /\/frameworks\?tab=applicability$/,
       );
       await page.getByRole("button", { name: "New statement", exact: true }).click();
       const soaDrawer = page.getByRole("dialog", { name: "New statement", exact: true });
@@ -426,7 +470,6 @@ test(
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await page.keyboard.press("Escape");
       await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 
@@ -438,7 +481,7 @@ test(
       await expect(reviewDrawer).toBeVisible();
       await reviewDrawer.getByRole("radio", { name: /^Approve\b/ }).check();
       await reviewDrawer.getByLabel("Review reason").fill("Approved for workspace operations.");
-      await fillDate(reviewDrawer, "Effective from", todayUtc);
+      await fillDate(reviewDrawer, "Effective from", await browserToday(page));
       await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
       const confirmApprove = page.getByRole("alertdialog");
       await expect(confirmApprove).toBeVisible();
@@ -452,7 +495,7 @@ test(
       // 4. Evidence -> add a required evidence item on the control, upload a PDF document and link it.
       await clickStageAction(page, "Evidence", /\/controls$/);
       await openRecord(page, controlTitle);
-      await page.getByRole("button", { name: "Add item", exact: true }).click();
+      await page.getByRole("button", { name: "Add evidence", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
       await itemDrawer.getByLabel(/^Name/).fill(evidenceItemName);
@@ -497,13 +540,14 @@ test(
         .getByRole("region", { name: "Evidence items", exact: true })
         .getByRole("listitem")
         .filter({ hasText: evidenceItemName })
-        .getByRole("button", { name: "Link document", exact: true })
+        .getByRole("button", { name: new RegExp(`^${evidenceItemName}`) })
         .click();
       const linkDocDrawer = page.getByRole("dialog", { name: "Link document", exact: true });
       await expect(linkDocDrawer).toBeVisible();
       await selectOption(page, linkDocDrawer, /^Document/, documentTitle);
+      await expect(linkDocDrawer.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
       await fillDate(linkDocDrawer, "Evidence date", todayUtc);
-      await linkDocDrawer.getByRole("button", { name: "Link version", exact: true }).click();
+      await linkDocDrawer.getByRole("button", { name: "Link document", exact: true }).click();
       await expect(linkDocDrawer).toBeHidden();
 
       const afterEvidence = await goHomeAndReadChecklist(page);
@@ -512,16 +556,25 @@ test(
 
       // 5. People -> assign policy acknowledgement to the participant and have them acknowledge it.
       await clickStageAction(page, "People", /\/policies$/);
-      await page.getByRole("button", { name: policyTitle, exact: true }).click();
+      await page.getByRole("link", { name: policyTitle, exact: true }).click();
+      if ((page.viewportSize()?.width ?? 1440) >= 640) {
+        await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
+      }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+      // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
+      const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
+      if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
       const peopleRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/program/policy-audience/people"
           && response.request().method() === "GET"
           && response.status() === 200,
       );
-      await page.getByRole("button", { name: "Assign", exact: true }).click();
+      await (assignInMenu
+        ? page.getByRole("menuitem", { name: "Assign", exact: true })
+        : page.getByRole("button", { name: "Assign", exact: true })
+      ).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
       await expect(assignDrawer).toBeVisible();
@@ -639,7 +692,11 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+        await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      } else {
+        await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
+      }
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();
@@ -665,11 +722,7 @@ test(
       await signInUi(reviewerPage, "/", reviewerCode);
       await expect(reviewerPage).toHaveURL(/\/my-work$/);
       await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-      await expect(
-        reviewerPage
-          .getByRole("heading", { level: 2, name: "Nothing is assigned to you", exact: true })
-          .or(reviewerPage.getByRole("table")),
-      ).toBeVisible();
+      await expectMyWorkRead(reviewerPage);
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
 
@@ -677,11 +730,7 @@ test(
       await reviewerPage.goto("/");
       await expect(reviewerPage).toHaveURL(/\/my-work$/);
       await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-      await expect(
-        reviewerPage
-          .getByRole("heading", { level: 2, name: "Nothing is assigned to you", exact: true })
-          .or(reviewerPage.getByRole("table")),
-      ).toBeVisible();
+      await expectMyWorkRead(reviewerPage);
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
 

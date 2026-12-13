@@ -14,6 +14,7 @@ import {
   settingsTestsPath,
 } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
+import { routeQuietGitHubRegions } from "./support/githubPage";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
 const connectionPath = "**/api/connectors/github";
@@ -50,6 +51,7 @@ const reachable = {
 test.beforeEach(async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
   await routeOperatorSession(page);
+  await routeQuietGitHubRegions(page, () => scope);
 });
 
 test("records one scoped pull request and opens its exact evidence", { tag: "@narrow" }, async ({ page }) => {
@@ -211,7 +213,7 @@ test("omits verification for an unconfigured connector", async ({ page }) => {
     json: { workspaceId: "example", memberId: "operator", configured: false },
   }));
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });
 
@@ -342,6 +344,7 @@ test("hides prior verification when the workspace session changes ahead of the c
     json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
   }));
   await routeRepositories(page, () => ({ ...reportOf([]), workspaceId: access.workspaceId, memberId: access.memberId }));
+  await routeQuietGitHubRegions(page, () => access);
 
   try {
     await page.goto("/?view=github");
@@ -447,17 +450,19 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   await routeInventory(page, operatorAccess, () => []);
   await page.goto("/?view=github");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header).toBeVisible();
   await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
+  // The description is the header text that follows the title and is neither a link, a button nor a menu.
   const headerText = await header.evaluate((element) => {
     const h1 = element.querySelector("h1");
-    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
-    if (!titleRow) return "";
+    if (!h1) return "";
     const lines: string[] = [];
-    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
-      if (text) lines.push(text);
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? "";
+      const following = Boolean(h1.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (text && following && !h1.contains(node) && !node.parentElement?.closest("nav, a, button, [role='menu']")) lines.push(text);
     }
     return lines.join(" ");
   });
@@ -466,7 +471,7 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   expect(headerText).toMatch(/\.$/);
 
   await expect(page.getByRole("link", { name: "Back to evidence" })).toHaveCount(0);
-  const breadcrumb = page.getByRole("navigation", { name: "Connector navigation" });
+  const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
   const connectorsCrumb = breadcrumb.getByRole("link", { name: "Connectors", exact: true });
   await expect(connectorsCrumb).toHaveAttribute("href", "/connectors");
   const precedesHeading = await breadcrumb.evaluate((nav) => {
@@ -475,9 +480,10 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   });
   expect(precedesHeading).toBe(true);
 
-  const notSetUp = page.getByRole("group", { name: "GitHub connection" });
+  const notSetUp = page.getByRole("group", { name: "GitHub" });
   await expectNotSetUp(notSetUp, { isOperator: true });
-  await expect(notSetUp).not.toContainText("GitHub connection");
+  // The page title names the capability, so the block starts with its status and repeats no name.
+  await expect(notSetUp).toHaveText(/^Not connected/);
   const consequence = await notSetUp.getByText(/cannot be tested/i).innerText();
   expect(consequence.trim().split(/[.!?]+/).filter((part) => part.trim().length > 0)).toHaveLength(1);
 
@@ -511,7 +517,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   });
 
   await page.goto("/?view=github");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header.getByRole("button", { name: "Run now" })).toBeVisible();
 
   const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
@@ -522,8 +528,7 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   await expect(connectionFact).toContainText("Verified");
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
   await expect(confirm).toBeVisible();
@@ -551,7 +556,7 @@ test("disables Run tests, Verify connection and Verify repositories while discon
   await page.goto("/?view=github");
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   const repositoriesRegion = page.getByRole("region", { name: "Repositories", exact: true });
   const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
   const verificationRegion = page.getByRole("region", { name: "Connection verification" });
@@ -661,7 +666,7 @@ test("reloads settings tests immediately after selecting the first repository", 
   });
 
   await page.goto("/?view=github");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
   const repositoriesFact = page.locator("dt", { hasText: /^Repositories$/ }).first().locator("xpath=following-sibling::dd[1]");
 
@@ -697,7 +702,8 @@ test("keeps the loaded page and typed capture input with a refresh notice when b
   // Initial load failure renders PageFailure kind="load" with Retry and recovers when Retry succeeds.
   await page.goto("/?view=github");
   const main = page.getByRole("main");
-  const loadAlert = main.getByRole("alert");
+  // The load failure's banner, not the empty live regions the date inputs of Collect date window keep once the page is up.
+  const loadAlert = main.getByRole("alert").filter({ hasText: /\S/ });
   await expect(loadAlert).toBeVisible();
   const loadRetry = main.getByRole("button", { name: "Retry", exact: true });
   await expect(loadRetry).toBeVisible();

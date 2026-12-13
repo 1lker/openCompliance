@@ -2,29 +2,47 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { drainWorkspaceControls } from "../controls/controlChoices";
 import { controlHref } from "../controls/links";
-import { isControlDate } from "../controls/transport";
+import { ControlScopeError, isControlDate, listControlRevisions, type Control } from "../controls/transport";
+import { controlRegisterKeys } from "../controls/useControlRegister";
 import { MemberPerson } from "../people/useMemberPeople";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { Actions, InlineFact, InlineFacts, ItemLines, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import {
+  Actions,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  PageFailure,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+} from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -32,6 +50,7 @@ import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspac
 import { focusFirstInvalid } from "./AcceptanceProposalForm";
 import {
   riskRegisterKeys,
+  useCancelRiskTreatmentItem,
   useCreateRiskTreatmentItem,
   useUpdateRiskTreatmentItem,
 } from "./queries";
@@ -58,6 +77,7 @@ function TreatmentItemDrawer({
   error,
   returnFocusFallbackRef,
   onOwnerAccessError,
+  onControlAccessError,
   onSave,
   onReload,
   onClose,
@@ -69,13 +89,14 @@ function TreatmentItemDrawer({
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onOwnerAccessError: (failure?: ApiError) => void;
+  onControlAccessError: (failure: unknown) => void;
   onSave: (input: RiskTreatmentItemInput) => void;
   onReload: () => void;
   onClose: () => void;
 }) {
   const initialTitle = editing?.title ?? "";
   const initialDescription = editing?.description ?? "";
-  const initialOwner = editing?.ownerActive ? editing.ownerMemberId : "";
+  const initialOwner = editing ? (editing.ownerActive ? editing.ownerMemberId : "") : access.memberId;
   const initialDueOn = editing?.dueOn ?? "";
   const initialStatus: RiskTreatmentItemStatus = editing?.status ?? "open";
   const initialControlId = editing?.controlId ?? "";
@@ -86,7 +107,7 @@ function TreatmentItemDrawer({
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
   const [dueOn, setDueOn] = useState(initialDueOn);
   const [status, setStatus] = useState<RiskTreatmentItemStatus>(initialStatus);
-  const [controlId, setControlId] = useState(initialControlId);
+  const [pickedControl, setPickedControl] = useState<Control | null | undefined>(undefined);
   const [problem, setProblem] = useState<FieldProblem<ItemField> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -97,24 +118,25 @@ function TreatmentItemDrawer({
     if (focusInvalid) focusFirstInvalid(form.current);
   }, [focusInvalid]);
 
-  const controlsQuery = useQuery({
-    queryKey: riskRegisterKeys.controlChoices(access),
-    queryFn: ({ signal }) => drainWorkspaceControls(access, signal),
+  const initialControlQuery = useQuery({
+    queryKey: controlRegisterKeys.peek(access, initialControlId),
+    enabled: Boolean(initialControlId),
+    queryFn: ({ signal }) => listControlRevisions(access, initialControlId, null, withRequestTimeout(signal)),
+    retry: false,
   });
 
-  const controlOptions = useMemo(() => {
-    const map = new Map<string, { value: string; label: string }>();
-    for (const control of controlsQuery.data ?? []) {
-      map.set(control.id, { value: control.id, label: control.title });
+  useEffect(() => {
+    if (initialControlQuery.error instanceof ControlScopeError || isAuthError(initialControlQuery.error)) {
+      onControlAccessError(initialControlQuery.error);
     }
-    if (editing?.controlId && !map.has(editing.controlId)) {
-      map.set(editing.controlId, {
-        value: editing.controlId,
-        label: editing.controlTitle ?? "Unavailable control",
-      });
-    }
-    return [...map.values()];
-  }, [controlsQuery.data, editing?.controlId, editing?.controlTitle]);
+  }, [initialControlQuery.error, onControlAccessError]);
+
+  const fallbackInitialControl: NamedControl | null = editing?.controlId && editing.controlTitle
+    ? { id: editing.controlId, title: editing.controlTitle }
+    : null;
+  const resolvedInitialControl: NamedControl | null = initialControlQuery.data?.revisions[0] ?? fallbackInitialControl;
+  const pickerValue: NamedControl | null = pickedControl !== undefined ? pickedControl : resolvedInitialControl;
+  const controlId = pickedControl !== undefined ? (pickedControl?.id ?? "") : initialControlId;
 
   function clearProblem(field: ItemField) {
     setProblem((current) => (current?.field === field ? null : current));
@@ -124,8 +146,10 @@ function TreatmentItemDrawer({
     if (locked) return;
     const trimmedTitle = trimProgramText(title);
     const trimmedDescription = trimProgramText(description);
-    const currentOwner = editing?.ownerActive && editing.ownerMemberId === ownerMemberId;
-    const validOwner = currentOwner || owners.has(ownerMemberId);
+    const keptDefaultOwner = editing
+      ? editing.ownerActive && editing.ownerMemberId === ownerMemberId
+      : ownerMemberId === access.memberId;
+    const validOwner = keptDefaultOwner || owners.has(ownerMemberId);
 
     if (!trimmedTitle || trimmedTitle.includes("\0") || codePointLength(trimmedTitle) > TITLE_MAX) {
       setProblem({ field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` });
@@ -246,13 +270,12 @@ function TreatmentItemDrawer({
         }}
         isDisabled={locked}
       />
-      <Selector
+      <ControlPicker
+        access={access}
         label="Linked control"
-        placeholder={controlsQuery.isPending ? "Loading controls…" : "No linked control"}
-        options={controlOptions}
-        value={controlId || null}
-        onChange={(value) => setControlId(value ?? "")}
-        hasClear
+        value={pickerValue}
+        onChange={(control) => setPickedControl(control)}
+        onAccessError={onControlAccessError}
         isOptional
         isDisabled={locked}
       />
@@ -262,29 +285,36 @@ function TreatmentItemDrawer({
 
 /**
  * Risk treatment plan items region on the full risk record page (ISO/IEC 27001:2022 6.1.3 / 8.3).
- * Uses `RegisterTable kind="records"` with `narrowColumns`, `Person`, `DueText`, `LifecycleText`,
- * and a `FormDrawer` with optimistic concurrency (`expectedRevision`) on edit.
+ * Renders EmptyState directly when no active items exist, uses searchable ControlPicker in the drawer,
+ * supports cancelling items with an audit trail in Cancelled items, and opens linked controls in a peek.
  */
 export default function TreatmentItemsSection({
   access,
   risk,
   onAccessError,
+  onPeekControl,
 }: {
   access: WorkspaceAccess;
   risk: Risk;
   onAccessError: (failure: unknown) => void;
+  onPeekControl?: (controlId: string) => void;
 }) {
-  const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const queryClient = useQueryClient();
+  const isClosed = Boolean(risk.closure);
+  const canManage = meets(access, MANAGE_CONTROL_REQUIRES) && !isClosed;
   const canOpenControls = !lacksViewCapability(access, "controls");
   const toast = useActionToast();
   const [drawerState, setDrawerState] = useState<{ open: true; editing: RiskTreatmentItem | null } | { open: false }>({
     open: false,
   });
+  const [cancelling, setCancelling] = useState<RiskTreatmentItem | null>(null);
+  const [cancelError, setCancelError] = useState("");
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [formError, setFormError] = useState("");
   const pending = useRef(false);
   const createRequests = useRef(new Map<string, string>());
+  const cancelRequests = useRef(new Map<string, string>());
   const controllerRef = useRef<AbortController | null>(null);
   const headingFallbackRef = useRef<HTMLElement | null>(null);
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
@@ -308,13 +338,22 @@ export default function TreatmentItemsSection({
     getNextPageParam: (page) => page.nextAfter,
   });
 
+  useEffect(() => {
+    if (query.error && isScopeFailure(query.error)) {
+      onAccessError(query.error);
+    }
+  }, [onAccessError, query.error]);
+
   const createMutation = useCreateRiskTreatmentItem(access, risk.id);
   const updateMutation = useUpdateRiskTreatmentItem(access, risk.id);
+  const cancelMutation = useCancelRiskTreatmentItem(access, risk.id);
 
   const items = useMemo(
     () => query.data?.pages.flatMap((page) => page.items) ?? [],
     [query.data],
   );
+  const activeItems = useMemo(() => items.filter((item) => !item.cancelledAt), [items]);
+  const cancelledItems = useMemo(() => items.filter((item) => Boolean(item.cancelledAt)), [items]);
 
   function openNew() {
     setFormError("");
@@ -372,16 +411,76 @@ export default function TreatmentItemsSection({
       }
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
       if (isAuthError(failure)) return;
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
         setConflict(true);
         setFormError("Load the latest treatment items before saving your changes.");
+      } else if (code === "risk_closed") {
+        setFormError("This risk is closed. Reopen it before changing treatment items.");
+      } else if (code === "item_already_cancelled") {
+        setFormError("This treatment item was already cancelled.");
       } else if (code === "request_id_reused") {
         if (key) createRequests.current.delete(key);
         setFormError("This request conflicted with an earlier treatment item. Try saving again.");
       } else {
         setFormError("Could not save the treatment item. Try again.");
+      }
+    } finally {
+      pending.current = false;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function confirmCancel(item: RiskTreatmentItem) {
+    if (!canManage || pending.current) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    pending.current = true;
+    setBusy(true);
+    setCancelError("");
+    const requestKey = `${item.id}:${item.revision}`;
+    const requestId = cancelRequests.current.get(requestKey) ?? createRequestId();
+    cancelRequests.current.set(requestKey, requestId);
+    try {
+      await cancelMutation.mutateAsync({
+        itemId: item.id,
+        expectedRevision: item.revision,
+        requestId,
+        signal: withRequestTimeout(controller.signal),
+      });
+      if (controller.signal.aborted) return;
+      cancelRequests.current.delete(requestKey);
+      setCancelling(null);
+      toast.done("Treatment item cancelled.");
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
+      if (isAuthError(failure)) return;
+      const code = apiErrorCode(failure);
+      if (code === "item_already_cancelled") {
+        cancelRequests.current.delete(requestKey);
+        setCancelling(null);
+        void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
+        toast.done("Treatment item was already cancelled.");
+      } else if (code === "revision_changed") {
+        cancelRequests.current.delete(requestKey);
+        void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
+        setCancelError("This treatment item changed since you opened it. Close this dialog to review the latest state before cancelling.");
+      } else if (code === "risk_closed") {
+        setCancelError("This risk is closed. Reopen it before cancelling treatment items.");
+      } else if (code === "request_id_reused") {
+        cancelRequests.current.delete(requestKey);
+        setCancelError("This request conflicted with an earlier cancellation. Try again.");
+      } else {
+        setCancelError("Could not cancel this treatment item. Try again.");
       }
     } finally {
       pending.current = false;
@@ -398,12 +497,16 @@ export default function TreatmentItemsSection({
       const result = await query.refetch({ throwOnError: true });
       const refreshed = result.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === targetId);
       setConflict(false);
-      if (refreshed) {
+      if (refreshed && !refreshed.cancelledAt) {
         setDrawerState({ open: true, editing: refreshed });
       } else {
         setDrawerState({ open: false });
       }
     } catch (failure: unknown) {
+      if (failure instanceof ControlScopeError) {
+        onAccessError(failure);
+        return;
+      }
       if (isAuthError(failure)) return;
       setFormError("Could not reload the latest treatment items. Try again.");
     } finally {
@@ -411,14 +514,53 @@ export default function TreatmentItemsSection({
     }
   }
 
+  function renderControlLink(item: RiskTreatmentItem) {
+    if (!item.controlId) return <Text color="secondary">None</Text>;
+    const title = item.controlTitle ?? "Control";
+    if (!canOpenControls) return <Text>{title}</Text>;
+    return (
+      <Link
+        href={controlHref(item.controlId)}
+        onClick={onPeekControl ? (event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          onPeekControl(item.controlId!);
+        } : undefined}
+      >
+        {title}
+      </Link>
+    );
+  }
+
+  function renderItemMenu(item: RiskTreatmentItem) {
+    return (
+      <MoreMenu
+        label={`More actions for ${item.title}`}
+        alignment="end"
+        isDisabled={busy}
+        items={[
+          { label: "Edit", onClick: () => openEdit(item) },
+          {
+            label: "Cancel item",
+            variant: "destructive",
+            onClick: () => {
+              setCancelError("");
+              setCancelling(item);
+            },
+          },
+        ]}
+      />
+    );
+  }
+
   const columns: TableColumn<RiskTreatmentItem>[] = [
     {
       key: "title",
       header: "Action",
-      width: proportional(2.4, { minWidth: 0 }),
+      width: proportional(2.5, { minWidth: 160 }),
       renderCell: (item) => (
         <TightStack>
-          <Text weight="semibold">{item.title}</Text>
+          <Text>{item.title}</Text>
           {item.description && <Text color="secondary">{item.description}</Text>}
         </TightStack>
       ),
@@ -426,13 +568,13 @@ export default function TreatmentItemsSection({
     {
       key: "owner",
       header: "Owner",
-      width: proportional(1.5, { minWidth: 0 }),
+      width: proportional(1.3, { minWidth: 112 }),
       renderCell: (item) => <MemberPerson person={item.owner} operator={item.ownerActive} inline />,
     },
     {
       key: "dueOn",
       header: "Due date",
-      width: proportional(1.4, { minWidth: 0 }),
+      width: pixel(168),
       renderCell: (item) => (
         <DueText
           date={item.dueOn}
@@ -443,42 +585,21 @@ export default function TreatmentItemsSection({
     {
       key: "status",
       header: "Status",
-      width: pixel(120),
+      width: pixel(112),
       renderCell: (item) => <LifecycleText kind="treatment_item" state={item.status} />,
     },
     {
       key: "control",
       header: "Linked control",
-      width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (item) => item.controlId ? (
-        canOpenControls ? (
-          <Link href={controlHref(item.controlId)} hasUnderline>
-            {item.controlTitle ?? "Control"}
-          </Link>
-        ) : (
-          <Text>{item.controlTitle ?? "Control"}</Text>
-        )
-      ) : (
-        <Text color="secondary">None</Text>
-      ),
+      width: proportional(1.8, { minWidth: 148 }),
+      renderCell: renderControlLink,
     },
     ...(canManage ? [{
       key: "actions",
-      header: "Actions",
-      width: pixel(96),
+      header: "",
+      width: pixel(48),
       align: "end" as const,
-      renderCell: (item: RiskTreatmentItem) => (
-        <Button
-          label="Edit"
-          aria-label={`Edit ${item.title}`}
-          variant="ghost"
-          isDisabled={busy}
-          onClick={(event) => {
-            event.currentTarget.focus();
-            openEdit(item);
-          }}
-        />
-      ),
+      renderCell: renderItemMenu,
     }] : []),
   ];
 
@@ -513,7 +634,14 @@ export default function TreatmentItemsSection({
               {item.description && item.controlId ? " · " : null}
               {item.controlId && (
                 canOpenControls ? (
-                  <Link href={controlHref(item.controlId)} hasUnderline>
+                  <Link
+                    href={controlHref(item.controlId)}
+                    onClick={onPeekControl ? (event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      onPeekControl(item.controlId!);
+                    } : undefined}
+                  >
                     {item.controlTitle ?? "Control"}
                   </Link>
                 ) : (
@@ -527,28 +655,17 @@ export default function TreatmentItemsSection({
     },
     ...(canManage ? [{
       key: "actions",
-      header: "Actions",
-      width: pixel(104),
+      header: "",
+      width: pixel(48),
       align: "end" as const,
-      renderCell: (item: RiskTreatmentItem) => (
-        <Button
-          label="Edit"
-          aria-label={`Edit ${item.title}`}
-          variant="ghost"
-          isDisabled={busy}
-          onClick={(event) => {
-            event.currentTarget.focus();
-            openEdit(item);
-          }}
-        />
-      ),
+      renderCell: renderItemMenu,
     }] : []),
   ];
 
   const addAction = canManage ? (
     <Button
       label="Add treatment item"
-      variant="secondary"
+      variant="ghost"
       isDisabled={busy || drawerState.open}
       onClick={(event) => {
         event.currentTarget.focus();
@@ -558,71 +675,110 @@ export default function TreatmentItemsSection({
   ) : undefined;
 
   return (
-    <Region
-      title="Treatment plan items"
-      headingId="risk-treatment-items-heading"
-      isFocusTarget
-      meta={query.data ? String(items.length) : undefined}
-      description="Actionable treatment tasks with owner, due date and completion status."
-      actions={addAction}
-    >
-      {query.isPending && !query.data ? (
-        <RegionSkeleton label="Loading treatment plan items" rows={2} />
-      ) : query.isError && !query.data ? (
-        <PageFailure
-          kind="load"
-          title="Could not load treatment plan items."
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
-        <>
+    <>
+      <Region
+        title="Treatment plan items"
+        headingId="risk-treatment-items-heading"
+        isFocusTarget
+        meta={query.data ? String(activeItems.length) : undefined}
+        actions={addAction}
+      >
+        {query.isPending && !query.data ? (
+          <RegionSkeleton label="Loading treatment plan items" rows={2} />
+        ) : query.isError && !query.data ? (
+          <PageFailure
+            kind="load"
+            title="Could not load treatment plan items."
+            onRetry={() => void query.refetch()}
+          />
+        ) : activeItems.length === 0 ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No treatment plan items yet"
+            description={canManage
+              ? "Add a treatment item to assign an owner, due date and target control for this risk."
+              : "No treatment plan items have been recorded for this risk."}
+          />
+        ) : (
           <RegisterTable<RiskTreatmentItem>
             kind="records"
             aria-labelledby="risk-treatment-items-heading"
-            data={items}
+            data={activeItems}
             idKey="id"
             columns={columns}
             narrowColumns={narrowColumns}
-            emptyState={(
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No treatment plan items yet"
-                description={canManage
-                  ? "Add a treatment item to assign an owner, due date and target control for this risk."
-                  : "No treatment plan items have been recorded for this risk."}
-              />
-            )}
-          />
-          {query.hasNextPage && (
-            <Actions stretchBelow="narrow">
-              <Button
-                label="Load more treatment items"
-                variant="secondary"
-                isLoading={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              />
-            </Actions>
-          )}
-        </>
-      )}
-      <OverlayPresence value={drawerState.open ? drawerState : null}>
-        {(activeDrawer) => (
-          <TreatmentItemDrawer
-            key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
-            access={access}
-            editing={activeDrawer.editing}
-            busy={busy}
-            conflict={conflict}
-            error={formError}
-            returnFocusFallbackRef={headingFallbackRef}
-            onOwnerAccessError={(failure) => onAccessError(failure)}
-            onSave={(input) => void saveItem(input)}
-            onReload={() => void reloadStale()}
-            onClose={closeDrawer}
           />
         )}
-      </OverlayPresence>
-    </Region>
+        {query.hasNextPage && (
+          <Actions stretchBelow="narrow">
+            <Button
+              label="Load more treatment items"
+              variant="secondary"
+              isLoading={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            />
+          </Actions>
+        )}
+        <OverlayPresence value={drawerState.open ? drawerState : null}>
+          {(activeDrawer) => (
+            <TreatmentItemDrawer
+              key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
+              access={access}
+              editing={activeDrawer.editing}
+              busy={busy}
+              conflict={conflict}
+              error={formError}
+              returnFocusFallbackRef={headingFallbackRef}
+              onOwnerAccessError={(failure) => onAccessError(failure)}
+              onControlAccessError={onAccessError}
+              onSave={(input) => void saveItem(input)}
+              onReload={() => void reloadStale()}
+              onClose={closeDrawer}
+            />
+          )}
+        </OverlayPresence>
+        <OverlayPresence value={canManage ? cancelling : null}>
+          {(activeCancelling) => (
+            <ConfirmDialog
+              isOpen
+              onClose={() => { if (!busy) { setCancelling(null); setCancelError(""); } }}
+              title={`Cancel ${activeCancelling.title}?`}
+              description="This treatment item is removed from active tracking and overdue counts. The cancelled item stays recorded below."
+              error={cancelError || undefined}
+              actionLabel={cancelError ? "Retry cancellation" : "Cancel item"}
+              cancelLabel="Keep item"
+              isBusy={busy}
+              returnFocusFallbackRef={headingFallbackRef}
+              onConfirm={() => void confirmCancel(activeCancelling)}
+            />
+          )}
+        </OverlayPresence>
+      </Region>
+
+      {cancelledItems.length > 0 && (
+        <Region title="Cancelled items" level={3} meta={String(cancelledItems.length)}>
+          <Rows aria-label="Cancelled treatment items">
+            {cancelledItems.map((item) => (
+              <ListItem
+                key={item.id}
+                label={item.title}
+                description={(
+                  <InlineFacts>
+                    <InlineFact>
+                      Owner {personInSentence(item.owner ?? item.ownerMemberId, item.ownerActive)}
+                    </InlineFact>
+                    <InlineFact>
+                      Cancelled by {personInSentence(item.cancelledBy ?? item.cancelledByMemberId ?? "")}{" "}
+                      {item.cancelledAt && <DateText value={item.cancelledAt} withTime />}
+                    </InlineFact>
+                  </InlineFacts>
+                )}
+              />
+            ))}
+          </Rows>
+        </Region>
+      )}
+    </>
   );
 }

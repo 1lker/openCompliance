@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { useAuditorReview } from "../auditor-review/useAuditorReview";
@@ -7,6 +7,7 @@ import { useCheckDraft } from "../check-drafts/useCheckDraft";
 import { useConnectorRemediation } from "../connector-remediation/useConnectorRemediation";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import { RetentionScopeError } from "../evidence-retention/transport";
+import type { RecordRetentionStatusResponse, RetentionBlocker } from "../evidence-retention/types";
 import { useCheckRemediation } from "../remediation/useCheckRemediation";
 import type { ApiError } from "../shared/apiError";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -33,6 +34,8 @@ const NOOP = () => undefined;
 export function useCheckDetailData({
   check,
   checks,
+  retentionDueAt,
+  retentionHolders,
   access,
   confirmedReview404,
   onEvidenceSynced,
@@ -41,6 +44,10 @@ export function useCheckDetailData({
 }: {
   check?: Check;
   checks: readonly CheckSummary[];
+  /** The opened check's scheduled deletion date, read with its detail. */
+  retentionDueAt?: string | null;
+  /** The opened check's active holders, read with its detail; with them the check needs no retention read of its own. */
+  retentionHolders?: RetentionBlocker[];
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   onEvidenceSynced?: (evidence: Check) => void;
@@ -61,15 +68,22 @@ export function useCheckDetailData({
     && onAccessChange
     && check.status === "insufficient_evidence",
   );
-  const showConnectorRemediation = Boolean(
+  const isConnectorRemediationOperator = Boolean(
     check
     && access?.role === "operator"
     && reachesSection(access, "remediationTasks")
     && onAccessChange
     && check.status === "failed"
-    && check.source
-    && check.source.provider !== "github",
+    && check.source,
   );
+  const isGithubRemediationReviewer = Boolean(
+    check
+    && access?.role === "reviewer"
+    && onAccessChange
+    && check.status === "failed"
+    && check.source?.provider === "github",
+  );
+  const showConnectorRemediation = isConnectorRemediationOperator || isGithubRemediationReviewer;
   const showGithubRemediation = Boolean(
     check
     && canReviewCheck
@@ -79,7 +93,7 @@ export function useCheckDetailData({
     && (access.role !== "operator"
       || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
     && !check.selfReported
-    && (!check.source || check.source.provider === "github"),
+    && !check.source,
   );
   const showAuditorReview = Boolean(
     check
@@ -90,11 +104,26 @@ export function useCheckDetailData({
     && onReviewNotFound,
   );
 
+  const checkId = check?.id;
+  const readStatus = useMemo<RecordRetentionStatusResponse | undefined>(
+    () => (access && checkId && retentionHolders
+      ? {
+        access,
+        evidenceClass: "connector_receipts",
+        recordId: checkId,
+        retentionDueAt: retentionDueAt ?? null,
+        tombstonedAt: null,
+        blockers: retentionHolders,
+      }
+      : undefined),
+    [access, checkId, retentionDueAt, retentionHolders],
+  );
   const recordStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
     "connector_receipts",
     canReadRetention && check ? check.id : null,
     onAccessChange,
+    readStatus,
   );
 
   const resetDraftsRef = useRef<(() => void) | undefined>(undefined);
@@ -155,7 +184,7 @@ export function useCheckDetailData({
     access: access ?? IDLE_ACCESS,
     checkId: check?.id ?? "",
     onAccessChange: onAccessChange ?? NOOP,
-    enabled: showConnectorRemediation,
+    enabled: isConnectorRemediationOperator,
   });
 
   const githubRemediation = useCheckRemediation({
@@ -171,7 +200,7 @@ export function useCheckDetailData({
     || (showAuditorReview && review.state.kind === "loading")
     || (redactionsEnabled && redactions.isPending && redactions.data === undefined)
     || (showFollowUpDraft && draft.load.kind === "loading")
-    || (showConnectorRemediation && connectorRemediation.state.phase === "loading")
+    || (isConnectorRemediationOperator && connectorRemediation.state.phase === "loading")
     || (showGithubRemediation && access?.role === "operator" && githubRemediation.state.kind === "loading")
   );
 

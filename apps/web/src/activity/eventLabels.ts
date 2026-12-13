@@ -28,6 +28,9 @@ import {
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
+  riskLifecycleEventLabels,
+  riskRevisionEventLabels,
+  riskTreatmentItemCancelled,
   scopeFirstDayCorrected,
   statementExported,
   type ActivityEvent,
@@ -41,6 +44,8 @@ const labels = new Map<string, string>([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
+  ...riskLifecycleEventLabels,
+  ...riskRevisionEventLabels,
   ...policyEventLabels,
   ...auditPolicyEventLabels,
   ...documentEventLabels,
@@ -92,6 +97,7 @@ const labels = new Map<string, string>([
   ["risk_method_updated", "Risk assessment method updated"],
   ["risk_treatment_item_created", "Risk treatment plan item added"],
   ["risk_treatment_item_updated", "Risk treatment plan item updated"],
+  [riskTreatmentItemCancelled, "Risk treatment plan item cancelled"],
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
@@ -116,11 +122,13 @@ const labels = new Map<string, string>([
   ["connector_disconnected", "Connector disconnected"],
   ["connector_reconnected", "Connector reconnected"],
   ["email_domain_added", "Email domain added"],
+  ["email_domain_updated", "Email domain updated"],
   ["email_domain_removed", "Email domain removed"],
   ["email_domain_schedule_changed", "Email domain schedule updated"],
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
+  ["github_remediation_migrated", "GitHub remediation moved to connector remediation"],
   ["github_repository_out_of_scope", "GitHub repository marked out of scope"],
   ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
@@ -230,7 +238,7 @@ const labels = new Map<string, string>([
   ["retention_run_completed", "Evidence retention run completed"],
   ["legal_hold_placed", "Legal hold placed"],
   ["legal_hold_released", "Legal hold released"],
-  ["evidence_redacted", "Redacted derivative created"],
+  ["evidence_redacted", "Redacted copy created"],
   ["audit_export_restriction_updated", "Audit export restrictions updated"],
   ["audit_record_withdrawn", "Shared audit record withdrawn"],
   ["audit_record_access_denied", "Audit record access refused"],
@@ -242,6 +250,7 @@ const labels = new Map<string, string>([
   ["installation_identity_confirmed", "Installation identity confirmed"],
   ["restore_drill_recorded", "Restore drill recorded"],
   ["trust_center_document_published", "Trust Center document published"],
+  ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["dsr_created", "Data subject request created"],
@@ -514,6 +523,12 @@ export type NamedTarget = {
   link?: ActivityRecordLink | null;
 };
 
+const trustCenterChangedFieldLabels = {
+  title: "public title",
+  summary: "public summary",
+  version: "version",
+} as const;
+
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
@@ -630,6 +645,17 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       label: "Trust Center",
       value: "Trust Center",
       link: recordLinkFor("trust_center", null, event),
+    });
+  }
+  if (event.trustCenterDocumentUpdate !== null) {
+    const { changedFields, previousDocumentVersion } = event.trustCenterDocumentUpdate;
+    const changed = changedFields.map((field) => trustCenterChangedFieldLabels[field]).join(", ");
+    named.push({
+      label: "Updated",
+      value: previousDocumentVersion !== null
+        ? `${changed} (from version ${previousDocumentVersion})`
+        : changed,
+      supporting: true,
     });
   }
   if (event.statementTitle !== null) {

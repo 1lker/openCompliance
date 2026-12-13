@@ -104,10 +104,12 @@ fn check_rule(check: &str) -> String {
 
 /// SQL: the numeric GitHub repository ID a check of workspace `$1` was recorded against, or NULL
 /// when its connector record names the repository only by its slug or there is no record.
+/// Supports both legacy `<repo_id>` and PR-scoped `<repo_id>#<number>` target IDs.
 fn github_repository_id(check: &str) -> String {
     format!(
-        "(SELECT record.target_id FROM connector_check_records record
-          WHERE (record.workspace_id,record.check_id)=($1,{check}) AND record.target_id ~ '^[0-9]+$')"
+        "(SELECT split_part(record.target_id, '#', 1) FROM connector_check_records record
+          WHERE (record.workspace_id,record.check_id)=($1,{check})
+            AND split_part(record.target_id, '#', 1) ~ '^[0-9]+$')"
     )
 }
 
@@ -116,10 +118,10 @@ fn github_repository_id(check: &str) -> String {
 /// has the check as evidence when a check of the same subject is pinned to it, when its automated
 /// test is the check's rule, or when one of its active evidence items is provided by that rule. A
 /// pinned check has the same subject when it is the check itself or another run of the same
-/// connector rule and target (`connector_check_subject`, GitHub's rules included), so a GitHub
-/// change check matches the other change checks of its repository by GitHub's repository ID; a
-/// capture recorded without that ID is matched by its repository slug instead. An approver who
-/// owns such a control is not independent of an exception to the check.
+/// connector rule and target (`connector_check_subject`), or for `github.change-approval` another
+/// pull request in the same repository matched by GitHub's numeric repository ID (falling back to
+/// the repository slug when a capture was recorded without that ID). An approver who owns such a
+/// control is not independent of an exception to the check.
 pub fn owns_control(member: &str, check: &str, compensating: &str) -> String {
     let rule = check_rule(check);
     let linked_rule = check_rule("link.check_id");
@@ -135,11 +137,12 @@ pub fn owns_control(member: &str, check: &str, compensating: &str) -> String {
                           AND (link.check_id={check}
                                OR connector_check_subject($1,link.check_id)=connector_check_subject($1,{check})
                                OR ({linked_rule}='{github}' AND {rule}='{github}'
-                                   AND ({linked_id} IS NULL OR {checked_id} IS NULL)
-                                   AND (SELECT linked.repository FROM checks linked
-                                        WHERE (linked.workspace_id,linked.id)=($1,link.check_id))
-                                     =(SELECT checked.repository FROM checks checked
-                                        WHERE (checked.workspace_id,checked.id)=($1,{check}))))
+                                   AND (({linked_id} IS NOT NULL AND {linked_id}={checked_id})
+                                        OR (({linked_id} IS NULL OR {checked_id} IS NULL)
+                                            AND (SELECT linked.repository FROM checks linked
+                                                 WHERE (linked.workspace_id,linked.id)=($1,link.check_id))
+                                              =(SELECT checked.repository FROM checks checked
+                                                 WHERE (checked.workspace_id,checked.id)=($1,{check}))))))
                     )
                     OR EXISTS (
                         SELECT 1 FROM control_evidence_items item
@@ -307,7 +310,8 @@ pub(super) async fn awaits_decision(
     }
 }
 
-/// The newest exception of the subject of the check `id`, whichever run it was recorded on.
+/// The newest non-withdrawn exception of the subject of the check `id`, whichever run it was
+/// recorded on.
 pub(super) async fn newest_of_subject(
     connection: &mut PgConnection,
     member: &Member,
@@ -317,7 +321,7 @@ pub(super) async fn newest_of_subject(
         "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
-         WHERE p.workspace_id=$1 AND {}
+         WHERE p.workspace_id=$1 AND p.withdrawn_at IS NULL AND {}
          ORDER BY p.id DESC LIMIT 1",
         of_subject("$2")
     ))
@@ -354,7 +358,9 @@ pub(super) async fn risk_available(
 
 /// The exception recorded on the exact check revision `digest`, with its proposer and, once
 /// decided, its decision, approver and single-operator mark: what an audit engagement shows and
-/// its signed handoff carries for a selected check revision.
+/// its signed handoff carries for a selected check revision. Non-withdrawn proposals take
+/// precedence over withdrawn ones so withdrawing a renewal never hides an earlier active or
+/// decided exception on the same revision.
 pub async fn on_revision(
     connection: &mut PgConnection,
     workspace: &str,
@@ -362,7 +368,7 @@ pub async fn on_revision(
     digest: &str,
 ) -> Result<Option<CheckException>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
     ))
     .bind(workspace)
     .bind(check)
@@ -378,7 +384,7 @@ pub(super) async fn by_revision(
     digest: &str,
 ) -> Result<Option<CheckException>, AppError> {
     sqlx::query_as(&format!(
-        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
     ))
     .bind(&member.workspace_id)
     .bind(id)

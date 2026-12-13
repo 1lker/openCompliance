@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -27,19 +26,17 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { DividerRows, ItemLines, MachineText, Region } from "../ui/layout";
+import { EmptyState, ListRow, MachineText, Region, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { WrittenText } from "../ui/WrittenText";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "recent-activity-heading";
-/** DESIGN.md pattern 4: Home shows five recent activity sentences and `View all`. */
-const RECENT_ACTIVITY_LIMIT = 5;
 
 const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   control: "controls",
@@ -90,7 +87,7 @@ function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
     const raw = window.localStorage.getItem(activityRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return parsed <= RECENT_ACTIVITY_LIMIT ? parsed : undefined;
+    return parsed <= HOME_PREVIEW_LIMIT ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -98,7 +95,7 @@ function rememberedActivityRows(access: WorkspaceAccess): number | undefined {
 
 function rememberActivityRows(access: WorkspaceAccess, count: number) {
   try {
-    window.localStorage.setItem(activityRowsKey(access), String(Math.min(RECENT_ACTIVITY_LIMIT, count)));
+    window.localStorage.setItem(activityRowsKey(access), String(Math.min(HOME_PREVIEW_LIMIT, count)));
   } catch {
     // Without storage, Home reserves the default five skeleton rows.
   }
@@ -114,7 +111,7 @@ function resolvePersonName(
 
 function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
   if (target.link && canOpenTarget(access, target.link.recordType)) {
-    return <Link href={target.link.href} hasUnderline><bdi>{target.value}</bdi></Link>;
+    return <Link href={target.link.href} color="inherit"><bdi>{target.value}</bdi></Link>;
   }
   return <bdi>{target.value}</bdi>;
 }
@@ -190,6 +187,7 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   check_exception_proposed: { withTarget: "proposed a check exception for", withoutTarget: "proposed a check exception" },
   check_exception_approved: { withTarget: "approved a check exception for", withoutTarget: "approved a check exception" },
   check_exception_rejected: { withTarget: "rejected a check exception for", withoutTarget: "rejected a check exception" },
+  check_exception_withdrawn: { withTarget: "withdrew a check exception for", withoutTarget: "withdrew a check exception" },
   check_exception_retest_linked: {
     withTarget: "linked a verified retest for",
     withoutTarget: "linked a verified exception retest",
@@ -197,6 +195,13 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   risk_acceptance_proposed: { withTarget: "proposed a risk acceptance for", withoutTarget: "proposed a risk acceptance" },
   risk_acceptance_approved: { withTarget: "approved a risk acceptance for", withoutTarget: "approved a risk acceptance" },
   risk_acceptance_rejected: { withTarget: "rejected a risk acceptance for", withoutTarget: "rejected a risk acceptance" },
+  risk_acceptance_withdrawn: { withTarget: "withdrew a risk acceptance for", withoutTarget: "withdrew a risk acceptance" },
+  risk_closed: { withTarget: "closed", withoutTarget: "closed a risk" },
+  risk_reopened: { withTarget: "reopened", withoutTarget: "reopened a risk" },
+  risk_treatment_item_cancelled: {
+    withTarget: "cancelled a treatment plan item on",
+    withoutTarget: "cancelled a risk treatment plan item",
+  },
   document_uploaded: { withTarget: "uploaded", withoutTarget: "uploaded a document" },
   document_downloaded: { withTarget: "downloaded", withoutTarget: "downloaded a document" },
   document_access_denied: { withTarget: "was refused access to", withoutTarget: "was refused document access" },
@@ -242,6 +247,10 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   github_remediation_verified: {
     withTarget: "verified a GitHub remediation for",
     withoutTarget: "verified a GitHub remediation",
+  },
+  github_remediation_migrated: {
+    withTarget: "moved a GitHub remediation to connector remediation for",
+    withoutTarget: "moved a GitHub remediation to connector remediation",
   },
   sign_in_throttled: {
     withTarget: "triggered sign-in throttling",
@@ -297,7 +306,7 @@ function ActivitySentence({
   if (event.kind === "test_setting_changed" && event.testTitle !== null) {
     const link = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
     const testNode = link && canOpenTarget(access, "test")
-      ? <Link href={link.href} hasUnderline><bdi>{event.testTitle}</bdi></Link>
+      ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
       : <bdi>{event.testTitle}</bdi>;
     return <>{actorNode} updated test settings for {testNode}</>;
   }
@@ -346,6 +355,32 @@ function ActivitySentence({
   return <>{actorNode} {fallback}</>;
 }
 
+/** The UTC day of a recorded moment ("2026-12-12"), the key of its day group. */
+function utcDay(value: string): string {
+  return new Date(value).toISOString().slice(0, 10);
+}
+
+/** Events in their order, grouped by the UTC day they were recorded on. */
+function byDay(events: ActivityEvent[]): Array<{ key: string; events: ActivityEvent[] }> {
+  const days: Array<{ key: string; events: ActivityEvent[] }> = [];
+  for (const event of events) {
+    const key = utcDay(event.recordedAt);
+    const last = days.at(-1);
+    if (last && last.key === key) last.events.push(event);
+    else days.push({ key, events: [event] });
+  }
+  return days;
+}
+
+/** "Today", "Yesterday" or the date, by the UTC calendar the times are written in. */
+function dayLabel(day: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  if (day === today) return "Today";
+  if (day === yesterday) return "Yesterday";
+  return formatDate(day);
+}
+
 /**
  * Five recent workspace activity sentences on Operator Home (DESIGN.md pattern 4), each starting
  * with the actor's display name, with `View all` linking to Activity. Shares the Activity query
@@ -384,7 +419,7 @@ export default function HomeRecentActivity({
 
   useHomeRead("activity", { failed, hasResult: Boolean(data), retry });
 
-  const recentCount = data ? Math.min(RECENT_ACTIVITY_LIMIT, data.events.length) : undefined;
+  const recentCount = data ? Math.min(HOME_PREVIEW_LIMIT, data.events.length) : undefined;
   useEffect(() => {
     if (recentCount !== undefined) rememberActivityRows(access, recentCount);
   }, [access, recentCount]);
@@ -392,8 +427,7 @@ export default function HomeRecentActivity({
   if (withdrawn) return null;
 
   const remembered = rememberedActivityRows(access);
-  const skeletonRows = remembered === 0 ? 3 : (remembered ?? RECENT_ACTIVITY_LIMIT);
-  const recent = data ? data.events.slice(0, RECENT_ACTIVITY_LIMIT) : [];
+  const recent = data ? data.events.slice(0, HOME_PREVIEW_LIMIT) : [];
   const roster = new Map<string, string>(
     rosterState.kind === "ready" && rosterState.roster.workspaceId === access.workspaceId
       ? rosterState.roster.members.map((member) => [member.memberId, member.displayName])
@@ -405,39 +439,40 @@ export default function HomeRecentActivity({
       title="Recent activity"
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={<Link href={views.activity.href} hasUnderline>View all</Link>}
+      actions={<Link href={views.activity.href} color="secondary">View all</Link>}
     >
       {!data ? (
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <RegionSkeleton as="ul" label="Loading recent activity" rows={skeletonRows} />
+          remembered === 0 ? (
+            <RegionSkeleton as="ul" label="Loading recent activity" rows={3} />
+          ) : (
+            <DividerRowsSkeleton kind="log" label="Loading recent activity" rows={remembered ?? HOME_PREVIEW_LIMIT} />
+          )
         )
       ) : recent.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No recent activity yet"
-          description="Workspace changes appear here."
-        />
+        <EmptyState variant="first-use" placement="region">No recent activity yet.</EmptyState>
       ) : (
-        <DividerRows as="ul" kind="log" aria-labelledby={HEADING_ID}>
-          {recent.map((event) => (
-            <ItemLines
-              key={event.id}
-              lead={(
-                <WrittenText>
-                  <ActivitySentence event={event} access={access} roster={roster} />
-                </WrittenText>
-              )}
-              supporting={(
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  <DateText value={event.recordedAt} withTime />
-                </Text>
-              )}
-            />
+        <RowGroups>
+          {byDay(recent).map((day) => (
+            <RowGroup key={day.key} label={dayLabel(day.key)}>
+              <Rows aria-label={dayLabel(day.key)}>
+                {day.events.map((event) => (
+                  <ListRow
+                    key={event.id}
+                    title={<Text><ActivitySentence event={event} access={access} roster={roster} /></Text>}
+                    status={(
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        <DateText value={event.recordedAt} timeOnly />
+                      </Text>
+                    )}
+                  />
+                ))}
+              </Rows>
+            </RowGroup>
           ))}
-        </DividerRows>
+        </RowGroups>
       )}
     </Region>
   );

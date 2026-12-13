@@ -119,7 +119,7 @@ async function mockControlRecord(
     });
   });
   await page.route("**/api/controls/*/policies*", (route) =>
-    route.fulfill({ json: { access: operator, policies: [] } }),
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
   );
   await page.route("**/api/controls/*/reviews*", (route) =>
     route.fulfill({
@@ -386,8 +386,9 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await expect(requestDrawer).toHaveCount(0);
 
   // Record manual evidence opens a FormDrawer with dirty-close discard protection.
-  const manualRegion = page.getByRole("region", { name: "Manual evidence", exact: true });
-  await manualRegion.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  await itemsRegion.getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
   const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
   await expect(manualDrawer).toBeVisible();
   await expect(manualDrawer.getByRole("button", { name: "Save manual evidence", exact: true })).toBeVisible();
@@ -406,9 +407,9 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await prowlerDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(prowlerDrawer).toHaveCount(0);
 
-  // Inspect receipt opens the receipt peek InfoDrawer with shortened Identifiers and full-value copy buttons.
-  const linkedRegion = page.getByRole("region", { name: "Linked evidence", exact: true });
-  const inspectButton = linkedRegion.getByRole("button", { name: "Inspect receipt", exact: true });
+  // Clicking a linked check row opens the receipt peek InfoDrawer with shortened Identifiers and full-value copy buttons.
+  const linkedRegion = page.getByRole("region", { name: "Linked checks", exact: true });
+  const inspectButton = linkedRegion.getByRole("button", { name: /Inspect receipt/ });
   await inspectButton.click();
 
   const receiptPeek = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
@@ -484,7 +485,8 @@ test("changing a control's review interval records a revision whose history entr
   await page.goto("/controls/12?tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews).toBeVisible();
-  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set review interval" });
   await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
   await dialog.getByRole("button", { name: "Save interval" }).click();
@@ -515,7 +517,7 @@ test("changing a control's review interval records a revision whose history entr
   await expect(second.getByLabel("Full revision")).toContainText("Every 12 months");
 });
 
-test("history shows setting and clearing a review interval with None for the absent side and avoids false diffs on legacy revisions", async ({ page }) => {
+test("history shows setting and clearing a review interval with No interval for the absent side and avoids false diffs on legacy revisions", async ({ page }) => {
   const rev1Plain: Record<string, unknown> = {
     ...rev1,
     reviewIntervalMonths: null,
@@ -565,16 +567,16 @@ test("history shows setting and clearing a review interval with None for the abs
   const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
   await expect(entries).toHaveCount(4);
 
-  // Revision 4 clears interval: Every 6 months -> None.
+  // Revision 4 clears interval: Every 6 months -> No interval.
   const fourthDiff = entries.nth(0).getByLabel("Changed fields");
   await expect(fourthDiff.locator("dt")).toHaveText(["Review interval"]);
   await expect(fourthDiff).toContainText("Every 6 months");
-  await expect(fourthDiff).toContainText("None");
+  await expect(fourthDiff).toContainText("No interval");
 
-  // Revision 3 sets interval: None -> Every 6 months.
+  // Revision 3 sets interval: No interval -> Every 6 months.
   const thirdDiff = entries.nth(1).getByLabel("Changed fields");
   await expect(thirdDiff.locator("dt")).toHaveText(["Review interval"]);
-  await expect(thirdDiff).toContainText("None");
+  await expect(thirdDiff).toContainText("No interval");
   await expect(thirdDiff).toContainText("Every 6 months");
 
   // Revision 2 (client-side fallback against legacy rev 1 with null interval) shows only Title.

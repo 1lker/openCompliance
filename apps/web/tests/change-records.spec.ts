@@ -7,7 +7,9 @@ import type {
   ChangeRecord,
   ChangeSettings,
 } from "../src/change-records/types";
+import { openOverflowFilters, revealFilterCombobox, revealFilterField } from "./support/filterBar";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -311,15 +313,14 @@ test("persists period and facet filters in the URL across reload and clears them
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   await page.getByLabel("Search changes").fill("firewall");
-  await page.getByRole("button", { name: /Filter by period/i }).click();
-  const fromInput = page.getByLabel("Period from (UTC)", { exact: true });
+  const fromInput = await revealFilterField(page, "Period from (UTC)");
   const toInput = page.getByLabel("Period to (UTC)", { exact: true });
   await fromInput.click();
   await fromInput.fill("2026-12-01");
   await expect(page).toHaveURL((url) => url.searchParams.get("from") === "2026-12-01");
-  // Editing the first period date keeps the collapsible mounted and preserves focus on the input.
+  // Editing the first period date preserves focus on the input.
   await expect(fromInput).toBeFocused();
-  // Clearing the only active period date leaves the period panel open for continued editing.
+  // Clearing the only active period date leaves both date fields in place for continued editing.
   await page.getByRole("button", { name: "Clear Period from (UTC)", exact: true }).click();
   await expect(page).toHaveURL((url) => !url.searchParams.has("from") && !url.searchParams.has("to"));
   await expect(fromInput).toBeVisible();
@@ -328,17 +329,16 @@ test("persists period and facet filters in the URL across reload and clears them
   await fromInput.fill("2026-12-01");
   await toInput.fill("2026-12-31");
 
-  await page.getByRole("combobox", { name: "State" }).click();
-  await page.getByRole("option", { name: "Implemented without approval" }).click();
+  const selectChangeFilter = async (name: string, option: string) => {
+    const combo = await revealFilterCombobox(page, name);
+    await combo.click();
+    await page.getByRole("option", { name: option }).click();
+  };
 
-  await page.getByRole("combobox", { name: "Type" }).click();
-  await page.getByRole("option", { name: "Normal" }).click();
-
-  await page.getByRole("combobox", { name: "Category" }).click();
-  await page.getByRole("option", { name: "Cloud console & IAM" }).click();
-
-  await page.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "Manual" }).click();
+  await selectChangeFilter("State", "Implemented without approval");
+  await selectChangeFilter("Type", "Normal");
+  await selectChangeFilter("Category", "Cloud console & IAM");
+  await selectChangeFilter("Source", "Manual");
 
   await expect(page).toHaveURL((url) =>
     url.pathname === "/changes"
@@ -356,9 +356,11 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.reload();
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toHaveCount(0);
-  // Navigating to or reloading a URL with active period params opens the period filter panel.
-  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toBeVisible();
+  // Reloading a URL with active period params restores both dates in the toolbar's date fields.
+  await openOverflowFilters(page);
+  await expect(page.getByLabel("Period from (UTC)", { exact: true })).toHaveValue("1 Dec 2026");
+  await expect(page.getByLabel("Period to (UTC)", { exact: true })).toHaveValue("31 Dec 2026");
+  await page.keyboard.press("Escape");
   const lastQuery = listRequests.at(-1)!;
   expect(lastQuery.get("from")).toBe("2026-12-01");
   expect(lastQuery.get("to")).toBe("2026-12-31");
@@ -371,6 +373,50 @@ test("persists period and facet filters in the URL across reload and clears them
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL("/changes");
   await expect(page.getByRole("link", { name: awaitingApprovalOtherRequester.title })).toBeVisible();
+});
+
+test("an active period date counts toward the toolbar's Filters button", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [unapprovedNormalChange], total: 1, nextAfter: null }),
+  });
+
+  await page.goto("/changes?from=2026-12-01");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  const filters = page.getByRole("search", { name: "Filter changes" }).getByRole("button", { name: "Filters (1)", exact: true });
+  await expect(filters).toBeVisible();
+
+  // Folded into the popover, the date fields show their labels; a hidden label is a 1 px box.
+  await filters.click();
+  for (const name of ["Period from (UTC)", "Period to (UTC)"]) {
+    await expect(page.getByLabel(name, { exact: true })).toBeVisible();
+    const label = await page.locator("label", { hasText: name }).boundingBox();
+    expect(label?.height ?? 0).toBeGreaterThan(1);
+  }
+});
+
+test("the change peek has no Time fact when an emergency change has no planned date", async ({ page }) => {
+  const emergencyWithoutDate: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "303",
+    title: "Emergency firewall isolation without a planned date",
+    changeType: "emergency",
+    plannedAt: null,
+    actualAt: null,
+    approvedAt: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "not_applicable",
+  };
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [emergencyWithoutDate], total: 1, nextAfter: null }),
+    details: { "303": { change: emergencyWithoutDate } },
+  });
+
+  await page.goto("/changes?peek=change%3A303");
+  const peek = page.getByRole("dialog", { name: emergencyWithoutDate.title });
+  await expect(peek.getByText("Category", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Time", { exact: true })).toHaveCount(0);
 });
 
 test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
@@ -543,7 +589,7 @@ test("renders full record page with preserved breadcrumb, URL-backed tabs, histo
   // Malformed ID renders not-found state without sending an API request.
   const callsBefore = detailRequests.length;
   await page.goto("/changes/not-a-change");
-  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Change record not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to changes", exact: true })).toHaveAttribute("href", "/changes");
   expect(detailRequests.length).toBe(callsBefore);
 });
@@ -648,7 +694,7 @@ test("preserves unapproved-implementation warning on closed changes and labels s
   await page.goto("/changes");
   const closedRow = page.getByRole("row").filter({ hasText: closedUnapproved.title });
   await expect(closedRow.getByText("Closed", { exact: true })).toBeVisible();
-  await expect(closedRow.getByText("Implemented without approval", { exact: true })).toBeVisible();
+  await expect(closedRow.locator('[data-status-form="attention"]')).toContainText("without approval");
 
   await closedRow.getByRole("link", { name: closedUnapproved.title }).click();
   const peek = page.getByRole("dialog", { name: closedUnapproved.title });
@@ -749,7 +795,7 @@ test("retries transient 503 detail responses once automatically while 404 fails 
   expect(transientAttempts).toBe(2);
 
   await page.goto("/changes/999");
-  await expect(page.getByRole("heading", { level: 1, name: "Change record not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Change record not found" })).toBeVisible();
   expect(notFoundAttempts).toBe(1);
 });
 
@@ -777,36 +823,29 @@ test("shows only the refresh warning banner when a self-authored awaiting-approv
   await page.goto("/changes/105");
   await expect(page.getByRole("heading", { level: 1, name: selfAuthoredAwaiting.title })).toBeVisible();
 
-  const awaitingNotice = page.getByRole("status").filter({
-    has: page.getByRole("button", { name: "Return to draft", exact: true }),
-  });
   const refreshNotice = page.getByRole("status").filter({
     has: page.getByRole("button", { name: "Retry", exact: true }),
   });
   const moreActions = page.getByRole("button", { name: `More actions for ${selfAuthoredAwaiting.title}` });
 
-  // Initial load shows the top self-approval notice without duplicating Return to draft in More actions.
-  await expect(awaitingNotice).toBeVisible();
+  // Initial load shows no banner and Return to draft lives in More actions.
   await expect(refreshNotice).toHaveCount(0);
-  await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable in More actions.
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await expect(refreshNotice).toBeVisible();
-  await expect(awaitingNotice).toHaveCount(0);
-
   await moreActions.click();
   await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Retrying succeeds: refresh warning clears and the self-approval notice returns.
+  // Trigger a background detail refresh that fails: only the refresh banner renders and Return to draft stays reachable.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(refreshNotice).toBeVisible();
+  await moreActions.click();
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Retrying succeeds: the refresh warning clears and Return to draft is still in More actions.
   await refreshNotice.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshNotice).toHaveCount(0);
-  await expect(awaitingNotice).toBeVisible();
   await moreActions.click();
-  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Return to draft", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(attempts).toBe(3);
 });
@@ -884,4 +923,282 @@ test("renders Not recorded for empty or whitespace-only change notes on the Over
   await expect(detailFactValue(populatedDetails, "Risk and impact")).toHaveText(unapprovedNormalChange.riskImpactNote!);
   await expect(detailFactValue(populatedDetails, "Testing note")).toHaveText(unapprovedNormalChange.testingNote!);
   await expect(detailFactValue(populatedDetails, "Rollback plan")).toHaveText(unapprovedNormalChange.rollbackPlan!);
+});
+
+test("reads an older history page answered for another member only once, and opens the record again on page 1", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: () => ({ change: unapprovedNormalChange, history: changeHistory, nextHistoryBefore: "30" }),
+  });
+  const reads: Array<string | null> = [];
+  await page.route(/\/api\/changes\/101(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    return before ? route.fulfill({ json: {
+      access: { ...operator, memberId: "someone-else" }, change: unapprovedNormalChange,
+      evidenceDocuments: [], history: changeHistory, nextHistoryBefore: null,
+    } }) : route.fallback();
+  });
+
+  await page.goto("/changes/101?tab=history");
+  const pagination = page.getByRole("navigation", { name: "Change history pages" });
+  await pagination.getByRole("button", { name: /next/i }).click();
+  await expect.poll(() => reads.lastIndexOf(null)).toBeGreaterThan(0);
+  await expect(pagination).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "30", null]);
+});
+
+test("register hides unconfigured emergency window for read-only roles and omits floating configure button", async ({ page }) => {
+  const emergencyRow: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "305",
+    title: "Emergency bastion rule isolation",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+    emergencyApprovalStatus: "pending",
+  };
+
+  // 1. Read-only Reviewer never sees unconfigured window notice on a populated register with emergency rows.
+  await mockSession(page, reviewer);
+  await mockChangeRoutes(page, reviewer, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+
+  // 2. Participant also does not see unconfigured window notice.
+  await page.unrouteAll();
+  await mockSession(page, participant);
+  await mockChangeRoutes(page, participant, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+
+  // 3. Read-only Reviewer DOES see a configured window value when set.
+  await page.unrouteAll();
+  await mockSession(page, reviewer);
+  await mockChangeRoutes(page, reviewer, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-05T09:00:00Z", updatedBy: priya },
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await expect(page.getByText("Emergency approval window: 24 hours", { exact: true })).toBeVisible();
+
+  // 4. Operator reads the unconfigured window on its menu item, with no floating Configure window button.
+  await page.unrouteAll();
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [emergencyRow], total: 1, nextAfter: null }),
+    settings: defaultSettings,
+  });
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
+  await page.getByRole("button", { name: "More change register actions" }).click();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
+});
+
+test("register emergency rows keep their state label beside the due date with a single status mark", async ({ page }) => {
+  const pendingWithDue: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "305",
+    title: "Emergency bastion rule isolation",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: 24,
+    emergencyApprovalDueAt: "2026-12-13T10:00:00Z",
+    emergencyApprovalStatus: "pending",
+  };
+  const overdueWithDue: ChangeRecord = {
+    ...pendingWithDue,
+    id: "306",
+    title: "Emergency KMS policy revoke",
+    emergencyApprovalDueAt: "2026-12-10T10:00:00Z",
+    emergencyApprovalStatus: "overdue",
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    pages: () => ({ changes: [pendingWithDue, overdueWithDue], total: 2, nextAfter: null }),
+    settings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-05T09:00:00Z", updatedBy: priya },
+  });
+  await page.goto("/changes");
+  const table = page.getByRole("table", { name: "Change records" });
+  await expect(table).toBeVisible();
+
+  const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
+  await expect(pendingRow.locator("[data-status-form]")).toHaveCount(1);
+  await expect(pendingRow).toContainText("Waiting for review");
+  await expect(pendingRow).toContainText(/Review due 13 Dec 2026/);
+
+  const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
+  await expect(overdueRow.locator("[data-status-form]")).toHaveCount(1);
+  await expect(overdueRow).toContainText("Follow-up approval overdue");
+  await expect(overdueRow).toContainText(/Review was due 10 Dec 2026/);
+});
+
+test("overdue emergency implementation renders a single overdue status mark", async ({ page }) => {
+  const overdueEmergency: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "310",
+    title: "Emergency WAF rule bypass audit",
+    changeType: "emergency",
+    state: "implemented",
+    implementedWithoutApproval: false,
+    approvedAt: null,
+    approvedBy: null,
+    emergencyApprovalWindowHours: 24,
+    emergencyApprovalDueAt: "2026-12-10T10:00:00Z",
+    emergencyApprovalStatus: "overdue",
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "310": {
+        change: overdueEmergency,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+
+  await page.goto("/changes/310?tab=implementation");
+  const implRegion = page.getByRole("region", { name: "Implementation record" });
+  const approvalFact = detailFactValue(implRegion, "Approval");
+  await expect(approvalFact.locator("[data-status-form]")).toHaveCount(1);
+  await expect(approvalFact.locator('[data-status-form="attention"]')).toHaveCount(1);
+  await expect(approvalFact).toContainText("Follow-up approval overdue");
+  await expect(approvalFact).toContainText(/Due 10 Dec 2026/i);
+});
+
+test("linked document peek opened inside a change record preserves the change browser tab title", async ({ page }) => {
+  const changeWithEvidence: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "311",
+    title: "Renew edge CDN wildcard TLS certificate",
+    implementedBy: null,
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "311": {
+        change: changeWithEvidence,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+  await page.route(/\/api\/documents\/501\/versions\/\d+\/redactions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, redactions: [], nextBefore: null },
+  }));
+  await page.route(/\/api\/documents\/501(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      document: {
+        id: "501",
+        title: linkedEvidence.title,
+        classification: "internal",
+        ownerMemberId: priya.id,
+        owner: priya,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-03T10:00:00Z",
+        versionCount: 2,
+        currentVersion: {
+          version: 2,
+          digest: linkedEvidence.digest,
+          sizeBytes: 4096,
+          contentType: "application/pdf",
+          fileName: linkedEvidence.fileName,
+          uploadedByMemberId: priya.id,
+          uploadedBy: priya,
+          uploadedAt: "2026-12-03T10:20:00Z",
+        },
+      },
+      limits: { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "text/csv"] },
+      versions: [
+        {
+          version: 2,
+          digest: linkedEvidence.digest,
+          sizeBytes: 4096,
+          contentType: "application/pdf",
+          fileName: linkedEvidence.fileName,
+          uploadedByMemberId: priya.id,
+          uploadedBy: priya,
+          uploadedAt: "2026-12-03T10:20:00Z",
+        },
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/changes/311?tab=implementation");
+  const expectedTitle = `${changeWithEvidence.title} · Changes · Open Compliance`;
+  await expect(page).toHaveTitle(expectedTitle);
+  const unknownImplementer = page.locator(".oc-person", { hasText: "Unknown member" });
+  await expect(unknownImplementer).toBeVisible();
+  await expect(unknownImplementer.locator(".oc-status-badge, svg")).toHaveCount(0);
+
+  await page.getByRole("link", { name: linkedEvidence.title }).click();
+  const docPeek = page.getByRole("dialog", { name: linkedEvidence.title });
+  await expect(docPeek).toBeVisible();
+  await expect(docPeek.getByText(linkedEvidence.fileName!)).toBeVisible();
+  await expect(page).toHaveTitle(expectedTitle);
+
+  await page.keyboard.press("Escape");
+  await expect(docPeek).toBeHidden();
+  await expect(page).toHaveTitle(expectedTitle);
+});
+
+test("a linked document that no longer exists opens as not found, not as a denied warning", async ({ page }) => {
+  const changeWithEvidence: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "311",
+    title: "Renew edge CDN wildcard TLS certificate",
+    implementedBy: null,
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "311": {
+        change: changeWithEvidence,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+  await page.route(/\/api\/documents\/501(?:\?|$)/, (route) => route.fulfill({
+    status: 404,
+    json: { error: "not_found" },
+  }));
+
+  await page.goto("/changes/311?tab=implementation");
+  await page.getByRole("link", { name: linkedEvidence.title }).click();
+
+  const docPeek = page.getByRole("dialog", { name: "Document" });
+  await expect(docPeek.getByRole("heading", { level: 3, name: "Document not found" })).toBeVisible();
+  await expect(docPeek.getByRole("alert")).toHaveCount(0);
+  await expect(docPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });

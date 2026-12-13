@@ -6,7 +6,6 @@ import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { askedDescription } from "../src/my-work/askedDescription";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
@@ -179,6 +178,11 @@ function typeMayOmitDescription(type: ts.Type, checker: ts.TypeChecker, seen = n
   return false;
 }
 
+/**
+ * Whether a description can be null, undefined, false or an empty literal. It reads types, not
+ * run-time text, so it lets through a `string` that happens to be empty, also on the left of `??`
+ * (`maybeImported() ?? "Fallback."`), where only `||` would show the fallback.
+ */
 function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): boolean {
   const inner = unwrapExpr(expr);
   if (inner.kind === ts.SyntaxKind.NullKeyword || inner.kind === ts.SyntaxKind.FalseKeyword) {
@@ -192,13 +196,10 @@ function mayOmitDescription(expr: ts.Expression, checker?: ts.TypeChecker): bool
   if (ts.isBinaryExpression(inner)) {
     const operator = inner.operatorToken.kind;
     if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return true;
-    if (operator === ts.SyntaxKind.BarBarToken) {
-      return mayOmitDescription(inner.right, checker);
-    }
-    if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
       const left = unwrapExpr(inner.left);
-      if (ts.isStringLiteralLike(left) && left.text.trim().length === 0) return true;
-      return mayOmitDescription(inner.right, checker);
+      if (operator === ts.SyntaxKind.QuestionQuestionToken && ts.isStringLiteralLike(left) && left.text.trim().length === 0) return true;
+      if (mayOmitDescription(inner.right, checker)) return true;
     }
   }
   if (ts.isTemplateExpression(inner)) {
@@ -252,7 +253,7 @@ function createVirtualProgram(files: Record<string, string>): { program: ts.Prog
     types: [],
   };
   const virtualRoot = join(webRoot, "__virtual__");
-  const norm = (filePath: string) => filePath.replace(/[\\/]+$/, "");
+  const norm = (filePath: string) => filePath.replaceAll("\\", "/").replace(/\/+$/, "");
   const pathFor = (rel: string) => norm(join(virtualRoot, rel));
   const byPath = new Map<string, string>();
   const virtualDirs = new Set<string>([norm(virtualRoot)]);
@@ -306,6 +307,8 @@ function emptyStateViolationsInSourceFile(
   checker?: ts.TypeChecker,
 ): { count: number; violations: string[] } {
   const refs = importedCoreComponent(ast, "EmptyState", "@astryxdesign/core/EmptyState");
+  // The shared EmptyState in src/ui/states takes its line as children, not a description.
+  for (const local of sharedEmptyStateNames(ast)) refs.names.delete(local);
   const violations: string[] = [];
   let count = 0;
   walk(ast, (node) => {
@@ -331,6 +334,20 @@ function emptyStateViolationsInSourceFile(
     }
   });
   return { count, violations };
+}
+
+function sharedEmptyStateNames(ast: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!statement.moduleSpecifier.text.startsWith(".")) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const spec of bindings.elements) {
+      if ((spec.propertyName ?? spec.name).text === "EmptyState") names.push(spec.name.text);
+    }
+  }
+  return names;
 }
 
 function emptyStateViolations(
@@ -408,8 +425,8 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/connector-return/ConnectorRefusedBanner.tsx": { count: 1, reason: "Connector OAuth return role-refusal notice." },
   "src/connectors/CollectionNotice.tsx": { count: 2, reason: "Connector disconnected and unselected-repository collection warnings." },
   "src/connectors/ConnectorInventory.tsx": { count: 1, reason: "Inventory selection save action error." },
+  "src/controls/CheckLinkDrawer.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlDefinitionForm.tsx": { count: 1, reason: "Control optimistic-concurrency conflict error." },
-  "src/controls/ControlEvidence.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
   "src/controls/ControlEvidenceSubmission.tsx": { count: 1, reason: "Existing-evidence submission validation error." },
   "src/controls/ControlFrameworkReferences.tsx": { count: 1, reason: "Control revision conflict warning." },
@@ -425,8 +442,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/datadog-connection/DatadogNotice.tsx": { count: 10, reason: "Connector disconnected, run failure, permission, credential, plan, and parameter notices." },
   "src/deel-connection/DeelNotice.tsx": { count: 11, reason: "Date-range validation error and connector health, scope, credential, and roster notices." },
   "src/digitalocean-connection/DigitalOceanConnection.tsx": { count: 5, reason: "Connector disconnected, account mismatch, verify/run failure, and missing-scope notices." },
-  "src/email-domains/EmailDomains.tsx": { count: 2, reason: "Run action error and partial DNS lookup warning." },
-  "src/email-domains/ResultDrawer.tsx": { count: 1, reason: "Insufficient-evidence lookup interpretation warning." },
+  "src/email-domains/EmailDomains.tsx": { count: 1, reason: "Run action error." },
   "src/entra-connection/EntraNotice.tsx": { count: 4, reason: "Connector disconnected, run/scope diagnostics, and admin-roster difference notices." },
   "src/evidence-register/EvidenceRegister.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
   "src/example-roles/ExampleRoleNotice.tsx": { count: 1, reason: "Example role switch action error." },
@@ -434,7 +450,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
-  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
   "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
@@ -454,7 +470,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/intune-connection/IntuneNotice.tsx": { count: 6, reason: "Connector disconnected, run failure, permission, parameter, policy, and partial-run notices." },
   "src/iso27001-isms/ObjectiveDrawer.tsx": { count: 1, reason: "Objective optimistic-concurrency conflict error." },
   "src/iso27001-isms/RiskMethodDrawer.tsx": { count: 1, reason: "Risk method optimistic-concurrency conflict error." },
-  "src/iso27001-isms/RiskSnapshotDrawer.tsx": { count: 1, reason: "Missing snapshot 404 closeable error notice." },
   "src/iso27001-isms/SoaApproveDialog.tsx": { count: 2, reason: "Draft conflict error and missing exclusion justification warning." },
   "src/iso27001-isms/SoaEntryDrawer.tsx": { count: 2, reason: "Draft conflict error and suggested-exclusion confirmation warning." },
   "src/jamf-pro-connection/JamfProNotice.tsx": { count: 5, reason: "Connector disconnected, run failure, privilege, credential, and parameter notices." },
@@ -472,13 +487,12 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
   "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
-  "src/overdue-evidence/OverdueEvidenceRequests.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
   "src/pagerduty-connection/PagerDutyNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, scope, throttling, pagination, and plan notices." },
   "src/policies/PlaceholderRefusal.tsx": { count: 1, reason: "Unfilled policy draft placeholders submission refusal." },
   "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
   "src/policies/PolicyRecord.tsx": { count: 1, reason: "Policy action mutation error." },
   "src/policies/PolicyRecordPage.tsx": { count: 1, reason: "Policy revision optimistic-concurrency conflict warning." },
-  "src/policies/PolicyTimeline.tsx": { count: 1, reason: "Timeline date-range filter validation warning." },
+  "src/policies/PolicyHistory.tsx": { count: 1, reason: "History date-range filter validation warning." },
   "src/policy-acknowledgements/AssignedPolicies.tsx": { count: 1, reason: "Policy acknowledgement submit action error." },
   "src/policy-acknowledgements/AudienceDirectoryDrawer.tsx": { count: 1, reason: "Skipped multi-HR sync conflicts summary warning." },
   "src/policy-acknowledgements/PolicyAcknowledgements.tsx": { count: 1, reason: "Periodic acknowledgement renewal-due notice." },
@@ -504,7 +518,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/risk-register/RiskRegister.tsx": { count: 1, reason: "Saved-revision focus-target receipt banner with heading ref." },
   "src/risk-register/TreatmentControls.tsx": { count: 1, reason: "Risk revision optimistic-concurrency conflict warning." },
   "src/risk-register/TreatmentItemsSection.tsx": { count: 1, reason: "Treatment item optimistic-concurrency conflict warning." },
-  "src/scoped-control-evidence/ScopedControlEvidence.tsx": { count: 2, reason: "Home section scope-withdrawal unavailable notices." },
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
   "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/starter-controls/ControlListImport.tsx": { count: 1, reason: "Starter control list import validation problems error." },
@@ -947,26 +960,29 @@ test("the EmptyState guard flags an aliased tag and a description that can resol
     'export const namedFallback = <EmptyState title="J" description={maybeText || "Clear the search."} />;',
     'export const coalescedFallback = <EmptyState title="K" description={maybeImported() ?? "Fallback."} />;',
     'export const strictImportedCall = <EmptyState title="L" description={alwaysImported()} />;',
+    'export const emptyLeft = <EmptyState title="M" description={EMPTY ?? "Fallback."} />;',
+    'export const blankLeft = <EmptyState title="N" description={"   " || "Fallback."} />;',
+    'export const falseLeft = <EmptyState title="O" description={maybeFalse ?? "Fallback."} />;',
+    'declare const maybeFalse: false | undefined;',
   ].join("\n");
   const { count, violations } = emptyStateViolations(
     { "src/helper.ts": helper, "src/sample.tsx": sample },
     "src/sample.tsx",
   );
-  expect(count).toBe(12);
-  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  expect(count).toBe(15);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22]);
 });
 
-test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
-  const roles: ReadonlyArray<WorkspaceAccess["role"]> = ["operator", "reviewer", "tester", "participant"];
-  for (const role of roles) {
-    const fallback = askedDescription([], role);
-    expect(typeof fallback).toBe("string");
-    expect(fallback.trim().length).toBeGreaterThan(0);
-  }
-  const fallback = askedDescription([], "operator");
-  const specific = askedDescription(["control_review"], "operator");
-  expect(specific).not.toBe(fallback);
-  expect(specific.trim().length).toBeGreaterThan(0);
+test("the EmptyState guard leaves the shared EmptyState alone and still checks the Astryx one", () => {
+  const sample = [
+    'import { EmptyState } from "../states/EmptyState";',
+    'import { EmptyState as CoreEmpty } from "@astryxdesign/core/EmptyState";',
+    'export const shared = <EmptyState variant="no-results" />;',
+    'export const core = <CoreEmpty title="A" />;',
+  ].join("\n");
+  const { count, violations } = emptyStateViolations({ "src/sample.tsx": sample }, "src/sample.tsx");
+  expect(count).toBe(1);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([4]);
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {
@@ -1289,7 +1305,7 @@ test(
     await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
     await expect(headerPlaceholder).toHaveCount(0);
     packsRelease.resolve();
-    await expect(page.getByText(samplePack.name)).toBeVisible();
+    await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
   },
 );
 
@@ -1308,7 +1324,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
     requiredRequested.resolve();
     await requiredRelease.promise;
-    return route.fulfill({ json: { access: operator, required: [], nextAfter: null } });
+    return route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } });
   });
 
   await page.goto("/policies");
@@ -1321,6 +1337,9 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(listRows.first()).toBeVisible();
 
   policiesRelease.resolve();
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+
+  await page.goto("/policies?tab=required");
   await requiredRequested.promise;
   await expect(page.getByRole("status", { name: "Loading required policies" })).toBeAttached();
   const requiredBusy = page.locator('[aria-busy="true"][aria-label="Loading required policies"]');
@@ -1332,7 +1351,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   }
 
   requiredRelease.resolve();
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
 test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {
@@ -1346,7 +1365,7 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
   await page.goto("/frameworks");
-  await expect(page.getByText(samplePack.name)).toBeVisible();
+  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
   const frameworksEmptyHeading = page.getByRole("heading", { name: "No frameworks match" });
   await expect(frameworksEmptyHeading).toBeVisible();
@@ -1359,7 +1378,7 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
     .trim();
   expect(frameworksDescription.length).toBeGreaterThan(10);
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText(samplePack.name)).toBeVisible();
+  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
 
   await page.goto("/tests");
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();

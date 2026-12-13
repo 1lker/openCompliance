@@ -171,8 +171,7 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
         name: "Open Compliance",
         url: "https://compliance.example.com",
         public: false,
-        redirect_url: "https://compliance.example.com/?view=github-connection",
-        hook_attributes: { url: "https://compliance.example.com", active: false },
+        redirect_url: "https://compliance.example.com/github",
         default_events: [],
         default_permissions: {
           metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
@@ -188,8 +187,10 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
     return route.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" });
   });
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
-  await expect(page.getByRole("heading", { name: "GitHub connection" })).toHaveCount(1);
+  const origin = new URL(page.url()).origin;
+  expect(origin).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
+  await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
   const drawer = page.getByRole("dialog", { name: "Create GitHub App" });
@@ -202,8 +203,10 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
     metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
     organization_administration: "read", members: "read",
   });
-  expect(posted?.manifest.hook_attributes).toMatchObject({ active: false });
-  expect(String(posted?.manifest.redirect_url)).toMatch(/\/github$/);
+  expect(posted?.manifest.url).toBe(origin);
+  expect(posted?.manifest.redirect_url).toBe(`${origin}/github`);
+  expect(posted?.manifest.default_events).toEqual([]);
+  expect(posted?.manifest).not.toHaveProperty("hook_attributes");
   const state = new URL(posted?.url ?? "").searchParams.get("state");
 
   // GitHub returns with the code and the state this browser sent.
@@ -265,6 +268,13 @@ test("orders self-hosted App permission updates before acceptance and explains r
     }
     return item;
   });
+  dispatch.tests.push(
+    { ...result("github.dependabot-critical-within-sla", "Critical Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.dependabot-high-within-sla", "High Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.dependabot-medium-low-within-sla", "Medium and low Dependabot alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.code-scanning-critical-high-within-sla", "Critical and high code scanning alerts fixed in time", "insufficient_evidence", [], []), coverage: "complete" },
+    { ...result("github.secret-alerts-resolved", "Secret scanning alerts resolved in time", "insufficient_evidence", [], []), coverage: "unknown" },
+  );
   const missingMembers = {
     ...mixed,
     organization: {
@@ -302,6 +312,9 @@ test("orders self-hosted App permission updates before acceptance and explains r
   const panel = page.getByRole("dialog", { name: "northwind/dispatch" });
   await expect(panel.getByText("GitHub refused the read.")).toHaveCount(1);
   await expect(panel.getByText("GitHub could not be read, or did not show this setting.")).toHaveCount(1);
+  await expect(panel.getByText("Dependabot alerts are off.")).toHaveCount(3);
+  await expect(panel.getByText("Code scanning is off.")).toHaveCount(1);
+  await expect(panel.getByText("Secret scanning is off.")).toHaveCount(0);
   await expect(panel.getByText(/^Accept .* for the GitHub App\.$/)).toHaveCount(0);
 });
 

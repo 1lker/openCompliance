@@ -26,8 +26,8 @@ use url::Url;
 use super::{
     collect,
     evaluate::{
-        self, Account, AccountKind, CodeScanning, Gap, OrganizationFacts, RepositoryFacts,
-        TwoFactorAccounts,
+        self, Account, AccountKind, BranchProtection, BranchRules, CodeScanning, CodeScanningState,
+        Gap, OrganizationFacts, RepositoryFacts, TwoFactorAccounts,
     },
     manifest,
     rules::{
@@ -98,13 +98,16 @@ fn facts(
 ) -> RepositoryFacts {
     RepositoryFacts {
         default_branch: "main".to_owned(),
-        protection,
-        rules,
+        protection: protection.map(|value| match value {
+            Some(value) => BranchProtection::Protected(value),
+            None => BranchProtection::Unprotected,
+        }),
+        rules: rules.map(BranchRules::Rules),
         code_owners_file: Ok(true),
         dependabot_alerts: Ok(true),
         secret_scanning: Ok((Some("enabled".to_owned()), Some("enabled".to_owned()))),
         code_scanning: CodeScanning {
-            default_setup: Ok(true),
+            default_setup: Ok(CodeScanningState::On),
             analyses: None,
         },
         alerts: crate::github_tests::alerts::OpenAlerts {
@@ -391,6 +394,7 @@ fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
 
 #[test]
 fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_github_shows_neither() {
+    use CodeScanningState::{Off, On};
     use Outcome::*;
     let with = |default_setup, analyses| RepositoryFacts {
         code_scanning: CodeScanning {
@@ -403,21 +407,21 @@ fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_gith
         |default_setup, analyses| evaluate::code_scanning(&with(default_setup, analyses)).outcome;
     let no_administration = Err(missing_administration());
     let no_alerts = Err(Gap::missing(SECURITY_EVENTS));
-    assert_eq!(decided(Ok(true), None), Passed);
+    assert_eq!(decided(Ok(On), None), Passed);
     // Advanced setup: default setup off, or not readable, and an analysis of the default branch.
-    assert_eq!(decided(Ok(false), Some(Ok(true))), Passed);
-    assert_eq!(decided(no_administration, Some(Ok(true))), Passed);
-    assert_eq!(decided(Ok(false), Some(Ok(false))), Failed);
+    assert_eq!(decided(Ok(Off), Some(Ok(On))), Passed);
+    assert_eq!(decided(no_administration, Some(Ok(On))), Passed);
+    assert_eq!(decided(Ok(Off), Some(Ok(Off))), Failed);
     // Either source unread while the other shows nothing on: never a failure, and the gap names
     // what was not read.
     for (default_setup, analyses, gaps) in [
         (
             no_administration,
-            Some(Ok(false)),
+            Some(Ok(Off)),
             vec![missing_administration()],
         ),
         (
-            Ok(false),
+            Ok(Off),
             Some(no_alerts),
             vec![Gap::missing(SECURITY_EVENTS)],
         ),
@@ -428,7 +432,7 @@ fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_gith
         ),
         (
             Err(Gap::because(CoverageReason::SourceUnavailable)),
-            Some(Ok(false)),
+            Some(Ok(Off)),
             vec![Gap::because(CoverageReason::SourceUnavailable)],
         ),
     ] {
@@ -743,7 +747,7 @@ fn the_shipped_manifest_grants_exactly_the_read_permissions_the_github_rules_use
         .map(|permission| permission.trim_end_matches(":read").to_owned())
         .collect();
     assert_eq!(granted.keys().cloned().collect::<BTreeSet<_>>(), used);
-    assert_eq!(manifest["hook_attributes"]["active"], json!(false));
+    assert!(manifest.get("hook_attributes").is_none(), "{manifest}");
     assert_eq!(manifest["public"], json!(false));
     assert_eq!(manifest["default_events"], json!([]));
 }
@@ -763,6 +767,8 @@ struct GitHub {
     accepted: BTreeMap<String, String>,
     /// Paths answered with a status instead of their fixture.
     refused: BTreeMap<String, StatusCode>,
+    /// Optional JSON error bodies served for refused paths (for example GitHub's real 403 bodies).
+    refused_bodies: BTreeMap<String, Value>,
     /// Every request path, in order, and every token request body.
     requests: Vec<String>,
     token_requests: Vec<Value>,
@@ -981,6 +987,18 @@ impl Synthetic {
             github.refused.get(&path).copied()
         })
     }
+
+    /// The status and optional JSON body a refused path answers with, recording the request.
+    fn answer_response(&self, path: String) -> Option<Response> {
+        self.with(|github| {
+            github.requests.push(path.clone());
+            let status = github.refused.get(&path).copied()?;
+            Some(match github.refused_bodies.get(&path) {
+                Some(body) => (status, Json(body.clone())).into_response(),
+                None => status.into_response(),
+            })
+        })
+    }
 }
 
 async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Response {
@@ -1054,8 +1072,8 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
 
 async fn code_security_configuration(State(source): State<Synthetic>) -> Response {
     let path = "/repos/northwind/payments-api/code-security-configuration".to_owned();
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     match source.with(|github| github.configuration.clone()) {
         Some(configuration) => Json(configuration).into_response(),
@@ -1065,8 +1083,8 @@ async fn code_security_configuration(State(source): State<Synthetic>) -> Respons
 
 async fn protection(State(source): State<Synthetic>) -> Response {
     let path = "/repos/northwind/payments-api/branches/main/protection".to_owned();
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     match source.with(|github| github.protection.clone()) {
         Some(protection) => Json(protection).into_response(),
@@ -1088,8 +1106,8 @@ async fn rules_for_branch(
         .and_then(|page| page.parse().ok())
         .unwrap_or(1);
     let path = format!("/repos/northwind/payments-api/rules/branches/main?page={page}");
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     // Two rules per page, so the reads must follow the Link header to the end.
@@ -1122,15 +1140,15 @@ async fn contents(
     }
 }
 
-async fn vulnerability_alerts(State(source): State<Synthetic>) -> StatusCode {
+async fn vulnerability_alerts(State(source): State<Synthetic>) -> Response {
     let path = "/repos/northwind/payments-api/vulnerability-alerts".to_owned();
-    if let Some(status) = source.answer(path) {
-        return status;
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if source.with(|github| github.dependabot_alerts) {
-        StatusCode::NO_CONTENT
+        StatusCode::NO_CONTENT.into_response()
     } else {
-        StatusCode::NOT_FOUND
+        StatusCode::NOT_FOUND.into_response()
     }
 }
 
@@ -1139,8 +1157,8 @@ async fn organization(State(source): State<Synthetic>, Path(org): Path<String>) 
         reached.notify_one();
         release.notified().await;
     }
-    if let Some(status) = source.answer(format!("/orgs/{org}")) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(format!("/orgs/{org}")) {
+        return response;
     }
     let two_factor = source.with(|github| github.two_factor.clone());
     Json(json!({"login": org, "id": 9001, "two_factor_requirement_enabled": two_factor}))
@@ -1149,8 +1167,8 @@ async fn organization(State(source): State<Synthetic>, Path(org): Path<String>) 
 
 async fn default_setup(State(source): State<Synthetic>) -> Response {
     let path = "/repos/northwind/payments-api/code-scanning/default-setup".to_owned();
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     // GitHub reads default setup under Repository "Administration".
     if let Some(refused) = not_accessible(&source, "administration") {
@@ -1166,8 +1184,8 @@ async fn code_scanning_analyses(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Response {
     let path = "/repos/northwind/payments-api/code-scanning/analyses".to_owned();
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     // GitHub lists the analyses under Repository "Code scanning alerts".
     if let Some(refused) = not_accessible(&source, "security_events") {
@@ -1203,8 +1221,8 @@ async fn dependabot_alerts(
     let after = query.get("after").cloned().unwrap_or_default();
     let path =
         format!("/repos/northwind/payments-api/dependabot/alerts?state={state}&after={after}");
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
         return refused;
@@ -1285,8 +1303,8 @@ async fn code_scanning_alerts(
     let reference = query.get("ref").cloned().unwrap_or_default();
     let path =
         format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}&ref={reference}");
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "security_events") {
         return refused;
@@ -1313,8 +1331,8 @@ async fn secret_scanning_alerts(
     let path = format!(
         "/repos/northwind/payments-api/secret-scanning/alerts?state={state}&hide_secret={hidden}"
     );
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
         return refused;
@@ -1482,10 +1500,10 @@ async fn code_security_defaults(
         .get("page")
         .and_then(|page| page.parse().ok())
         .unwrap_or(1);
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations/defaults?page={page}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1513,10 +1531,10 @@ async fn code_security_configurations(
         "code security configurations endpoint documents cursor-only pagination: {query:?}"
     );
     let after = query.get("after").cloned().unwrap_or_default();
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations?after={after}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1550,10 +1568,10 @@ async fn code_security_repositories(
     );
     let status_param = query.get("status").cloned().unwrap_or_default();
     let after = query.get("after").cloned().unwrap_or_default();
-    if let Some(status) = source.answer(format!(
+    if let Some(response) = source.answer_response(format!(
         "/orgs/{org}/code-security/configurations/{id}/repositories?status={status_param}&after={after}"
     )) {
-        return status.into_response();
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
@@ -1643,8 +1661,8 @@ async fn repository_issues_inner(
             )
         }
     };
-    if let Some(status) = source.answer(path) {
-        return status.into_response();
+    if let Some(response) = source.answer_response(path) {
+        return response;
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
     if let Some(refused) = not_accessible(&source, "issues") {
@@ -1868,7 +1886,10 @@ async fn a_fully_accepted_installation_reads_every_source_through_every_page() {
     assert!(installation.organization);
     let facts = repository.unwrap();
     // Four rules arrive on two pages; the second page is read.
-    assert_eq!(facts.rules.as_ref().unwrap().len(), 4);
+    let BranchRules::Rules(ref listed_rules) = *facts.rules.as_ref().unwrap() else {
+        panic!("expected rules listing: {:?}", facts.rules);
+    };
+    assert_eq!(listed_rules.len(), 4);
     assert_eq!(facts.code_owners_file, Ok(true));
     assert_eq!(
         outcomes(&facts),
@@ -2363,7 +2384,7 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     assert_eq!(
         repository.unwrap().code_scanning,
         CodeScanning {
-            default_setup: Ok(true),
+            default_setup: Ok(CodeScanningState::On),
             analyses: None,
         }
     );
@@ -2381,15 +2402,18 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     assert_eq!(
         repository.unwrap().code_scanning,
         CodeScanning {
-            default_setup: Ok(false),
-            analyses: Some(Ok(true)),
+            default_setup: Ok(CodeScanningState::Off),
+            analyses: Some(Ok(CodeScanningState::On)),
         }
     );
     // Neither: GitHub's 404 for no analysis is a real "off".
     source.with(|github| github.analyses = 0);
     let (_, repository, _) = read(&source).await;
     let facts = repository.unwrap();
-    assert_eq!(facts.code_scanning.analyses, Some(Ok(false)));
+    assert_eq!(
+        facts.code_scanning.analyses,
+        Some(Ok(CodeScanningState::Off))
+    );
     assert_eq!(evaluate::code_scanning(&facts).outcome, Outcome::Failed);
     // Default setup refused, for example without GitHub Code Security on a private repository,
     // and no analysis: insufficient.
@@ -3362,6 +3386,7 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(test.state.access.origin(), ORIGIN);
     let (status, manifest) = call(
         &test.router,
         &test.operator,
@@ -3371,10 +3396,11 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        manifest["manifest"]["hook_attributes"]["active"],
-        json!(false)
+    assert!(
+        manifest["manifest"].get("hook_attributes").is_none(),
+        "{manifest}"
     );
+    assert_eq!(manifest["manifest"]["default_events"], json!([]));
     test.server.abort();
 }
 
@@ -4438,8 +4464,8 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
 
     // Scenario A: per-repository plan/feature refusals (code scanning 403 when GHAS is not
     // enabled, secret scanning 404 when the repository is public or secret scanning is disabled)
-    // still produce insufficient_evidence with source_unavailable on those rules without
-    // degrading the verified GitHub connection health.
+    // still produce insufficient_evidence with out_of_licence / source_unavailable on those rules
+    // without degrading the verified GitHub connection health.
     let code_alerts =
         "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
     let secret_alerts =
@@ -4448,6 +4474,14 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         github
             .refused
             .insert(code_alerts.to_owned(), StatusCode::FORBIDDEN);
+        github.refused_bodies.insert(
+            code_alerts.to_owned(),
+            json!({
+                "message": "Advanced Security must be enabled for this repository to use code scanning.",
+                "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                "status": "403"
+            }),
+        );
         github
             .refused
             .insert(secret_alerts.to_owned(), StatusCode::NOT_FOUND);
@@ -4456,17 +4490,13 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    for rule_id in [
-        rules::CODE_SCANNING_CRITICAL_HIGH.id,
-        rules::SECRET_ALERTS_RESOLVED.id,
+    for (rule_id, reason) in [
+        (rules::CODE_SCANNING_CRITICAL_HIGH.id, "out_of_licence"),
+        (rules::SECRET_ALERTS_RESOLVED.id, "source_unavailable"),
     ] {
         let entry = repository_test(&report, rule_id);
         assert_eq!(entry["outcome"], "insufficient_evidence", "{report}");
-        assert_eq!(
-            entry["coverageReasons"],
-            json!(["source_unavailable"]),
-            "{report}"
-        );
+        assert_eq!(entry["coverageReasons"], json!([reason]), "{report}");
     }
     assert_eq!(
         github_inventory_health(&test.router, &test.operator).await,
@@ -4478,6 +4508,7 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
     // insufficient_evidence with source_unavailable while keeping connection health healthy.
     source.with(|github| {
         github.refused.clear();
+        github.refused_bodies.clear();
         github.security_and_analysis = Value::Null;
         github.configuration = None;
     });
@@ -4504,5 +4535,6 @@ mod alerts;
 mod code_security;
 mod linked_people;
 mod owners;
+mod plan_limits;
 mod security_issues;
 mod visibility;

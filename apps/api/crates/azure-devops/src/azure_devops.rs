@@ -1,5 +1,5 @@
 //! Azure DevOps Services connector: operator-configured credentials (`Config` and `TokenSeal`),
-//! scheduled and manual collection across all 11 critical rules (IAN-216), repository scope
+//! scheduled and manual collection across all 12 rules (IAN-216, IAN-503), repository scope
 //! discovery, per-repository PR checkpointing with open emergency PR carry-forward, and
 //! deterministic offline replay.
 
@@ -32,16 +32,19 @@ use utoipa::ToSchema;
 use self::{
     auth::{AuthError, AuthKind, Credentials, SecretMaterial},
     client::{
-        AdoClient, AdvSecAlert, AdvSecAlertType, AdvSecEnablement, AuditLogSample,
+        AdoClient, AdvSecAlert, AdvSecAlertType, AdvSecEnablement, AuditLogSample, AuditStream,
         CollectionAdminExpansion, Hosts, PolicyConfiguration, Project, PullRequest, Repository,
         SourceError, UserEntitlementsListing,
     },
-    constants::AUDIT_RETENTION_DAYS,
+    constants::{AUDIT_RETENTION_DAYS, SCOPE_AUDIT_LOG_READ},
     rules::{
         AdvSecReadStatus, AlertGroupSummary, JudgedAdvSecEnablement, JudgedAdvSecSecrets,
         JudgedAdvSecVulns, JudgedAuditing, JudgedCollectionAdmins, JudgedCreatorVote,
         JudgedMinReviewers, JudgedProjectVisibility, Receipt, ReceiptCheckEntry, RunCheckSummary,
         RunSettings,
+        auditing_streams::{
+            self, AuditStreamsReadStatus, AuditingProbeStatus, JudgedAuditingStreams,
+        },
         pr_approval::{self, ObservedPullRequest, RetrospectiveApproval},
     },
     store::{
@@ -464,6 +467,7 @@ struct ObservedRun {
     discovered_repos: Result<Vec<Repository>, SourceError>,
     auditing: Result<AuditLogSample, SourceError>,
     audit_read_perm: Option<bool>,
+    audit_streams: Result<Vec<AuditStream>, SourceError>,
     collection_admins: Result<CollectionAdminExpansion, SourceError>,
     user_entitlements: Result<UserEntitlementsListing, SourceError>,
     repo_observations: BTreeMap<String, RepoObservation>,
@@ -564,6 +568,7 @@ fn observed_for_response_too_large(
         discovered_repos: Err(SourceError::ResponseTooLarge),
         auditing: Err(SourceError::ResponseTooLarge),
         audit_read_perm: None,
+        audit_streams: Err(SourceError::ResponseTooLarge),
         collection_admins: Err(SourceError::ResponseTooLarge),
         user_entitlements: Err(SourceError::ResponseTooLarge),
         repo_observations,
@@ -581,6 +586,7 @@ fn empty_observed_run(short_circuit: ShortCircuit) -> ObservedRun {
         discovered_repos: Err(err.clone()),
         auditing: Err(err.clone()),
         audit_read_perm: None,
+        audit_streams: Err(err.clone()),
         collection_admins: Err(err.clone()),
         user_entitlements: Err(err),
         repo_observations: BTreeMap::new(),
@@ -596,6 +602,7 @@ async fn observe(
     open_emergency: &BTreeMap<String, Vec<ObservedPullRequest>>,
     default_window_from: DateTime<Utc>,
     as_of: DateTime<Utc>,
+    read_audit_streams: bool,
     deadline: Instant,
 ) -> ObservedRun {
     let projects = client.projects(deadline).await;
@@ -640,12 +647,24 @@ async fn observe(
     let audit_start = as_of
         .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
         .unwrap_or(default_window_from);
-    let auditing = client.audit_log_sample(audit_start, as_of, deadline).await;
-    if let Err(ref err) = auditing
-        && let Some(sc) = short_circuit_for(err)
-    {
-        return empty_observed_run(sc);
-    }
+    let auditing = match client.audit_log_sample(audit_start, as_of, deadline).await {
+        Err(SourceError::RateLimited { .. }) => {
+            return empty_observed_run(ShortCircuit::RateLimited);
+        }
+        Err(SourceError::Authentication) if projects.is_ok() => {
+            // `projects()` already proved the credential itself is valid; HTTP 401 on the
+            // Auditing host means the token lacks `vso.auditlog` / `View audit log` rather than
+            // an expired credential. Record a per-check permission gap instead of aborting the run.
+            Err(SourceError::missing_permission(
+                SCOPE_AUDIT_LOG_READ,
+                "Azure DevOps returned HTTP 401 Unauthorized on the Auditing API; grant the vso.auditlog scope and View audit log permission",
+            ))
+        }
+        Err(SourceError::Authentication) => {
+            return empty_observed_run(ShortCircuit::Authentication);
+        }
+        other => other,
+    };
     let audit_read_perm = match &auditing {
         Ok(sample) if sample.entry_count > 0 || sample.has_more => Some(true),
         Err(SourceError::AuditingUnavailable) => None,
@@ -658,6 +677,27 @@ async fn observe(
                 None
             }
         },
+    };
+    let audit_streams = if read_audit_streams && auditing.is_ok() {
+        match client.audit_streams(deadline).await {
+            Err(SourceError::RateLimited { .. }) => {
+                return empty_observed_run(ShortCircuit::RateLimited);
+            }
+            Err(SourceError::Authentication) if projects.is_ok() => {
+                Err(SourceError::missing_permission(
+                    SCOPE_AUDIT_LOG_READ,
+                    "Azure DevOps returned HTTP 401 Unauthorized on Audit Streams; grant the vso.auditlog scope and View audit log permission",
+                ))
+            }
+            Err(SourceError::Authentication) => {
+                return empty_observed_run(ShortCircuit::Authentication);
+            }
+            other => other,
+        }
+    } else {
+        Err(SourceError::Unavailable {
+            detail: "Azure DevOps Audit Streams were not requested".to_owned(),
+        })
     };
 
     let collection_admins = client.expand_collection_admins(deadline).await;
@@ -944,6 +984,7 @@ async fn observe(
         discovered_repos,
         auditing,
         audit_read_perm,
+        audit_streams,
         collection_admins,
         user_entitlements,
         repo_observations,
@@ -1163,6 +1204,135 @@ fn is_expected_auditing_limit(auth_kind: AuthKind, err: &SourceError) -> bool {
     }
 }
 
+/// Coverage for an Auditing API gap: the limits Microsoft documents keep run health unaffected.
+fn auditing_gap_coverage(
+    auth_kind: AuthKind,
+    err: &SourceError,
+    health_issues: &mut Vec<CoverageReason>,
+    all_complete: &mut bool,
+) -> Coverage {
+    if is_expected_auditing_limit(auth_kind, err) {
+        coverage_for_error(err).0
+    } else {
+        note_source_error(err, health_issues, all_complete)
+    }
+}
+
+/// What the audit log probe and the Audit Streams call observed, ready to be judged.
+struct AuditingStreamsInput<'a> {
+    auditing_probe: AuditingProbeStatus,
+    sample: Option<&'a AuditLogSample>,
+    probe_note: Option<String>,
+    streams_read: AuditStreamsReadStatus,
+    streams_note: Option<String>,
+    streams: &'a [AuditStream],
+    cov: Coverage,
+    perm_err: Option<SourceError>,
+}
+
+impl<'a> AuditingStreamsInput<'a> {
+    /// No Audit Streams were read: the operator confirmed auditing is off, or the audit log probe
+    /// gave no usable answer.
+    fn unread(
+        auditing_probe: AuditingProbeStatus,
+        probe_note: String,
+        cov: Coverage,
+        perm_err: Option<SourceError>,
+    ) -> Self {
+        Self {
+            auditing_probe,
+            sample: None,
+            probe_note: Some(probe_note),
+            streams_read: AuditStreamsReadStatus::NotQueried,
+            streams_note: None,
+            streams: &[],
+            cov,
+            perm_err,
+        }
+    }
+}
+
+/// Maps the probe and the streams listing of one run to the input of the auditing and audit
+/// stream check. Only a probe that returned entries counts as auditing being on.
+fn auditing_streams_input<'a>(
+    observed: &'a ObservedRun,
+    confirmed_off: bool,
+    auth_kind: AuthKind,
+    health_issues: &mut Vec<CoverageReason>,
+    all_complete: &mut bool,
+) -> AuditingStreamsInput<'a> {
+    if confirmed_off {
+        return AuditingStreamsInput::unread(
+            AuditingProbeStatus::Disabled,
+            "operator confirmed organisation auditing policy is turned off".to_owned(),
+            Coverage::complete(),
+            None,
+        );
+    }
+    let sample = match &observed.auditing {
+        Ok(sample) => sample,
+        Err(err) => {
+            let probe = if matches!(err, SourceError::MissingPermission { .. }) {
+                AuditingProbeStatus::MissingPermission
+            } else {
+                AuditingProbeStatus::Unavailable
+            };
+            let cov = auditing_gap_coverage(auth_kind, err, health_issues, all_complete);
+            let note = rules::coverage_from_source_error(err).1;
+            return AuditingStreamsInput::unread(probe, note, cov, Some(err.clone()));
+        }
+    };
+    let entries_seen = sample.entry_count > 0 || sample.has_more;
+    if !entries_seen && observed.audit_read_perm == Some(false) {
+        let perm = SourceError::missing_permission(
+            SCOPE_AUDIT_LOG_READ,
+            "identity lacks 'View audit log' permission (AuditLog Read); grant vso.auditlog and View audit log",
+        );
+        let cov = auditing_gap_coverage(auth_kind, &perm, health_issues, all_complete);
+        let note = rules::coverage_from_source_error(&perm).1;
+        return AuditingStreamsInput::unread(
+            AuditingProbeStatus::MissingPermission,
+            note,
+            cov,
+            Some(perm),
+        );
+    }
+    let auditing_probe = if entries_seen {
+        AuditingProbeStatus::Enabled
+    } else {
+        AuditingProbeStatus::Empty
+    };
+    match &observed.audit_streams {
+        Ok(streams) => AuditingStreamsInput {
+            auditing_probe,
+            sample: Some(sample),
+            probe_note: None,
+            streams_read: AuditStreamsReadStatus::Read,
+            streams_note: None,
+            streams,
+            cov: Coverage::complete(),
+            perm_err: None,
+        },
+        Err(err) => {
+            let streams_read = if matches!(err, SourceError::MissingPermission { .. }) {
+                AuditStreamsReadStatus::MissingPermission
+            } else {
+                AuditStreamsReadStatus::Unavailable
+            };
+            AuditingStreamsInput {
+                auditing_probe,
+                sample: Some(sample),
+                probe_note: None,
+                streams_read,
+                streams_note: Some(rules::coverage_from_source_error(err).1),
+                streams: &[],
+                cov: auditing_gap_coverage(auth_kind, err, health_issues, all_complete),
+                perm_err: Some(err.clone()),
+            }
+        }
+    }
+}
+
 fn attach_permission_observation(
     result: CheckResult,
     err: Option<&SourceError>,
@@ -1262,6 +1432,12 @@ pub async fn run(
         }
     };
     let auth_kind = credentials.auth_kind;
+    // An operator-confirmed "off" fails the auditing and audit stream check outright, so the Audit
+    // Streams are not requested.
+    let auditing_confirmed_off = stored
+        .auditing_policy_confirmed
+        .as_deref()
+        .is_some_and(|v| v.eq_ignore_ascii_case("off"));
 
     let default_window_from = started_at
         .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
@@ -1286,6 +1462,7 @@ pub async fn run(
                 &open_emergency,
                 default_window_from,
                 started_at,
+                !auditing_confirmed_off,
                 deadline,
             )
             .await;
@@ -1452,6 +1629,44 @@ pub async fn run(
         let res = attach_permission_observation(
             rules::auditing_check(org_target.clone(), &judged, cov, started_at, finished_at),
             observed.auditing.as_ref().err(),
+            &org_target.name,
+            finished_at,
+        );
+        check_results.push((res, judged_val));
+    }
+
+    // Rule 12: azure-devops-auditing-and-stream-protection (org)
+    {
+        let input = auditing_streams_input(
+            &observed,
+            auditing_confirmed_off,
+            auth_kind,
+            &mut health_issues,
+            &mut all_complete,
+        );
+        let judged = JudgedAuditingStreams::from_observed(
+            stored.organization.clone(),
+            input.auditing_probe,
+            input.sample,
+            stored.auditing_policy_confirmed.clone(),
+            input.probe_note,
+            input.streams_read,
+            input.streams_note,
+            input.streams,
+        );
+        let res = auditing_streams::auditing_and_streams_check(
+            &claim.workspace_id,
+            org_target.clone(),
+            &judged,
+            &settings.auditing_streams,
+            input.cov,
+            started_at,
+            finished_at,
+        );
+        let judged_val = serde_json::to_value(&judged).expect("JudgedAuditingStreams serializes");
+        let res = attach_permission_observation(
+            res,
+            input.perm_err.as_ref(),
             &org_target.name,
             finished_at,
         );

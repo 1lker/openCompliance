@@ -80,6 +80,7 @@ export const TRACE_GAP_LABELS: Record<string, string> = {
   missing_annex_a_reference: "No Annex A citation",
   missing_in_force_policy: "No in-force policy",
   missing_evidence: "No current evidence",
+  check_not_passing: "Check not passing",
 };
 
 export function traceGapLabel(code: string): string {

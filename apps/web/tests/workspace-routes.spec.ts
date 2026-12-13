@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import { isRedirect } from "@tanstack/react-router";
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -62,7 +63,7 @@ async function openNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 
@@ -654,7 +655,7 @@ test("keeps the loaded risks under the failure banner and retries the older page
   await expect(risks).toContainText(restoreRisk.title);
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
-  const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks." });
+  const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks" });
   await expect(failure).toBeVisible();
   await expect(risks).toContainText(restoreRisk.title);
   // A 503 is read once more on its own before the banner shows.

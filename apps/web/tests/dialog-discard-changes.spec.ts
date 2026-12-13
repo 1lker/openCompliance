@@ -21,6 +21,7 @@ import {
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type Schemas = components["schemas"];
 
@@ -78,6 +79,7 @@ async function setupRoutes(page: Page) {
     }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {
@@ -592,7 +594,7 @@ test(
     await exportDialog.getByLabel(/^Period end \(UTC\)/).fill("2026-11-01");
 
     // Failed submit renders a real error alert banner and must preserve unsaved edits.
-    await exportDialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
+    await exportDialog.getByRole("button", { name: "Export pseudonymized log", exact: true }).click();
     await expect(exportDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
     await exportDialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(discard).toBeVisible();
@@ -600,7 +602,7 @@ test(
     await expect(discard).toBeHidden();
 
     // Successful submit keeps the dialog open with a receipt; empty DateField live regions must not block clean close.
-    await exportDialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
+    await exportDialog.getByRole("button", { name: "Export pseudonymized log", exact: true }).click();
     await expect(exportDialog).toContainText("dsr-q4-2026.json");
     await exportDialog.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" }).click();
     await expect(exportDialog).toBeHidden();
@@ -691,7 +693,7 @@ test(
 
     // 3b. Reverting a field edit and then paging must also stay clean.
     const pagedReverted = await openPinDialog();
-    const redactBox = pagedReverted.getByRole("checkbox", { name: /Redact restricted breach fields/ });
+    const redactBox = pagedReverted.getByRole("checkbox", { name: /Redact internal notes for reviewers/ });
     await redactBox.uncheck();
     await redactBox.check();
     await pagedReverted

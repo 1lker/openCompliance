@@ -19,6 +19,7 @@ import {
   reviseControl,
   type Control,
   type ControlDefinition,
+  type ControlFramework,
   type ControlListFilters,
   type ControlPage,
   type ControlWriteResult,
@@ -68,7 +69,9 @@ type ReadyState = {
   remembered: ReadonlyMap<string, Control>;
   nextBefore: string | null;
   hasMore: boolean;
+  totalCount: number;
   owners: PersonRecord[];
+  frameworks: ControlFramework[];
   /** The revisions the server listed under the current filters, as `listedKey`. */
   listed: ReadonlySet<string>;
   /**
@@ -108,7 +111,9 @@ function readyStateFromPage(result: ControlPage): ReadyState {
     remembered: new Map(),
     nextBefore: result.nextBefore,
     hasMore: result.hasMore,
+    totalCount: result.totalCount,
     owners: mergeOwners(result.owners, result.controls),
+    frameworks: result.frameworks,
     listed: listedKeys(result.controls),
     awaiting: new Set(),
   };
@@ -121,18 +126,20 @@ export function useControlRegister(
   onAccessChange: (error?: ApiError) => void,
   filters: ControlListFilters | null,
 ) {
-  const { q, owner, review, applicability, evidenceCadence, sort, page } = filters ?? {};
+  const { q, framework, owner, review, applicability, evidenceCadence, freshness, sort, page } = filters ?? {};
   const enabled = filters !== null;
   const queryClient = useQueryClient();
   const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
     ...(q ? { q } : {}),
+    ...(framework ? { framework } : {}),
     ...(owner ? { owner } : {}),
     ...(review ? { review } : {}),
     ...(applicability ? { applicability } : {}),
     ...(evidenceCadence ? { evidenceCadence } : {}),
+    ...(freshness ? { freshness } : {}),
     ...(sort ? { sort } : {}),
     ...(page && page > 1 ? { page } : {}),
-  } : null), [enabled, q, owner, review, applicability, evidenceCadence, sort, page]);
+  } : null), [enabled, q, framework, owner, review, applicability, evidenceCadence, freshness, sort, page]);
   const [state, setState] = useState<State>(() => {
     if (!activeFilters) return { kind: "loading" };
     const cached = queryClient.getQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters));
@@ -165,8 +172,8 @@ export function useControlRegister(
   /** Control IDs updated out-of-band (bulk owner reassignment) whose remembered snapshots must refresh on relist. */
   const pendingEvictIds = useRef<Set<string>>(new Set());
 
-  // Only filters the server must evaluate (review time state, text search, sort order, later pages) need a server relist after writes.
-  const needsServerRelist = Boolean(review || q || (sort && sort !== "newest") || (page && page > 1));
+  // Only filters the server must evaluate (review time state, evidence state, framework mapping, text search, sort order, later pages) need a server relist after writes.
+  const needsServerRelist = Boolean(framework || review || freshness || q || (sort && sort !== "newest") || (page && page > 1));
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
@@ -285,9 +292,11 @@ export function useControlRegister(
           ? current.controls
           : current.controls.map((item) => (item.id === control.id ? control : item)))
         : (insert ? [control, ...current.controls] : current.controls);
+      const nextTotalCount = !existing && insert ? current.totalCount + 1 : current.totalCount;
       return {
         ...current,
         controls: nextControls,
+        totalCount: nextTotalCount,
         remembered: nextRemembered,
         owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
         awaiting,
@@ -306,6 +315,7 @@ export function useControlRegister(
         return {
           ...current,
           controls: nextControls,
+          totalCount: !existing && insert ? current.totalCount + 1 : current.totalCount,
           owners: control.owner ? mergeOwners(current.owners, [control]) : current.owners,
         };
       });
@@ -352,7 +362,9 @@ export function useControlRegister(
             remembered: new Map(),
             nextBefore: result.nextBefore,
             hasMore: result.hasMore,
+            totalCount: result.totalCount,
             owners: mergeOwners(result.owners, result.controls),
+            frameworks: result.frameworks,
             listed: listedKeys(result.controls),
             awaiting: new Set(),
           };
@@ -377,7 +389,12 @@ export function useControlRegister(
           remembered: nextRemembered,
           nextBefore: result.nextBefore,
           hasMore: result.hasMore,
-          owners: mergeOwners(result.owners.length > 0 ? result.owners : current.owners, controls),
+          totalCount: result.totalCount,
+          owners: mergeOwners(
+            result.owners.length > 0 ? result.owners : current.owners,
+            [...controls, ...nextRemembered.values()],
+          ),
+          frameworks: result.frameworks.length > 0 ? result.frameworks : current.frameworks,
           listed: listedKeys(controls),
           awaiting: new Set(),
         };
@@ -482,15 +499,19 @@ export function useControlRegister(
     }
   }
 
-  const shown = useMemo<State>(() => (state.kind === "ready"
-    ? {
+  const shown = useMemo<State>(() => {
+    if (state.kind !== "ready") return state;
+    const filteredControls = state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
+      && (!applicability || control.applicability === applicability)
+      && (!owner || control.ownerMemberId === owner)
+      && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control))));
+    const removed = state.controls.length - filteredControls.length;
+    return {
       ...state,
-      controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceCadence)
-        && (!applicability || control.applicability === applicability)
-        && (!owner || control.ownerMemberId === owner)
-        && (!needsServerRelist || state.listed.has(listedKey(control)) || state.awaiting.has(listedKey(control)))),
-    }
-    : state), [state, evidenceCadence, applicability, owner, needsServerRelist]);
+      controls: filteredControls,
+      totalCount: Math.max(filteredControls.length, state.totalCount - removed),
+    };
+  }, [state, evidenceCadence, applicability, owner, needsServerRelist]);
 
   const findControl = useCallback(
     (id: string | undefined) => {
@@ -506,8 +527,8 @@ export function useControlRegister(
     filtering,
     receiptRefresh,
     refreshReplayed,
-    save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
-      persist((requestSignal) => createControl(access, definition, requestId, requestSignal), signal),
+    save: (definition: ControlDefinition, requestId: string, signal: AbortSignal, reviewIntervalMonths?: number | null) =>
+      persist((requestSignal) => createControl(access, definition, requestId, requestSignal, reviewIntervalMonths), signal),
     revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
       persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal, control.id),
     loadLatest,

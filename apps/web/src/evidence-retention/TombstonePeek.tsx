@@ -10,7 +10,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   DELETION_TRIGGER_LABELS,
@@ -96,15 +95,15 @@ function TombstonePeekBody({
     return (
       <PeekPanel
         isOpen
-        title="Tombstone"
+        title="Deletion receipt"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
           isCompact
           headingLevel={3}
-          title="This tombstone is not on this page"
-          description="The tombstone may be on another page or outside the current evidence class filter."
+          title="This deletion receipt is not on this page"
+          description="The receipt may be on another page or outside the current evidence class filter."
         />
       </PeekPanel>
     );
@@ -130,20 +129,11 @@ function TombstonePeekBody({
     >
       <PeekBlock title="Details">
         <Facts placement="peek">
-          <MetadataListItem label="Status">
-            <LifecycleText kind="retention" state="tombstoned" />
-          </MetadataListItem>
-          <MetadataListItem label="Evidence class">
-            <Text>{EVIDENCE_CLASS_LABELS[tombstone.evidenceClass]}</Text>
-          </MetadataListItem>
           <MetadataListItem label="Record ID">
             <Identifier value={tombstone.recordId} label="record ID" />
           </MetadataListItem>
           <MetadataListItem label="Original digest">
             <Identifier value={tombstone.originalDigest} label="original digest" />
-          </MetadataListItem>
-          <MetadataListItem label="Trigger">
-            <Text>{DELETION_TRIGGER_LABELS[tombstone.deletionTrigger]}</Text>
           </MetadataListItem>
           <MetadataListItem label="Deleted by">
             {tombstone.deletedBy.id === SYSTEM_RETENTION_ACTOR ? (
@@ -168,11 +158,6 @@ function TombstonePeekBody({
               </Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Deleted">
-            <Text hasTabularNumbers>
-              <DateText value={tombstone.deletedAt} withTime />
-            </Text>
-          </MetadataListItem>
           <MetadataListItem label="Reason">
             <WrittenText>{tombstone.deletionReason}</WrittenText>
           </MetadataListItem>
@@ -180,7 +165,6 @@ function TombstonePeekBody({
             <MetadataListItem label="Data subject request">
               <Link
                 href={workspaceHref("data-subject-requests", { request: tombstone.dsrRequestId })}
-                hasUnderline
               >
                 View DSR #{tombstone.dsrRequestId}
               </Link>

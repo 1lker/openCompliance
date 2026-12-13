@@ -2,8 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
+import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { pickDocument } from "./support/documentSlot";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -169,10 +171,10 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(confirm).toContainText("Its reviews and history stay.");
   expect(writes).toHaveLength(2);
   await confirm.getByRole("button", { name: "Offboard vendor" }).click();
-  await expect(toast(page, "Courier Mail offboarded.")).toBeVisible();
+  await expect(toast(page, "Courier Mail ended.")).toBeVisible();
   expect(writes[2]!.body).toMatchObject({ expectedRevision: 3, endedOn: today, dataDisposition: "deleted", confirmation: "Deletion certificate received." });
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toBeVisible();
 });
 
 test("subprocessor list is its own tab and a reviewer reads only vendors shared through an engagement", async ({ page }) => {
@@ -188,7 +190,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   await page.goto("/?view=vendors");
   await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
   await expect(page.getByRole("heading", { name: "No subprocessors in use" })).toBeVisible();
   expect(lists).toEqual(["all", "subprocessors"]);
@@ -326,7 +328,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await drawer.getByLabel("Certificate expires").fill("2027-12-31");
   // A typed certificate without its document is a note; it does not meet the tier.
   await expect(submit).toBeDisabled();
-  await drawer.getByRole("button", { name: "Choose certificate document" }).click();
+  await pickDocument(page, drawer, "certificate document", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose certificate document" });
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: ledgerDocument.title }).click();
@@ -511,44 +513,52 @@ test("vendor reviews and the review form's document field name the API token for
     }));
     await page.goto("/?view=vendors&vendor=9");
     const reviewItem = page.getByRole("list", { name: "Reviews" }).getByRole("listitem").first();
-    await expect(reviewItem.getByText(/Report: SOC 2 Type II report/)).toContainText(tokenName);
-    await expect(reviewItem.getByText(/Certificate: ISO\/IEC 27001/)).toContainText(tokenName);
-    const questionnaire = reviewItem.getByText(/Questionnaire: Security questionnaire/);
-    await expect(questionnaire).toBeVisible();
+    const examined = (label: string) => reviewItem.getByRole("term").filter({ hasText: label }).locator("+ dd");
+    await expect(examined("Report")).toContainText("SOC 2 Type II report");
+    await expect(examined("Report")).toContainText(tokenName);
+    await expect(examined("Certificate")).toContainText("ISO/IEC 27001");
+    await expect(examined("Certificate")).toContainText(tokenName);
+    const questionnaire = examined("Questionnaire");
+    await expect(questionnaire).toContainText("Security questionnaire");
     await expect(questionnaire).not.toContainText(/API token/);
   }
 
   // Picking a token-uploaded version in the Record review drawer shows the token label in DocumentField immediately.
+  const memberVersion = documentVersion({
+    version: 2, digest: `sha256:${"b".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v2.pdf",
+    uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-25T10:00:00Z",
+  });
+  const tokenVersions = [
+    memberVersion,
+    { ...memberVersion, version: 1, digest: `sha256:${"a".repeat(64)}`, fileName: "soc2-v1.pdf", uploadedAt: "2026-11-20T10:00:00Z", uploadedThrough: tokenName },
+  ];
+  const tokenDocument = apiDocument("4", "SOC 2 Type II report", memberVersion);
+  const documentLimits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
   await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
   await page.route("**/api/documents", (route) => route.fulfill({
     json: {
       access: operator,
-      documents: [{ id: "4", title: "SOC 2 Type II report" }],
+      documents: [tokenDocument],
       total: 1,
       nextBefore: null,
-      limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-    },
+      limits: documentLimits,
+    } satisfies components["schemas"]["DocumentPage"],
   }));
   await page.route("**/api/documents/4", (route) => route.fulfill({
     json: {
       access: operator,
-      document: { id: "4", title: "SOC 2 Type II report" },
+      document: tokenDocument,
       nextBefore: null,
-      limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
-      versions: [
-        { version: 2, digest: `sha256:${"b".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v2.pdf",
-          uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-25T10:00:00Z" },
-        { version: 1, digest: `sha256:${"a".repeat(64)}`, sizeBytes: 1024, contentType: "application/pdf", fileName: "soc2-v1.pdf",
-          uploadedByMemberId: operator.memberId, uploadedAt: "2026-11-20T10:00:00Z", uploadedThrough: tokenName },
-      ],
-    },
+      limits: documentLimits,
+      versions: tokenVersions,
+    } satisfies components["schemas"]["DocumentDetail"],
   }));
   await page.goto("/?view=vendors&vendor=9");
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await drawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, drawer, "report received", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose report" });
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "SOC 2 Type II report" }).click();
@@ -559,7 +569,7 @@ test("vendor reviews and the review form's document field name the API token for
   const reportField = drawer.getByRole("group", { name: "Report received" });
   await expect(reportField).toContainText(tokenName);
   // Picking a member-uploaded version clears the token attribution.
-  await drawer.getByRole("button", { name: "Change report received" }).click();
+  await pickDocument(page, drawer, "report received", "Choose document");
   const picker2 = page.getByRole("dialog", { name: "Choose report" });
   await picker2.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: "SOC 2 Type II report" }).click();

@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 use axum::{
@@ -13,7 +14,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -72,6 +73,7 @@ impl Page {
 struct Inner {
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
+    hit_times: HashMap<String, Vec<(DateTime<Utc>, Instant)>>,
     revoked: bool,
 }
 
@@ -220,6 +222,16 @@ impl FakeRippling {
             .unwrap_or(0)
     }
 
+    pub fn hit_times(&self, path: &str) -> Vec<(DateTime<Utc>, Instant)> {
+        self.inner
+            .lock()
+            .unwrap()
+            .hit_times
+            .get(path)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     fn northwind(&self) {
         self.set(
             "/workers/?limit=100",
@@ -303,6 +315,11 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         *hits += 1;
         *hits
     };
+    inner
+        .hit_times
+        .entry(key.clone())
+        .or_default()
+        .push((Utc::now(), Instant::now()));
     let Some(pages) = inner.pages.get(&key) else {
         return StatusCode::NOT_FOUND.into_response();
     };

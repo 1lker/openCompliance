@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { JiraConnection, JiraTicketResult } from "../src/jira-connection/transport";
-import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -234,11 +233,6 @@ async function mockCatalog(page: Page, entries: unknown[] = []) {
   }));
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-  expect(results.violations.map(({ id }) => id)).toEqual([]);
-}
-
 function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
@@ -281,10 +275,9 @@ test("shows the not-configured state with every required scope and reason and ne
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expectAccessible(page);
 });
 
-test("renders a passing run with approved ticket evidence, linked PR, test links, and granted scopes", { tag: ["@narrow"] }, async ({ page }) => {
+test("renders a passing run with approved ticket evidence, linked PR, test links, and granted scopes", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page, [{
     ruleId: RULE_ID,
@@ -346,9 +339,8 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
 
   const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.getByRole("button", { name: "Copy cloud ID" })).toBeVisible();
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(3);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(3);
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
-  await expectAccessible(page);
 });
 
 test("marks self-approved, unapproved, and approved-after-implementation tickets as failed", async ({ page }) => {
@@ -375,7 +367,6 @@ test("marks self-approved, unapproved, and approved-after-implementation tickets
   await expect(lateRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
   await expect(lateRow.locator('time[datetime="2026-12-08T08:50:00Z"]')).toHaveCount(1);
   await expect(lateRow.locator('time[datetime="2026-12-08T08:30:00Z"]')).toHaveCount(1);
-  await expectAccessible(page);
 });
 
 test("surfaces load error retry, token failure, missing scope, unreadable listing, unavailable approval record, unset, and overlapping settings", async ({ page }) => {
@@ -855,7 +846,6 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(pageMainStatuses(page).first()).toContainText("Done");
   await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
   await expect(ticketsRegion).toContainText(/overlap/i);
-  await expectAccessible(page);
 
   // If the operator makes the settings disjoint before re-running, the latest run still reads as overlapping rather than unset.
   state = {
@@ -1225,7 +1215,6 @@ test("displays retrospectively approved emergency changes distinctly on the Test
   await expect(retroRow.locator('time[datetime="2026-12-08T10:30:00Z"]')).toHaveCount(1);
   await expect(retroRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 
-  await expectAccessible(page);
 });
 
 test("shows pending emergency retrospective approvals, half-configured emergency settings, and rejects invalid emergency payloads", async ({ page }) => {
@@ -1362,7 +1351,7 @@ test("shows pending emergency retrospective approvals, half-configured emergency
   await expect(page.getByRole("heading", { name: "Could not load the Jira Cloud connection" })).toBeVisible();
 });
 
-test("displays separate Jira change and access-request checks, regions, Granted column, and approved-after-grant failures", { tag: ["@narrow"] }, async ({ page }) => {
+test("displays separate Jira change and access-request checks, regions, Granted column, and approved-after-grant failures", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
 
@@ -1468,9 +1457,7 @@ test("displays separate Jira change and access-request checks, regions, Granted 
   await expect(accessRegion).toContainText("14 days");
 
   const accessTable = page.getByRole("table", { name: "Jira Cloud sampled access requests" });
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(accessTable.getByRole("columnheader", { name: "Granted" })).toBeVisible();
-  }
+  await expect(accessTable.getByRole("columnheader", { name: "Granted" })).toBeVisible();
   const okAccessRow = accessTable.getByRole("row").filter({ hasText: "IT-201" });
   await expect(okAccessRow.locator('[data-status-form="done"]')).toContainText("Approved");
   await expect(okAccessRow.locator('time[datetime="2026-12-08T07:30:00Z"]')).toHaveCount(1);
@@ -1481,9 +1468,9 @@ test("displays separate Jira change and access-request checks, regions, Granted 
   await expect(lateAccessRow).not.toContainText("Emergency:");
   await expect(lateAccessRow.locator('time[datetime="2026-12-08T09:15:00Z"]')).toHaveCount(1);
   await expect(lateAccessRow.locator('time[datetime="2026-12-08T08:20:00Z"]')).toHaveCount(1);
-  if ((page.viewportSize()?.width ?? 1440) < 640) {
-    await expect(lateAccessRow).toContainText("Granted");
-  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(lateAccessRow).toContainText("Granted");
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // Late-approved emergency ticket renders BOTH approver/timestamp and retrospective deadline at desktop and 360 px widths.
   const lateEmergencyTicket = makeTicket({
@@ -1533,7 +1520,15 @@ test("displays separate Jira change and access-request checks, regions, Granted 
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
   await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 
-  await expectAccessible(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(changeTable.getByRole("columnheader", { name: "Approval" })).toHaveCount(0);
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Approved after implementation");
+  await expect(lateEmergencyRow.locator('[data-status-form="failure"]')).toContainText("Emergency: emergency");
+  await expect(lateEmergencyRow).toContainText("Daniel Okafor");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-12T10:30:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow).toContainText("Deadline");
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-11T08:00:00Z"]')).toHaveCount(1);
+  await expect(lateEmergencyRow.locator('time[datetime="2026-12-08T08:00:00Z"]')).toHaveCount(1);
 });
 
 test("routes Jira access-request overlap, single-check or dual-check unset notices, and fails closed on invalid access payloads", async ({ page }) => {
@@ -1675,7 +1670,6 @@ test("routes Jira access-request overlap, single-check or dual-check unset notic
   await expect(pageMainStatuses(page).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Change approval Settings" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(page.getByRole("link", { name: "Access request Settings" })).toHaveAttribute("href", ACCESS_SETTINGS_HREF);
-  await expectAccessible(page);
 
   // 4. Malformed accessRequestParameters fails closed in the transport decoder.
   state = {

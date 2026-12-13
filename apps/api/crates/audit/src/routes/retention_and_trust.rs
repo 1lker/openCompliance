@@ -87,6 +87,13 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::download_check_redaction,
+            ),
+        )
+        .route(
             "/migrations",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
                 .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)
@@ -135,6 +142,11 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/trust-center/documents",
             route_guard::post(Members(MANAGE_PROGRAM), trust_center::publish_document)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_document)
                 .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(

@@ -14,7 +14,7 @@ use open_compliance_core::{
 use serde::Serialize;
 
 use super::{
-    ActivityEvent,
+    ActivityEvent, TrustCenterDocumentChangedField,
     filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
     labels::{event_label, exception_reason_label},
 };
@@ -677,8 +677,75 @@ fn event_summary(event: &ActivityEvent) -> String {
         event.entra_roster_expires_on,
         event.entra_roster_reason.as_deref(),
     );
+    if let Some(ra) = &event.risk_acceptance {
+        match event.kind.as_str() {
+            "risk_acceptance_proposed" => {
+                parts.push(format!(
+                    "Reason: {}",
+                    exception_reason_label(ra.reason_code)
+                ));
+                parts.push(format!("Requested review on {}", ra.review_on));
+            }
+            "risk_acceptance_withdrawn" => {
+                parts.push(format!(
+                    "Reason: {}",
+                    exception_reason_label(ra.reason_code)
+                ));
+            }
+            "risk_acceptance_approved" => {
+                let proposer = csv_person_name(&ra.proposed_by.id, &ra.proposed_by.display_name);
+                if !proposer.is_empty() {
+                    parts.push(format!("Proposed by {proposer}"));
+                }
+                parts.push(
+                    if ra.single_operator {
+                        "No independent approver"
+                    } else {
+                        "Independent approver"
+                    }
+                    .to_owned(),
+                );
+                parts.push(format!("Review on {}", ra.review_on));
+            }
+            "risk_acceptance_rejected" => {
+                let proposer = csv_person_name(&ra.proposed_by.id, &ra.proposed_by.display_name);
+                if !proposer.is_empty() {
+                    parts.push(format!("Proposed by {proposer}"));
+                }
+                parts.push("Independent approver".to_owned());
+            }
+            _ => {}
+        }
+    }
+    if let Some(reason) = &event.risk_lifecycle_reason {
+        parts.push(format!("Reason: {reason}"));
+    }
+    if event.kind == "risk_treatment_item_cancelled"
+        && let Some(item_title) = &event.risk_treatment_item_title
+    {
+        parts.push(format!("Treatment plan item: {item_title}"));
+    }
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
+    }
+    if let Some(update) = &event.trust_center_document_update {
+        let fields: Vec<&str> = update
+            .changed_fields
+            .iter()
+            .map(|field| match field {
+                TrustCenterDocumentChangedField::Title => "title",
+                TrustCenterDocumentChangedField::Summary => "summary",
+                TrustCenterDocumentChangedField::Version => "version",
+            })
+            .collect();
+        if let Some(prev) = update.previous_document_version {
+            parts.push(format!(
+                "Updated: {} (from version {prev})",
+                fields.join(", ")
+            ));
+        } else {
+            parts.push(format!("Updated: {}", fields.join(", ")));
+        }
     }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
@@ -851,6 +918,7 @@ mod tests {
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
+            risk_lifecycle_reason: None,
             restore_drill: None,
             retention_due_at: None,
             lifecycle_event: None,
@@ -873,6 +941,7 @@ mod tests {
             in_scope_from: None,
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
+            trust_center_document_update: None,
         }
     }
 
@@ -1200,6 +1269,92 @@ mod tests {
         assert_eq!(
             event_summary(&entra),
             "Decision: Added to the roster; Reason: Confirmed admin"
+        );
+    }
+
+    #[test]
+    fn primary_record_and_summary_cover_risk_acceptance_withdrawn() {
+        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
+        let mut withdrawn =
+            sample_event("40", "risk_acceptance_withdrawn", "proposer", "Priya Shah");
+        withdrawn.risk_id = Some("29".to_owned());
+        withdrawn.risk_title = Some("Legacy batch signing".to_owned());
+        withdrawn.risk_acceptance = Some(super::super::ActivityRiskAcceptance {
+            proposed_by: PersonRef {
+                id: "proposer".to_owned(),
+                display_name: "Priya Shah".to_owned(),
+                active: Some(true),
+            },
+            reason_code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason::ProportionalityCostVsImpact,
+            review_on: chrono::NaiveDate::from_ymd_opt(2027, 4, 1).unwrap(),
+            single_operator: false,
+        });
+
+        assert_eq!(
+            primary_record(&withdrawn),
+            ("risk", "29".to_owned(), "Legacy batch signing".to_owned())
+        );
+        assert_eq!(
+            event_summary(&withdrawn),
+            "Reason: Mitigation cost grossly disproportionate to low impact"
+        );
+
+        let rendered = render_export_with_limit(
+            "ws-1",
+            ActivityExportFormat::Csv,
+            &filters,
+            &[withdrawn],
+            64 * 1024,
+        )
+        .unwrap();
+        let csv = String::from_utf8(rendered.bytes).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines.len(), 2, "{csv}");
+        assert!(
+            lines[1].contains(",risk_acceptance_withdrawn,Risk acceptance withdrawn,"),
+            "{csv}"
+        );
+        assert!(
+            lines[1].contains(",risk,29,Legacy batch signing,,,"),
+            "{csv}"
+        );
+        assert!(
+            lines[1].contains("Reason: Mitigation cost grossly disproportionate to low impact"),
+            "{csv}"
+        );
+        assert!(!lines[1].contains("2027-04-01"), "{csv}");
+        assert!(!lines[1].contains("Independent approver"), "{csv}");
+    }
+
+    #[test]
+    fn primary_record_and_summary_cover_risk_close_reopen_and_treatment_item_cancel() {
+        let mut closed = sample_event("41", "risk_closed", "operator", "Priya Shah");
+        closed.risk_id = Some("29".to_owned());
+        closed.risk_title = Some("Legacy VPN".to_owned());
+        closed.risk_lifecycle_reason = Some("VPN retired.".to_owned());
+        assert_eq!(
+            primary_record(&closed),
+            ("risk", "29".to_owned(), "Legacy VPN".to_owned())
+        );
+        assert_eq!(event_summary(&closed), "Reason: VPN retired.");
+
+        let mut cancelled = sample_event(
+            "42",
+            "risk_treatment_item_cancelled",
+            "operator",
+            "Priya Shah",
+        );
+        cancelled.risk_id = Some("29".to_owned());
+        cancelled.risk_title = Some("Legacy VPN".to_owned());
+        cancelled.audit_item_id = Some("55".to_owned());
+        cancelled.risk_treatment_item_title = Some("Rotate static keys".to_owned());
+        assert_eq!(
+            primary_record(&cancelled),
+            ("risk", "29".to_owned(), "Legacy VPN".to_owned())
+        );
+        assert_eq!(
+            event_summary(&cancelled),
+            "Treatment plan item: Rotate static keys"
         );
     }
 }

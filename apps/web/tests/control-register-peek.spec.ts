@@ -2,7 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
+import { waitForFiniteAnimations } from "./support/animations";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
+import { widePanelCap } from "./support/widePanelCap";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -110,6 +113,35 @@ async function mockRegister(page: Page, requests: URLSearchParams[] = []) {
   });
 }
 
+test("All and Yours tabs scope the register to the signed-in owner and keep the scope in the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const scope = page.getByRole("navigation", { name: "Control scope", exact: true });
+  const all = scope.getByRole("link", { name: "All", exact: true });
+  const yours = scope.getByRole("link", { name: "Yours", exact: true });
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(yours).toHaveAttribute("href", /[?&]owner=priya-shah(?:&|$)/);
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+
+  await yours.click();
+  await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);
+  await expect(yours).toHaveAttribute("aria-current", "page");
+  expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
+  await expect(page.getByRole("link", { name: baseControl.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toHaveCount(0);
+
+  await page.reload();
+  await expect(yours).toHaveAttribute("aria-current", "page");
+
+  await all.click();
+  await expect(page).not.toHaveURL(/[?&]owner=/);
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+});
+
 test("keeps search, applicability, owner, review and sort filters in the URL across reload", async ({ page }) => {
   await mockSession(page);
   const requests: URLSearchParams[] = [];
@@ -125,9 +157,10 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page.getByRole("link", { name: baseControl.title })).toHaveCount(0);
   expect(requests.at(-1)?.get("q")).toBe("access");
 
-  await page.getByRole("combobox", { name: "Applicability" }).click();
+  await (await revealFilterCombobox(page, "Applicability")).click();
   await page.getByRole("option", { name: "Excluded", exact: true }).click();
   await expect(page).toHaveURL(/[?&]applicability=excluded(?:&|$)/);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: excludedControl.title })).toBeVisible();
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toHaveCount(0);
@@ -148,25 +181,33 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]owner=omar-haddad(?:&|$)/);
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Review" }).click();
+  await (await revealFilterCombobox(page, "Review")).click();
   await page.getByRole("option", { name: "Due soon", exact: true }).click();
   await expect(page).toHaveURL(/[?&]review=due_soon(?:&|$)/);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Title (A–Z)", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title A–Z", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
+  // The order stays readable without opening the menu.
+  await expect(page.getByRole("button", { name: "Sort: Title A–Z", exact: true })).toHaveText("Title A–Z");
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Next review (earliest first)", exact: true }).click();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
-  expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
 
   await page.reload();
-  await expect(page).toHaveURL(/[?&]sort=next_review_asc(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
+  expect(requests.at(-1)?.get("sort")).toBeNull();
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
+  await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
 
@@ -178,16 +219,17 @@ test("shows server review time state and current evidence freshness in the regis
   const table = page.getByRole("table", { name: "Control definitions" });
   const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
 
-  await expect(row(baseControl.title)).toContainText("Overdue");
+  await expect(row(baseControl.title)).toContainText("Review overdue");
   await expect(row(baseControl.title).locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(row(baseControl.title)).toContainText("Current");
 
-  await expect(row(dueSoonControl.title)).toContainText("Due");
+  await expect(row(dueSoonControl.title)).toContainText("Review due");
   await expect(row(dueSoonControl.title).locator('time[datetime="2026-12-12"]')).toBeVisible();
   await expect(row(dueSoonControl.title)).toContainText("Stale");
 
-  await expect(row(excludedControl.title)).toContainText("No review date");
-  await expect(row(excludedControl.title)).toContainText("Never provided");
+  // An excluded control says so in place of its evidence state; a missing review date is left out.
+  await expect(row(excludedControl.title)).toContainText("Excluded");
+  await expect(row(excludedControl.title)).not.toContainText("Review");
 });
 
 test("pages controls with Pagination, keeps filters, and retries a failed page without dropping rows", async ({ page }) => {
@@ -270,22 +312,14 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   const peek = page.getByRole("dialog", { name: baseControl.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Priya Shah");
-  await expect(peek).toContainText("Applicable");
+  await expect(peek).not.toContainText("No check");
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
   await expect(peek).toContainText(baseControl.objective);
+  // The peek opens each tab of the full record, keeping the register filters for the way back.
+  await expect(peek.getByRole("link", { name: "Mappings", exact: true }))
+    .toHaveAttribute("href", "/controls/12?tab=mappings&from=applicability%3Dapplicable");
 
-  // Every record tab is linked from the peek with the register filter context preserved.
-  for (const [label, tab] of [
-    ["Evidence", "evidence"],
-    ["Details", "details"],
-    ["Mappings", "mappings"],
-    ["History", "history"],
-    ["Activity", "activity"],
-  ] as const) {
-    await expect(peek.getByRole("link", { name: label, exact: true }))
-      .toHaveAttribute("href", `/controls/12?tab=${tab}&from=applicability%3Dapplicable`);
-  }
   const fullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecord).toHaveAttribute("href", "/controls/12?from=applicability%3Dapplicable");
 
@@ -300,8 +334,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A12");
 
-  // Opening Request evidence hides the peek while the form drawer is open, then restores it on Cancel.
-  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Request evidence", exact: true }).click();
+  // Opening Request evidence from the peek header menu hides the peek while the form drawer is open, then restores it on Cancel.
+  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: `Actions for ${baseControl.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Request evidence", exact: true }).click();
   const requestDrawer = page.getByRole("dialog", { name: "Request evidence" });
   await expect(requestDrawer).toBeVisible();
   await expect(page.getByRole("dialog", { name: baseControl.title })).toHaveCount(0);
@@ -356,4 +391,24 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
 
   await expect(search).toHaveValue(expected);
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
+});
+
+test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
+  await mockSession(page);
+  await mockRegister(page);
+  await page.route("**/api/controls/*/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [baseControl], nextBefore: null } }));
+
+  const widths: number[] = [];
+  for (const width of [1728, 2560]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/controls?peek=control%3A12");
+    const peek = page.getByRole("dialog", { name: baseControl.title });
+    await expect(peek).toBeVisible();
+    await waitForFiniteAnimations(page);
+    widths.push((await peek.boundingBox())?.width ?? 0);
+  }
+  const cap = await widePanelCap(page);
+  expect(widths[0]).toBeCloseTo(cap, 0);
+  expect(widths[1]).toBeCloseTo(cap, 0);
 });

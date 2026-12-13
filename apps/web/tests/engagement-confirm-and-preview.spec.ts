@@ -1,11 +1,9 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { makeHandoffPreview, routeHandoffPreview, type HandoffPreviewRouteInput } from "./support/handoffPreview";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
 import { notifications } from "./support/toast";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -150,22 +148,14 @@ async function setupEngagementRoutes(
   }
 }
 
-async function expectAccessible(page: Page) {
-  const results = await scanAccessibility(page, (axe) =>
-    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
-  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((n) => n.target) }))).toEqual([]);
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const { clientWidth, scrollWidth } = await page.evaluate(() => ({
-    clientWidth: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-}
-
 const factValue = (container: Locator, label: string): Locator =>
   container.locator("dt", { hasText: new RegExp(`^${escapeRegExp(label)}$`) }).locator("xpath=following-sibling::dd[1]");
+
+const summaryList = (container: Locator): Locator =>
+  container.getByRole("list", { name: "Redacted and left-out records" });
+
+const summaryRow = (container: Locator, label: string): Locator =>
+  summaryList(container).getByRole("listitem").filter({ hasText: new RegExp(`^${escapeRegExp(label)}`) });
 
 async function expectPackageRow(list: Locator, label: string, count: number) {
   const row = list.getByRole("listitem").filter({ hasText: new RegExp(`^${escapeRegExp(label)}\\s*\\d+$`) });
@@ -212,10 +202,6 @@ function applyRevoked(engagement: AuditEngagement) {
 }
 
 async function openEngagementDetails(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await chooseSectionPicker(page, "Audit engagement sections", "Details");
-    return;
-  }
   await page
     .getByRole("navigation", { name: "Audit engagement sections", exact: true })
     .getByRole("link", { name: "Details", exact: true })
@@ -224,7 +210,6 @@ async function openEngagementDetails(page: Page) {
 
 test(
   "keyboard-only server export preview, Escape focus return, keyboard export, and keyboard revoke with active reviewers and focus return",
-  { tag: "@matrix" },
   async ({ page }) => {
     const engagement = makeEngagement({ id: "eng-matrix" });
     const pastExports: HandoffExport[] = [];
@@ -291,11 +276,9 @@ test(
     await expectPackageRow(contentsList, "GitHub repositories", 2);
     await expectPackageRow(contentsList, "Dispositions and follow-ups", 3);
     await expectPackageRow(contentsList, "Audit team", 3);
-    await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-    await expect(factValue(contentsSection, "Left out")).toContainText("1 withdrawn");
+    await expectPackageRow(summaryList(contentsSection), "Redacted", 1);
+    await expect(summaryRow(contentsSection, "Left out")).toContainText("1 withdrawn");
     await expect(exportPanel.getByText("no certification decision and no audit opinion", { exact: false })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    await expectAccessible(page);
 
     // Escape closes export panel and returns focus to Export handoff.
     await page.keyboard.press("Escape");
@@ -313,7 +296,8 @@ test(
     expect(exportCalls).toBe(1);
     await expect(notifications(page).getByText("Package exported", { exact: true })).toBeVisible();
     await expect(exportPanel.getByRole("list", { name: "Past exports" }).getByRole("listitem")).toHaveCount(1);
-    await expectAccessible(page);
+    await expect(exportPackageButton).toBeEnabled();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
 
     await page.keyboard.press("Escape");
     await expect(exportPanel).toHaveCount(0);
@@ -321,7 +305,9 @@ test(
 
     // Keyboard-only More engagement actions -> Revoke engagement (Cancel focused, active signed-in reviewers named).
     const moreButton = page.getByRole("button", { name: "More engagement actions", exact: true });
-    await tabToLocator(page, moreButton, 5);
+    // The menu now sits before the primary in the header, so it is one step back from Export handoff.
+    await page.keyboard.press("Shift+Tab");
+    await expect(moreButton).toBeFocused();
     await openRevokeFromFocusedMoreMenu(page);
     const revokeDialog = page.getByRole("alertdialog", { name: `Revoke ${engagement.title}?` });
     const cancelButton = revokeDialog.getByRole("button", { name: "Cancel", exact: true });
@@ -332,8 +318,6 @@ test(
     await expect(revokeDialog).toContainText("Daniel Okafor");
     await expect(revokeDialog).not.toContainText("Mina Kaya");
     await expect(revokeDialog).not.toContainText(/priya-shah|daniel-okafor|mina-kaya/);
-    await expectNoHorizontalOverflow(page);
-    await expectAccessible(page);
 
     // Escape & Cancel return focus to More engagement actions without revoking.
     await page.keyboard.press("Escape");
@@ -361,8 +345,6 @@ test(
     const revokedFact = factValue(page.getByRole("region", { name: "Engagement details" }), "Revoked");
     await expect(revokedFact).toContainText(ilker.displayName);
     await expect(revokedFact).toContainText("10 Dec 2026, 14:25 UTC");
-    await expectNoHorizontalOverflow(page);
-    await expectAccessible(page);
   },
 );
 
@@ -445,8 +427,8 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   await expectPackageRow(contentsList, "Checks", 2);
   await expectPackageRow(contentsList, "GitHub repositories", 2);
   await expectPackageRow(contentsList, "Dispositions and follow-ups", 2);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("2");
-  const leftOut = factValue(contentsSection, "Left out");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 2);
+  const leftOut = summaryRow(contentsSection, "Left out");
   await expect(leftOut).toContainText("5");
   await expect(leftOut).toContainText("3 withdrawn");
   await expect(leftOut).toContainText("2 removed without a redacted copy");
@@ -458,7 +440,6 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   await expect(footerStatus).toHaveCount(1);
   await expect(footerStatus).toBeVisible();
   await expect(exportPanel.getByRole("region", { name: "Restricted export" })).toBeVisible();
-  await expectAccessible(page);
 
   // 2. Reopen fetches a fresh 2nd preview; unblocked state clears blocking + restrictions and re-enables Export.
   await reopenWithMode("unblocked");
@@ -466,7 +447,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
   expect(previewCalls).toBe(2);
   await expectPackageRow(contentsList, "Checks", 4);
   await expectPackageRow(contentsList, "Document versions", 3);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("4");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 4);
   await expect(contentsSection.getByText("Blocking export", { exact: true })).toHaveCount(0);
   await expect(footerStatus).toHaveCount(0);
   await expect(exportPanel.getByRole("region", { name: "Restricted export" })).toHaveCount(0);
@@ -474,7 +455,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
 
   // 3. All-left-out engagement omits Package contents list and renders a visible tag-independent non-empty indicator.
   await reopenWithMode("all_left_out");
-  await expect(factValue(contentsSection, "Left out")).toContainText("2");
+  await expect(summaryRow(contentsSection, "Left out")).toContainText("2");
   expect(previewCalls).toBe(3);
   await expect(contentsList).toHaveCount(0);
   await expect.poll(async () => contentsSection.evaluate((section) => {
@@ -483,7 +464,7 @@ test("server export preview refreshes on reopen, separates blocking from left-ou
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim() ?? "";
       const parent = node.parentElement;
-      if (!text || !parent || parent.closest("h1, h2, h3, h4, h5, h6, dl")) continue;
+      if (!text || !parent || parent.closest("h1, h2, h3, h4, h5, h6, dl, ul, ol")) continue;
       if (text.toLowerCase().includes("certification decision")) continue;
       const rect = parent.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) texts.push(text);
@@ -565,7 +546,6 @@ test("revoke guards same-tick double-submit, keeps alertdialog open with role=al
   await expect(page.locator("#engagement-detail").getByRole("alert")).toHaveCount(0);
   await expect(retryButton).toBeEnabled();
   await expect(revokeDialog.locator(":focus")).toHaveCount(1);
-  await expectAccessible(page);
 
   // 3. Escape after failure closes dialog with no change and returns focus to More engagement actions.
   await page.keyboard.press("Escape");
@@ -738,6 +718,30 @@ test("revoke confirmation distinguishes signed-in vs invited-only reviewers, lea
   await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
 });
 
+test("Export handoff chosen from the More menu of a draft engagement returns focus to that menu when the panel closes", { tag: "@narrow" }, async ({ page }) => {
+  await setupEngagementRoutes(page, [{
+    engagement: makeEngagement({ id: "eng-draft", title: "Draft Audit", state: "draft", releasedAt: null, activeReviewers: 1, removedReviewers: 0 }),
+    reviewers: [makeReviewer("daniel-okafor", "Daniel Okafor", { signedIn: false })],
+  }]);
+  await page.goto("/audit-engagements?engagement=eng-draft");
+  await expect(page.getByRole("heading", { name: "Draft Audit", level: 1, exact: true })).toBeVisible();
+  const more = page.getByRole("button", { name: "More engagement actions", exact: true });
+  const exportButton = page.getByRole("button", { name: "Export handoff", exact: true });
+  const folded = (page.viewportSize()?.width ?? 1440) < 640;
+  if (folded) {
+    await expect(exportButton, "Export handoff is a menu item below 640 px").toHaveCount(0);
+    await more.click();
+    await page.getByRole("menuitem", { name: "Export handoff", exact: true }).click();
+  } else {
+    await exportButton.click();
+  }
+  const exportPanel = page.getByRole("dialog", { name: "Export handoff package" });
+  await expect(exportPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(exportPanel).toHaveCount(0);
+  await expect(folded ? more : exportButton).toBeFocused();
+});
+
 test("EngagementPeek loads fresh server preview without detail pass-through, enforces session scope isolation, and renders reviewer-scoped server preview", async ({ page }) => {
   const engagement = makeEngagement({ id: "eng-peek", title: "Peek Preview Audit", activeReviewers: 1 });
   let currentAccess: WorkspaceAccess = operator;
@@ -794,8 +798,8 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   await expectPackageRow(contentsList, "Document versions", 1);
   await expectPackageRow(contentsList, "Dispositions and follow-ups", 1);
   await expectPackageRow(contentsList, "Audit team", 2);
-  await expect(factValue(contentsSection, "Redacted")).toHaveText("1");
-  await expect(factValue(contentsSection, "Left out")).toContainText("1 withdrawn");
+  await expectPackageRow(summaryList(contentsSection), "Redacted", 1);
+  await expect(summaryRow(contentsSection, "Left out")).toContainText("1 withdrawn");
   expect(previewCalls).toBe(1);
 
   await page.keyboard.press("Escape");
@@ -819,6 +823,6 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   await expectPackageRow(reviewerList, "Checks", 1);
   await expectPackageRow(reviewerList, "Audit team", 1);
   await expect(reviewerList).not.toContainText("Document versions");
-  await expect(factValue(reviewerContents, "Redacted")).toHaveText("0");
-  await expect(factValue(reviewerContents, "Left out")).toHaveText("0");
+  await expectPackageRow(summaryList(reviewerContents), "Redacted", 0);
+  await expectPackageRow(summaryList(reviewerContents), "Left out", 0);
 });

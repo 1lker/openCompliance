@@ -577,9 +577,10 @@ pub async fn update(
         }));
     }
 
-    let (current_state, current_kind, current_is_exercise) =
-        sqlx::query_as::<_, (IncidentState, IncidentKind, bool)>(
-            "SELECT state, kind, is_exercise FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (current_state, current_kind, current_is_exercise, current_reporter_member_id) =
+        sqlx::query_as::<_, (IncidentState, IncidentKind, bool, String)>(
+            "SELECT state, kind, is_exercise, reporter_member_id FROM incidents
+             WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(&member.workspace_id)
         .bind(incident_id)
@@ -652,15 +653,17 @@ pub async fn update(
         &INCIDENT_OWNERS,
     )
     .await?;
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
-    )
-    .bind(&member.workspace_id)
-    .bind(&input.reporter_member_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    if input.reporter_member_id != current_reporter_member_id {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(&input.reporter_member_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    }
 
     sqlx::query(
         "UPDATE incidents SET

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { ControlApiError } from "../src/controls/transport";
 import {
@@ -263,10 +264,13 @@ test("connects Render with exact request payload, validates identifiers, and han
   const drawer = page.getByRole("dialog", { name: "Connect Render" });
   await expect(drawer).toBeVisible();
 
-  // Invalid identifier with slash is rejected client-side and never posted.
+  // Invalid identifier with slash stays submittable, shows inline error, and never posts.
   const ownerInput = drawer.getByLabel(/^Render workspace ID/);
+  const submitButton = drawer.getByRole("button", { name: "Connect Render" });
   await ownerInput.fill("tea/invalid");
-  await expect(drawer.getByRole("button", { name: "Connect Render" })).toBeDisabled();
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
   expect(connectPosts).toHaveLength(0);
 
   await ownerInput.fill("tea-northwind");
@@ -540,8 +544,7 @@ test("disconnects Render through the header menu confirmation and keeps recorded
   await page.goto("/render");
   const menu = page.getByRole("button", { name: "Render connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });
@@ -599,7 +602,7 @@ for (const member of [controlOwner, complianceManager]) {
     await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Connect Render" })).toHaveCount(0);
     const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
-    if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    if (narrow) await navigationToggle(page).click();
     const navigation = narrow
       ? page.getByRole("dialog", { name: "Navigation", exact: true })
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -791,10 +794,13 @@ test("403 role_not_allowed during connect, schedule, and disconnect triggers ses
   await connectDrawer.getByLabel(/^Render organization ID/).fill("org-northwind");
   const readsBeforeConnect = sessionReads;
   await connectDrawer.getByRole("button", { name: "Connect Render" }).click();
-  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeConnect);
   await expect(page.getByText("role_not_allowed")).toHaveCount(0);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+  await connectDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(connectDrawer).toBeHidden();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 2. Schedule dialog -> 403 role_not_allowed
   await page.unrouteAll();

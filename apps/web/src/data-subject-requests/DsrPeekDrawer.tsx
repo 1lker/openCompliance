@@ -9,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, ItemLines, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { dsrKeys, getDataSubjectRequest } from "./api";
@@ -21,14 +21,17 @@ import {
   DsrVerificationText,
 } from "./DsrStatus";
 import {
+  DSR_PRIMARY_ACTION_LABELS,
   deadlineModifierNote,
   dsrFullTitle,
+  dsrPrimaryAction,
   formatRightTypes,
   intakeChannelLabel,
   isDsrClosed,
-  processingRoleLabel,
+  type DsrPrimaryActionKind,
 } from "./format";
-import type { DataSubjectRequestSummary, DsrWorkflowSteps } from "./types";
+import { useDsrOwnerSave } from "./ownerSave";
+import type { DataSubjectRequestDetail, DataSubjectRequestSummary, DsrWorkflowSteps } from "./types";
 
 function countCompletedSteps(steps: DsrWorkflowSteps): number {
   return [
@@ -54,6 +57,8 @@ export function DsrPeekDrawer({
   onPrevious,
   onNext,
   onClose,
+  onPrimaryAction,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   requestId: string;
@@ -63,7 +68,10 @@ export function DsrPeekDrawer({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onPrimaryAction?: (action: DsrPrimaryActionKind, detail: DataSubjectRequestDetail) => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
+  const ownerSave = useDsrOwnerSave(access);
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
     queryFn: ({ signal }) => getDataSubjectRequest(requestId, signal),
@@ -74,10 +82,20 @@ export function DsrPeekDrawer({
   const record = detail ?? summary;
   const notFound = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
   const title = record ? dsrFullTitle(record) : "Data subject request";
-  const subtitle = record ? `${record.requesterRef} · Data subject request` : "Data subject request";
+  const subtitle = "Data subject request";
+  const primaryAction = detail && detailQuery.data?.canManage ? dsrPrimaryAction(detail, true) : null;
 
   const footer = !notFound ? (
-    <Button label="Open full record" variant="secondary" href={detailHref} />
+    <>
+      <Button label="Open full record" variant="secondary" href={detailHref} />
+      {primaryAction && detail && onPrimaryAction && (
+        <Button
+          label={DSR_PRIMARY_ACTION_LABELS[primaryAction]}
+          variant="primary"
+          onClick={() => onPrimaryAction(primaryAction, detail)}
+        />
+      )}
+    </>
   ) : undefined;
 
   return (
@@ -94,10 +112,14 @@ export function DsrPeekDrawer({
     >
       {notFound ? (
         <EmptyState
-          headingLevel={2}
+          headingLevel={3}
           isCompact
           title="Request not found"
-          description="It may not exist, or it may not be shared with you."
+          description={
+            access.role === "reviewer"
+              ? "It may not exist, or it may not be shared with your engagement."
+              : "It may not exist in this workspace."
+          }
         />
       ) : !record && detailQuery.isPending ? (
         <PeekSkeleton label="Loading request preview" />
@@ -138,15 +160,21 @@ export function DsrPeekDrawer({
               </MetadataListItem>
               <MetadataListItem label="Received">
                 <Text>
-                  <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)} ·{" "}
-                  {processingRoleLabel(record.processingRole)}
+                  <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Identity verification">
                 <DsrVerificationText status={record.identityVerificationStatus} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                <Person person={record.owner} inline />
+                <OwnerField
+                  access={access}
+                  owner={record.owner}
+                  canChange={Boolean(detailQuery.data?.canManage) && !isDsrClosed(record)}
+                  onSave={(memberId) => ownerSave.save(record.id, memberId)}
+                  onReload={() => ownerSave.reload(record.id)}
+                  onAuthFailure={onAccessChange}
+                />
               </MetadataListItem>
               {isDsrClosed(record) && record.outcome ? (
                 <MetadataListItem label="Outcome">
@@ -165,16 +193,9 @@ export function DsrPeekDrawer({
           </PeekBlock>
 
           {detail && (
-            <PeekBlock title="Progress and privacy scope">
+            <PeekBlock title="Progress">
               <Text hasTabularNumbers>
-                {`${countCompletedSteps(detail.steps)} of 5 workflow steps completed · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}`}
-              </Text>
-              <Text color="secondary">
-                {detail.anonymisedAt
-                  ? "Identifying requester details have been anonymized; the deadline audit trail is retained."
-                  : detailQuery.data?.canReadRequesterDetails
-                    ? "Open the full record to inspect restricted requester details, manage the clock, and record actions."
-                    : "Identifying requester details are restricted to members with privacy access."}
+                {`${countCompletedSteps(detail.steps)} of 5 steps · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}${detail.anonymisedAt ? " · Requester details anonymized" : ""}`}
               </Text>
             </PeekBlock>
           )}

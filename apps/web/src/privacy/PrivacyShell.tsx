@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProcessingActivityRecordPath, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { AreaNav } from "../ui/layout";
+import { AreaNav, ViewTabs } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -14,13 +14,6 @@ const PRIVACY_TABS: readonly { view: PrivacyView; label: string }[] = [
   { view: "processing-activities", label: "Processing activities" },
 ];
 
-const PRIVACY_LABELS: Record<PrivacyView, string> = {
-  "data-subject-requests": "Data subject requests",
-  "processing-activities": "Processing activities",
-};
-
-const PRIVACY_AREA_DESCRIPTION = "Data subject requests and GDPR Article 30 processing activities.";
-const REVIEWER_DSR_DESCRIPTION = "Pseudonymized data subject requests selected for your open audit engagements.";
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
@@ -61,11 +54,28 @@ function PrivacyTabs({
 }
 
 /**
+ * The Privacy sections row of a list page (tabs.md, toolbar.md): the member's allowed sections as plain text tabs,
+ * with the open list's search, filters and count at the right end of the same row. A member who may open one section
+ * gets no tabs and the row holds only `end`. List pages pass it to a nested `PageHostProvider` as `areaTabs`.
+ */
+export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactNode }) {
+  const { access } = useWorkspaceRoute();
+  const tabs = useMemo(
+    () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []).map((tab) => ({
+      id: tab.view,
+      label: tab.label,
+      href: workspaceHref(tab.view),
+    })),
+    [access],
+  );
+  return <ViewTabs label="Privacy sections" tabs={tabs} currentId={view} end={end} />;
+}
+
+/**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * On multi-tab list views, uses `"Privacy"` with a Privacy-wide description, `Privacy / <List>`
- * linkless ancestor breadcrumbs, and plain `AreaNav` section links. Single-tab roles keep their
- * list title (with a read-only description for Reviewer) and linkless `Privacy / <List>`
- * breadcrumbs; record details keep their own title with a linkless `Privacy` ancestor breadcrumb.
+ * Multi-tab list views use the title `"Privacy"` over plain `AreaNav` section links, with no
+ * breadcrumb or description. Single-tab roles keep their list title. Record details keep their
+ * own title with a linkless `Privacy` ancestor breadcrumb.
  */
 export default function PrivacyShell({
   view,
@@ -95,25 +105,11 @@ export default function PrivacyShell({
     ? <PrivacyTabs current={view} tabs={allowedTabs} />
     : undefined;
 
-  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => (isDetail
-      ? DETAIL_BREADCRUMBS
-      : [{ label: "Privacy" }, { label: PRIVACY_LABELS[view] }]),
-    [isDetail, view],
-  );
-
-  const descriptionOverride = isMultiTabList
-    ? PRIVACY_AREA_DESCRIPTION
-    : !isDetail && access?.role === "reviewer" && view === "data-subject-requests"
-      ? REVIEWER_DSR_DESCRIPTION
-      : undefined;
-
   return (
     <PageHostProvider
       title={isMultiTabList ? "Privacy" : undefined}
-      description={descriptionOverride}
       areaTabs={areaTabs}
-      areaBreadcrumbs={areaBreadcrumbs}
+      areaBreadcrumbs={isDetail ? DETAIL_BREADCRUMBS : undefined}
     >
       {children}
     </PageHostProvider>

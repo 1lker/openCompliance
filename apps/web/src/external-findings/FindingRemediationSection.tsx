@@ -372,7 +372,6 @@ export function FindingRemediationSection({
     <ContentStack>
       <Region
         title="Remediation"
-        description="The assignee records a fix document, and program management verifies it or sends it back with a reason."
         actions={sectionActions}
         menu={sectionMenu}
       >

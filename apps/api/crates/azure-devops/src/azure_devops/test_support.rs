@@ -316,6 +316,17 @@ fn validate_ado_query(path: &str, query: &HashMap<String, String>) -> Result<(),
             || !query.contains_key("criteria.alertType"))
     {
         return Err("advsec alerts must specify criteria.alertType and criteria.states=active");
+    } else if path.ends_with("/_apis/audit/auditlog") {
+        if query.get("api-version").map(String::as_str) != Some("7.1-preview.1") {
+            return Err("auditlog must request api-version=7.1-preview.1");
+        }
+        if query.get("batchSize").map(String::as_str) != Some("1") {
+            return Err("auditlog enablement probe must request batchSize=1");
+        }
+    } else if path.ends_with("/_apis/audit/streams")
+        && query.get("api-version").map(String::as_str) != Some("7.1-preview.1")
+    {
+        return Err("audit streams must request api-version=7.1-preview.1");
     }
     Ok(())
 }

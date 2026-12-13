@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -49,7 +50,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation" });
   }
   return page.getByRole("navigation", { name: "Workspace navigation" });
@@ -127,7 +128,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("dialog", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control" });
   await form.getByLabel("Title").fill(first.title);
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
@@ -285,13 +286,14 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: original.title }).click();
   const peek = page.getByRole("dialog", { name: original.title, exact: true });
-  await expect(peek).toContainText("Revision 1");
+  await expect(peek.getByText(original.objective, { exact: true })).toBeVisible();
   expect(historyReads).toBe(0);
 
-  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control" });
   const objective = form.getByLabel("Objective");
-  const save = form.getByRole("button", { name: "Save revision" });
+  const save = form.getByRole("button", { name: "Save changes" });
   await expect(objective).toHaveValue(original.objective);
   await objective.fill("My stale draft");
   await save.click();
@@ -313,15 +315,16 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
   await save.click();
   await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
-  await expect(peek).toContainText("Revision 3");
   await expect(peek.getByText(saved.objective, { exact: true })).toBeVisible();
   expect(submissions.map(({ expectedRevision }) => expectedRevision)).toEqual([1, 2, 2, 2]);
   expect(submissions[1]?.requestId).not.toBe(submissions[0]?.requestId);
   expect(submissions[2]?.requestId).not.toBe(submissions[1]?.requestId);
   expect(submissions[3]).toEqual(submissions[2]);
 
-  // Open the History tab directly from the peek and browse immutable revisions.
-  await peek.getByRole("link", { name: "History", exact: true }).click();
+  // Open the full record from the peek and browse immutable revisions on the History tab.
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\/12/);
+  await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });
   await expect(history).toContainText("Revision 2");
@@ -370,9 +373,10 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await page.goto("/?view=controls");
     await page.getByRole("link", { name: original.title }).click();
     const peek = page.getByRole("dialog", { name: original.title, exact: true });
-    await peek.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("dialog", { name: "Edit control definition" });
-    const save = form.getByRole("button", { name: "Save revision" });
+    await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Edit control" });
+    const save = form.getByRole("button", { name: "Save changes" });
     await form.getByLabel("Objective").fill(receipt.objective);
     await save.click();
     await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
@@ -391,16 +395,16 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
     await page.getByRole("button", { name: "Retry" }).click();
-    await expect(peek).toContainText("Revision 3");
     await expect(peek.getByText(concurrent.objective, { exact: true })).toBeVisible();
     expect(reads).toBe(2);
     expect(writes).toHaveLength(2);
 
-    await peek.getByRole("button", { name: "Edit control" }).click();
+    await peek.getByRole("button", { name: `Actions for ${concurrent.title}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
     await expect(form.getByLabel("Objective")).toHaveValue(concurrent.objective);
     await form.getByLabel("Objective").fill(saved.objective);
     await save.click();
-    await expect(peek).toContainText("Revision 4");
+    await expect(peek.getByText(saved.objective, { exact: true })).toBeVisible();
     expect(writes).toHaveLength(3);
     expect(writes[2]?.expectedRevision).toBe(3);
     expect(reads).toBe(2);
@@ -429,7 +433,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
 
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("dialog", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control" });
   await form.getByLabel("Title").fill(receipt.title);
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
@@ -440,7 +444,6 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
   await save.click();
   const peek = page.getByRole("dialog", { name: receipt.title, exact: true });
-  await expect(peek).toContainText("Revision 2");
   await expect(peek.getByText(concurrent.objective, { exact: true })).toBeVisible();
   await expect(peek.getByText(receipt.objective, { exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(2);
@@ -465,9 +468,11 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: control.title }).click();
-  await page.getByRole("dialog", { name: control.title }).getByRole("button", { name: "Edit control" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
-  const save = form.getByRole("button", { name: "Save revision" });
+  await page.getByRole("dialog", { name: control.title }).getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control" });
+  await form.getByLabel("Objective").fill("Updated objective for unavailable owner check.");
+  const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
   expect(scopeReads).toBe(1);
@@ -500,11 +505,12 @@ test("keeps the edit drawer open until a held save finishes and updates the peek
     await page.goto("/?view=controls");
     await page.getByRole("link", { name: original.title }).click();
     const peek = page.getByRole("dialog", { name: original.title });
-    await peek.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    await peek.getByRole("button", { name: `Actions for ${original.title}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Edit control" });
     await form.getByLabel("Title").fill(late.title);
     const revisionRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/12/revisions"));
-    await form.getByRole("button", { name: "Save revision" }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
     await revisionRequest;
     await page.keyboard.press("Escape");
     await expect(form).toBeVisible();

@@ -1152,7 +1152,7 @@ export const connections = {
     rulePath: "**/api/test-catalog/ado-merged-pr-approved",
     notSetUp: {
       access: operator, configured: false, configuredAuthKind: null, connection: null, health: "not_configured",
-      scopes: [], repositories: [], notCovered: [], latestRun: null,
+      scopes: [], tests: [], repositories: [], notCovered: [], latestRun: null,
     },
     connected: {
       access: operator, configured: true, configuredAuthKind: "entra_client_secret",
@@ -1166,6 +1166,7 @@ export const connections = {
       },
       health: "verified",
       scopes: [{ scope: "vso.code", purpose: "Read repositories, completed pull requests and branch policy configurations." }],
+      tests: [{ ruleId: "ado-auditing-on", title: "Organisation auditing enabled" }],
       repositories: [],
       notCovered: [],
       latestRun: {
@@ -1622,15 +1623,6 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/workspace/readiness/evidence-requests", {
     access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
   });
-  ok("/api/workspace/readiness/needs-attention", {
-    access: operator,
-    asOf: "2026-12-03T09:30:00Z",
-    limitPerGroup: 10,
-    groups: {
-      overduePolicyAcknowledgements: { total: 0, partial: false, rows: [] },
-      policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
-    },
-  });
   ok("/api/connectors/github/coverage", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
     scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,
@@ -1639,6 +1631,9 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/connectors/github/schedule", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, requiresScopeRefresh: false,
     schedule: null, runs: [], nextBefore: null,
+  });
+  ok("/api/remediations", {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,
   });
   ok("/api/remediations/github", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [], nextBefore: null,

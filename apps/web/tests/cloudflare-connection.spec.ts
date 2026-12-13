@@ -333,7 +333,7 @@ test("schedule can be enabled, edited and disabled with exact payloads", async (
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and disconnects then reconnects via inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and disconnects then reconnects via inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;
@@ -353,8 +353,7 @@ test("header menu links to Setup check and Connectors, and disconnects then reco
 
   const menu = page.getByRole("button", { name: "Cloudflare connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect Cloudflare?" });

@@ -1,7 +1,9 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
+import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { cloneElement, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
-import { useIsAutoHeightViewport } from "../breakpoints";
+import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
   PageHeader,
@@ -9,6 +11,7 @@ import {
   type PageHeaderProps,
 } from "../PageHeader";
 import "../ui.css";
+import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
@@ -35,23 +38,27 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
-  register: undefined,
-  overview: undefined,
-  split: undefined,
+const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
+  register: 960,
+  overview: 960,
+  split: 960,
   record: 960,
   connection: 960,
   settings: 960,
   form: 640,
 };
 
+/** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
+const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
+
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
 
 function getActiveTabValue(tabs: ReactNode): string | undefined {
-  if (!isValidElement<{ value?: unknown; current?: unknown }>(tabs)) return undefined;
+  if (!isValidElement<{ value?: unknown; current?: unknown; currentId?: unknown }>(tabs)) return undefined;
   if (typeof tabs.props.value === "string") return tabs.props.value;
   if (typeof tabs.props.current === "string") return tabs.props.current;
+  if (typeof tabs.props.currentId === "string") return tabs.props.currentId;
   return undefined;
 }
 
@@ -269,13 +276,15 @@ export type PageProps = Partial<PageHeaderProps> & {
  * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
  *
  * Responsive contract (LAYOUT-SPEC §6):
- * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 mobile drawer (`AppShell mobileNav.breakpoint="lg"`)
+ * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 bottom bar whose More opens the rail in a sheet (`AppShell mobileNav.breakpoint="lg"`, `useIsNarrow` in `WorkspaceShellFrame`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `InnerNavLayout`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
- * - Capped column (record/connection/settings=960, form=640): >=1024 capped | 640-1023 fills | <640 fills (`Layout contentWidth`)
+ * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
+ *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
+ * - Record header pinning: pins only breadcrumb, title, actions and tabs; description scrolls with the content (IAN-772)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
- * - Split reading pane: >=1024 side by side resizable (`useResizable`) | <1024 stacked with Divider (`useIsCompact` in `SplitView`)
+ * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
  */
 export function Page({
@@ -312,8 +321,26 @@ export function Page({
   const isRecord = type === "record";
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+  const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
+
+  useEffect(() => {
+    if (!scrollEl || effectiveType === "split" || isAutoHeight) {
+      setIsScrolled(false);
+      return;
+    }
+    const syncScrolled = () => {
+      const next = scrollEl.scrollTop > 0;
+      setIsScrolled((prev) => (prev === next ? prev : next));
+    };
+    syncScrolled();
+    scrollEl.addEventListener("scroll", syncScrolled, { passive: true });
+    return () => {
+      scrollEl.removeEventListener("scroll", syncScrolled);
+    };
+  }, [scrollEl, effectiveType, isAutoHeight]);
 
   useEffect(() => {
     if (!bodyEl || !scrollEl || effectiveType === "split" || isAutoHeight) {
@@ -347,17 +374,38 @@ export function Page({
   }, [bodyEl, scrollEl, effectiveType, isAutoHeight]);
 
   const areaTabsNode = activeHost?.areaTabs ?? undefined;
-  const areaTabsNeedsDivider = Boolean(tabs || toolbar);
   const resolvedAreaTabs =
     areaTabsNode
     && isValidElement<{ hasDivider?: boolean }>(areaTabsNode)
     && typeof areaTabsNode.type !== "string"
     && areaTabsNode.type !== Fragment
-      ? cloneElement(areaTabsNode, { hasDivider: areaTabsNeedsDivider })
+      ? cloneElement(areaTabsNode, { hasDivider: false })
       : areaTabsNode;
 
+  const resolvedTabs =
+    tabs
+    && isValidElement<{ isFullBleed?: boolean; overflow?: TabListOverflow; size?: TabListSize }>(tabs)
+    && tabs.type === TabList
+      ? cloneElement(tabs, {
+          isFullBleed: tabs.props.isFullBleed ?? false,
+          overflow: tabs.props.overflow ?? "scroll",
+          size: tabs.props.size ?? tabControlSize,
+        })
+      : tabs;
+  const isFullBleedTabs = Boolean(
+    resolvedTabs
+    && isValidElement<{ isFullBleed?: boolean }>(resolvedTabs)
+    && resolvedTabs.props.isFullBleed,
+  );
+  const isTabListRow = isValidElement(resolvedTabs) && resolvedTabs.type === TabList;
+  const tabsWrapperClass = isFullBleedTabs
+    ? "oc-page-tabs oc-page-tabs-bleed"
+    : isTabListRow
+      ? "oc-page-tabs oc-page-tabs-list"
+      : "oc-page-tabs";
+
   const activeAreaTabValue = getActiveTabValue(resolvedAreaTabs);
-  const activeTabValue = getActiveTabValue(tabs);
+  const activeTabValue = getActiveTabValue(resolvedTabs);
   useAlignActiveTabStrip(areaTabsContainer, activeAreaTabValue);
   useAlignActiveTabStrip(tabsContainer, activeTabValue);
 
@@ -383,10 +431,20 @@ export function Page({
       areaBreadcrumbs={activeHost?.areaBreadcrumbs}
       screenBreadcrumbs={breadcrumbs}
       breadcrumbSuffix={activeHost?.breadcrumbSuffix}
+      hasAreaTabs={Boolean(resolvedAreaTabs)}
     />
   );
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
+  const hidesHeaderDescription =
+    type === "register"
+    || type === "overview"
+    || type === "split"
+    || type === "settings"
+    || effectiveType === "register"
+    || effectiveType === "overview"
+    || effectiveType === "split"
+    || effectiveType === "settings";
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -407,17 +465,35 @@ export function Page({
     aliasedHeadingId,
   );
   const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const hasAnyTabs = Boolean(resolvedAreaTabs || tabs);
-  const showLeadingContent = !insidePage && Boolean(activeHost?.leadingContent);
+  const recordDescription = showHeader && isRecord && resolvedDescription ? (
+    <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
+  ) : null;
+  const recordIntro = recordDescription && facts ? (
+    <VStack gap={4}>
+      {recordDescription}
+      {facts}
+    </VStack>
+  ) : (recordDescription ?? facts);
+
+  const headerClassName = [
+    "oc-layout-header",
+    isFullBleedTabs ? "oc-page-header-bleed" : undefined,
+    isScrolled ? "oc-layout-header-scrolled" : undefined,
+  ].filter(Boolean).join(" ");
 
   const headerSlot = showHeader ? (
-    <LayoutHeader hasDivider padding={6} paddingBlockEnd={hasAnyTabs && !toolbar ? 0 : undefined}>
+    <LayoutHeader
+      padding={6}
+      paddingBlockEnd={3}
+      className={headerClassName}
+      data-oc-scrolled={isScrolled ? "true" : undefined}
+    >
       <VStack gap={4}>
         <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
-          description={resolvedDescription}
+          description={isRecord || hidesHeaderDescription ? undefined : resolvedDescription}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
@@ -428,31 +504,46 @@ export function Page({
           areaRefs={areaRefs}
         />
         {activeHost?.sectionPicker}
-        {resolvedAreaTabs && tabs ? (
+        {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-            <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>
+            <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
           </VStack>
         ) : resolvedAreaTabs ? (
           <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
-        ) : tabs ? (
-          <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>
+        ) : resolvedTabs ? (
+          <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
         ) : null}
         {toolbar}
       </VStack>
     </LayoutHeader>
   ) : undefined;
 
+  const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
+  const hasCompactHeaderHandoff = showHeader && Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
+  const contentClassName = hasCompactHeaderHandoff
+    ? "oc-page-content-compact-top"
+    : showHeader
+      ? "oc-page-content-after-header"
+      : undefined;
+
   const contentSlot = effectiveType === "split" ? (
-    children
+    <div className="oc-page-split-frame">
+      <Layout height={isAutoHeight ? "auto" : "fill"} content={children} />
+    </div>
   ) : (
-    <LayoutContent ref={setScrollEl} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
-      <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
+    <LayoutContent
+      ref={setScrollEl}
+      padding={6}
+      className={contentClassName}
+      isScrollable={!isAutoHeight}
+      role={contentRole}
+    >
+      <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>
         {shell?.banners}
         {notice}
         <VStack gap={6} className="oc-page-regions">
-          {showLeadingContent && activeHost?.leadingContent}
-          {facts}
+          {recordIntro}
           {children}
         </VStack>
       </VStack>
@@ -463,7 +554,6 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
-      defaultHasDividers={isRecord || undefined}
       header={headerSlot}
       content={contentSlot}
     />

@@ -9,9 +9,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
@@ -40,6 +42,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import {
@@ -81,10 +84,10 @@ function verifyFailure(error: unknown): VerifyFailure {
     case "aws_assume_role_failed":
       return {
         title: "The role could not be assumed",
-        description: "Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Setup check names the reason.",
+        description: "Check the trusted principal, the external ID and that the source credentials have not expired, then verify again. Workspace settings names the reason.",
       };
     default:
-      return { title: "The connection could not be verified", description: "Try again. Setup check names the reason." };
+      return { title: "The connection could not be verified", description: "Try again. Workspace settings names the reason." };
   }
 }
 
@@ -171,7 +174,7 @@ function TestsTable({
       width: proportional(1),
       renderCell: (test) => (
         <ItemLines
-          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
@@ -195,7 +198,7 @@ function TestsTable({
       width: proportional(2.1, { minWidth: 0 }),
       renderCell: (test) => (
         <ItemLines
-          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          lead={<Link href={testHref(test.ruleId)} color="inherit">{test.title}</Link>}
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
@@ -267,13 +270,10 @@ function IdentityCenterScopeRegion() {
         {IDENTITY_CENTER_SETTINGS.map((item) => (
           <ListItem
             key={item.ruleId}
+            href={testRecordHref(item.ruleId, "settings")}
             align="first-line"
-            label={(
-              <Link href={testRecordHref(item.ruleId, "settings")} hasUnderline>
-                {item.label}
-              </Link>
-            )}
-            description={<Text color="secondary">{item.summary}</Text>}
+            label={item.label}
+            description={item.summary}
           />
         ))}
       </Rows>
@@ -282,7 +282,11 @@ function IdentityCenterScopeRegion() {
         <Link href={views.okta.href} hasUnderline>{views.okta.label}</Link>,{" "}
         <Link href={views.entra.href} hasUnderline>{views.entra.label}</Link>, or{" "}
         <Link href={views["google-workspace"].href} hasUnderline>{views["google-workspace"].label}</Link>{" "}
-        if federated, or upload manual console evidence.
+        if federated, or{" "}
+        <Link href={workspaceHref("evidence", { section: "documents" })} hasUnderline>
+          upload manual console evidence
+        </Link>
+        .
       </Text>
     </Region>
   );
@@ -494,14 +498,28 @@ export default function AwsConnection({ access }: {
 
   const { connection } = load;
   if (!connection.configured) {
+    const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
       <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
         <NotSetUp
           capability="AWS"
           labelledBy={headingId}
           access={access}
-          consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
+          consequence="AWS tests cannot run until an account is connected through a read-only role."
         />
+        {canOpenProwler && (
+          <Region
+            level={2}
+            title="Prowler AWS report import"
+            description="Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up."
+          >
+            <InlineRow>
+              <Link href={views["prowler-scans"].href} hasUnderline>
+                Open Prowler scans
+              </Link>
+            </InlineRow>
+          </Region>
+        )}
         <IdentityCenterScopeRegion />
         <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>
@@ -542,8 +560,7 @@ export default function AwsConnection({ access }: {
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

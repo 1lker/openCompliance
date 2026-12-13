@@ -1121,6 +1121,68 @@ async fn a_framework_activated_after_adoption_is_offered_for_new_and_adopted_con
     );
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retired_control_is_never_offered_starter_mappings() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "adopt-soc2", &soc2, &offered(&soc2))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    activate(&app, &operator, &workspace, ISO).await;
+    let (status, library) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    let updates = library["mappingUpdates"].as_array().unwrap().clone();
+    assert!(updates.len() > 1, "{updates:?}");
+    let retired = updates[0].clone();
+    let retired_id = retired["controlId"].as_str().unwrap();
+
+    let (status, body) = call(
+        &app,
+        &format!("/api/controls/{retired_id}/retire"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"retire-mapped",
+            "reason":"Replaced by a newer control."}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let (status, after) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    let offered_after = after["mappingUpdates"].as_array().unwrap();
+    assert_eq!(offered_after.len(), updates.len() - 1, "{after}");
+    assert!(
+        offered_after
+            .iter()
+            .all(|update| update["controlId"] != retired["controlId"]),
+        "{after}"
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/starter-controls/controls/{retired_id}/library-update"),
+            Some(&operator),
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-retired",
+                "expectedRevision":retired["currentRevision"],"libraryVersion":shipped().version,
+                "fields":[],"requirements":retired["requirements"]})
+            ),
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"control_retired"}))
+    );
+}
+
 /// An adoption request that names the entries the operator was shown.
 fn adoption_of_shown(
     workspace: &str,

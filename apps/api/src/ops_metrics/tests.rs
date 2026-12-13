@@ -634,6 +634,20 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
         assert_eq!(
             metric(
                 &baseline,
+                "open_compliance_notification_failures_total{channel=\"slack\"}"
+            ),
+            0.0
+        );
+        assert_eq!(
+            metric(
+                &baseline,
+                "open_compliance_notification_failures_total{channel=\"teams\"}"
+            ),
+            0.0
+        );
+        assert_eq!(
+            metric(
+                &baseline,
                 "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
             ),
             0.0
@@ -716,7 +730,11 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
                  ($1, 'work_digest', 'email', 'alice', 'fail-email-1', '{}'::jsonb, 'failed', 'timeout', statement_timestamp(), statement_timestamp()),
                  ($1, 'work_digest', 'email', 'bob', 'fail-email-2', '{}'::jsonb, 'failed', 'unreachable', statement_timestamp(), statement_timestamp()),
                  ($1, 'collection_incomplete', 'webhook', NULL, 'fail-hook-1', '{}'::jsonb, 'failed', 'rejected', statement_timestamp(), statement_timestamp()),
+                 ($1, 'collection_incomplete', 'slack', NULL, 'fail-slack-1', '{}'::jsonb, 'failed', 'timeout', statement_timestamp(), statement_timestamp()),
+                 ($1, 'connector_attention', 'slack', NULL, 'fail-slack-2', '{}'::jsonb, 'failed', 'blocked_destination', statement_timestamp(), statement_timestamp()),
+                 ($1, 'check_failed', 'teams', NULL, 'fail-teams-1', '{}'::jsonb, 'failed', 'rejected', statement_timestamp(), statement_timestamp()),
                  ($1, 'work_digest', 'email', 'carol', 'suppressed-1', '{}'::jsonb, 'suppressed', 'no_contact_address', statement_timestamp(), statement_timestamp()),
+                 ($1, 'connector_attention', 'slack', NULL, 'suppressed-slack-1', '{}'::jsonb, 'suppressed', 'opted_out', statement_timestamp(), statement_timestamp()),
                  ($1, 'work_digest', 'email', 'dave', 'due-1', '{}'::jsonb, 'pending', NULL, statement_timestamp() - interval '2 minutes', NULL),
                  ($1, 'work_digest', 'email', 'erin', 'due-2', '{}'::jsonb, 'pending', NULL, statement_timestamp() - interval '1 minute', NULL),
                  ($1, 'collection_incomplete', 'webhook', NULL, 'due-3', '{}'::jsonb, 'pending', NULL, statement_timestamp() - interval '30 seconds', NULL),
@@ -850,6 +868,20 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
             metric(
                 &updated,
                 "open_compliance_notification_failures_total{channel=\"webhook\"}"
+            ),
+            1.0
+        );
+        assert_eq!(
+            metric(
+                &updated,
+                "open_compliance_notification_failures_total{channel=\"slack\"}"
+            ),
+            2.0
+        );
+        assert_eq!(
+            metric(
+                &updated,
+                "open_compliance_notification_failures_total{channel=\"teams\"}"
             ),
             1.0
         );

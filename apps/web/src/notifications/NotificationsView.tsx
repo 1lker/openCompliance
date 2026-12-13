@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
@@ -14,6 +13,7 @@ import "../ui/icons";
 import {
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   ItemLines,
   Page,
@@ -24,7 +24,7 @@ import {
   SettingsGroup,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -40,8 +40,15 @@ export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, 
 const eventLabels: Record<DeliveryEvent, string> = {
   work_digest: "Daily digest",
   collection_incomplete: "Scheduled collection incomplete",
+  policy_acknowledgement_reminder: "Policy acknowledgement reminder",
   test: "Test message",
 };
+
+const UNKNOWN_EVENT_LABEL = "Notification";
+
+function deliveryEventLabel(event: string): string {
+  return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : UNKNOWN_EVENT_LABEL;
+}
 
 const channelLabels: Record<DeliveryChannel, string> = { email: "Email", webhook: "Webhook" };
 
@@ -80,7 +87,7 @@ const ALL_STATUSES = "all";
 // warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
 function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return <StatusMark form="on" label="Sent" size={size} />;
+  if (status === "sent") return <StatusMark form="done" label="Sent" size={size} />;
   if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
   if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
   if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;
@@ -217,7 +224,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title="Reminders"
       headingId="notifications-reminders"
-      description="Schedule and retry behavior for work digests and collection alerts."
+      description={SET_BY_SERVER_NOTE}
     >
       <Facts
         placement="stack"
@@ -270,7 +277,7 @@ function DeliveryLog({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => (
         <ItemLines
-          lead={eventLabels[delivery.event as DeliveryEvent]}
+          lead={deliveryEventLabel(delivery.event)}
           supporting={(
             <InlineFacts
               items={[
@@ -296,7 +303,7 @@ function DeliveryLog({
       key: "message",
       header: "Message",
       width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (delivery) => <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>,
+      renderCell: (delivery) => <Text weight="semibold">{deliveryEventLabel(delivery.event)}</Text>,
     },
     {
       key: "recipient",
@@ -337,13 +344,14 @@ function DeliveryLog({
     >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>
-          <Selector
+          <FilterSelector
             label="Status"
             options={[
               { value: ALL_STATUSES, label: "All messages" },
               ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
             ]}
             value={status ?? ALL_STATUSES}
+            defaultValue={ALL_STATUSES}
             onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
           />
         </FilterBar>
@@ -427,7 +435,6 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
       <SettingsGroup
         title="Channels"
         headingId="notifications-channels"
-        description="Email and webhook delivery channels configured on the server."
       >
         <NotSetUp
           capability="Email and webhook notifications"
@@ -443,7 +450,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
     <SettingsGroup
       title="Channels"
       headingId="notifications-channels"
-      description="Email and webhook delivery channels configured on the server."
+      description={SET_BY_SERVER_NOTE}
     >
       <Rows kind="settings" aria-label="Notification channels">
         {configured.map((channel) => (

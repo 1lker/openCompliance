@@ -11,7 +11,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { scopeKinds } from "../program-scope/transport";
+import { listControls } from "../controls/transport";
+import { listScopeEntries, scopeKinds } from "../program-scope/transport";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
@@ -20,6 +22,7 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   Rows,
@@ -28,11 +31,17 @@ import {
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { governanceKeys, internalAuditDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import {
+  governanceKeys,
+  internalAuditDetailQuery,
+  useEveryGovernanceRecord,
+  useGovernanceRevisionHistory,
+} from "./queries";
+import { useFrameworkReferenceLabels } from "./frameworks";
+import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
 import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
 import { AuditStatusText, FindingGradeText } from "./StatusBadges";
 import { listInternalAuditRevisions } from "./transport";
@@ -56,11 +65,19 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
 function InternalAuditHistory({
   access,
   audit,
+  auditedControls,
+  scopeEntries,
+  findings,
+  formatFramework,
   pinned,
   revisionCount,
 }: {
   access: WorkspaceAccess;
   audit: InternalAudit;
+  auditedControls: readonly InternalAuditDetail["auditedControls"][number][];
+  scopeEntries: readonly InternalAuditDetail["scopeEntries"][number][];
+  findings: readonly InternalAuditFinding[];
+  formatFramework: (code: string) => string;
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
 }) {
@@ -91,8 +108,54 @@ function InternalAuditHistory({
     pageNumber: page,
   });
 
+  const needsControlLookup = useMemo(() => {
+    if (access.role !== "operator" || lacksViewCapability(access, "controls")) return false;
+    const known = new Set(auditedControls.map((control) => control.id));
+    return revisions.allRevisions.some((entry) => entry.auditedControlIds?.some((id) => !known.has(id)) ?? false);
+  }, [access, auditedControls, revisions.allRevisions]);
+
+  const needsScopeLookup = useMemo(() => {
+    if (!reachesSection(access, "scopedControlEvidence")) return false;
+    const known = new Set(scopeEntries.map((entry) => entry.id));
+    return revisions.allRevisions.some((entry) => entry.scopeEntryIds?.some((id) => !known.has(id)) ?? false);
+  }, [access, scopeEntries, revisions.allRevisions]);
+
+  const readControls = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listControls(access, before, signal).then((result) => ({ items: result.controls, nextBefore: result.nextBefore })),
+    [access],
+  );
+  const readScopeEntries = useCallback(
+    (before: string | null, signal: AbortSignal) => listScopeEntries(access, before, signal),
+    [access],
+  );
+  const controlsLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorControls(access),
+    readControls,
+    needsControlLookup,
+  );
+  const scopeEntriesLookup = useEveryGovernanceRecord(
+    governanceKeys.selectorScopeEntries(access),
+    readScopeEntries,
+    needsScopeLookup,
+  );
+
+  const controlLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const control of controlsLookup.items) map.set(control.id, control.title);
+    for (const control of auditedControls) map.set(control.id, control.title);
+    return map;
+  }, [auditedControls, controlsLookup.items]);
+
+  const scopeEntryLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of scopeEntriesLookup.items) map.set(entry.id, entry.name);
+    for (const entry of scopeEntries) map.set(entry.id, entry.name);
+    return map;
+  }, [scopeEntries, scopeEntriesLookup.items]);
+
   return (
-    <Region title="Revision history" meta={`${revisionCount}`}>
+    <Region title="Revision history">
       {revisions.status === "unavailable" ? (
         <PageFailure kind="denied" title="Revision history is not available" />
       ) : (
@@ -111,27 +174,23 @@ function InternalAuditHistory({
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
               <Rows kind="log" aria-label="Internal audit revisions">
-                {(revisions.revisions.length > 0 ? revisions.revisions : [audit]).map((rev) => (
-                  <ListItem
-                    key={rev.revision}
-                    label={(
-                      <InlineRow>
-                        <Text type="label">Revision {rev.revision}</Text>
-                        <AuditStatusText status={rev.status} />
-                      </InlineRow>
-                    )}
-                    description={(
-                      <TightStack>
-                        <InlineFacts>
-                          <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-                          <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-                          <InlineFact>Planned <DateText value={rev.plannedDate} /></InlineFact>
-                        </InlineFacts>
-                        {rev.summary && <WrittenText as="p">{rev.summary}</WrittenText>}
-                      </TightStack>
-                    )}
-                  />
-                ))}
+                {(() => {
+                  const displayed = revisions.revisions.length > 0 ? revisions.revisions : [audit];
+                  const byRev = new Map<number, InternalAudit>();
+                  for (const entry of revisions.allRevisions) byRev.set(entry.revision, entry);
+                  byRev.set(audit.revision, audit);
+                  return displayed.map((rev) => (
+                    <InternalAuditRevisionItem
+                      key={rev.revision}
+                      rev={rev}
+                      previous={byRev.get(rev.revision - 1)}
+                      findings={findings}
+                      formatFramework={formatFramework}
+                      controlLabels={controlLabels}
+                      scopeEntryLabels={scopeEntryLabels}
+                    />
+                  ));
+                })()}
               </Rows>
               {revisions.totalPages > 1 && (
                 <Pagination
@@ -190,6 +249,7 @@ export default function InternalAuditRecord({
   const canMutate = operator && !isPinned;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailQuery = useQuery(internalAuditDetailQuery(access, auditId, pinned));
+  const { formatCode: formatFramework } = useFrameworkReferenceLabels(access, operator);
 
   const detail = detailQuery.data;
   const audit = detail?.audit;
@@ -256,7 +316,7 @@ export default function InternalAuditRecord({
         <Text color="secondary">
           Viewing pinned revision {audit.revision} in read-only mode.
         </Text>
-        <Link href={internalAuditHref(audit.id)} hasUnderline>
+        <Link href={internalAuditHref(audit.id)}>
           View latest revision
         </Link>
       </InlineRow>
@@ -292,33 +352,34 @@ export default function InternalAuditRecord({
     </TabList>
   );
 
+  const showAuditDate = audit.status !== "planned" || Boolean(audit.auditDate);
+  const showFieldworkRegion = audit.status !== "planned"
+    || Boolean(audit.areasCovered || audit.evidenceReviewed || audit.summary || audit.completedAt);
+
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Status">
-        <AuditStatusText status={audit.status} />
-      </MetadataListItem>
       <MetadataListItem label="Auditor">
         {audit.auditor ? (
-          <Person person={audit.auditor} secondary={audit.auditorAffiliation ?? undefined} inline />
+          <Person person={audit.auditor} inline />
         ) : (
-          <Text>
-            {audit.auditorName}
-            {audit.auditorAffiliation ? ` · ${audit.auditorAffiliation}` : ""}
-          </Text>
+          <Text>{audit.auditorName}</Text>
         )}
       </MetadataListItem>
       <MetadataListItem label="Planned date">
-        <DueText
-          date={audit.plannedDate}
-          state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-        />
+        {audit.status === "completed" ? (
+          <DateText value={audit.plannedDate} />
+        ) : (
+          <DueText
+            date={audit.plannedDate}
+            state={audit.overdue ? "overdue" : "none"}
+          />
+        )}
       </MetadataListItem>
-      <MetadataListItem label="Audit date">
-        {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">Not recorded</Text>}
-      </MetadataListItem>
-      <MetadataListItem label="Findings">
-        <Text hasTabularNumbers>{detail.findings.length}</Text>
-      </MetadataListItem>
+      {showAuditDate && (
+        <MetadataListItem label="Audit date">
+          {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">Not recorded</Text>}
+        </MetadataListItem>
+      )}
     </Facts>
   );
 
@@ -327,6 +388,7 @@ export default function InternalAuditRecord({
       type="record"
       breadcrumbs={crumbs}
       title={audit.title}
+      status={<AuditStatusText status={audit.status} />}
       description={isPinned
         ? `IA-${audit.id} · Pinned revision ${audit.revision}`
         : `IA-${audit.id} · Revision ${audit.revision}`}
@@ -336,13 +398,18 @@ export default function InternalAuditRecord({
         : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={facts}
+      facts={tab === "overview" ? facts : undefined}
       overlays={overlays}
     >
       {tab === "overview" && (
         <>
           <Region title="Program and independence">
             <ContentStack>
+              {audit.auditorAffiliation && (
+                <ProseBlock label="Auditor affiliation">
+                  <Text>{audit.auditorAffiliation}</Text>
+                </ProseBlock>
+              )}
               <ProseBlock label="Scope">
                 <WrittenText as="p">{audit.scope}</WrittenText>
               </ProseBlock>
@@ -367,7 +434,7 @@ export default function InternalAuditRecord({
               )}
               {audit.frameworkCodes.length > 0 && (
                 <ProseBlock label="Framework references">
-                  <Text>{audit.frameworkCodes.join(", ")}</Text>
+                  <Text>{audit.frameworkCodes.map(formatFramework).join(", ")}</Text>
                 </ProseBlock>
               )}
               {audit.testingGuardrails && (
@@ -378,33 +445,35 @@ export default function InternalAuditRecord({
             </ContentStack>
           </Region>
 
-          <Region title="Fieldwork record">
-            <ContentStack>
-              <ProseBlock label="Areas covered">
-                {audit.areasCovered
-                  ? <WrittenText as="p">{audit.areasCovered}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>}
-              </ProseBlock>
-              <ProseBlock label="Evidence reviewed">
-                {audit.evidenceReviewed
-                  ? <WrittenText as="p">{audit.evidenceReviewed}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>}
-              </ProseBlock>
-              <ProseBlock label="Summary">
-                {audit.summary
-                  ? <WrittenText as="p">{audit.summary}</WrittenText>
-                  : <Text color="secondary">No summary recorded</Text>}
-              </ProseBlock>
-              {audit.completedAt && (
-                <ProseBlock label="Completed">
-                  <InlineFacts>
-                    {audit.completedBy && <InlineFact>{personName(audit.completedBy)}</InlineFact>}
-                    <InlineFact><DateText value={audit.completedAt} withTime /></InlineFact>
-                  </InlineFacts>
+          {showFieldworkRegion && (
+            <Region title="Fieldwork record">
+              <ContentStack>
+                <ProseBlock label="Areas covered">
+                  {audit.areasCovered
+                    ? <WrittenText as="p">{audit.areasCovered}</WrittenText>
+                    : <Text color="secondary">Not recorded yet</Text>}
                 </ProseBlock>
-              )}
-            </ContentStack>
-          </Region>
+                <ProseBlock label="Evidence reviewed">
+                  {audit.evidenceReviewed
+                    ? <WrittenText as="p">{audit.evidenceReviewed}</WrittenText>
+                    : <Text color="secondary">Not recorded yet</Text>}
+                </ProseBlock>
+                <ProseBlock label="Summary">
+                  {audit.summary
+                    ? <WrittenText as="p">{audit.summary}</WrittenText>
+                    : <Text color="secondary">No summary recorded</Text>}
+                </ProseBlock>
+                {audit.completedAt && (
+                  <ProseBlock label="Completed">
+                    <InlineFacts>
+                      {audit.completedBy && <InlineFact>{personName(audit.completedBy)}</InlineFact>}
+                      <InlineFact><DateText value={audit.completedAt} withTime /></InlineFact>
+                    </InlineFacts>
+                  </ProseBlock>
+                )}
+              </ContentStack>
+            </Region>
+          )}
 
           <Region title="Audited controls" meta={`${detail.auditedControls.length}`}>
             {detail.auditedControls.length === 0 ? (
@@ -448,7 +517,6 @@ export default function InternalAuditRecord({
       {tab === "findings" && (
         <Region
           title="Findings"
-          meta={`${detail.findings.length}`}
           actions={canMutate
             ? <Button label="Record finding" variant="secondary" onClick={() => onAddFinding(detail)} />
             : undefined}
@@ -465,51 +533,43 @@ export default function InternalAuditRecord({
           ) : (
             <Rows aria-label="Audit findings">
               {detail.findings.map((finding) => (
-                <ListItem
+                <ListRow
                   key={finding.id}
-                  label={(
-                    <RowWithAction
-                      summary={(
-                        <TightStack>
-                          <InlineRow>
-                            <Text type="label">{finding.title}</Text>
-                            <FindingGradeText grade={finding.grade} />
-                          </InlineRow>
-                          <InlineFacts>
-                            <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
-                            <InlineFact><DateText value={finding.recordedAt} withTime /></InlineFact>
-                            <InlineFact>Revision {finding.auditRevision}</InlineFact>
-                          </InlineFacts>
-                          {(finding.clauseRef || finding.controlTitle) && (
-                            <InlineFacts>
-                              {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
-                              {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
-                            </InlineFacts>
-                          )}
-                          <WrittenText as="p">{finding.description}</WrittenText>
-                        </TightStack>
-                      )}
-                      action={finding.nonconformityIds.length > 0 ? (
-                        <InlineRow>
-                          {finding.nonconformityIds.map((ncId) => (
-                            <Link
-                              key={ncId}
-                              href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
-                              hasUnderline
-                            >
-                              {finding.nonconformityIds.length === 1 ? "View corrective action" : `NC-${ncId}`}
-                            </Link>
-                          ))}
-                        </InlineRow>
-                      ) : canMutate ? (
-                        <Button
-                          label="Raise nonconformity"
-                          variant="ghost"
-                          onClick={() => onRaiseNonconformity(detail, finding)}
-                        />
-                      ) : undefined}
-                    />
+                  title={finding.title}
+                  status={<FindingGradeText grade={finding.grade} />}
+                  meta={(
+                    <InlineFacts>
+                      <InlineFact>{finding.recordedBy ? personName(finding.recordedBy) : "Recorded"}</InlineFact>
+                      <InlineFact><DateText value={finding.recordedAt} withTime /></InlineFact>
+                    </InlineFacts>
                   )}
+                  body={(
+                    <>
+                      <WrittenText as="p">{finding.description}</WrittenText>
+                      <InlineFacts>
+                        <InlineFact>Revision {finding.auditRevision}</InlineFact>
+                        {finding.clauseRef && <InlineFact>Clause {finding.clauseRef}</InlineFact>}
+                        {finding.controlTitle && <InlineFact>{finding.controlTitle}</InlineFact>}
+                        {finding.nonconformityIds.map((ncId) => (
+                          <InlineFact key={ncId}>
+                            <Link
+                              type="supporting"
+                              href={nonconformityHref(ncId, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}
+                            >
+                              Corrective action NC-{ncId}
+                            </Link>
+                          </InlineFact>
+                        ))}
+                      </InlineFacts>
+                    </>
+                  )}
+                  menu={canMutate && finding.nonconformityIds.length === 0 ? (
+                    <Button
+                      label="Raise corrective action"
+                      variant="ghost"
+                      onClick={() => onRaiseNonconformity(detail, finding)}
+                    />
+                  ) : undefined}
                 />
               ))}
             </Rows>
@@ -522,6 +582,10 @@ export default function InternalAuditRecord({
           key={`${audit.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
           access={access}
           audit={audit}
+          auditedControls={detail.auditedControls}
+          scopeEntries={detail.scopeEntries}
+          findings={detail.findings}
+          formatFramework={formatFramework}
           pinned={pinned}
           revisionCount={detail.revisionCount}
         />

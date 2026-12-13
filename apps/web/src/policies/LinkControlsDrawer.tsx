@@ -1,31 +1,28 @@
-import { Button } from "@astryxdesign/core/Button";
-import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listControls, type Control } from "../controls/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 
 export type LinkStart = {
   /** The policy to link; the drawer asks for one when absent. */
   policyId?: string;
-  /** Controls chosen when the drawer opens, named by title even before their page of controls is loaded. */
-  controls: Pick<Control, "id" | "title">[];
+  /** Controls chosen when the drawer opens, named by title before any search. */
+  controls: NamedControl[];
   /** Controls already linked to the policy, which cannot be chosen again. */
   linked?: ReadonlySet<string>;
 };
 
 /**
- * Links a policy to the controls it supports. Controls are chosen by title with search; requirements follow
- * through each control's framework mappings.
+ * Links a policy to the controls it supports. Controls are found by a search of the whole register; requirements
+ * follow through each control's framework mappings.
  */
 export default function LinkControlsDrawer({ access, start, isOpen, onClose, onLinked, onScopeFailure }: {
   access: WorkspaceAccess;
@@ -37,20 +34,13 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
 }) {
   const queryClient = useQueryClient();
   const [policyId, setPolicyId] = useState<string>();
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<NamedControl[]>([]);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const lifetime = useRef<AbortController | null>(null);
   const fixedPolicy = start.policyId !== undefined;
   const startIds = start.controls.map((control) => control.id);
-
-  const controls = useInfiniteQuery({
-    queryKey: policyLinkKeys.controlChoices(access),
-    queryFn: ({ pageParam, signal }) => listControls(access, pageParam, withRequestTimeout(signal)),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
-    enabled: isOpen,
-  });
+  const chosenIds = chosen.map((control) => control.id);
   const policies = useLinkQuery(policyLinkKeys.policyChoices(access), (signal) => listPolicyChoices(access, signal),
     onScopeFailure, isOpen && !fixedPolicy);
   const link = useMutation({
@@ -59,45 +49,33 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
     onSuccess: (links, { policy }) => invalidateLinkReads(queryClient, access, policy, links),
   });
 
-  const controlFailure = controls.error;
-  useLayoutEffect(() => {
-    if (controlFailure) onScopeFailure(controlFailure);
-  }, [controlFailure, onScopeFailure]);
-
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
     lifetime.current = controller;
     setPolicyId(start.policyId);
-    setChosen(startIds);
+    setChosen(start.controls);
     setError("");
     request.current = undefined;
     link.reset();
     return () => controller.abort();
   }, [isOpen]);
 
-  const loaded = controls.data?.pages.flatMap((page) => page.controls) ?? [];
-  const known = [...start.controls.filter(({ id }) => !loaded.some((control) => control.id === id)), ...loaded];
-  const loadError = controls.isError && !isScopeFailure(controls.error);
   const linked = start.linked ?? new Set<string>();
   const policyOptions = (policies.data ?? []).filter((policy) => policy.retiredAt === null)
     .map((policy) => ({ value: policy.id, label: policy.title }));
-  const controlOptions = known.map((control) => ({
-    value: control.id, label: control.title, disabled: linked.has(control.id),
-    description: linked.has(control.id) ? "Already linked to this policy" : undefined,
-  }));
   const busy = link.isPending;
   const missing = !policyId ? "Choose a policy." : chosen.length === 0 ? "Choose at least one control." : "";
-  const dirty = (!fixedPolicy && policyId !== start.policyId) || chosen.join() !== startIds.join();
+  const dirty = (!fixedPolicy && policyId !== start.policyId) || chosenIds.join() !== startIds.join();
 
   async function submit() {
     const signal = lifetime.current?.signal;
     if (!signal || !policyId || chosen.length === 0 || busy) return;
-    const key = `${policyId}:${[...chosen].sort().join(",")}`;
+    const key = `${policyId}:${[...chosenIds].sort().join(",")}`;
     if (request.current?.key !== key) request.current = { key, id: createRequestId() };
     setError("");
     try {
-      const links = await link.mutateAsync({ policy: policyId, controlIds: chosen, requestId: request.current.id, signal: withRequestTimeout(signal) });
+      const links = await link.mutateAsync({ policy: policyId, controlIds: chosenIds, requestId: request.current.id, signal: withRequestTimeout(signal) });
       request.current = undefined;
       onLinked(links);
     } catch (failure) {
@@ -111,17 +89,10 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Link policy" size="wide" isDirty={dirty}
+    <FormDrawer isOpen={isOpen} title="Link policy" isDirty={dirty}
       subtitle="The policy counts for the requirements these controls are mapped to."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Link policy" isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
-      {loadError && (
-        <PageFailure
-          kind="load"
-          title="Could not load controls."
-          onRetry={() => void controls.refetch()}
-        />
-      )}
       {policies.status === "error" && (
         <PageFailure
           kind="load"
@@ -134,14 +105,9 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
           placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." />
       )}
-      <MultiSelector label="Controls" options={controlOptions} value={chosen} onChange={setChosen} triggerDisplay="labels"
-        hasSearch searchPlaceholder="Search controls by title" isDisabled={busy || !controls.data}
-        isLoading={!controls.data && !loadError}
-        placeholder={controls.data ? "Choose controls" : "Loading controls"} />
-      {controls.hasNextPage && (
-        <Button label="Load more controls" variant="ghost" isLoading={controls.isFetchingNextPage}
-          onClick={() => void controls.fetchNextPage()} />
-      )}
+      <ControlPicker access={access} label="Controls" isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
+        unavailableReason={(id) => (linked.has(id) ? "Already linked to this policy" : undefined)}
+        onAccessError={onScopeFailure} />
     </FormDrawer>
   );
 }

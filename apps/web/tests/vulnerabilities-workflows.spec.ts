@@ -12,6 +12,7 @@ import type {
   VulnerabilitySummary,
 } from "../src/vulnerabilities/types";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -189,7 +190,7 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess) {
     }),
   );
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access, documents: [], nextBefore: null } }),
+    route.fulfill({ json: { access, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }),
   );
 }
 
@@ -560,7 +561,8 @@ test("marking false positive is refused without a reason and requires a second p
 
   // 1. Operator A proposes false positive: empty reason is refused before any API write.
   await page.goto("/vulnerabilities/401?tab=closure");
-  await page.getByRole("button", { name: "Propose false positive", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Propose false positive", exact: true }).click();
   const proposeDrawer = page.getByRole("dialog", { name: "Propose false positive" });
   await proposeDrawer.getByRole("button", { name: "Propose false positive", exact: true }).click();
   const reasonInput = proposeDrawer.getByRole("textbox", { name: /^Reason/ });
@@ -654,7 +656,8 @@ test("acceptance requires reason, future expiry, and independent approval, and e
 
   // 1. Operator A proposes acceptance: past/today expiry rejected client-side; future date succeeds.
   await page.goto("/vulnerabilities/501?tab=closure");
-  await page.getByRole("button", { name: "Propose acceptance", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Propose acceptance", exact: true }).click();
   const proposeDrawer = page.getByRole("dialog", { name: "Propose acceptance" });
   const reasonInput = proposeDrawer.getByRole("textbox", { name: /^Acceptance reason/ });
   const expiryInput = proposeDrawer.getByLabel("Expires on (UTC)");
@@ -893,7 +896,8 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   });
 
   await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  await page.getByRole("button", { name: "More vulnerability register actions" }).click();
+  await page.getByRole("menuitem", { name: "Import CSV", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
   await expect(drawer).toBeVisible();
 
@@ -979,69 +983,6 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   await expect(table.getByRole("row", { name: /Previously open scanner finding/ }).getByText("Open", { exact: true })).toBeVisible();
   expect(previewBodies).toHaveLength(3);
   expect(applyBodies).toHaveLength(2);
-});
-
-test("single-fact Change owner dialog updates owner without changing due date", async ({ page }) => {
-  await routeBaseSession(page, operatorA);
-  let vuln = makeVulnerability({ id: "701", title: "Exposed Redis instance", dueDate: "2026-12-31" });
-  const updateBodies: Record<string, unknown>[] = [];
-
-  await page.route("**/api/vulnerabilities/701", (route) => {
-    if (route.request().method() === "GET") {
-      return route.fulfill({ json: makeDetail(operatorA, vuln) });
-    }
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    updateBodies.push(body);
-    vuln = { ...vuln, ownerMemberId: String(body.ownerMemberId), owner: marco };
-    return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: vuln } });
-  });
-
-  await page.goto("/vulnerabilities/701");
-  await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: `More actions for ${vuln.title}` }).click();
-  await page.getByRole("menuitem", { name: "Change owner" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Change owner" });
-  await expect(dialog).toBeVisible();
-  const ownerInput = dialog.getByRole("combobox", { name: /^Owner/ });
-  const saveButton = dialog.getByRole("button", { name: "Save owner", exact: true });
-  const footerStatus = dialog.locator("form").getByRole("status").filter({ hasText: /\S/ });
-
-  // No footer status text and no premature validation on open.
-  await expect(saveButton).toBeEnabled();
-  await expect(footerStatus).toHaveCount(0);
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-
-  // Submitting without changing the owner validates inline on the picker without sending a request.
-  await saveButton.click();
-  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-  expect(updateBodies).toHaveLength(0);
-
-  // Clearing the current owner shows no validation or footer status text before submit, even after blur.
-  await dialog.getByRole("button", { name: "Clear selection" }).click();
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-  await dialog.getByRole("heading", { name: "Change owner" }).click();
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await expect(footerStatus).toHaveCount(0);
-
-  // Submitting while empty validates inline on the picker and focuses it without sending a request.
-  await saveButton.click();
-  await expect(ownerInput).toHaveAttribute("aria-invalid", "true");
-  await expect(ownerInput).toBeFocused();
-  await expect(footerStatus).toHaveCount(0);
-  expect(updateBodies).toHaveLength(0);
-
-  await pickPerson(page, dialog, /^Owner/, "Marco Alvarez");
-  await expect(ownerInput).not.toHaveAttribute("aria-invalid", "true");
-  await saveButton.click();
-
-  await expect(dialog).toHaveCount(0);
-  expect(updateBodies).toHaveLength(1);
-  expect(updateBodies[0]).toMatchObject({ ownerMemberId: "marco" });
-  await expect(page.getByText("Marco Alvarez").first()).toBeVisible();
-  await expect(page.locator('time[datetime="2026-12-31"]').first()).toBeVisible();
 });
 
 test("Add vulnerability drawer closes immediately when untouched and confirms discard when dirty", async ({ page }) => {
@@ -1187,7 +1128,7 @@ test("Share with audit engagement drawer stays open and shows updated list after
 
   await page.goto("/vulnerabilities/810");
   await expect(page.getByRole("heading", { name: vuln.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Manage engagements", exact: true }).click();
+  await page.getByRole("button", { name: "Share with audit engagement", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Share with audit engagement" });
   await expect(drawer).toBeVisible();
@@ -1618,7 +1559,8 @@ test("Header-only CSV preview with no closing findings explains that no rows wer
   });
 
   await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  await page.getByRole("button", { name: "More vulnerability register actions" }).click();
+  await page.getByRole("menuitem", { name: "Import CSV", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Import vulnerabilities" });
   await expect(drawer).toBeVisible();
 
@@ -1695,4 +1637,337 @@ test("Add vulnerability pre-fills Owner with the signed-in operator and flags ev
     scannerName: null,
     externalKey: null,
   });
+});
+
+test("toggles work status between Open and In progress immediately with an Undo toast and no dialog", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  let current = makeVulnerability({
+    id: "901",
+    title: "Unpatched OpenSSH daemon on bastion",
+    status: "open",
+  });
+  const updateBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operatorA,
+        vulnerabilities: [current],
+        nextBefore: null,
+        summary: summarize([current]),
+      },
+    }),
+  );
+
+  await page.route(/\/api\/vulnerabilities\/901(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      updateBodies.push(body);
+      const nextStatus = body.status === "in_progress" ? "in_progress" : "open";
+      current = {
+        ...current,
+        status: nextStatus,
+        updatedAt: `2026-12-12T05:0${updateBodies.length}:00Z`,
+      };
+      return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: current } });
+    }
+    return route.fulfill({ json: makeDetail(operatorA, current) });
+  });
+
+  // 1. From the register peek, Mark in progress runs immediately with no confirm dialog and offers Undo.
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await table.getByRole("link", { name: current.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: current.title });
+  await expect(peek).toBeVisible();
+
+  await peek.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: "Mark in progress" })).toHaveCount(0);
+  await expect.poll(() => updateBodies.length).toBe(1);
+  expect(updateBodies[0]?.status).toBe("in_progress");
+  await expect(peek).toContainText("In progress");
+
+  // Reverse menu action uses the single label "Return to open" (never "Mark open").
+  await peek.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Return to open", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Mark open", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Return to open", exact: true })).toHaveCount(0);
+
+  // Closing the peek leaves the Undo toast active on the register, and clicking Undo reverts the status to Open.
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+  const undoFromRegister = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undoFromRegister).toBeVisible();
+  await undoFromRegister.click();
+
+  await expect.poll(() => updateBodies.length).toBe(2);
+  expect(updateBodies[1]?.status).toBe("open");
+  await expect(table.getByRole("row", { name: new RegExp(current.title) })).toContainText("Open");
+
+  // 2. On the record page, Return to open runs immediately with no confirm dialog and Undo restores In progress.
+  current = { ...current, status: "in_progress" };
+  await page.goto("/vulnerabilities/901");
+  await expect(page.getByRole("heading", { name: current.title, level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Return to open", exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: "Return to open" })).toHaveCount(0);
+  await expect.poll(() => updateBodies.length).toBe(3);
+  expect(updateBodies[2]?.status).toBe("open");
+  await expect(page.getByLabel("Vulnerability key facts")).toContainText("Open");
+
+  const undoOnRecord = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undoOnRecord).toBeVisible();
+  await undoOnRecord.click();
+
+  await expect.poll(() => updateBodies.length).toBe(4);
+  expect(updateBodies[3]?.status).toBe("in_progress");
+  await expect(page.getByLabel("Vulnerability key facts")).toContainText("In progress");
+});
+
+test("rechecks access when status toggle or Undo receives a mismatched workspace scope", async ({ page }) => {
+  const reviewer: WorkspaceAccess = {
+    workspaceId,
+    memberId: "lena",
+    role: "reviewer",
+    capabilities: [],
+  };
+  let sessionState: { kind: "ok"; access: WorkspaceAccess } | { kind: "unauthorized" } = {
+    kind: "ok",
+    access: operatorA,
+  };
+  let sessionCalls = 0;
+  let postMode: "ok" | "foreign_workspace" | "wrong_role" = "foreign_workspace";
+  let current = makeVulnerability({
+    id: "903",
+    title: "Stale scope status toggle finding",
+    status: "open",
+  });
+
+  await routeBaseSession(page, operatorA);
+  await page.route("**/api/session", (route) => {
+    sessionCalls += 1;
+    if (sessionState.kind === "unauthorized") {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: sessionState.access });
+  });
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const activeAccess = sessionState.kind === "ok" ? sessionState.access : operatorA;
+    return route.fulfill({
+      json: {
+        access: activeAccess,
+        vulnerabilities: [current],
+        nextBefore: null,
+        summary: summarize([current]),
+      },
+    });
+  });
+  await page.route(/\/api\/vulnerabilities\/903(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      if (postMode === "foreign_workspace") {
+        return route.fulfill({
+          status: 200,
+          json: {
+            access: { ...operatorA, workspaceId: "other-workspace" },
+            vulnerability: { ...current, status: "in_progress" },
+          },
+        });
+      }
+      if (postMode === "wrong_role") {
+        return route.fulfill({
+          status: 200,
+          json: {
+            access: reviewer,
+            vulnerability: { ...current, status: "open" },
+          },
+        });
+      }
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      current = {
+        ...current,
+        status: body.status === "in_progress" ? "in_progress" : "open",
+        updatedAt: "2026-12-12T05:05:00Z",
+      };
+      return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: current } });
+    }
+    const activeAccess = sessionState.kind === "ok" ? sessionState.access : operatorA;
+    return route.fulfill({ json: makeDetail(activeAccess, current) });
+  });
+
+  // 1. From the register peek, a ControlScopeError on status toggle triggers session recheck instead of silent drop.
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await table.getByRole("link", { name: current.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: current.title });
+  await expect(peek).toBeVisible();
+
+  const callsBeforeToggle = sessionCalls;
+  sessionState = { kind: "unauthorized" };
+  postMode = "foreign_workspace";
+
+  await peek.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+
+  await expect.poll(() => sessionCalls).toBeGreaterThan(callsBeforeToggle);
+  await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
+  await expect(page.getByText(current.title)).toHaveCount(0);
+
+  // 2. On the record page, a ControlScopeError on Undo triggers session recheck and reloads under the new role.
+  sessionState = { kind: "ok", access: operatorA };
+  postMode = "ok";
+  current = { ...current, status: "open" };
+
+  await page.goto("/vulnerabilities/903");
+  await expect(page.getByRole("heading", { name: current.title, level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: `More actions for ${current.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+  const undoButton = notifications(page).getByRole("button", { name: "Undo", exact: true });
+  await expect(undoButton).toBeVisible();
+
+  const callsBeforeUndo = sessionCalls;
+  sessionState = { kind: "ok", access: reviewer };
+  postMode = "wrong_role";
+  await undoButton.click();
+
+  await expect.poll(() => sessionCalls).toBeGreaterThan(callsBeforeUndo);
+  await expect(page.getByRole("heading", { name: current.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: `More actions for ${current.title}`, exact: true })).toHaveCount(0);
+});
+
+test("starts status toggle and Undo from a fresher list entry instead of a stale cached detail entry", async ({ page }) => {
+  await routeBaseSession(page, operatorA);
+  const initialRecord = makeVulnerability({
+    id: "902",
+    title: "Old scanner title",
+    description: "Old description before import",
+    references: ["https://example.com/old"],
+    status: "open",
+    updatedAt: "2026-12-12T05:00:00Z",
+  });
+  let current: Vulnerability = initialRecord;
+  let detailCalls = 0;
+  let holdSecondDetail = false;
+  let releaseSecondDetail!: () => void;
+  const secondDetailHeld = new Promise<void>((resolve) => {
+    releaseSecondDetail = resolve;
+  });
+  const updateBodies: Record<string, unknown>[] = [];
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operatorA,
+        vulnerabilities: [current],
+        nextBefore: null,
+        summary: summarize([current]),
+      },
+    }),
+  );
+
+  await page.route(/\/api\/vulnerabilities\/902(?:\?|$)/, async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      updateBodies.push(body);
+      const nextStatus = body.status === "in_progress" ? "in_progress" : "open";
+      current = {
+        ...current,
+        title: typeof body.title === "string" ? body.title : current.title,
+        description: typeof body.description === "string" ? body.description : current.description,
+        references: Array.isArray(body.references) ? (body.references as string[]) : current.references,
+        status: nextStatus,
+        updatedAt: `2026-12-12T05:1${updateBodies.length}:00Z`,
+      };
+      return route.fulfill({ status: 200, json: { access: operatorA, vulnerability: current } });
+    }
+    detailCalls += 1;
+    if (detailCalls === 2 && holdSecondDetail) {
+      await secondDetailHeld;
+      try {
+        await route.fulfill({ json: makeDetail(operatorA, initialRecord) });
+      } catch {
+        // Peek closed or page navigated before the held detail refetch completed.
+      }
+      return;
+    }
+    return route.fulfill({ json: makeDetail(operatorA, current) });
+  });
+
+  try {
+    // 1. Populate the detail cache at T1, then close the peek so detail stays cached while inactive.
+    await page.goto("/vulnerabilities");
+    const table = page.getByRole("table", { name: "Vulnerabilities" });
+    await table.getByRole("link", { name: initialRecord.title, exact: true }).click();
+    const initialPeek = page.getByRole("dialog", { name: initialRecord.title });
+    await expect(initialPeek).toBeVisible();
+    await expect.poll(() => detailCalls).toBe(1);
+    await initialPeek.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(initialPeek).toHaveCount(0);
+
+    // 2. Load a newer T2 list entry into a second lists cache query while T1 remains in detail and the first lists query.
+    current = {
+      ...current,
+      title: "Updated title from scan",
+      description: "Updated description from scan",
+      references: ["https://example.com/new"],
+      updatedAt: "2026-12-12T05:05:00Z",
+    };
+    holdSecondDetail = true;
+    const statusFilter = await revealFilterCombobox(page, "Status");
+    await statusFilter.click();
+    await page.getByRole("option", { name: "Open", exact: true }).click();
+    await expect(page).toHaveURL(/\/vulnerabilities\?status=open$/);
+    await expect(table.getByRole("link", { name: "Updated title from scan", exact: true })).toBeVisible();
+
+    // 3. Re-open peek while its background detail refetch is still in flight; toggling status must start from T2, not T1.
+    await table.getByRole("link", { name: "Updated title from scan", exact: true }).click();
+    const reopenedPeek = page.getByRole("dialog", { name: initialRecord.title });
+    await expect(reopenedPeek).toBeVisible();
+    await reopenedPeek.getByRole("button", { name: `More actions for ${initialRecord.title}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+
+    await expect.poll(() => updateBodies.length).toBe(1);
+    expect(updateBodies[0]).toMatchObject({
+      title: "Updated title from scan",
+      description: "Updated description from scan",
+      references: ["https://example.com/new"],
+      status: "in_progress",
+    });
+
+    const undoButton = notifications(page).getByRole("button", { name: "Undo", exact: true });
+    await expect(undoButton).toBeVisible();
+    const updatedPeek = page.getByRole("dialog", { name: "Updated title from scan" });
+    await updatedPeek.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(updatedPeek).toHaveCount(0);
+
+    // 4. Refresh the register list with a concurrent T4 edit while inactive detail stays at T3; Undo must preserve T4.
+    current = {
+      ...current,
+      title: "Concurrent edit after toggle",
+      description: "Edited by another operator",
+      references: ["https://example.com/concurrent"],
+      status: "in_progress",
+      updatedAt: "2026-12-12T05:20:00Z",
+    };
+    await page.getByRole("search", { name: "Filter vulnerabilities" })
+      .getByRole("button", { name: "Clear filters", exact: true })
+      .click();
+    await expect(table.getByRole("link", { name: "Concurrent edit after toggle", exact: true })).toBeVisible();
+
+    await undoButton.click();
+    await expect.poll(() => updateBodies.length).toBe(2);
+    expect(updateBodies[1]).toMatchObject({
+      title: "Concurrent edit after toggle",
+      description: "Edited by another operator",
+      references: ["https://example.com/concurrent"],
+      status: "open",
+    });
+  } finally {
+    releaseSecondDetail();
+  }
 });

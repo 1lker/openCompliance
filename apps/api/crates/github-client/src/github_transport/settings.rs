@@ -9,14 +9,18 @@ use std::{
     num::NonZeroU64,
 };
 
-use reqwest::{StatusCode, header};
+use reqwest::{Response, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use url::Url;
 
+use crate::github_refusal::{
+    ForbiddenReason, SettingAnswer, SettingsPageError, classify_forbidden_body,
+};
+
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, PAGE_SIZE, SourceError,
-    decode,
+    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, MAX_BODY, PAGE_SIZE,
+    SourceError, decode, next_page,
 };
 
 /// The installation as GitHub describes it: the account it is installed on and the
@@ -28,17 +32,6 @@ pub struct Installation {
     /// Whether the installation is on an organization rather than a personal account.
     pub organization: bool,
     pub permissions: BTreeMap<String, String>,
-}
-
-/// What a single settings read returned.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Answer {
-    /// 200 with its JSON body.
-    Body(Value),
-    /// A success without a body, such as 204.
-    Empty(StatusCode),
-    /// 404: the setting is not on, or the path does not exist.
-    NotFound,
 }
 
 impl GitHubTransport {
@@ -115,30 +108,26 @@ impl GitHubTransport {
         Ok(token.token)
     }
 
-    /// One GET of a settings path. 404 and bodiless successes are answers, not errors.
+    /// One GET of a settings path, classifying documented 403 bodies (plan limits or disabled
+    /// features) separately from real permission refusals (`SourceError::ScopeDenied`).
+    /// 404 and bodiless successes are answers, not errors.
     pub async fn read_setting(
         &self,
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
-    ) -> Result<Answer, SourceError> {
+    ) -> Result<SettingAnswer, SourceError> {
         let request = self
             .client
             .get(self.url(segments))
             .bearer_auth(token)
-            .query(query)
-            .header(header::ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", super::API_VERSION);
-        let response = request.send().await.map_err(|_| SourceError::Unavailable)?;
-        let rate_limited = response.headers().contains_key(header::RETRY_AFTER)
-            || response
-                .headers()
-                .get("x-ratelimit-remaining")
-                .is_some_and(|value| value == "0");
+            .query(query);
+        let response = self.send_request(request, true).await?;
+        let rate_limited = Self::is_rate_limited(response.headers());
         match response.status() {
-            StatusCode::OK => Ok(Answer::Body(decode(response).await?)),
-            StatusCode::NOT_FOUND => Ok(Answer::NotFound),
-            status if status.is_success() => Ok(Answer::Empty(status)),
+            StatusCode::OK => Ok(SettingAnswer::Body(decode(response).await?)),
+            StatusCode::NOT_FOUND => Ok(SettingAnswer::NotFound),
+            status if status.is_success() => Ok(SettingAnswer::Empty(status)),
             StatusCode::UNAUTHORIZED => Err(SourceError::Authentication),
             StatusCode::TOO_MANY_REQUESTS => {
                 self.note_rate_limit(response.headers());
@@ -148,39 +137,100 @@ impl GitHubTransport {
                 self.note_rate_limit(response.headers());
                 Err(SourceError::RateLimited)
             }
-            StatusCode::FORBIDDEN => Err(SourceError::ScopeDenied),
+            StatusCode::FORBIDDEN => match classify_forbidden(response).await? {
+                Some(reason) => Ok(SettingAnswer::Forbidden(reason)),
+                None => Err(SourceError::ScopeDenied),
+            },
             _ => Err(SourceError::Unavailable),
         }
     }
 
-    /// Every page of a settings listing, such as the rules for a branch.
+    /// Every page of a settings listing (such as rules for a branch), classifying documented 403
+    /// bodies separately from real permission refusals.
     pub async fn read_setting_pages(
         &self,
         token: &str,
         segments: &[&str],
-    ) -> (Vec<Value>, Option<SourceError>) {
-        let (collected, failure) = self.pages::<Value>(token, segments).await;
-        (collected.records, failure)
+    ) -> Result<Vec<Value>, SettingsPageError> {
+        self.read_setting_pages_where(token, segments, &[]).await
     }
 
-    /// Every page of a settings listing narrowed by `query`, such as an organization's members
-    /// filtered by their two-factor authentication.
+    /// Every page of a settings listing narrowed by `query` (such as an organization's members
+    /// filtered by their two-factor authentication), classifying documented 403 bodies separately
+    /// from real permission refusals.
     pub async fn read_setting_pages_where(
         &self,
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
-    ) -> (Vec<Value>, Option<SourceError>) {
-        let (collected, failure) = self.pages_where::<Value>(token, segments, query).await;
-        (collected.records, failure)
+    ) -> Result<Vec<Value>, SettingsPageError> {
+        let endpoint = self.url(segments);
+        let mut records = Vec::new();
+        let mut last_page = None;
+        let mut page = 0;
+        loop {
+            page += 1;
+            let request = self
+                .client
+                .get(endpoint.clone())
+                .bearer_auth(token)
+                .query(query)
+                .query(&[("per_page", PAGE_SIZE), ("page", page)]);
+            let response = self
+                .send_request(request, true)
+                .await
+                .map_err(SettingsPageError::Source)?;
+            let rate_limited = Self::is_rate_limited(response.headers());
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS
+                || (status == StatusCode::FORBIDDEN && rate_limited)
+            {
+                self.note_rate_limit(response.headers());
+                return Err(SettingsPageError::Source(SourceError::RateLimited));
+            }
+            match status {
+                StatusCode::OK => {}
+                status if status.is_success() => {
+                    return Err(SettingsPageError::Source(SourceError::InvalidResponse));
+                }
+                StatusCode::UNAUTHORIZED => {
+                    return Err(SettingsPageError::Source(SourceError::Authentication));
+                }
+                StatusCode::FORBIDDEN => {
+                    return match classify_forbidden(response)
+                        .await
+                        .map_err(SettingsPageError::Source)?
+                    {
+                        Some(reason) => Err(SettingsPageError::Forbidden(reason)),
+                        None => Err(SettingsPageError::Source(SourceError::ScopeDenied)),
+                    };
+                }
+                StatusCode::NOT_FOUND => {
+                    return Err(SettingsPageError::Source(SourceError::ScopeDenied));
+                }
+                _ => return Err(SettingsPageError::Source(SourceError::Unavailable)),
+            }
+            let next = next_page(response.headers(), &endpoint, page, &mut last_page);
+            let batch: Vec<Value> = decode(response).await.map_err(SettingsPageError::Source)?;
+            let oversized_page = batch.len() > PAGE_SIZE;
+            records.extend(batch);
+            if oversized_page || next.is_err() {
+                return Err(SettingsPageError::Source(SourceError::InvalidResponse));
+            }
+            if next == Ok(false) {
+                return Ok(records);
+            }
+        }
     }
 
     /// Every page of a paginated listing narrowed by `query`, following each `rel="next"` URL from
     /// GitHub's `Link` header as sent rather than rebuilding it from its parameters. A `rel="next"`
     /// link to another origin or another listing path, a link already followed, a non-cursor link
     /// when `Paging::Cursor` is requested, or a page larger than asked for ends the read as
-    /// incomplete. A 403 that is not a rate limit, a 404, and a 410 are returned as they are, for
-    /// the caller to read against what GitHub documents for the listing.
+    /// incomplete. A non-rate-limited 403 is classified by its documented JSON error body (failing
+    /// closed as `Unlisted::Failed(SourceError::ScopeDenied)` for real permission refusals or
+    /// unrecognised bodies), while 404 and 410 are returned as they are for the caller to read
+    /// against what GitHub documents for the listing.
     /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
     pub async fn read_alert_pages(
         &self,
@@ -204,14 +254,36 @@ impl GitHubTransport {
         loop {
             let request = self.client.get(url.clone()).bearer_auth(token);
             let response = self
-                .respond(request, true)
+                .send_request(request, true)
                 .await
-                .map_err(|refused| match refused {
-                    (Some(StatusCode::FORBIDDEN), SourceError::ScopeDenied) => Unlisted::Forbidden,
-                    (Some(StatusCode::NOT_FOUND), SourceError::ScopeDenied) => Unlisted::NotFound,
-                    (Some(StatusCode::GONE), _) => Unlisted::Gone,
-                    (_, error) => Unlisted::Failed(error),
-                })?;
+                .map_err(Unlisted::Failed)?;
+            let rate_limited = Self::is_rate_limited(response.headers());
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS
+                || (status == StatusCode::FORBIDDEN && rate_limited)
+            {
+                self.note_rate_limit(response.headers());
+                return Err(Unlisted::Failed(SourceError::RateLimited));
+            }
+            match status {
+                StatusCode::OK => {}
+                status if status.is_success() => return Err(invalid),
+                StatusCode::UNAUTHORIZED => {
+                    return Err(Unlisted::Failed(SourceError::Authentication));
+                }
+                StatusCode::FORBIDDEN => {
+                    return match classify_forbidden(response)
+                        .await
+                        .map_err(Unlisted::Failed)?
+                    {
+                        Some(reason) => Err(Unlisted::Forbidden(reason)),
+                        None => Err(Unlisted::Failed(SourceError::ScopeDenied)),
+                    };
+                }
+                StatusCode::NOT_FOUND => return Err(Unlisted::NotFound),
+                StatusCode::GONE => return Err(Unlisted::Gone),
+                _ => return Err(Unlisted::Failed(SourceError::Unavailable)),
+            }
             let linked = next_link(response.headers(), &url, paging);
             let batch: Vec<Value> = decode(response).await.map_err(Unlisted::Failed)?;
             if batch.len() > PAGE_SIZE {
@@ -262,14 +334,27 @@ pub enum Paging {
 /// Why an alert listing was not read in full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unlisted {
-    /// GitHub answered 403, and not because of a rate limit.
-    Forbidden,
+    /// GitHub answered 403 with a documented JSON body showing a plan limit or disabled feature.
+    Forbidden(ForbiddenReason),
     /// GitHub answered 404.
     NotFound,
     /// GitHub answered 410 (for example, Issues is disabled for the repository).
     Gone,
-    /// Any other failure.
+    /// Any other failure, including a real permission refusal or unrecognised 403 body
+    /// (`SourceError::ScopeDenied`).
     Failed(SourceError),
+}
+
+async fn classify_forbidden(response: Response) -> Result<Option<ForbiddenReason>, SourceError> {
+    use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+
+    let bytes = read_response_body(response, None, Some(MAX_BODY))
+        .await
+        .map_err(|err| match err {
+            BodyReadError::TooLarge => SourceError::ResponseTooLarge,
+            BodyReadError::TimedOut | BodyReadError::Transport => SourceError::Unavailable,
+        })?;
+    Ok(classify_forbidden_body(&bytes))
 }
 
 /// The link-values of one `Link` header (RFC 8288): split at commas outside `<...>` targets and
@@ -405,6 +490,37 @@ pub struct CreatedAppOwner {
     pub login: String,
 }
 
+/// Validates that a GitHub App's `html_url` uses the strict `https://github.com` origin and
+/// points to a GitHub App page (`/apps/<slug>`), returning the canonical URL without a trailing
+/// slash.
+pub fn valid_github_app_html_url(raw: &str) -> Option<String> {
+    if raw.contains("..") {
+        return None;
+    }
+    let parsed = Url::parse(raw).ok()?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("github.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    let path = parsed.path().strip_suffix('/').unwrap_or(parsed.path());
+    let slug = path.strip_prefix("/apps/")?;
+    if slug.is_empty()
+        || slug.contains('/')
+        || !slug
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return None;
+    }
+    Some(format!("https://github.com/apps/{slug}"))
+}
+
 impl GitHubTransport {
     /// Exchanges the temporary code GitHub returns after an App is registered from a
     /// manifest. The code is valid for one hour and one exchange; the call needs no token.
@@ -413,10 +529,14 @@ impl GitHubTransport {
         let request = self
             .client
             .post(self.url(&["app-manifests", code, "conversions"]));
-        let created: CreatedApp = decode(self.send(request, false).await?).await?;
+        let mut created: CreatedApp = decode(self.send(request, false).await?).await?;
+        let Some(html_url) = valid_github_app_html_url(&created.html_url) else {
+            return Err(SourceError::InvalidResponse);
+        };
         if created.pem.is_empty() || created.slug.is_empty() {
             return Err(SourceError::InvalidResponse);
         }
+        created.html_url = html_url;
         Ok(created)
     }
 }
@@ -643,6 +763,8 @@ mod tests {
         next: Arc<Mutex<BTreeMap<String, String>>>,
         records: usize,
         status: Option<StatusCode>,
+        body: Option<Value>,
+        rate_limited: bool,
         asked: Arc<Mutex<Vec<String>>>,
     }
 
@@ -650,7 +772,17 @@ mod tests {
         let asked = uri.to_string();
         pages.asked.lock().unwrap().push(asked.clone());
         if let Some(status) = pages.status {
-            return status.into_response();
+            let mut response = match &pages.body {
+                Some(body) => (status, Json(body.clone())).into_response(),
+                None => status.into_response(),
+            };
+            if pages.rate_limited {
+                response.headers_mut().insert(
+                    axum::http::header::HeaderName::from_static("x-ratelimit-remaining"),
+                    axum::http::header::HeaderValue::from_static("0"),
+                );
+            }
+            return response;
         }
         let host = headers[header::HOST].to_str().unwrap().to_owned();
         let records: Vec<Value> = (0..pages.records)
@@ -904,21 +1036,92 @@ mod tests {
 
     #[tokio::test]
     async fn an_alert_listing_returns_a_refusal_as_github_answered_it() {
-        for (status, unlisted) in [
-            (StatusCode::FORBIDDEN, Unlisted::Forbidden),
-            (StatusCode::NOT_FOUND, Unlisted::NotFound),
-            (StatusCode::GONE, Unlisted::Gone),
+        for (status, body, rate_limited, unlisted) in [
+            // Bare 403 and real permission refusals fail closed as ScopeDenied.
+            (
+                StatusCode::FORBIDDEN,
+                None,
+                false,
+                Unlisted::Failed(SourceError::ScopeDenied),
+            ),
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Resource not accessible by integration",
+                    "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                    "status": "403"
+                })),
+                false,
+                Unlisted::Failed(SourceError::ScopeDenied),
+            ),
+            // Documented plan limits and disabled features are classified from the 403 JSON body.
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Secret scanning is disabled on this repository.",
+                    "documentation_url": "https://docs.github.com/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository",
+                    "status": "403"
+                })),
+                false,
+                Unlisted::Forbidden(ForbiddenReason::SecretScanningDisabled),
+            ),
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Dependabot alerts are disabled for this repository.",
+                    "documentation_url": "https://docs.github.com/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository",
+                    "status": "403"
+                })),
+                false,
+                Unlisted::Forbidden(ForbiddenReason::DependabotAlertsDisabled),
+            ),
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Advanced Security must be enabled for this repository to use code scanning.",
+                    "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
+                    "status": "403"
+                })),
+                false,
+                Unlisted::Forbidden(ForbiddenReason::AdvancedSecurityRequired),
+            ),
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Upgrade to GitHub Pro or make this repository public to enable this feature.",
+                    "status": "403"
+                })),
+                false,
+                Unlisted::Forbidden(ForbiddenReason::PlanRequired),
+            ),
+            // Rate-limited 403 stays RateLimited even when the body looks like a plan limit.
+            (
+                StatusCode::FORBIDDEN,
+                Some(json!({
+                    "message": "Upgrade to GitHub Pro or make this repository public to enable this feature."
+                })),
+                true,
+                Unlisted::Failed(SourceError::RateLimited),
+            ),
+            (StatusCode::NOT_FOUND, None, false, Unlisted::NotFound),
+            (StatusCode::GONE, None, false, Unlisted::Gone),
             (
                 StatusCode::TOO_MANY_REQUESTS,
+                None,
+                false,
                 Unlisted::Failed(SourceError::RateLimited),
             ),
             (
                 StatusCode::SERVICE_UNAVAILABLE,
+                None,
+                false,
                 Unlisted::Failed(SourceError::Unavailable),
             ),
         ] {
             let refused = Pages {
                 status: Some(status),
+                body,
+                rate_limited,
                 ..Pages::default()
             };
             assert_eq!(
@@ -927,5 +1130,207 @@ mod tests {
                 "{status}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn classified_settings_reads_tell_plan_limits_and_disabled_features_apart_from_missing_permissions()
+     {
+        let routes = Router::new()
+            .route(
+                "/repos/example/app/branches/main/protection",
+                get(|| async {
+                    (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "message": "Upgrade to GitHub Pro or make this repository public to enable this feature.",
+                            "documentation_url": "https://docs.github.com/rest/branches/branch-protection#get-branch-protection",
+                            "status": "403"
+                        })),
+                    )
+                }),
+            )
+            .route(
+                "/repos/example/app/rules/branches/main",
+                get(|| async {
+                    (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "message": "Upgrade to GitHub Pro or make this repository public to enable this feature.",
+                            "documentation_url": "https://docs.github.com/rest/repos/rules#get-rules-for-a-branch",
+                            "status": "403"
+                        })),
+                    )
+                }),
+            )
+            .route(
+                "/repos/example/app/code-scanning/default-setup",
+                get(|| async {
+                    (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "message": "Code scanning is not enabled for this repository",
+                            "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration",
+                            "status": "403"
+                        })),
+                    )
+                }),
+            )
+            .route(
+                "/repos/example/app/permission-denied",
+                get(|| async {
+                    (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "message": "Resource not accessible by integration",
+                            "documentation_url": "https://docs.github.com/rest/branches/branch-protection#get-branch-protection",
+                            "status": "403"
+                        })),
+                    )
+                }),
+            )
+            .route(
+                "/repos/example/app/rate-limited",
+                get(|| async {
+                    let mut response = (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({
+                            "message": "Upgrade to GitHub Pro or make this repository public to enable this feature."
+                        })),
+                    )
+                        .into_response();
+                    response.headers_mut().insert(
+                        axum::http::header::HeaderName::from_static("x-ratelimit-remaining"),
+                        axum::http::header::HeaderValue::from_static("0"),
+                    );
+                    response
+                }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+        let transport = GitHubTransport::with_api(api).unwrap();
+
+        assert_eq!(
+            transport
+                .read_setting(
+                    "token",
+                    &["repos", "example", "app", "branches", "main", "protection"],
+                    &[],
+                )
+                .await,
+            Ok(SettingAnswer::Forbidden(ForbiddenReason::PlanRequired))
+        );
+        assert_eq!(
+            transport
+                .read_setting_pages(
+                    "token",
+                    &["repos", "example", "app", "rules", "branches", "main"],
+                )
+                .await,
+            Err(SettingsPageError::Forbidden(ForbiddenReason::PlanRequired))
+        );
+        assert_eq!(
+            transport
+                .read_setting(
+                    "token",
+                    &["repos", "example", "app", "code-scanning", "default-setup"],
+                    &[],
+                )
+                .await,
+            Ok(SettingAnswer::Forbidden(
+                ForbiddenReason::CodeScanningDisabled
+            ))
+        );
+        assert_eq!(
+            transport
+                .read_setting(
+                    "token",
+                    &["repos", "example", "app", "permission-denied"],
+                    &[],
+                )
+                .await,
+            Err(SourceError::ScopeDenied)
+        );
+        assert_eq!(
+            transport
+                .read_setting_pages("token", &["repos", "example", "app", "permission-denied"])
+                .await,
+            Err(SettingsPageError::Source(SourceError::ScopeDenied))
+        );
+        assert_eq!(
+            transport
+                .read_setting("token", &["repos", "example", "app", "rate-limited"], &[])
+                .await,
+            Err(SourceError::RateLimited)
+        );
+
+        server.abort();
+    }
+
+    #[test]
+    fn github_app_html_url_requires_strict_https_github_origin() {
+        assert_eq!(
+            valid_github_app_html_url("https://github.com/apps/open-compliance-northwind"),
+            Some("https://github.com/apps/open-compliance-northwind".to_owned())
+        );
+        assert_eq!(
+            valid_github_app_html_url("https://github.com/apps/open_compliance_1/"),
+            Some("https://github.com/apps/open_compliance_1".to_owned())
+        );
+        for bad in [
+            "http://github.com/apps/open-compliance",
+            "https://evil.example/apps/open-compliance",
+            "https://github.com.evil.example/apps/open-compliance",
+            "https://user@github.com/apps/open-compliance",
+            "https://github.com:8443/apps/open-compliance",
+            "https://github.com/apps/open-compliance?next=https://evil.example",
+            "https://github.com/apps/open-compliance#frag",
+            "https://github.com/apps/",
+            "https://github.com/apps/open-compliance/extra",
+            "https://github.com/apps/../other",
+            "https://github.com/other/open-compliance",
+            "javascript:alert(1)",
+            "",
+        ] {
+            assert_eq!(
+                valid_github_app_html_url(bad),
+                None,
+                "expected {bad:?} to be rejected"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn convert_manifest_rejects_non_github_html_url() {
+        use axum::routing::post;
+        use serde_json::json;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let routes = Router::new().route(
+            "/app-manifests/{code}/conversions",
+            post(|| async {
+                (
+                    StatusCode::CREATED,
+                    Json(json!({
+                        "id": 31337,
+                        "slug": "open-compliance-northwind",
+                        "name": "Open Compliance Northwind",
+                        "html_url": "https://evil.example/apps/open-compliance-northwind",
+                        "owner": { "login": "northwind" },
+                        "pem": "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\n"
+                    })),
+                )
+            }),
+        );
+        let server = tokio::spawn(async move {
+            axum::serve(listener, routes).await.unwrap();
+        });
+        let transport = GitHubTransport::with_api(api).unwrap();
+        assert!(matches!(
+            transport.convert_manifest("fresh").await,
+            Err(SourceError::InvalidResponse)
+        ));
+        server.abort();
     }
 }

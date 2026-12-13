@@ -24,6 +24,7 @@ use crate::{
     access::{self, Member},
     control_register::{
         ControlQuery, PAGE_SIZE, current_control_definitions, invalid, positive_id,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
     },
     errors,
@@ -239,8 +240,8 @@ pub(crate) struct RequiredPolicyLink {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AcknowledgementCounts {
-    assigned: i64,
-    acknowledged: i64,
+    pub(crate) assigned: i64,
+    pub(crate) acknowledged: i64,
 }
 
 /// Why one active framework lists a required policy.
@@ -357,6 +358,15 @@ pub struct UnlinkPolicyControl {
     workspace_id: String,
     member_id: String,
     request_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RestorePolicyControl {
+    workspace_id: String,
+    member_id: String,
+    /// The request ID of the caller's own unlink; only that unlink is undone.
+    unlink_request_id: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -680,6 +690,7 @@ pub async fn link(
     let mut revisions = Vec::with_capacity(ids.len());
     for control in &ids {
         require_control(&mut tx, &member, *control, true).await?;
+        require_not_retired(&mut tx, &member, *control).await?;
         revisions.push(current_revision(&mut tx, &member, *control).await?);
     }
     let already = sqlx::query_scalar::<_, bool>(
@@ -791,6 +802,8 @@ pub async fn unlink(
             }
         }
         _ => {
+            require_control(&mut tx, &member, control, true).await?;
+            require_not_retired(&mut tx, &member, control).await?;
             let reused = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
                  WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",
@@ -827,6 +840,108 @@ pub async fn unlink(
             )
             .await?;
         }
+    }
+    let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
+        .bind(&member.workspace_id)
+        .bind(link_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let link = assemble(&mut tx, &member, vec![row])
+        .await?
+        .pop()
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(PolicyControlLinkResponse {
+        access: member,
+        link,
+    }))
+}
+
+#[utoipa::path(
+    post, path="/api/program/policies/{id}/controls/{link_id}/restore", operation_id="restoreProgramPolicyControl",
+    params(("id"=String,Path,description="Policy ID"),("link_id"=String,Path,description="Link ID")),request_body=RestorePolicyControl,
+    responses(
+        (status=200,description="The same link is current again, with its original date, linker and revisions; also the answer when it is already current",body=PolicyControlLinkResponse),
+        (status=400,description="Invalid input",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=403,description="Origin or actor binding refused",body=ApiError),
+        (status=404,description="Policy, link or control unavailable in this scope",body=ApiError),
+        (status=409,description="Retired policy, the control linked again since (control_already_linked), or the link ended by another unlink since (link_changed)",body=ApiError),
+        (status=500,description="The link could not be restored",body=ApiError)
+    )
+)]
+pub async fn restore(
+    State(state): State<AppState>,
+    Path((id, link_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<RestorePolicyControl>, JsonRejection>,
+) -> Result<Json<PolicyControlLinkResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let link_id = positive_id(&link_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.unlink_request_id,
+    )?;
+    // The policy row lock serialises this with linking, unlinking and retirement.
+    require_policy(&mut tx, &member, id, true).await?;
+    let (control, policy_revision, control_revision, ended_by, ended_request) =
+        sqlx::query_as::<_, (i64, i32, i32, Option<String>, Option<String>)>(
+            "SELECT control_id, policy_revision, control_revision, unlinked_by_member_id, unlink_request_id
+             FROM program_policy_control_links
+             WHERE workspace_id = $1 AND policy_id = $2 AND id = $3 FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(link_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(crate::control_register::not_found)?;
+    match (ended_by, ended_request) {
+        (None, _) => {}
+        (Some(by), Some(request))
+            if by == member.member_id && request == input.unlink_request_id =>
+        {
+            require_control(&mut tx, &member, control, true).await?;
+            require_not_retired(&mut tx, &member, control).await?;
+            let relinked = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
+                 WHERE workspace_id = $1 AND policy_id = $2 AND control_id = $3 AND unlinked_at IS NULL)",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(control)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if relinked {
+                return Err(errors::conflict(ErrorCode::ControlAlreadyLinked));
+            }
+            sqlx::query(
+                "UPDATE program_policy_control_links
+                 SET unlinked_at = NULL, unlinked_by_member_id = NULL, unlink_request_id = NULL
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(link_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            record_link_event(
+                &mut tx,
+                &member,
+                (id, policy_revision),
+                (control, control_revision),
+                "policy_control_linked",
+            )
+            .await?;
+        }
+        _ => return Err(errors::conflict(ErrorCode::LinkChanged)),
     }
     let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
         .bind(&member.workspace_id)
@@ -912,7 +1027,20 @@ pub(crate) async fn for_controls_on(
         "SELECT linked.control_id, policy.id::text AS policy_id, head.title, head_state.state,
                 head.revision AS current_revision, in_force.revision AS in_force_revision,
                 CASE WHEN in_force.revision IS NOT NULL
-                     THEN COALESCE(periodic.next_review_on, publication.next_review_on) END AS next_review_on
+                     THEN program_policy_next_review_on(
+                         publication.effective_from,
+                         publication.next_review_on,
+                         COALESCE(publication.explicit_next_review, false),
+                         periodic.reviewed_at,
+                         periodic.next_review_on,
+                         COALESCE(periodic.explicit_next_review, false),
+                         CASE
+                             WHEN gov_before.found THEN gov_before.review_interval_months
+                             WHEN gov_after.found THEN gov_after.review_interval_months
+                             ELSE policy.review_interval_months
+                         END
+                     )
+                END AS next_review_on
          FROM (
              SELECT DISTINCT link.control_id, link.policy_id FROM program_policy_control_links link
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.linked_at < $4
@@ -935,12 +1063,27 @@ pub(crate) async fn for_controls_on(
            ON (publication.workspace_id, publication.policy_id, publication.revision)
             = (policy.workspace_id, policy.id, in_force.revision)
          LEFT JOIN LATERAL (
-             SELECT review.next_review_on FROM program_policy_periodic_reviews review
+             SELECT review.reviewed_at, review.next_review_on, review.explicit_next_review
+             FROM program_policy_periodic_reviews review
              WHERE (review.workspace_id, review.policy_id, review.revision)
                  = (policy.workspace_id, policy.id, in_force.revision)
                AND review.reviewed_at < $4
              ORDER BY review.id DESC LIMIT 1
          ) periodic ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT rev.review_interval_months, true AS found
+             FROM program_policy_governance_revisions rev
+             WHERE (rev.workspace_id, rev.policy_id) = (policy.workspace_id, policy.id)
+               AND rev.changed_at < $4
+             ORDER BY rev.revision DESC LIMIT 1
+         ) gov_before ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT rev.previous_review_interval_months AS review_interval_months, true AS found
+             FROM program_policy_governance_revisions rev
+             WHERE (rev.workspace_id, rev.policy_id) = (policy.workspace_id, policy.id)
+               AND rev.changed_at >= $4
+             ORDER BY rev.revision ASC LIMIT 1
+         ) gov_after ON TRUE
          ORDER BY linked.control_id, policy.id",
     )
     .bind(&member.workspace_id)
@@ -966,6 +1109,42 @@ pub(crate) async fn for_controls_on(
             });
     }
     Ok(by_control)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub async fn for_controls_on_for_test(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    controls: &[i64],
+    day: NaiveDate,
+    before: DateTime<Utc>,
+) -> Result<HashMap<i64, Vec<(String, Option<NaiveDate>, bool)>>, AppError> {
+    let member = Member {
+        workspace_id: workspace_id.to_owned(),
+        member_id: member_id.to_owned(),
+        role: crate::access::Role::Operator,
+        presets: Vec::new(),
+    };
+    let by_control = for_controls_on(connection, &member, controls, day, before).await?;
+    Ok(by_control
+        .into_iter()
+        .map(|(control, standings)| {
+            (
+                control,
+                standings
+                    .into_iter()
+                    .map(|standing| {
+                        (
+                            standing.policy_id,
+                            standing.next_review_on,
+                            standing.review_due,
+                        )
+                    })
+                    .collect(),
+            )
+        })
+        .collect())
 }
 
 struct LinkPage {
@@ -1140,14 +1319,23 @@ async fn acknowledgement_counts(
     member: &Member,
     standings: impl Iterator<Item = &PolicyStanding>,
 ) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
-    let mut policies = Vec::new();
-    let mut revisions = Vec::new();
+    let mut targets = Vec::new();
     for standing in standings {
         if let Some(revision) = standing.in_force_revision {
-            policies.push(positive_id(&standing.policy_id)?);
-            revisions.push(revision);
+            targets.push((positive_id(&standing.policy_id)?, revision));
         }
     }
+    in_force_acknowledgement_counts(connection, member, &targets).await
+}
+
+/// Live acknowledgement assignments of the given `(policy, revision in force)` pairs, by policy and revision. A pair
+/// with nobody assigned has no entry.
+pub(crate) async fn in_force_acknowledgement_counts(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[(i64, i32)],
+) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
+    let (policies, revisions): (Vec<i64>, Vec<i32>) = targets.iter().copied().unzip();
     if policies.is_empty() {
         return Ok(HashMap::new());
     }
@@ -1215,7 +1403,7 @@ async fn acknowledgement_counts(
         .collect())
 }
 
-async fn head_revision(
+pub(super) async fn head_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

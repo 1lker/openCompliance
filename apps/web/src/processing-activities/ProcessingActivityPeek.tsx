@@ -1,22 +1,26 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { ContentStack, Facts, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
+import { useActivityOwnerSave } from "./ownerSave";
+import {
+  ActivityLifecycleText,
+  ActivityReviewText,
+  DpiaStatusText,
+  MissingLegalBasisText,
+} from "./ProcessingActivityStatus";
 import { useProcessingActivityDetailQuery } from "./queries";
 import { buildRecordHref } from "./route";
 import {
-  dpiaStatusLabels,
+  effectiveDpiaStatus,
   formatReviewInterval,
   legalBasisLabels,
   matchingCurrentDpia,
@@ -37,7 +41,7 @@ export type PeekAction =
 
 /**
  * Heavy-record peek for a processing activity (DESIGN.md 1.2 & 1.3), composed from `PeekPanel`.
- * Shows lifecycle/review status, at most 6 summary facts, purpose, tab links, Prev/Next (J/K),
+ * Shows lifecycle/review status, summary facts, purpose, Prev/Next (J/K),
  * MoreMenu single-fact actions, and footer `Open full record` + primary action.
  */
 export default function ProcessingActivityPeek({
@@ -66,23 +70,23 @@ export default function ProcessingActivityPeek({
     activityId,
   );
   const activity = detail?.activity ?? listedActivity;
+  const ownerSave = useActivityOwnerSave(access);
 
   const fullRecordHref = buildRecordHref(activityId, { from: returnQuery || undefined });
-  const dpiaTabHref = buildRecordHref(activityId, { tab: "dpia", from: returnQuery || undefined });
-  const revisionsTabHref = buildRecordHref(activityId, { tab: "revisions", from: returnQuery || undefined });
-  const activityTabHref = buildRecordHref(activityId, { tab: "activity", from: returnQuery || undefined });
+
+  const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
+  const displayDpiaStatus = activity ? effectiveDpiaStatus(activity.dpiaStatus, currentDpia) : "unscreened";
 
   const menuItems: MoreMenuProps["items"] = activity
     ? [
         ...(activity.status === "active"
           ? [
               { label: "Mark reviewed", onClick: () => onAction("review", activity) },
-              { label: "Change owner", onClick: () => onAction("owner", activity) },
               { label: "Change review interval", onClick: () => onAction("interval", activity) },
               { label: "Screen for DPIA", onClick: () => onAction("screen", activity, detail) },
-              ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
+              ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpia !== null
                 ? [{
-                    label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                    label: currentDpia !== null || displayDpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
                     onClick: () => onAction("dpia", activity, detail),
                   }]
                 : []),
@@ -93,7 +97,14 @@ export default function ProcessingActivityPeek({
       ]
     : [];
 
-  const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
+  const linkedRecords = activity
+    ? [
+      activity.processors.length > 0 && `${activity.processors.length} ${activity.processors.length === 1 ? "processor" : "processors"}`,
+      activity.securityMeasures.length > 0 && `${activity.securityMeasures.length} ${activity.securityMeasures.length === 1 ? "security measure" : "security measures"}`,
+      activity.systems.length > 0 && `${activity.systems.length} ${activity.systems.length === 1 ? "system" : "systems"}`,
+    ].filter((part): part is string => typeof part === "string")
+    : [];
+
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
   const subtitle = activity
     ? `Revision ${activity.revision} · ${processingRoleLabels[activity.role]}`
@@ -130,7 +141,7 @@ export default function ProcessingActivityPeek({
       {notFound ? (
         <EmptyState
           isCompact
-          headingLevel={2}
+          headingLevel={3}
           title="Processing activity not found"
           description="It may not exist in this workspace or may have been removed from view."
         />
@@ -157,10 +168,22 @@ export default function ProcessingActivityPeek({
             )}
             <Facts placement="peek">
               <MetadataListItem label="Owner">
-                <Person person={activity.ownerActive ? activity.owner : null} />
+                <OwnerField
+                  access={access}
+                  owner={activity.ownerActive ? activity.owner : null}
+                  canChange={activity.status === "active"}
+                  onSave={(memberId, requestId) => ownerSave.save(activity, memberId, requestId)}
+                  onReload={() => ownerSave.reload(activity.id)}
+                />
               </MetadataListItem>
               <MetadataListItem label="DPIA">
-                <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
+                <InlineFacts
+                  tone="body"
+                  items={[
+                    <DpiaStatusText key="status" status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />,
+                    currentDpia ? `Version ${currentDpia.version}` : null,
+                  ]}
+                />
               </MetadataListItem>
               <MetadataListItem label="Next review">
                 <ActivityReviewText activity={activity} />
@@ -168,56 +191,28 @@ export default function ProcessingActivityPeek({
               <MetadataListItem label="Review interval">
                 <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Legal basis">
-                {activity.legalBasis
-                  ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
-              <MetadataListItem label="Retention">
-                {activity.retentionPeriod
-                  ? <Text>{activity.retentionPeriod}</Text>
-                  : <Text color="secondary">Not set</Text>}
-              </MetadataListItem>
+              {(activity.legalBasis || activity.role === "controller") && (
+                <MetadataListItem label="Legal basis">
+                  {activity.legalBasis
+                    ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                    : <MissingLegalBasisText />}
+                </MetadataListItem>
+              )}
+              {activity.retentionPeriod && (
+                <MetadataListItem label="Retention">
+                  <Text>{activity.retentionPeriod}</Text>
+                </MetadataListItem>
+              )}
+              {linkedRecords.length > 0 && (
+                <MetadataListItem label="Linked records">
+                  <Text>{linkedRecords.join(" · ")}</Text>
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
 
           <PeekBlock title="Purpose">
             <WrittenText>{activity.purpose}</WrittenText>
-          </PeekBlock>
-
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Record sections">
-              <ListItem
-                label={<Link href={fullRecordHref}>Details</Link>}
-                endContent={(
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {activity.processors.length + activity.securityMeasures.length + activity.systems.length} linked
-                  </Text>
-                )}
-              />
-              <ListItem
-                label={<Link href={dpiaTabHref}>DPIA</Link>}
-                endContent={(
-                  <Text type="supporting" color="secondary">
-                    {currentDpia
-                      ? `Version ${currentDpia.version}`
-                      : dpiaStatusLabels[activity.dpiaStatus]}
-                  </Text>
-                )}
-              />
-              <ListItem
-                label={<Link href={revisionsTabHref}>Revisions</Link>}
-                endContent={(
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {activity.revision}
-                  </Text>
-                )}
-              />
-              <ListItem
-                label={<Link href={activityTabHref}>Activity</Link>}
-                endContent={<Text type="supporting" color="secondary">History</Text>}
-              />
-            </Rows>
           </PeekBlock>
         </>
       ) : null}

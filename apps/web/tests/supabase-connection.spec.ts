@@ -435,7 +435,7 @@ test("schedule enables, edits, disables with expected payloads and surfaces 409 
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and Disconnect/Reconnect call inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and Disconnect/Reconnect call inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;
@@ -455,8 +455,7 @@ test("header menu links to Setup check and Connectors, and Disconnect/Reconnect 
   await page.goto("/supabase");
   const menu = page.getByRole("button", { name: "Supabase connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect Supabase?" });

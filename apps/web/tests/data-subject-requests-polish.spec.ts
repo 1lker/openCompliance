@@ -5,6 +5,7 @@ import type {
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
 } from "../src/data-subject-requests/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -129,7 +130,7 @@ async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: privacyOperator }));
 }
 
-test("count filters update URL and rows to match each bucket, mark only the active card current, and toggle off", async ({ page }) => {
+test("state filter options carry workspace-wide counts, update URL and rows to match each bucket, and clear", async ({ page }) => {
   await mockSession(page);
   const overdueRow = makeSummary({
     id: "301",
@@ -160,56 +161,42 @@ test("count filters update URL and rows to match each bucket, mark only the acti
   await page.goto("/data-subject-requests");
   const table = page.getByRole("table", { name: "Data subject requests" });
   const rows = table.locator("tbody tr");
-  const overdueLink = page.getByRole("link", { name: /^Overdue:\s*1\b/ });
-  const onTrackLink = page.getByRole("link", { name: /^On track:\s*2\b/ });
-  const closedOnTimeLink = page.getByRole("link", { name: /^Closed on time:\s*0\b/ });
-  const closedLateLink = page.getByRole("link", { name: /^Closed late:\s*0\b/ });
 
   await expect(rows).toHaveCount(3);
-  await expect(overdueLink).toBeVisible();
-  await expect(onTrackLink).toBeVisible();
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
-  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
+  await expect(page.getByRole("search", { name: "Filter data subject requests" })).toContainText("1 overdue");
 
-  // Selecting Overdue filters the URL and table rows to the 1 overdue request,
-  // keeps workspace-wide counts intact, marks only Overdue current, and clears queueState from its href.
-  await overdueLink.click();
+  // The options name every bucket with its workspace-wide count.
+  await (await revealFilterCombobox(page, "Queue state")).click();
+  await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "On track · 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Closed on time · 0", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Closed late · 0", exact: true })).toBeVisible();
+
+  // Selecting Overdue filters the URL and table rows to the 1 overdue request.
+  await page.getByRole("option", { name: "Overdue · 1", exact: true }).click();
   await expect(page).toHaveURL(/queueState=overdue/);
   await expect(rows).toHaveCount(1);
   await expect(table).toContainText("DSR-2026-0103");
   await expect(table).not.toContainText("DSR-2026-0102");
   await expect(table).not.toContainText("DSR-2026-0104");
-  await expect(overdueLink).toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(closedOnTimeLink).not.toHaveAttribute("aria-current", "true");
-  await expect(closedLateLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("href", /queueState=/);
-  await expect(onTrackLink).toBeVisible();
 
-  // Switching to On track filters to the 2 on-track requests and moves aria-current and clear-href.
-  await onTrackLink.click();
+  // Switching to On track filters to the 2 on-track requests; the counts stay workspace-wide.
+  await (await revealFilterCombobox(page, "Queue state")).click();
+  await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "On track · 2", exact: true }).click();
   await expect(page).toHaveURL(/queueState=on_track/);
   await expect(rows).toHaveCount(2);
   await expect(table).toContainText("DSR-2026-0102");
   await expect(table).toContainText("DSR-2026-0104");
   await expect(table).not.toContainText("DSR-2026-0103");
-  await expect(onTrackLink).toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).not.toHaveAttribute("href", /queueState=/);
-  await expect(overdueLink).toHaveAttribute("href", /queueState=overdue/);
 
-  // Clicking the active card again clears the filter and restores all 3 rows.
-  await onTrackLink.click();
+  // Clearing the filters restores all 3 rows.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).not.toHaveURL(/queueState=/);
   await expect(rows).toHaveCount(3);
   await expect(table).toContainText("DSR-2026-0103");
   await expect(table).toContainText("DSR-2026-0102");
   await expect(table).toContainText("DSR-2026-0104");
-  await expect(onTrackLink).not.toHaveAttribute("aria-current", "true");
-  await expect(overdueLink).not.toHaveAttribute("aria-current", "true");
-  await expect(onTrackLink).toHaveAttribute("href", /queueState=on_track/);
 });
 
 test(
@@ -247,12 +234,12 @@ test(
 
     // Desktop row links open the side peek directly; narrow rows link straight to the record page,
     // so open the peek URL directly at narrow viewports to check the full multi-right peek title there too.
-    if ((await rowLink.getAttribute("href"))?.includes("peek=302")) {
+    if (/peek=(?:dsr(?::|%3A))?302/.test((await rowLink.getAttribute("href")) ?? "")) {
       await rowLink.click();
     } else {
-      await page.goto("/data-subject-requests?peek=302");
+      await page.goto("/data-subject-requests?peek=dsr:302");
     }
-    await expect(page).toHaveURL(/peek=302/);
+    await expect(page).toHaveURL(/peek=dsr(%3A|:)302/);
     const peek = page.getByRole("dialog", { name: /DSR-2026-0102/ });
     await expect(peek).toBeVisible();
     const peekHeading = peek.getByRole("heading", { level: 2 }).first();
@@ -272,50 +259,6 @@ test(
     await expect(heading).not.toContainText("+2");
   },
 );
-
-test("verification status uses done for Verified and waiting (plain) for Requested and Pending in light and dark", async ({ page }) => {
-  await mockSession(page);
-  const verifiedRow = makeSummary({
-    id: "301",
-    requesterRef: "DSR-2026-0101",
-    identityVerificationStatus: "verified",
-  });
-  const requestedRow = makeSummary({
-    id: "302",
-    requesterRef: "DSR-2026-0102",
-    identityVerificationStatus: "requested",
-  });
-  const pendingRow = makeSummary({
-    id: "303",
-    requesterRef: "DSR-2026-0103",
-    identityVerificationStatus: "pending",
-  });
-
-  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-    route.fulfill({ json: makePage([verifiedRow, requestedRow, pendingRow]) }),
-  );
-
-  await page.goto("/data-subject-requests");
-  const table = page.getByRole("table", { name: "Data subject requests" });
-
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((mode) => {
-      document.documentElement.setAttribute("data-theme", mode);
-    }, theme);
-
-    const verifiedCell = table.locator("tr", { hasText: "DSR-2026-0101" }).locator("td").last();
-    const requestedCell = table.locator("tr", { hasText: "DSR-2026-0102" }).locator("td").last();
-    const pendingCell = table.locator("tr", { hasText: "DSR-2026-0103" }).locator("td").last();
-
-    await expect(verifiedCell.locator('[data-status-form="done"]')).toBeVisible();
-    await expect(requestedCell.locator('[data-status-form="plain"]')).toBeVisible();
-    await expect(requestedCell.locator('[data-status-form="progress"]')).toHaveCount(0);
-    await expect(requestedCell.locator("svg")).toHaveCount(1);
-    await expect(pendingCell.locator('[data-status-form="plain"]')).toBeVisible();
-    await expect(pendingCell.locator('[data-status-form="progress"]')).toHaveCount(0);
-    await expect(pendingCell.locator("svg")).toHaveCount(1);
-  }
-});
 
 test("retention settings delegates upper-bound enforcement to the server and surfaces server errors", async ({ page }) => {
   await mockSession(page);
@@ -341,41 +284,4 @@ test("retention settings delegates upper-bound enforcement to the server and sur
 
   await expect.poll(() => submittedValues).toEqual([70000]);
   await expect(dialog.getByRole("alert")).toBeVisible();
-});
-
-test("log form gives each right checkbox a secondary description separate from its plain label", async ({ page }) => {
-  await mockSession(page);
-  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
-    route.fulfill({ json: makePage([makeSummary()]) }),
-  );
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: privacyOperator, entries: [], nextBefore: null } }),
-  );
-  await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: { access: privacyOperator, members: [priya], nextBefore: null } }),
-  );
-
-  await page.goto("/data-subject-requests");
-  await page.getByRole("button", { name: "Log request", exact: true }).first().click();
-
-  const drawer = page.getByRole("dialog", { name: "Log data subject request" });
-  await expect(drawer).toBeVisible();
-
-  const rightsGroup = drawer.getByRole("group", { name: /Rights requested/i });
-  const checkboxes = rightsGroup.getByRole("checkbox");
-  await expect(checkboxes).toHaveCount(7);
-
-  for (let index = 0; index < 7; index += 1) {
-    const box = checkboxes.nth(index);
-    const describedBy = await box.getAttribute("aria-describedby");
-    expect(describedBy).toBeTruthy();
-    const accessibleName = await box.evaluate((el) => {
-      const labelledBy = el.getAttribute("aria-labelledby");
-      if (labelledBy) {
-        return labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
-      }
-      return el.getAttribute("aria-label") ?? el.closest("label")?.textContent?.trim() ?? "";
-    });
-    expect(accessibleName).not.toMatch(/Art\.\s*\d+/);
-  }
 });

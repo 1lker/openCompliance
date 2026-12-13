@@ -1,46 +1,44 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsCompact } from "../ui/breakpoints";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
-  Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
-  Region,
   RegisterTable,
+  RowSummary,
+  ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person } from "../ui/Person";
+import { personFact } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
-  BreachClockText,
+  BreachClockFact,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
-  IncidentSeverityText,
+  IncidentSeverityFact,
   IncidentStateText,
   severityLabel,
 } from "./display";
@@ -75,54 +73,18 @@ import {
   type IncidentDetail,
   type IncidentKind,
   type IncidentListQuery,
-  type IncidentRegisterSummary,
   type IncidentSeverity,
   type IncidentState,
   type IncidentSummary,
 } from "./types";
 
 type ActiveDrawer =
-  | { kind: "create" }
+  | { kind: "create"; defaultExercise: boolean }
   | { kind: "settings" }
   | { kind: "edit"; incident: IncidentDetail }
   | { kind: "timeline"; incident: IncidentDetail }
   | { kind: "breach"; incident: IncidentDetail }
   | { kind: "close"; incidentId: string; incident: IncidentDetail | null };
-
-/**
- * Real-incident summary strip built on the shared `Facts` pattern (no Panel frame).
- * Exercise records are strictly excluded from these totals per IAN-98 Acceptance #4.
- */
-function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
-  return (
-    <Facts
-      placement="page"
-      items={[
-        { label: "Incidents", value: <Text hasTabularNumbers>{summary.totalIncidents}</Text> },
-        { label: "Open", value: <Text hasTabularNumbers>{summary.openIncidents}</Text> },
-        { label: "Open breaches", value: <Text hasTabularNumbers>{summary.openBreaches}</Text> },
-        {
-          label: "Past 72-hour deadline",
-          value: summary.breachesPastDeadline > 0
-            ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
-            : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>,
-        },
-      ]}
-    />
-  );
-}
-
-/** Exercise-mode summary strip showing exercise counters only, never real-incident totals. */
-function ExerciseSummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
-  return (
-    <Facts
-      placement="page"
-      items={[
-        { label: "Exercises", value: <Text hasTabularNumbers>{summary.exerciseCount}</Text> },
-      ]}
-    />
-  );
-}
 
 export default function IncidentsRegister({
   access,
@@ -136,7 +98,7 @@ export default function IncidentsRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
-  const belowWide = useIsCompact();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const { syncSavedIncident, syncAfterTimelineAppend } = useIncidentCacheSync(access);
@@ -163,7 +125,7 @@ export default function IncidentsRegister({
   // Arrival param `?new=incident` opens the create drawer once and clears itself from the URL (DESIGN.md 1.4).
   useEffect(() => {
     if (!route.openCreate || !canManage) return;
-    setDrawer({ kind: "create" });
+    setDrawer({ kind: "create", defaultExercise: route.mode === "exercises" });
     onNavigateSearch(
       buildIncidentsRegisterSearch({ ...route, openCreate: false }),
       { replace: true, settled: true },
@@ -206,17 +168,26 @@ export default function IncidentsRegister({
     onNavigateSearch(buildIncidentsRegisterSearch(next), options);
   }
 
-  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
+  const searchBox = useDebouncedSearch(route.search, (committed) => {
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ ...patch, before: null }, { replace: true });
+    updateRoute({ search: committed, before: null }, { replace: true, settled: true });
+  });
+
+  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
+    const nextSearch = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
+    if ("search" in patch) searchBox.reset(nextSearch);
+    setCursorTrail({ key: filterKey, cursors: [] });
+    updateRoute({ ...patch, search: nextSearch, before: null }, { replace: true, settled: true });
   }
 
   function clearFilters() {
+    searchBox.reset("");
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true });
+    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true, settled: true });
   }
 
   function openPeek(id: string, replace = route.peekId !== null) {
+    searchBox.discardPending();
     setDrawer(null);
     updateRoute({ peekId: id }, { replace, settled: true });
   }
@@ -226,16 +197,17 @@ export default function IncidentsRegister({
   }
 
   function goToPage(targetPage: number) {
+    searchBox.discardPending();
     const currentDepth = route.before ? Math.max(cursorTrail.cursors.length, 1) : 0;
     const currentPage = currentDepth + 1;
     if (targetPage > currentPage && page?.nextBefore) {
       const nextCursors = [...cursorTrail.cursors, page.nextBefore];
       setCursorTrail({ key: filterKey, cursors: nextCursors });
-      updateRoute({ before: page.nextBefore }, { replace: true });
+      updateRoute({ before: page.nextBefore }, { replace: true, settled: true });
     } else if (targetPage < currentPage) {
       const nextCursors = cursorTrail.cursors.slice(0, Math.max(targetPage - 1, 0));
       setCursorTrail({ key: filterKey, cursors: nextCursors });
-      updateRoute({ before: nextCursors.at(-1) ?? null }, { replace: true });
+      updateRoute({ before: nextCursors.at(-1) ?? null }, { replace: true, settled: true });
     }
   }
 
@@ -315,135 +287,95 @@ export default function IncidentsRegister({
     return items;
   }
 
-  const titleCell = (incident: IncidentSummary) => {
+  const isExercises = route.mode === "exercises";
+
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (incident: IncidentSummary) => {
     const isPeeked = route.peekId === incident.id;
-    const href = incidentPeekHref(route, incident.id);
-    return (
-      <ItemLines>
-        <Link
-          href={href}
-          aria-current={isPeeked ? "true" : undefined}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-            event.preventDefault();
-            openPeek(incident.id, route.peekId !== null);
-          }}
-        >
+    if (narrow) {
+      return (
+        <Link href={incidentDetailHref(incident.id, { from: returnQuery })} aria-current={isPeeked ? "true" : undefined}>
           {incident.title}
         </Link>
-        <InlineFacts>
-          <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
-          <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
-          {belowWide && <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>}
-          {incident.isExercise && <InlineFact>Exercise</InlineFact>}
-        </InlineFacts>
-      </ItemLines>
+      );
+    }
+    return (
+      <Link
+        href={incidentPeekHref(route, incident.id)}
+        aria-current={isPeeked ? "true" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openPeek(incident.id, route.peekId !== null);
+        }}
+      >
+        {incident.title}
+      </Link>
     );
   };
 
-  const narrowColumns: TableColumn<IncidentSummary>[] = [{
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, owner and severity, with the breach notification clock at the end of that line, under the
+  // status, and the row's actions in its "…".
+  const columns: TableColumn<IncidentSummary>[] = [{
     key: "incident",
-    header: "Incident",
+    header: isExercises ? "Exercise" : "Incident",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (incident) => {
-      const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
-      return (
-        <ItemLines>
-          <InlineRow justify="between" vAlign="start">
-            <Link href={detailHref} aria-current={route.peekId === incident.id ? "true" : undefined}>
-              {incident.title}
-            </Link>
-            <MoreMenu
-              label={`More actions for ${incident.title}`}
-              alignment="end"
-              items={rowMenuItems(incident)}
-            />
-          </InlineRow>
-          <InlineRow>
-            <InlineFacts>
-              <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
-              <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>
-              {incident.isExercise && <InlineFact>Exercise</InlineFact>}
-            </InlineFacts>
-            <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
-          </InlineRow>
-          <InlineRow>
-            <IncidentStateText state={incident.state} />
-            {isBreachKind(incident.kind) && <BreachClockText breach={incident.breach} />}
-          </InlineRow>
-        </ItemLines>
-      );
-    },
+    renderCell: (incident) => (
+      <RowSummary
+        title={titleLink(incident)}
+        status={<IncidentStateText state={incident.state} />}
+        meta={(
+          <InlineFacts
+            items={[
+              <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
+              personFact(incident.owner, [], incident.ownerActive ? undefined : false),
+              <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
+            ]}
+          />
+        )}
+        date={isBreachKind(incident.kind)
+          ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : "Not a breach")
+          : undefined}
+        menu={(
+          <MoreMenu
+            label={`More actions for ${incident.title}`}
+            alignment="end"
+            items={rowMenuItems(incident)}
+          />
+        )}
+      />
+    ),
   }];
 
-  const desktopColumns: TableColumn<IncidentSummary>[] = [
-    {
-      key: "title",
-      header: "Incident",
-      width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
-      renderCell: titleCell,
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
-    },
-    {
-      key: "state",
-      header: "Status",
-      width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 0 }),
-      renderCell: (incident) => <IncidentStateText state={incident.state} />,
-    },
-    ...(!belowWide
-      ? [{
-        key: "severity",
-        header: "Severity",
-        width: proportional(0.95, { minWidth: 0 }),
-        renderCell: (incident: IncidentSummary) => (
-          <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
-        ),
-      }]
-      : []),
-    {
-      key: "clock",
-      header: "Notification clock",
-      width: proportional(1.9, { minWidth: 0 }),
-      renderCell: (incident) => (
-        isBreachKind(incident.kind)
-          ? <BreachClockText breach={incident.breach} />
-          : <Text color="secondary">Not a breach</Text>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      width: pixel(96),
-      renderCell: (incident) => (
-        <MoreMenu
-          label={`More actions for ${incident.title}`}
-          alignment="end"
-          items={rowMenuItems(incident)}
-        />
-      ),
-    },
-  ];
-
-  const isExercises = route.mode === "exercises";
   const noun = isExercises ? "exercises" : "incidents";
   const currentPageNumber = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
-  const countText = page
-    ? `Showing ${incidents.length} of ${page.total} ${noun} · newest first`
-    : undefined;
   const filtered = hasActiveIncidentFilters(route);
+  const pastDeadlineCount = page && !isExercises && !filtered ? page.summary.breachesPastDeadline : 0;
+  // The count is a plain number; "of" appears only when this page holds part of what matches. A breach past its
+  // 72-hour deadline is counted across every page, in ink, when there is one.
+  const countNoun = page && page.total === 1 ? (isExercises ? "exercise" : "incident") : noun;
+  const countText = page
+    ? page.total > incidents.length
+      ? `${incidents.length} of ${page.total} ${countNoun}`
+      : `${page.total} ${countNoun}`
+    : undefined;
+  const countFacts = countText && pastDeadlineCount > 0
+    ? (
+      <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+        <InlineFacts
+          items={[
+            countText,
+            <Text key="past-deadline" type="supporting" color="primary">{`${pastDeadlineCount} past the 72-hour deadline`}</Text>,
+          ]}
+        />
+      </Text>
+    )
+    : countText;
   const modeTotal = page
     ? (isExercises ? page.summary.exerciseCount : page.summary.totalIncidents)
     : 0;
-  const hasAnyRecords = Boolean(page && (page.summary.totalIncidents > 0 || page.summary.exerciseCount > 0));
-  const isEmptyMode = Boolean(page && !filtered && route.before === null && modeTotal === 0 && incidents.length === 0);
   const showFilters = Boolean(page && (filtered || route.before !== null || modeTotal > 0 || incidents.length > 0));
-  const showModeToggle = Boolean(page && (hasAnyRecords || isExercises || filtered));
-  const showCounters = Boolean(page && modeTotal > 0);
   const searchLabel = isExercises ? "Search exercises" : "Search incidents";
 
   const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
@@ -497,17 +429,19 @@ export default function IncidentsRegister({
         onSingleFact={(action, incident) => setSingleFact({ action, incident })}
       />
 
-      <OverlayPresence value={canManage && drawer?.kind === "create"}>
-        <IncidentFormDrawer
-          access={access}
-          isOpen
-          incident={null}
-          defaultExercise={route.mode === "exercises"}
-          settings={effectiveSettings}
-          onClose={() => setDrawer(null)}
-          onSaved={handleSavedIncident}
-          onAccessChange={onAccessChange}
-        />
+      <OverlayPresence value={canManage && drawer?.kind === "create" ? drawer : null}>
+        {(createDrawer) => (
+          <IncidentFormDrawer
+            access={access}
+            isOpen
+            incident={null}
+            defaultExercise={createDrawer.defaultExercise}
+            settings={effectiveSettings}
+            onClose={() => setDrawer(null)}
+            onSaved={handleSavedIncident}
+            onAccessChange={onAccessChange}
+          />
+        )}
       </OverlayPresence>
 
       <OverlayPresence value={canManage && drawer?.kind === "settings"}>
@@ -591,7 +525,7 @@ export default function IncidentsRegister({
           {detailQuery.notFound ? (
             <EmptyState
               isCompact
-              headingLevel={2}
+              headingLevel={3}
               title="Incident not found"
               description="It may not exist, or it may not be shared with you."
             />
@@ -621,6 +555,104 @@ export default function IncidentsRegister({
     </>
   );
 
+  const searchInput = (
+    <TextInput
+      label={searchLabel}
+      isLabelHidden
+      placeholder={searchLabel}
+      type="search"
+      enterKeyHint="search"
+      startIcon="search"
+      hasClear
+      value={searchBox.draft}
+      onChange={searchBox.onChange}
+      onKeyDown={searchBox.onKeyDown}
+    />
+  );
+
+  const facetSelectors = (
+    <>
+      <MultiSelector
+        label="Kind"
+        isLabelHidden
+        placeholder="Kind"
+        hasClear
+        value={route.kinds}
+        options={kindOptions}
+        onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
+      />
+      <MultiSelector
+        label="Severity"
+        isLabelHidden
+        placeholder="Severity"
+        hasClear
+        value={route.severities}
+        options={severityOptions}
+        onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Status"
+        hasClear
+        value={route.states}
+        options={stateOptions}
+        onChange={(values) => updateFilters({ states: values as IncidentState[] })}
+      />
+    </>
+  );
+
+  const activeFacetCount = route.kinds.length + route.severities.length + route.states.length;
+  const filterBarLabel = isExercises ? "Filter exercises" : "Filter incidents";
+  const filterBar = showFilters ? (
+    <FilterBar
+      label={filterBarLabel}
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
+    >
+      {searchInput}
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={activeFacetCount > 0}
+          trigger={(
+            <Text as="span" type="label">
+              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {facetSelectors}
+          </FilterBar>
+        </Collapsible>
+      ) : facetSelectors}
+    </FilterBar>
+  ) : undefined;
+
+  // Live incidents and exercises are the tabs row; the list's search, filters and count sit at its right end
+  // (tabs.md, toolbar.md).
+  const selectMode = (value: string) => {
+    updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null });
+  };
+  const registerToolbar = page ? (
+    <ViewTabs
+      label="Incident lists"
+      tabs={[
+        {
+          id: "incidents",
+          label: "Incidents",
+          href: incidentsRegisterHref({ ...route, mode: "incidents", before: null, peekId: null, openCreate: false }),
+        },
+        {
+          id: "exercises",
+          label: "Exercises",
+          href: incidentsRegisterHref({ ...route, mode: "exercises", before: null, peekId: null, openCreate: false }),
+        },
+      ]}
+      currentId={route.mode}
+      onSelect={selectMode}
+      end={filterBar}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="register"
@@ -629,13 +661,18 @@ export default function IncidentsRegister({
           id="record-incident"
           label={isExercises ? "Record exercise" : "Record incident"}
           variant="primary"
-          onClick={() => setDrawer({ kind: "create" })}
+          onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
         />
       ) : undefined}
       secondaryActions={canManage ? (
         <PageHeaderMenu
           label="More incident actions"
           items={[
+            {
+              id: isExercises ? "record-incident" : "record-exercise",
+              label: isExercises ? "Record incident" : "Record exercise",
+              onClick: () => setDrawer({ kind: "create", defaultExercise: !isExercises }),
+            },
             {
               id: "settings",
               label: "Incident settings",
@@ -644,169 +681,92 @@ export default function IncidentsRegister({
           ]}
         />
       ) : undefined}
-      facts={showCounters && page
-        ? (isExercises ? <ExerciseSummaryFacts summary={page.summary} /> : <SummaryFacts summary={page.summary} />)
-        : undefined}
+      toolbar={registerToolbar}
       overlays={overlays}
     >
-      {isEmptyMode && !showModeToggle && !list.isError ? (
-        <EmptyState
-          headingLevel={2}
-          title="No incidents recorded yet"
-          description={canManage
-            ? "Record a security incident or personal data breach to track its timeline and deadlines."
-            : "Incidents shared through your audit engagements appear here."}
-        />
-      ) : (
-        <Region
-          title={isExercises ? "Exercises" : "Recorded incidents"}
-          meta={showFilters ? countText : undefined}
-          description={isExercises
-            ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
-            : undefined}
-        >
-          <ContentStack>
-            {(showModeToggle || showFilters) && (
-              <FilterBar label={showFilters ? (isExercises ? "Filter exercises" : "Filter incidents") : undefined}>
-                {showModeToggle && (
-                  <SegmentedControl
-                    label="Record mode"
-                    value={route.mode}
-                    onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
-                  >
-                    <SegmentedControlItem value="incidents" label="Incidents" />
-                    <SegmentedControlItem
-                      value="exercises"
-                      label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
-                    />
-                  </SegmentedControl>
-                )}
-                {showFilters && (
-                  <>
-                    <TextInput
-                      label={searchLabel}
-                      isLabelHidden
-                      placeholder={searchLabel}
-                      type="search"
-                      startIcon="search"
-                      hasClear
-                      value={route.search}
-                      onChange={(value) => updateFilters({ search: value })}
-                    />
-                    <MultiSelector
-                      label="Kind"
-                      isLabelHidden
-                      placeholder="Any kind"
-                      hasClear
-                      value={route.kinds}
-                      options={kindOptions}
-                      onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
-                    />
-                    <MultiSelector
-                      label="Severity"
-                      isLabelHidden
-                      placeholder="Any severity"
-                      hasClear
-                      value={route.severities}
-                      options={severityOptions}
-                      onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
-                    />
-                    <MultiSelector
-                      label="Status"
-                      isLabelHidden
-                      placeholder="Any status"
-                      hasClear
-                      value={route.states}
-                      options={stateOptions}
-                      onChange={(values) => updateFilters({ states: values as IncidentState[] })}
-                    />
-                  </>
-                )}
-              </FilterBar>
-            )}
+      <ContentStack>
+        {list.isError && (
+          page ? (
+            <PageFailure
+              kind="refresh"
+              announcement="alert"
+              title="Incidents could not be refreshed."
+              description={list.loadedAt ? undefined : "Showing the last loaded list."}
+              loadedAt={list.loadedAt || undefined}
+              onRetry={list.retry}
+            />
+          ) : (
+            <PageFailure
+              kind="load"
+              title="Incidents could not be loaded."
+              onRetry={list.retry}
+            />
+          )
+        )}
 
-            {list.isError && (
-              page ? (
-                <PageFailure
-                  kind="refresh"
-                  announcement="alert"
-                  title="Incidents could not be refreshed."
-                  description={list.loadedAt ? undefined : "Showing the last loaded list."}
-                  loadedAt={list.loadedAt || undefined}
-                  onRetry={list.retry}
-                />
-              ) : (
-                <PageFailure
-                  kind="load"
-                  title="Incidents could not be loaded."
-                  onRetry={list.retry}
-                />
-              )
-            )}
-
-            {page && incidents.length > 0 ? (
-              <RegisterTable
-                kind="records"
-                aria-label={isExercises ? "Exercises" : "Incidents"}
-                aria-busy={list.isFetching}
-                data={incidents}
-                idKey="id"
-                columns={desktopColumns}
-                narrowColumns={narrowColumns}
-                verticalAlign="middle"
-                recentlySavedRowId={recentlySavedRowId}
-                onRecentlySavedEnd={clearSaved}
-                pagination={(route.before !== null || page.nextBefore !== null) ? (
-                  <Pagination
-                    variant="none"
-                    label="Incident pages"
-                    page={currentPageNumber}
-                    hasMore={page.nextBefore !== null}
-                    isDisabled={list.isFetching}
-                    onChange={goToPage}
-                    getPageHref={pageHrefFor}
-                  />
-                ) : undefined}
+        {page && incidents.length > 0 ? (
+          <RegisterTable
+            kind="records"
+            aria-label={isExercises ? "Exercises" : "Incidents"}
+            aria-busy={list.isFetching}
+            data={incidents}
+            idKey="id"
+            columns={columns}
+            isOneColumnList
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+            pagination={(route.before !== null || page.nextBefore !== null) ? (
+              <Pagination
+                variant="none"
+                label="Incident pages"
+                page={currentPageNumber}
+                hasMore={page.nextBefore !== null}
+                isDisabled={list.isFetching}
+                onChange={goToPage}
+                getPageHref={pageHrefFor}
               />
-            ) : page && route.before !== null && page.total > 0 ? (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title={`No ${noun} on this page`}
-                description="The list changed since this page was opened."
-                actions={
-                  <Button
-                    label="Go to the first page"
-                    variant="secondary"
-                    onClick={() => updateRoute({ before: null }, { replace: true })}
-                  />
-                }
+            ) : undefined}
+          />
+        ) : page && route.before !== null && page.total > 0 ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title={`No ${noun} on this page`}
+            description="The list changed since this page was opened."
+            actions={
+              <Button
+                label="Go to the first page"
+                variant="secondary"
+                onClick={() => {
+                  searchBox.discardPending();
+                  updateRoute({ before: null }, { replace: true, settled: true });
+                }}
               />
-            ) : page && filtered ? (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title={`No ${noun} match`}
-                description="Change or clear the filters to see more records."
-                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-              />
-            ) : page && (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
-                description={isExercises
-                  ? (canManage
-                    ? "Record an incident response drill as an exercise."
-                    : "Exercises shared through your audit engagements appear here.")
-                  : (canManage
-                    ? "Record a security incident or personal data breach to track its timeline and deadlines."
-                    : "Incidents shared through your audit engagements appear here.")}
-              />
-            )}
-          </ContentStack>
-        </Region>
-      )}
+            }
+          />
+        ) : page && filtered ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title={`No ${noun} match`}
+            description="Change or clear the filters to see more records."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+          />
+        ) : page && (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
+            description={isExercises
+              ? (canManage
+                ? "Record a tabletop drill or recovery exercise separately from live incidents."
+                : "Exercises shared through your audit engagements appear here.")
+              : (canManage
+                ? "Start a record to log response timelines, breach clocks, and follow-up actions."
+                : "Incidents shared through your audit engagements appear here.")}
+          />
+        )}
+      </ContentStack>
     </Page>
   );
 }

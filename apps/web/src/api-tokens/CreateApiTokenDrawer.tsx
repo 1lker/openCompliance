@@ -3,15 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listCustomRules } from "../custom-rules/transport";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -53,9 +53,11 @@ function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry:
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit, onAccessChange }: {
+export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute, busy, error, onClose, onSubmit, onAccessChange }: {
   access: WorkspaceAccess;
   expiry: ExpiryChoice;
+  /** How many requests a minute each token may make. */
+  requestsPerMinute: number;
   busy: boolean;
   /** The answer to the last submit: under the expiry field when it belongs there, else at the top. */
   error: { message: string; field?: "expiresOn" } | undefined;
@@ -74,29 +76,23 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const canUploadEvidence = canUploadRequests || canUploadControls;
   const availableScopes = scopeKeys.filter((scope) => scope !== "upload_evidence" || canUploadEvidence);
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
-  const queryClient = useQueryClient();
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
   // before are withdrawn, and none is read again.
-  const [rulesUnavailable, setRulesUnavailable] = useState(false);
+  const { withdrawn: rulesOutOfScope, readByHand: readRulesByHand } = useScopeWithdrawal({
+    queryKey: rulesKey,
+    onWithdraw: (failure) => {
+      setCustomRules([]);
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+  });
   const rules = useInfiniteQuery({
     queryKey: rulesKey,
     queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: pushes && !rulesUnavailable,
+    enabled: pushes && !rulesOutOfScope,
   });
-  const rulesFailure = rules.error;
-  const rulesOutOfScope = rulesUnavailable || (rulesFailure !== null && isScopeFailure(rulesFailure));
-  useLayoutEffect(() => {
-    if (rulesUnavailable || !rulesFailure || !isScopeFailure(rulesFailure)) return;
-    setRulesUnavailable(true);
-    setCustomRules([]);
-    void queryClient.cancelQueries({ queryKey: rulesKey, exact: true });
-    queryClient.removeQueries({ queryKey: rulesKey, exact: true });
-    if (rulesFailure instanceof ControlScopeError) onAccessChange();
-    // rulesKey is derived from access, which this drawer's lifetime does not change.
-  }, [rulesFailure, rulesUnavailable]);
   const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
   // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
@@ -169,7 +165,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   }
 
   return (
-    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size="wide"
+    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
         || evidenceRequests.length > 0 || controls.length > 0
@@ -180,7 +176,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
         onBlur={() => { if (name.trim()) setProblem((current) => current ?? nameProblem(name)); }}
         status={fieldStatus(shown, "name")} />
-      <CheckboxList label="Scopes" description="What the token may do. It opens no other route and no screen of this app."
+      <CheckboxList label="Scopes" description={`What the token may do, ${requestsPerMinute} requests a minute at most. It opens no other route and no screen of this app.`}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => { setScopes(availableScopes.filter((scope) => next.includes(scope))); setProblem(null); }}>
         {availableScopes.map((scope) => (
@@ -202,7 +198,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
         <PageFailure
           kind="load"
           title="Could not load the custom rules."
-          onRetry={() => void rules.refetch()}
+          onRetry={() => readRulesByHand(rules.refetch)}
         />
       ) : !ruleChoices.length ? (
         <EmptyState isCompact headingLevel={3} title="No custom rules yet"
@@ -221,12 +217,12 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
               kind="load"
               title="Could not load more custom rules."
               isRetrying={rules.isFetchingNextPage}
-              onRetry={() => void rules.fetchNextPage()}
+              onRetry={() => readRulesByHand(rules.fetchNextPage)}
             />
           )}
           {rules.hasNextPage && !rules.isFetchNextPageError && (
             <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
-              onClick={() => void rules.fetchNextPage()} />
+              onClick={() => readRulesByHand(rules.fetchNextPage)} />
           )}
         </>
       ))}

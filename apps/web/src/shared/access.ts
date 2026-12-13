@@ -20,6 +20,11 @@ export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boo
   return before.every((part, index) => part === after[index]);
 }
 
+/** Whether two sessions belong to the same member of the same workspace, whatever role or scope each holds. */
+export function sameMember(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
+  return current.workspaceId === next.workspaceId && current.memberId === next.memberId;
+}
+
 /**
  * Whether two access records identify the same workspace, member, and role (ignoring optional
  * `presets` and `capabilities`). Use this when comparing the active session against an API

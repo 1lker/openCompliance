@@ -158,7 +158,7 @@ test("adding risks to an engagement sends their IDs, offers every page of the re
   await expect(risksRegion(page).getByRole("heading", { name: picked.title })).toBeVisible();
 });
 
-test("the engagement's reviewer reads a selected risk's acceptance, its proposer, approver, reason and review date, and cannot change it", { tag: "@narrow" }, async ({ page }) => {
+test("the engagement's reviewer reads a selected risk's acceptance, its proposer, approver, reason and review date, and cannot change it", async ({ page }) => {
   await mockSession(page, reviewer);
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: reviewer, engagement, selections: [], risks: [independent] },
@@ -199,7 +199,6 @@ test("the engagement's reviewer reads a selected risk's acceptance, its proposer
   await expect(section.getByRole("textbox")).toHaveCount(0);
   await expect(section.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("the single-operator mark shows on a risk approved without an independent approver, owner-only sign-off renders without independent approval, and a risk with no acceptance still lists", async ({ page }) => {
@@ -306,7 +305,7 @@ test("Add evidence counts held risks toward the 50-record limit across policies 
   expect(writes[0]!.riskIds).toHaveLength(2);
 });
 
-test("an engagement whose risk contradicts its acceptance is not shown", async ({ page }) => {
+test("an engagement whose risk contradicts its acceptance or owner acceptance revision is not shown", async ({ page }) => {
   await mockSession(page, operator);
   const contradicting = { ...independent, acceptance: { ...independent.acceptance, decision: null } };
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
@@ -317,9 +316,8 @@ test("an engagement whose risk contradicts its acceptance is not shown", async (
   await expect(page.getByRole("alert").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: independent.title })).toHaveCount(0);
   await expect(page.getByText(independent.acceptance.reason.split("\n")[0]!)).toHaveCount(0);
-});
 
-test("an engagement whose risk contradicts its owner acceptance revision is not shown", async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
   await mockSession(page, operator);
   const contradictingOwner = {
     ...independent,

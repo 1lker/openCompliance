@@ -1,57 +1,65 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsCompact } from "../ui/breakpoints";
+import { myWorkKeys } from "../my-work/queries";
+import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  Facts,
   FilterBar,
   InlineFact,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
-  Region,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { NO_OWNER_LABEL, personFact } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
-import { DsrSettingsDialog, RunRetentionDialog } from "./DsrActionDialogs";
+import {
+  DsrSettingsDialog,
+  RecordOutcomeDialog,
+  ResumeClockDialog,
+  RunRetentionDialog,
+  VerifyIdentityDialog,
+} from "./DsrActionDialogs";
 import { DsrExportDialog } from "./DsrExportDialog";
 import { DsrFormDrawer } from "./DsrFormDrawer";
 import { DsrPeekDrawer } from "./DsrPeekDrawer";
+import { AcceptRequestDialog } from "./DsrTaskDialogs";
 import {
   DSR_OUTCOMES,
   DSR_QUEUE_STATES,
   DSR_RIGHT_TYPES,
   DSR_VERIFICATION_STATUSES,
-  DSR_VIEW_DESCRIPTION,
   dsrDisplayTitle,
   dsrFullTitle,
-  intakeChannelLabel,
+  isIdentityVerifiedForAcceptance,
   outcomeLabel,
-  processingRoleLabel,
   queueStateLabel,
   requestCountLabel,
   rightTypeLabel,
   verificationStatusLabel,
+  type DsrPrimaryActionKind,
 } from "./format";
 import {
   buildDsrSearch,
@@ -63,11 +71,12 @@ import {
   hasActiveDsrFilters,
   parseDsrRoute,
 } from "./route";
-import { DsrDeadlineText, DsrQueueStateText, DsrVerificationText } from "./DsrStatus";
+import { DsrDeadlineFact, DsrQueueStateText, DsrVerificationFact } from "./DsrStatus";
 import type {
+  DataSubjectRequestDetail,
+  DataSubjectRequestDetailResponse,
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
-  DsrCounts,
   DsrListFilters,
   DsrOutcome,
   DsrQueueState,
@@ -76,25 +85,25 @@ import type {
   DsrVerificationStatus,
 } from "./types";
 
-const QUEUE_FILTER_OPTIONS = [
-  { value: "", label: "All states" },
-  ...DSR_QUEUE_STATES.map((state) => ({ value: state, label: queueStateLabel(state) })),
-];
+const QUEUE_FILTER_OPTIONS = DSR_QUEUE_STATES.map((state) => ({
+  value: state,
+  label: queueStateLabel(state),
+}));
 
-const RIGHT_FILTER_OPTIONS = [
-  { value: "", label: "All rights" },
-  ...DSR_RIGHT_TYPES.map((right) => ({ value: right, label: rightTypeLabel(right) })),
-];
+const RIGHT_FILTER_OPTIONS = DSR_RIGHT_TYPES.map((right) => ({
+  value: right,
+  label: rightTypeLabel(right),
+}));
 
-const VERIFICATION_FILTER_OPTIONS = [
-  { value: "", label: "All verification" },
-  ...DSR_VERIFICATION_STATUSES.map((status) => ({ value: status, label: verificationStatusLabel(status) })),
-];
+const VERIFICATION_FILTER_OPTIONS = DSR_VERIFICATION_STATUSES.map((status) => ({
+  value: status,
+  label: verificationStatusLabel(status),
+}));
 
-const OUTCOME_FILTER_OPTIONS = [
-  { value: "", label: "All outcomes" },
-  ...DSR_OUTCOMES.map((outcome) => ({ value: outcome, label: outcomeLabel(outcome) })),
-];
+const OUTCOME_FILTER_OPTIONS = DSR_OUTCOMES.map((outcome) => ({
+  value: outcome,
+  label: outcomeLabel(outcome),
+}));
 
 function latestCachedDsrPage(
   queryClient: QueryClient,
@@ -115,56 +124,6 @@ function latestCachedDsrPage(
   };
 }
 
-/** Unframed multi-column facts strip (<= 5 items) aligned on the left content line per Astryx `table-page`. */
-function DsrFactsStrip({
-  counts,
-  filters,
-  hasDueSoonWindow,
-  onSelectQueueState,
-}: {
-  counts: DsrCounts;
-  filters: DsrListFilters;
-  hasDueSoonWindow: boolean;
-  onSelectQueueState: (state: DsrQueueState) => void;
-}) {
-  const items: Array<{ state: DsrQueueState; label: string; count: number }> = [
-    { state: "overdue", label: "Overdue", count: counts.overdue },
-    ...(hasDueSoonWindow ? [{ state: "due_soon" as const, label: "Due soon", count: counts.dueSoon }] : []),
-    { state: "on_track", label: "On track", count: counts.onTrack },
-    { state: "closed_on_time", label: "Closed on time", count: counts.closedOnTime },
-    { state: "closed_late", label: "Closed late", count: counts.closedLate },
-  ];
-
-  return (
-    <Facts placement="page" aria-label="Request deadline summary">
-      {items.map(({ state, label, count }) => {
-        const active = filters.queueState === state;
-        return (
-          <MetadataListItem key={state} label={label}>
-            <Link
-              href={dsrListHref({ ...filters, queueState: active ? "" : state })}
-              aria-label={`${label}: ${requestCountLabel(count)}`}
-              aria-current={active ? "true" : undefined}
-              hasUnderline={!active}
-              color={active ? "primary" : undefined}
-              weight={active ? "semibold" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onSelectQueueState(state);
-              }}
-            >
-              <Text as="span" color="inherit" hasTabularNumbers weight={active ? "semibold" : undefined}>
-                {count}
-              </Text>
-            </Link>
-          </MetadataListItem>
-        );
-      })}
-    </Facts>
-  );
-}
-
 /**
  * DESIGN.md Pattern 1 (Register list and record detail):
  * Data subject requests register with URL-persisted filters, cursor paging, `PeekPanel` peek,
@@ -181,9 +140,9 @@ export function DataSubjectRequestsPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const wide = !useIsCompact();
   const queryClient = useQueryClient();
   const toast = useActionToast();
+  const narrow = useIsNarrow();
 
   const route = useMemo(() => parseDsrRoute(search), [search]);
   const filters: DsrListFilters = useMemo(
@@ -224,6 +183,10 @@ export function DataSubjectRequestsPage({
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [retentionOpen, setRetentionOpen] = useState(false);
+  const [peekAction, setPeekAction] = useState<{
+    kind: DsrPrimaryActionKind | null;
+    request: DataSubjectRequestDetail;
+  } | null>(null);
 
   // DESIGN.md §1.4: `?new=1` opens the create drawer on arrival and removes itself with replace.
   useEffect(() => {
@@ -313,17 +276,44 @@ export function DataSubjectRequestsPage({
     ? "Showing counts, deadlines, and pseudonymous references. Identifying requester details require privacy access."
     : undefined;
 
-  const countMeta = page
-    ? `${requests.length === page.total ? requestCountLabel(page.total) : `${requests.length} of ${requestCountLabel(page.total)}`} · newest first`
+  // The count is a plain number; "of" appears only when this page holds part of what matches. Overdue requests are
+  // counted across every page, in ink, when there is one.
+  const countText = page
+    ? requests.length === page.total ? requestCountLabel(page.total) : `${requests.length} of ${requestCountLabel(page.total)}`
     : undefined;
+  const countFacts = countText && page && page.counts.overdue > 0
+    ? (
+      <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+        <InlineFacts
+          items={[
+            countText,
+            <Text key="overdue" type="supporting" color="primary">{`${page.counts.overdue} overdue`}</Text>,
+          ]}
+        />
+      </Text>
+    )
+    : countText;
 
   const hasDueSoonWindow = page ? page.settings.dueSoonDays !== null : false;
   const retentionConfigured = page ? page.settings.retentionDays !== null : false;
 
   const queueFilterOptions = useMemo(() => {
-    if (hasDueSoonWindow || filters.queueState === "due_soon") return QUEUE_FILTER_OPTIONS;
-    return QUEUE_FILTER_OPTIONS.filter((option) => option.value !== "due_soon");
-  }, [filters.queueState, hasDueSoonWindow]);
+    const counts = page?.counts;
+    const countFor: Record<DsrQueueState, number | null> = {
+      overdue: counts?.overdue ?? null,
+      due_soon: counts?.dueSoon ?? null,
+      on_track: counts?.onTrack ?? null,
+      closed_on_time: counts?.closedOnTime ?? null,
+      closed_late: counts?.closedLate ?? null,
+    };
+    const visible = hasDueSoonWindow || filters.queueState === "due_soon"
+      ? QUEUE_FILTER_OPTIONS
+      : QUEUE_FILTER_OPTIONS.filter((option) => option.value !== "due_soon");
+    return visible.map((option) => {
+      const count = countFor[option.value];
+      return count === null ? option : { ...option, label: `${option.label} · ${count}` };
+    });
+  }, [filters.queueState, hasDueSoonWindow, page?.counts]);
 
   const headerMenuItems = canManage && page
     ? [
@@ -332,7 +322,7 @@ export function DataSubjectRequestsPage({
         ? [
           { type: "divider" as const },
           {
-            label: "Run retention anonymisation",
+            label: "Run retention anonymization",
             variant: "destructive" as const,
             onClick: () => setRetentionOpen(true),
           },
@@ -341,97 +331,54 @@ export function DataSubjectRequestsPage({
     ]
     : [];
 
-  const narrowColumns: TableColumn<DataSubjectRequestSummary>[] = [
-    {
-      key: "request",
-      header: "Request",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (row) => (
-        <ItemLines>
-          <Link
-            href={dsrDetailHref(row.id, route)}
-            label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
-            aria-current={route.peekId === row.id ? "true" : undefined}
-            hasUnderline
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              openDetail(row.id);
-            }}
-          >
-            {dsrDisplayTitle(row)}
-          </Link>
-          <InlineFacts>
-            <InlineFact>{row.owner ? personName(row.owner) : NO_OWNER_LABEL}</InlineFact>
-            <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
-            <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
-          </InlineFacts>
-          <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
-        </ItemLines>
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (row: DataSubjectRequestSummary) => {
+    const isPeeked = route.peekId === row.id;
+    const label = row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined;
+    return (
+      <Link
+        href={narrow ? dsrDetailHref(row.id, route) : dsrPeekHref(row.id, route)}
+        label={label}
+        aria-current={isPeeked ? "true" : undefined}
+        color="inherit"
+        onClick={(event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          if (narrow) openDetail(row.id);
+          else openPeek(row.id);
+        }}
+      >
+        {dsrDisplayTitle(row)}
+      </Link>
+    );
+  };
 
-  const desktopColumns: TableColumn<DataSubjectRequestSummary>[] = [
-    {
-      key: "request",
-      header: "Request",
-      width: proportional(2.6, { minWidth: 0 }),
-      renderCell: (row) => (
-        <ItemLines>
-          <Link
-            href={dsrPeekHref(row.id, route)}
-            label={row.requestTypes.length > 1 ? dsrFullTitle(row) : undefined}
-            aria-current={route.peekId === row.id ? "true" : undefined}
-            hasUnderline
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              openPeek(row.id);
-            }}
-          >
-            {dsrDisplayTitle(row)}
-          </Link>
-          <InlineFacts>
-            <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
-            <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
-            <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
-          </InlineFacts>
-          {row.summary && (
-            <Text color="secondary">{row.summary}</Text>
-          )}
-        </ItemLines>
-      ),
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (row) => <Person person={row.owner} />,
-    },
-    {
-      key: "queueState",
-      header: "Status",
-      width: proportional(1.0, { minWidth: 0 }),
-      renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
-    },
-    {
-      key: "deadline",
-      header: "Statutory deadline",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (row) => <DsrDeadlineText request={row} />,
-    },
-    ...(wide
-      ? [{
-        key: "verification",
-        header: "Verification",
-        width: proportional(1.0, { minWidth: 0 }),
-        renderCell: (row: DataSubjectRequestSummary) => (
-          <DsrVerificationText status={row.identityVerificationStatus} />
-        ),
-      }]
-      : []),
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its queue state at the end of the
+  // title line, over owner, a verification that still blocks acceptance (before the date, so a short line keeps it)
+  // and the received date, with the statutory deadline at the end of that line, under the status.
+  const columns: TableColumn<DataSubjectRequestSummary>[] = [{
+    key: "request",
+    header: "Request",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (row) => (
+      <RowSummary
+        title={titleLink(row)}
+        status={<DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />}
+        meta={(
+          <InlineFacts
+            items={[
+              row.owner ? personFact(row.owner) : NO_OWNER_LABEL,
+              isIdentityVerifiedForAcceptance(row.identityVerificationStatus)
+                ? null
+                : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} />,
+              <InlineFact key="received">Received <DateText value={row.receivedOn} /></InlineFact>,
+            ]}
+          />
+        )}
+        date={<DsrDeadlineFact request={row} />}
+      />
+    ),
+  }];
 
   const notice = listQuery.isError && !scopeError ? (
     page ? (
@@ -454,18 +401,26 @@ export function DataSubjectRequestsPage({
     )
   ) : undefined;
 
-  const facts = page ? (
-    <DsrFactsStrip
-      counts={page.counts}
-      filters={filters}
-      hasDueSoonWindow={hasDueSoonWindow}
-      onSelectQueueState={(state) =>
-        updateFilter("queueState", filters.queueState === state ? "" : state)
-      }
-    />
-  ) : undefined;
+  const closePeekAction = useCallback(() => {
+    setPeekAction((current) => (current ? { ...current, kind: null } : null));
+  }, []);
 
-  const activePeek = route.peekId !== null && !createOpen
+  const handlePeekActionSaved = useCallback(
+    (updated: DataSubjectRequestDetail, message: string) => {
+      closePeekAction();
+      markSaved(updated.id);
+      queryClient.setQueryData<DataSubjectRequestDetailResponse>(
+        dsrKeys.detail(access, updated.id),
+        (current) => (current ? { ...current, request: updated } : undefined),
+      );
+      void queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access) });
+      toast.done(message);
+    },
+    [access, closePeekAction, markSaved, queryClient, toast],
+  );
+
+  const activePeek = route.peekId !== null && !createOpen && peekAction?.kind == null
     ? {
       requestId: route.peekId,
       summary: peekSummary,
@@ -475,6 +430,91 @@ export function DataSubjectRequestsPage({
       nextId: nextRequest?.id ?? null,
     }
     : null;
+
+  const searchInput = (
+    <TextInput
+      label="Search requests"
+      isLabelHidden
+      placeholder="Search requests"
+      type="search"
+      startIcon="search"
+      hasClear
+      value={filters.search}
+      onChange={(value) => updateFilter("search", value)}
+    />
+  );
+
+  const facetSelectors = (
+    <>
+      <Selector
+        label="Queue state"
+        isLabelHidden
+        placeholder="State"
+        hasClear
+        value={filters.queueState || null}
+        options={queueFilterOptions}
+        onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
+      />
+      <Selector
+        label="Right type"
+        isLabelHidden
+        placeholder="Right"
+        hasClear
+        value={filters.requestType || null}
+        options={RIGHT_FILTER_OPTIONS}
+        onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
+      />
+      <Selector
+        label="Identity verification"
+        isLabelHidden
+        placeholder="Verification"
+        hasClear
+        value={filters.verificationStatus || null}
+        options={VERIFICATION_FILTER_OPTIONS}
+        onChange={(value) =>
+          updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
+        }
+      />
+      <Selector
+        label="Outcome"
+        isLabelHidden
+        placeholder="Outcome"
+        hasClear
+        value={filters.outcome || null}
+        options={OUTCOME_FILTER_OPTIONS}
+        onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
+      />
+    </>
+  );
+
+  const activeFacetCount = [filters.queueState, filters.requestType, filters.verificationStatus, filters.outcome]
+    .filter(Boolean).length;
+  // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
+  const filterBar = page ? (
+    <FilterBar
+      label="Filter data subject requests"
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
+      endContent={filtered && requests.length > 0 ? (
+        <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
+      ) : undefined}
+    >
+      {searchInput}
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={activeFacetCount > 0}
+          trigger={(
+            <Text as="span" type="label">
+              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {facetSelectors}
+          </FilterBar>
+        </Collapsible>
+      ) : facetSelectors}
+    </FilterBar>
+  ) : undefined;
 
   const overlays = (
     <>
@@ -491,10 +531,49 @@ export function DataSubjectRequestsPage({
               onPrevious={previousId ? () => stepPeek(previousId) : undefined}
               onNext={nextId ? () => stepPeek(nextId) : undefined}
               onClose={closePeek}
+              onPrimaryAction={(kind, detail) => setPeekAction({ kind, request: detail })}
+              onAccessChange={onAccessChange}
             />
           );
         }}
       </OverlayPresence>
+
+      {peekAction && (
+        <>
+          <VerifyIdentityDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "identity"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <ResumeClockDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "resume"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <AcceptRequestDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "accept"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+          <RecordOutcomeDialog
+            access={access}
+            request={peekAction.request}
+            isOpen={peekAction.kind === "response"}
+            onClose={closePeekAction}
+            onSaved={handlePeekActionSaved}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
 
       <DsrFormDrawer
         access={access}
@@ -554,96 +633,42 @@ export function DataSubjectRequestsPage({
   );
 
   return (
-    <Page
-      type="register"
-      title="Data subject requests"
-      description={
-        access.role === "reviewer"
-          ? "Pseudonymized data subject requests selected for your open audit engagements."
-          : canManage
-            ? DSR_VIEW_DESCRIPTION
-            : "Track statutory deadlines and export pseudonymized proof for GDPR rights requests."
-      }
-      primaryAction={
-        canManage ? (
-          <Button
-            id="log-dsr-request"
-            label="Log request"
-            variant="primary"
-            onClick={() => setCreateOpen(true)}
-          />
-        ) : undefined
-      }
-      secondaryActions={(
-        <>
-          <Button label="Export" variant="secondary" onClick={() => setExportOpen(true)} />
-          {headerMenuItems.length > 0 && (
-            <MoreMenu
-              label="More data subject request actions"
-              alignment="end"
-              items={headerMenuItems}
+    <PageHostProvider areaTabs={<PrivacyListTabs view="data-subject-requests" end={filterBar} />}>
+      <Page
+        type="register"
+        title="Data subject requests"
+        primaryAction={
+          canManage ? (
+            <Button
+              id="log-dsr-request"
+              label="Log request"
+              variant="primary"
+              onClick={() => setCreateOpen(true)}
             />
-          )}
-        </>
-      )}
-      notice={notice}
-      facts={facts}
-      overlays={overlays}
-    >
-      {!page && listQuery.isPending ? (
-        <PageSkeleton kind="register" label="Loading data subject requests" />
-      ) : page ? (
-        <Region
-          title="Requests"
-          meta={countMeta}
-          actions={filtered ? (
-            <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-          ) : undefined}
-        >
+          ) : undefined
+        }
+        secondaryActions={(
+          <>
+            <Button label="Export" variant="secondary" onClick={() => setExportOpen(true)} />
+            {headerMenuItems.length > 0 && (
+              <MoreMenu
+                label="More data subject request actions"
+                alignment="end"
+                items={headerMenuItems}
+              />
+            )}
+          </>
+        )}
+        notice={notice}
+        overlays={overlays}
+      >
+        {!page && listQuery.isPending ? (
+          <PageSkeleton kind="register" label="Loading data subject requests" />
+        ) : page ? (
           <ContentStack>
             {roleScopeDescription && (
               <Text color="secondary">{roleScopeDescription}</Text>
             )}
-            <FilterBar label="Filter data subject requests">
-              <TextInput
-                label="Search requests"
-                isLabelHidden
-                placeholder="Search reference or summary"
-                type="search"
-                value={filters.search}
-                onChange={(value) => updateFilter("search", value)}
-              />
-              <Selector
-                label="Queue state"
-                isLabelHidden
-                value={filters.queueState}
-                options={queueFilterOptions}
-                onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
-              />
-              <Selector
-                label="Right type"
-                isLabelHidden
-                value={filters.requestType}
-                options={RIGHT_FILTER_OPTIONS}
-                onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
-              />
-              <Selector
-                label="Identity verification"
-                isLabelHidden
-                value={filters.verificationStatus}
-                options={VERIFICATION_FILTER_OPTIONS}
-                onChange={(value) =>
-                  updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
-                }
-              />
-              <Selector
-                label="Outcome"
-                isLabelHidden
-                value={filters.outcome}
-                options={OUTCOME_FILTER_OPTIONS}
-                onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
-              />
-            </FilterBar>
 
             {requests.length > 0 ? (
               <RegisterTable
@@ -654,8 +679,8 @@ export function DataSubjectRequestsPage({
                 idKey="id"
                 verticalAlign="middle"
                 textOverflow="wrap"
-                columns={desktopColumns}
-                narrowColumns={narrowColumns}
+                columns={columns}
+                isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
                 pagination={(route.before !== null || nextBefore !== null) ? (
@@ -673,7 +698,7 @@ export function DataSubjectRequestsPage({
               />
             ) : route.before !== null && page.total > 0 ? (
               <EmptyState
-                headingLevel={3}
+                headingLevel={2}
                 isCompact
                 title="No requests on this page"
                 description="The list changed since this page was loaded. Return to the first page to continue."
@@ -687,7 +712,7 @@ export function DataSubjectRequestsPage({
               />
             ) : filtered ? (
               <EmptyState
-                headingLevel={3}
+                headingLevel={2}
                 isCompact
                 title="No requests match"
                 description="Change or clear the active filters to see more data subject requests."
@@ -695,7 +720,7 @@ export function DataSubjectRequestsPage({
               />
             ) : (
               <EmptyState
-                headingLevel={3}
+                headingLevel={2}
                 isCompact
                 title="No data subject requests yet"
                 description={
@@ -713,8 +738,8 @@ export function DataSubjectRequestsPage({
               />
             )}
           </ContentStack>
-        </Region>
-      ) : null}
-    </Page>
+        ) : null}
+      </Page>
+    </PageHostProvider>
   );
 }

@@ -368,7 +368,7 @@ test(
     await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
 
     const detail = page.getByRole("article", { name: failedCheck.title, exact: true });
-    const createButton = detail.getByRole("button", { name: "Create redacted derivative", exact: true });
+    const createButton = detail.getByRole("button", { name: "Create redacted copy", exact: true });
     await expect(createButton).toBeVisible();
 
     const initial = page.viewportSize() ?? DESKTOP;
@@ -392,12 +392,13 @@ test(
 
     await createButton.click();
 
-    const drawer = page.getByRole("dialog", { name: "Create redacted derivative", exact: true });
+    const drawer = page.getByRole("dialog", { name: "Create redacted copy", exact: true });
     await expect(drawer).toBeVisible();
     await waitForFiniteAnimations(page);
 
     const customPaths = "observations.actor, accountEmail";
     const redactionReason = "Mask reviewer email addresses before external sharing.";
+    await drawer.getByRole("button", { name: "Additional field paths", exact: true }).click();
     const customPathsField = drawer.getByRole("textbox", { name: /^Additional field paths/ });
     const reasonField = drawer.getByRole("textbox", { name: /^Reason/ });
     await customPathsField.fill(customPaths);
@@ -466,17 +467,20 @@ test(
       })
       .toBeLessThanOrEqual(4);
 
-    // Verify SplitView keeps the list pane mounted (preserving list focus & selection) and toggles its ResizeHandle across 1024 px.
+    // Beside the list the open check stays selected; below 1024 px the check takes the list's place.
     await setViewportAndWait(page, initial);
     await resizeAcrossSplit1024(
       page,
       async () => {
-        await selectedCheckLink.focus();
-        await expect(selectedCheckLink).toBeFocused();
+        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
       },
       async ({ width }) => {
-        await expect(selectedCheckLink).toBeFocused();
-        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        if (width < 1024) {
+          await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+          await expect(selectedCheckLink).toBeHidden();
+        } else {
+          await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        }
         await expectSplitResizeControl(page, "Resize selected check", width);
       },
     );
@@ -596,7 +600,7 @@ for (const { reader, act } of [
     act: async (page: Page) => {
       await page
         .getByRole("article", { name: failedCheck.title, exact: true })
-        .getByRole("button", { name: "Create redacted derivative", exact: true })
+        .getByRole("button", { name: "Create redacted copy", exact: true })
         .focus();
     },
   },
@@ -646,6 +650,8 @@ test("SplitView resets detail scroll to the top when another check opens on comp
   expect(compactSaved.detailTop).toBeGreaterThan(200);
 
   await setViewportAndWait(page, COMPACT);
+  // On the compact layout the check replaces the list; "Checks" leads back to it.
+  await page.getByRole("link", { name: "Checks", exact: true }).click();
   const nextLink = page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true });
   await nextLink.click();
   const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
@@ -662,14 +668,14 @@ test("SplitView resets detail scroll to the top when another check opens on comp
   expect(midBounds.detailMax).toBeGreaterThan(300);
   const midSaved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(midBounds.detailMax * 0.6)) });
   expect(midSaved.detailTop).toBeGreaterThan(200);
-  // Focus waits on the first check's link, so Enter alone opens it: no pointer and no focus move.
   const firstLink = page.getByRole("link", { name: `${failedCheck.title} ${failedCheck.repository}`, exact: true });
-  await firstLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
 
   await setViewportAndWait(page, COMPACT);
   await capPaneContent(page, DETAIL_PANE, 40);
   await pauseClock(page);
   await setViewportAndWait(page, DESKTOP);
+  // Focus moves to the first check's link without scrolling, so Enter alone opens it while the restore is pending.
+  await firstLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
   await expect(firstLink).toBeFocused();
 
   await page.keyboard.press("Enter");
@@ -732,9 +738,24 @@ test(
     await expectDirtyClosePrompt(page, drawer, assertDrawerPreserved);
     await expect(mapButton).toBeFocused();
 
-    // Verify SplitView embedded kept the list pane mounted (TreeList collapsed state + list focus) and toggled ResizeHandle.
+    // Verify SplitView embedded kept the list pane mounted (TreeList collapsed state survives 1440 -> 768 -> 1440
+    // even while detail replaces the tree below 1024 px) and toggled ResizeHandle.
     await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
     await expect(screeningItem).toHaveCount(0);
+
+    await setViewportAndWait(page, COMPACT);
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true })).toBeVisible();
+    await expectSplitResizeControl(page, "Resize selected requirement", COMPACT.width);
+
+    await setViewportAndWait(page, DESKTOP);
+    await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
+    await expect(screeningItem).toHaveCount(0);
+    await expectSplitResizeControl(page, "Resize selected requirement", DESKTOP.width);
+
+    // Without a selected requirement, the tree stays visible and keeps search focus across 1024 px.
+    await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toHaveCount(0);
 
     const requirementsSearch = page.getByRole("textbox", { name: "Search requirements", exact: true });
     await resizeAcrossSplit1024(
@@ -743,12 +764,88 @@ test(
         await requirementsSearch.focus();
         await expect(requirementsSearch).toBeFocused();
       },
-      async ({ width }) => {
+      async () => {
         await expect(requirementsSearch).toBeFocused();
         await expect(peopleSection).toHaveAttribute("aria-expanded", "false");
         await expect(screeningItem).toHaveCount(0);
-        await expectSplitResizeControl(page, "Resize selected requirement", width);
       },
     );
+  },
+);
+
+test(
+  "SplitView beside an inner sidebar at 1024 px collapses out of side-by-side mode so the requirement tree keeps a readable width (IAN-723)",
+  async ({ page }) => {
+    await mockFrameworksWorkspace(page);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&requirement=A.5.15");
+
+    const isoNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+    await expect(isoNav).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
+
+    // With the outer rail auto-collapsed beside the ISO sidebar at 1024 px, both panes fit side-by-side.
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toBeVisible();
+    // Expanding the outer rail beside the inner sidebar drops surface width below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
+    // so SplitView collapses out of side-by-side mode instead of crushing the tree beside the detail pane.
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+      .getByRole("button", { name: "Expand sidebar", exact: true })
+      .click();
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tree")).toHaveCount(0);
+    const backLink = page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true });
+    await expect(backLink).toBeVisible();
+    const detailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
+    expect(detailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+
+    // Returning to the requirement list shows the tree across the full available surface (>= 320 px).
+    await backLink.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("requirement")).toBeNull();
+    const tree = page.getByRole("tree");
+    await expect(tree).toBeVisible();
+    const treeBox = await tree.boundingBox();
+    expect(treeBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+
+    // At 1440 px, the split widens back into side-by-side mode with both panes at readable widths.
+    await page.setViewportSize(DESKTOP);
+    await page.getByRole("treeitem", { name: /A\.5\.15 Access control/ }).click();
+    await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toBeVisible();
+    const wideTreeBox = await tree.boundingBox();
+    const wideDetailBox = await page.getByRole("complementary", { name: "Selected requirement" }).boundingBox();
+    expect(wideTreeBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+    expect(wideDetailBox?.width ?? 0).toBeGreaterThanOrEqual(320);
+  },
+);
+
+test(
+  "an open requirement replaces the whole requirement list at 360 px, and Back brings the list back with focus on its node (IAN-723)",
+  async ({ page }) => {
+    await mockFrameworksWorkspace(page);
+    await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) =>
+      route.fulfill({
+        json: {
+          ...isoGaps,
+          requirements: isoGaps.requirements.map((item) =>
+            item.identifier === "A.5.15" ? { ...item, readiness: "not_met" } : item),
+        },
+      }),
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
+
+    const search = page.getByRole("textbox", { name: "Search requirements", exact: true });
+    const node = page.getByRole("treeitem", { name: /A\.5\.15 Access control/ });
+    await expect(search).toBeVisible();
+    await node.click();
+
+    // The requirement takes the list's place: its heading and status are on screen, and the list's search is gone.
+    const detail = page.getByRole("complementary", { name: "Selected requirement" });
+    await expect(detail.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeInViewport({ ratio: 1 });
+    await expect(detail.getByText("Not met", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeHidden();
+
+    await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+    await expect(search).toBeVisible();
+    await expect(node).toBeFocused();
   },
 );

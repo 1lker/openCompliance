@@ -1,27 +1,40 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMemo, useState } from "react";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import LinkPolicyDrawer from "../controls/LinkPolicyDrawer";
 import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
+import { policyRecordHref } from "../policies/policyRoute";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  ContentStack,
   FilterBar,
   InlineFact,
   InlineFacts,
   ItemLines,
   MachineText,
-  Region,
   RegisterTable,
+  RowHoverActions,
 } from "../ui/layout";
 import { GAP_KIND_LABELS } from "./labels";
+import { iso27001IsmsKeys } from "./queries";
 import { ISO27001_PACK_KEY, type Iso27001Route } from "./route";
 import type { IsmsGap, IsmsGapKind } from "./transport";
+
+const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
 const GAP_KIND_OPTIONS = [
   { value: "", label: "All gap kinds" },
@@ -38,12 +51,15 @@ function gapHref(gap: IsmsGap): string {
     case "evidence_item":
       return controlRecordHref(gap.targetId, { tab: "evidence" });
     case "control":
-      return controlRecordHref(gap.targetId, { tab: "evidence" });
+      return controlRecordHref(gap.targetId, {
+        tab: gap.kind === "required_policy_not_in_force" ? "mappings" : "evidence",
+      });
     case "check":
       return workspaceHref("evidence", { check: gap.targetId });
     case "policy":
+      return gap.targetId ? policyRecordHref(gap.targetId) : workspaceHref("policies");
     case "policies":
-      return workspaceHref("policies");
+      return gap.referenceCode ? packHref(ISO27001_PACK_KEY, gap.referenceCode) : workspaceHref("policies");
     case "risk":
       return riskRecordHref(gap.targetId);
     default:
@@ -52,18 +68,33 @@ function gapHref(gap: IsmsGap): string {
 }
 
 export default function GapsSection({
+  access,
   gaps,
+  hasSoa = true,
   route,
   onNavigate,
+  onAccessChange,
 }: {
+  access: WorkspaceAccess;
   gaps: readonly IsmsGap[];
+  /** False when no Statement of Applicability (draft or approved) exists yet. */
+  hasSoa?: boolean;
   route: Iso27001Route;
   onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
-  const [searchTerm, setSearchTerm] = useState("");
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [linkingPolicyControlId, setLinkingPolicyControlId] = useState<string | undefined>();
+  const needsSoaSetup = !hasSoa && gaps.length === 0;
+
+  const commitQuery = useCallback((nextQ: string) => {
+    onNavigate({ q: nextQ || null }, true);
+  }, [onNavigate]);
+  const searchField = useDebouncedSearch(route.q ?? "", commitQuery);
 
   const filteredGaps = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const term = searchField.draft.trim().toLowerCase();
     return gaps.filter((gap) => {
       if (route.gapKind && gap.kind !== route.gapKind) return false;
       if (term) {
@@ -72,11 +103,37 @@ export default function GapsSection({
       }
       return true;
     });
-  }, [gaps, route.gapKind, searchTerm]);
+  }, [gaps, route.gapKind, searchField.draft]);
 
-  const hasFilters = Boolean(route.gapKind || searchTerm.trim());
+  const hasFilters = Boolean(route.gapKind || searchField.draft.trim());
+  const hasInlinePolicyAction = filteredGaps.some(
+    (gap) => gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId,
+  );
 
   const columns: TableColumn<IsmsGap>[] = [
+    {
+      key: "title",
+      header: "Gap",
+      width: proportional(3.2, { minWidth: 0 }),
+      renderCell: (gap) => (
+        <ItemLines
+          lead={(
+            <Link href={gapHref(gap)} color="inherit">
+              {gap.title}
+            </Link>
+          )}
+          body={gap.detail}
+        />
+      ),
+    },
+    {
+      key: "reference",
+      header: "Reference",
+      width: pixel(120),
+      renderCell: (gap) => (
+        gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
+      ),
+    },
     {
       key: "kind",
       header: "Gap kind",
@@ -87,29 +144,26 @@ export default function GapsSection({
         </Text>
       ),
     },
-    {
-      key: "reference",
-      header: "Reference",
-      width: proportional(0.8, { minWidth: 0 }),
-      renderCell: (gap) => (
-        gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
+    ...(hasInlinePolicyAction ? [{
+      key: "actions",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end" as const,
+      renderCell: (gap: IsmsGap) => (
+        gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
+          <RowHoverActions>
+            <MoreMenu
+              label={`Actions for ${gap.title}`}
+              alignment="end"
+              items={[{
+                label: "Link policy",
+                onClick: () => setLinkingPolicyControlId(gap.targetId),
+              }]}
+            />
+          </RowHoverActions>
+        ) : null
       ),
-    },
-    {
-      key: "title",
-      header: "Record & detail",
-      width: proportional(3.2, { minWidth: 0 }),
-      renderCell: (gap) => (
-        <ItemLines
-          lead={(
-            <Link href={gapHref(gap)} hasUnderline>
-              {gap.title}
-            </Link>
-          )}
-          body={gap.detail}
-        />
-      ),
-    },
+    }] : []),
   ];
 
   const narrowColumns: TableColumn<IsmsGap>[] = [
@@ -119,7 +173,7 @@ export default function GapsSection({
       renderCell: (gap) => (
         <ItemLines
           lead={(
-            <Link href={gapHref(gap)} hasUnderline>
+            <Link href={gapHref(gap)} color="inherit">
               {gap.title}
             </Link>
           )}
@@ -133,24 +187,68 @@ export default function GapsSection({
         />
       ),
     },
+    ...(hasInlinePolicyAction ? [{
+      key: "actions",
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end" as const,
+      renderCell: (gap: IsmsGap) => (
+        gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
+          <RowHoverActions>
+            <MoreMenu
+              label={`Actions for ${gap.title}`}
+              alignment="end"
+              items={[{
+                label: "Link policy",
+                onClick: () => setLinkingPolicyControlId(gap.targetId),
+              }]}
+            />
+          </RowHoverActions>
+        ) : null
+      ),
+    }] : []),
   ];
 
+  if (needsSoaSetup) {
+    return (
+      <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="Statement of Applicability needed"
+          description="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."
+          actions={(
+            <Button
+              label="Open Statement of Applicability"
+              variant="primary"
+              onClick={() => onNavigate({ section: "soa" })}
+            />
+          )}
+        />
+      </ContentStack>
+    );
+  }
+
   return (
-    <Region
-      title="ISO 27001 ISMS gaps"
-      description="Applicable Annex A controls without a linked control or defined/current evidence, untreated risks, unapproved accepted risks, and overdue treatment items."
-    >
+    <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
       <FilterBar
         label="Filter ISMS gaps"
-        count={`Showing ${filteredGaps.length} of ${gaps.length} open ${gaps.length === 1 ? "gap" : "gaps"}`}
+        count={
+          hasFilters
+            ? `${filteredGaps.length} of ${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
+            : `${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
+        }
       >
         <TextInput
           label="Search gaps"
           isLabelHidden
-          placeholder="Search code, title, or detail"
+          placeholder="Search gaps"
           type="search"
-          value={searchTerm}
-          onChange={setSearchTerm}
+          startIcon="search"
+          hasClear
+          value={searchField.draft}
+          onChange={searchField.onChange}
+          onKeyDown={searchField.onKeyDown}
         />
         <Selector
           label="Gap kind"
@@ -161,7 +259,8 @@ export default function GapsSection({
             const nextKind = value && Object.hasOwn(GAP_KIND_LABELS, value)
               ? (value as IsmsGapKind)
               : null;
-            onNavigate({ gapKind: nextKind }, true);
+            const q = searchField.takeCommittedDraft();
+            onNavigate({ gapKind: nextKind, q: q || null }, true);
           }}
         />
       </FilterBar>
@@ -184,8 +283,8 @@ export default function GapsSection({
                 label="Clear filters"
                 variant="secondary"
                 onClick={() => {
-                  setSearchTerm("");
-                  onNavigate({ gapKind: null }, true);
+                  searchField.reset("");
+                  onNavigate({ gapKind: null, q: null }, true);
                 }}
               />
             )}
@@ -199,6 +298,25 @@ export default function GapsSection({
           />
         )}
       />
-    </Region>
+
+      {linkingPolicyControlId && (
+        <LinkPolicyDrawer
+          access={access}
+          controlId={linkingPolicyControlId}
+          linkedPolicyIds={EMPTY_LINKED_POLICIES}
+          isOpen
+          onClose={() => setLinkingPolicyControlId(undefined)}
+          onLinked={(links) => {
+            setLinkingPolicyControlId(undefined);
+            toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
+            void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
+          }}
+          onScopeFailure={(failure) => {
+            setLinkingPolicyControlId(undefined);
+            if (isAuthError(failure)) onAccessChange(failure);
+          }}
+        />
+      )}
+    </ContentStack>
   );
 }

@@ -1,11 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -53,7 +51,7 @@ export interface IncidentPeekProps {
 /**
  * Heavy-record side peek over the incidents register (DESIGN.md 1.2, 1.3 & Pattern 1).
  * Uses `PeekPanel` (src/ui/overlay) with Previous/Next (`K`/`J`), `MoreMenu`, <= 5 vertical
- * facts, tab links with counts, and `Open full record` + primary action in the footer.
+ * facts, and `Open full record` + primary action in the footer.
  */
 export default function IncidentPeek({
   isOpen,
@@ -131,9 +129,6 @@ export default function IncidentPeek({
   ) : undefined;
 
   const breach = detail?.breachAssessment ?? record?.breach ?? null;
-  const detailLinksCount = detail
-    ? detail.affectedSystems.length + detail.linkedControls.length + detail.linkedRisks.length + detail.linkedDocuments.length + detail.followUpItems.length
-    : (record ? record.affectedSystemsCount + record.openFollowUpCount : 0);
 
   return (
     <PeekPanel
@@ -170,7 +165,7 @@ export default function IncidentPeek({
         {notFound ? (
           <EmptyState
             isCompact
-            headingLevel={2}
+            headingLevel={3}
             title="Incident not found"
             description="It may not exist, or it may not be shared with you."
           />
@@ -196,75 +191,33 @@ export default function IncidentPeek({
                 label: "72-hour deadline",
                 value: <BreachClockText breach={breach} />,
               }] : []),
-              {
+              ...(record.affectedSystemsCount > 0 ? [{
                 label: "Affected systems",
-                value: record.affectedSystemsCount === 0
-                  ? <Text color="secondary">Not set</Text>
-                  : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+                value: <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+              }] : []),
+              ...(isBreachKind(record.kind) && breach ? [{
+                label: "Notification decision",
+                value: <Text>
+                  {breach.restrictedFieldsRedacted
+                    ? "Redacted"
+                    : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
+                </Text>,
+              }] : []),
+              {
+                label: "Timeline",
+                value: <Text hasTabularNumbers>
+                  {record.timelineCount} {record.timelineCount === 1 ? "entry" : "entries"}
+                </Text>,
               },
             ]}
           />
         )}
       </ContentStack>
 
-      {!notFound && record && (
-        <>
-          <PeekBlock title="Description">
-            {record.description
-              ? <WrittenText as="p">{record.description}</WrittenText>
-              : <Text color="secondary">Not set</Text>}
-          </PeekBlock>
-
-          <PeekBlock title="Record sections">
-            <Rows aria-label="Incident sections">
-              <ListItem
-                label={(
-                  <InlineRow justify="between">
-                    <Link href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })} hasUnderline>
-                      Timeline
-                    </Link>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>
-                  </InlineRow>
-                )}
-              />
-              {isBreachKind(record.kind) && (
-                <ListItem
-                  label={(
-                    <InlineRow justify="between">
-                      <Link href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })} hasUnderline>
-                        Breach assessment
-                      </Link>
-                      {breach && (
-                        <Text type="supporting" color="secondary">
-                          {breach.restrictedFieldsRedacted
-                            ? "Redacted"
-                            : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
-                        </Text>
-                      )}
-                    </InlineRow>
-                  )}
-                />
-              )}
-              <ListItem
-                label={(
-                  <InlineRow justify="between">
-                    <Link href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })} hasUnderline>
-                      Details
-                    </Link>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>
-                  </InlineRow>
-                )}
-              />
-              <ListItem
-                label={(
-                  <Link href={incidentDetailHref(record.id, { tab: "activity", from: returnQuery })} hasUnderline>
-                    Activity
-                  </Link>
-                )}
-              />
-            </Rows>
-          </PeekBlock>
-        </>
+      {!notFound && record && record.description && (
+        <PeekBlock title="Description">
+          <WrittenText as="p">{record.description}</WrittenText>
+        </PeekBlock>
       )}
     </PeekPanel>
   );

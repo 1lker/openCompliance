@@ -1,9 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
+import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
-import { ContentStack, Page, PageFailure } from "./ui/layout";
+import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -11,8 +13,25 @@ import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
 import { buildEngagementsSearch, parseEngagementParams, selectionKey } from "./audit-engagements/helpers";
-import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
+import type {
+  AuditEngagement,
+  AuditEngagementsProps,
+  AuditSelection,
+  EngagementState,
+} from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
+
+const ALL_STATES_VALUE = "all";
+const STATE_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: ALL_STATES_VALUE, label: "All statuses" },
+  { value: "draft", label: "Draft" },
+  { value: "released", label: "Released" },
+  { value: "access_scheduled", label: "Access scheduled" },
+  { value: "in_review", label: "In review" },
+  { value: "reviewer_removed", label: "Reviewer removed" },
+  { value: "completed", label: "Completed" },
+  { value: "access_ended", label: "Access ended" },
+];
 
 export type { AuditEngagementsProps };
 
@@ -38,9 +57,32 @@ export default function AuditEngagements({
 
   const toast = useActionToast();
   const [creating, setCreating] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const [committedQuery, setCommittedQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState<EngagementState | "">("");
+  const [hasSeenEngagements, setHasSeenEngagements] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
   const [focusDetailOnLoad, setFocusDetailOnLoad] = useState(false);
   const [sampleFocusTarget, setSampleFocusTarget] = useState<{ engagementId: string; itemKey: string }>();
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === committedQuery) return undefined;
+    const timer = window.setTimeout(() => setCommittedQuery(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [committedQuery, searchInput]);
+
+  const listFilters = useMemo(
+    () => (committedQuery || stateFilter
+      ? {
+        ...(committedQuery ? { q: committedQuery } : {}),
+        ...(stateFilter ? { state: stateFilter } : {}),
+      }
+      : undefined),
+    [committedQuery, stateFilter],
+  );
+  const searchPending = searchInput.trim() !== committedQuery;
+  const hasActiveFilters = Boolean(committedQuery || searchInput.trim() || stateFilter);
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
@@ -59,6 +101,7 @@ export default function AuditEngagements({
     loadedAt,
     loading,
     loadingPage,
+    filtersPending,
     stale,
     unavailableForRole,
     errorMessage,
@@ -73,12 +116,21 @@ export default function AuditEngagements({
     verifyingNavigation,
     enabled: !requestedEngagementId,
     urlAfter: requestedAfter,
+    filters: access.role === "operator" ? listFilters : undefined,
     onAfterChange: handleAfterChange,
     onAccessChange,
   });
 
   useEffect(() => {
+    if (engagements.length > 0) setHasSeenEngagements(true);
+  }, [engagements.length]);
+
+  useEffect(() => {
     setCreating(false);
+    setSearchInput("");
+    setCommittedQuery("");
+    setStateFilter("");
+    setHasSeenEngagements(false);
     setSampleFocusTarget(undefined);
     focusedRecordIdRef.current = undefined;
   }, [access.memberId, access.role, access.workspaceId]);
@@ -112,24 +164,20 @@ export default function AuditEngagements({
   const handleSelectedEvidenceFocused = useCallback(() => setSampleFocusTarget(undefined), []);
 
   function selectItem(selection?: AuditSelection, focusEvidence = false) {
-    const target = buildEngagementsSearch({
-      engagementId: recordEngagementId,
-      item: selection,
-      followUpId: requestedFollowUpId,
-    });
-    const params = new URLSearchParams(target);
-    if (selection) params.set("section", "evidence");
     setSampleFocusTarget(
       focusEvidence && recordEngagementId && selection
         ? { engagementId: recordEngagementId, itemKey: selectionKey(selection) }
         : undefined,
     );
-    onNavigateSearch(`?${params.toString()}`, { settled: true });
+    onNavigateSearch(
+      buildEngagementsSearch({
+        engagementId: recordEngagementId,
+        section: "evidence",
+        item: selection,
+      }),
+      { settled: true },
+    );
   }
-
-  const reviewerDescription = access.role === "reviewer"
-    ? "Audit engagements you are invited to review."
-    : undefined;
 
   if (verifyingNavigation) {
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
@@ -140,7 +188,7 @@ export default function AuditEngagements({
       );
     }
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <EngagementsSkeleton label="Verifying workspace access" />
       </Page>
     );
@@ -148,7 +196,7 @@ export default function AuditEngagements({
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <Page type="register" description={reviewerDescription} actions={null}>
+      <Page type="register" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -181,21 +229,20 @@ export default function AuditEngagements({
         onSelectItem={selectItem}
         onSelectSample={(selection) => selectItem(selection, true)}
         onOpenFollowUp={(followUpId) => {
-          const params = new URLSearchParams(
+          onNavigateSearch(
             buildEngagementsSearch({
               engagementId: recordEngagementId,
-              item: requestedItem === "invalid" ? undefined : requestedItem,
+              section: "feedback",
               followUpId,
             }),
+            { settled: true },
           );
-          params.set("section", "feedback");
-          onNavigateSearch(`?${params.toString()}`, { settled: true });
         }}
         onCloseFollowUp={() => {
           onNavigateSearch(
             buildEngagementsSearch({
               engagementId: recordEngagementId,
-              item: requestedItem === "invalid" ? undefined : requestedItem,
+              section: "feedback",
             }),
             { replace: true, settled: true },
           );
@@ -210,7 +257,7 @@ export default function AuditEngagements({
 
   if (loading && engagements.length === 0) {
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <EngagementsSkeleton />
       </Page>
     );
@@ -218,7 +265,7 @@ export default function AuditEngagements({
 
   if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
-      <Page type="register" description={reviewerDescription}>
+      <Page type="register">
         <PageFailure
           kind="load"
           title={errorMessage}
@@ -284,7 +331,7 @@ export default function AuditEngagements({
 
   if (access.role === "reviewer" && (engagements.length > 0 || page > 1 || hasMore)) {
     return (
-      <Page type="register" description={reviewerDescription} notice={notices}>
+      <Page type="register" notice={notices}>
         <ReviewerStartList
           engagements={engagements}
           page={page}
@@ -338,7 +385,7 @@ export default function AuditEngagements({
           onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
           onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
           hasNavigation={peekIndex >= 0 && engagements.length > 1}
-          onOpenFullRecord={() => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId }))}
+          onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId, section }))}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}
         />
@@ -347,9 +394,75 @@ export default function AuditEngagements({
     </>
   );
 
+  const showFilterBar = access.role === "operator" && (hasSeenEngagements || hasActiveFilters || engagements.length > 0);
+  const filterCount = loading && engagements.length === 0
+    ? undefined
+    : engagements.length === 1
+      ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
+      : `${engagements.length}${hasMore ? "+" : ""} engagements`;
+
+  function clearFilters() {
+    setSearchInput("");
+    setCommittedQuery("");
+    setStateFilter("");
+  }
+
+  const filterBar = showFilterBar ? (
+    <FilterBar
+      label="Filter audit engagements"
+      count={filterCount}
+      endContent={hasActiveFilters ? (
+        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+      ) : undefined}
+    >
+      <TextInput
+        label="Search engagements"
+        isLabelHidden
+        placeholder="Search engagements"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        hasClear
+        value={searchInput}
+        onChange={setSearchInput}
+      />
+      <FilterSelector
+        label="Status"
+        isLabelHidden
+        value={stateFilter || ALL_STATES_VALUE}
+        defaultValue={ALL_STATES_VALUE}
+        onChange={(next) => setStateFilter(!next || next === ALL_STATES_VALUE ? "" : (next as EngagementState))}
+        options={STATE_FILTER_OPTIONS}
+      />
+    </FilterBar>
+  ) : undefined;
+
+  const filteredEmptyState = (
+    <EmptyState
+      isCompact
+      headingLevel={2}
+      title="No matching engagements"
+      description="No audit engagements match your current search or status filter."
+      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+    />
+  );
+
   return (
-    <Page type="register" description={reviewerDescription} notice={notices} overlays={overlays}>
-      {engagements.length === 0 && page === 1 && !hasMore ? emptyState : (
+    <Page
+      type="register"
+      toolbar={filterBar}
+      notice={notices}
+      overlays={overlays}
+    >
+      {engagements.length === 0 && page === 1 && !hasMore ? (
+        !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
+          <EngagementsSkeleton />
+        ) : hasActiveFilters ? (
+          filteredEmptyState
+        ) : (
+          emptyState
+        )
+      ) : (
         <EngagementList
           access={access}
           engagements={engagements}

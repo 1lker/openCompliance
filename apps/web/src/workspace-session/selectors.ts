@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import type { RetentionBlocker } from "../evidence-retention/types";
 import {
   canonicalOrLegacyViewForPath,
   hrefForViewSearch,
@@ -172,9 +173,8 @@ export function isRoleRestricted(
   if (view === "privacy") return PRIVACY_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
-  if (view === "my-work") return access.workspaceId === "demo";
-  if (access.role === "participant") return (view !== "assigned-policies" && view !== "changes") || access.workspaceId === "demo";
-  if (view === "assigned-policies") return true;
+  if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
+  if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
   // The public demo lists the connectors too, none of them enabled, so each connector's page has a way in.
@@ -294,10 +294,16 @@ export function selectWorkspaceChecks(
   requested: Check | undefined;
   selected: Check | undefined;
   selectedRetentionDueAt: string | null;
+  /** Active holders of `selected` from its detail read; absent when that read carried none. */
+  selectedBlockers: RetentionBlocker[] | undefined;
   /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
   openingId: string | null;
   /** The detail read for the check in the URL answered 404. */
   unavailable: boolean;
+  /** The detail read for the opened check failed (e.g. HTTP 500) while the Checks list itself loaded. */
+  detailFailed: boolean;
+  /** The check whose detail read failed, so the list keeps its selection while the detail pane offers Retry. */
+  failedCheckId: string | null;
 } {
   const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
   const ready = state.kind === "ready" ? state : undefined;
@@ -308,6 +314,7 @@ export function selectWorkspaceChecks(
   });
   const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
   const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
+  const detailFailed = detailRead && evidence.detailFailed === true;
   const requested = requestedId !== null && detailRead ? opened : undefined;
   // When the read of the check in the URL failed, the last detail that loaded stays beside the list.
   const readFailed = requestedId !== null && ready?.stale === true && !detailRead;
@@ -315,9 +322,22 @@ export function selectWorkspaceChecks(
   const selectedRetentionDueAt = selected
     ? (evidence?.selectedRetentionDueAt ?? checks.find((entry) => entry.id === selected.id)?.retentionDueAt ?? null)
     : null;
-  const unavailable = requestedId !== null && detailRead && opened === undefined;
+  const selectedBlockers = selected && evidence?.selected?.id === selected.id ? evidence.selectedBlockers : undefined;
+  const unavailable = requestedId !== null && detailRead && opened === undefined && !detailFailed;
   const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
-  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, selectedRetentionDueAt, openingId, unavailable };
+  const failedCheckId = detailFailed ? evidence.openedId : null;
+  return {
+    checks,
+    nextCursor: evidence?.nextCursor ?? null,
+    requested,
+    selected,
+    selectedRetentionDueAt,
+    selectedBlockers,
+    openingId,
+    unavailable,
+    detailFailed,
+    failedCheckId,
+  };
 }
 
 export function resolveConfirmedReview404(

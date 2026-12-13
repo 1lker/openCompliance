@@ -1193,6 +1193,27 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         .unwrap();
     assert_eq!(settings_res.status(), StatusCode::OK);
 
+    let update_res = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/api/trust-center/documents/{pub_id}"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "publicSummary": "Updated public summary"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(update_res.status(), StatusCode::OK);
+
     let withdraw_res = app
         .clone()
         .oneshot(
@@ -1227,11 +1248,11 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     .await
     .unwrap();
 
-    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated";
+    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated";
     let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kinds}"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let events = page["events"].as_array().unwrap();
-    assert_eq!(events.len(), 6);
+    assert_eq!(events.len(), 7);
 
     let throttle = events
         .iter()
@@ -1268,6 +1289,19 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         published_with_doc["disclosureAcknowledgement"]["classification"],
         "internal"
     );
+
+    let updated = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_updated")
+        .unwrap();
+    assert_eq!(updated["documentId"], doc_id.to_string());
+    assert_eq!(updated["documentVersion"], 1);
+    assert_eq!(updated["documentTitle"], "SOC 2 Type II Summary");
+    assert_eq!(
+        updated["trustCenterDocumentUpdate"],
+        json!({ "changedFields": ["summary"] })
+    );
+    assert!(updated.get("disclosureAcknowledgement").is_none());
 
     let withdrawn = events
         .iter()
@@ -1932,6 +1966,7 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
             ($1, 'owner', 'audit_access_extended', NULL, 'eng-search-1', $3, NULL, NULL, NULL, NULL, '2026-12-04T09:25:00Z'),
             ($1, 'reviewer', 'audit_vendor_read', NULL, 'eng-search-1', $4, NULL, NULL, NULL, NULL, '2026-12-04T09:30:00Z'),
             ($1, 'owner', 'risk_acceptance_proposed', NULL, NULL, NULL, NULL, NULL, $5, $6, '2026-12-04T09:35:00Z'),
+            ($1, 'owner', 'risk_acceptance_withdrawn', NULL, NULL, NULL, NULL, NULL, $5, $6, '2026-12-04T09:37:00Z'),
             ($1, 'owner', 'internal_audit_created', NULL, NULL, $7, NULL, NULL, NULL, NULL, '2026-12-04T09:40:00Z')",
     )
     .bind(&workspace)
@@ -2023,7 +2058,15 @@ async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
     // Risk title, latest governance title (excluding superseded rev 1), and access change reason.
     assert_eq!(
         search_kinds("q=Unpatched%20edge".to_owned()).await,
-        vec!["risk_acceptance_proposed"]
+        vec!["risk_acceptance_withdrawn", "risk_acceptance_proposed"]
+    );
+    assert_eq!(
+        search_kinds("q=Risk%20acceptance%20withdrawn".to_owned()).await,
+        vec!["risk_acceptance_withdrawn"]
+    );
+    assert_eq!(
+        search_kinds("kind=risk_acceptance_withdrawn".to_owned()).await,
+        vec!["risk_acceptance_withdrawn"]
     );
     assert_eq!(
         search_kinds("q=Clause%20Nine".to_owned()).await,
@@ -4779,4 +4822,110 @@ async fn audit_feedback_activity_names_every_target_kind_without_fallback() {
         !other_body.to_string().contains("Monthly access review"),
         "foreign workspace activity leaked primary control title: {other_body}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn email_domain_updated_is_filterable_searchable_and_exported_with_plain_label() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind)
+         VALUES ($1, 'owner', 'email_domain_added'),
+                ($1, 'owner', 'email_domain_updated'),
+                ($1, 'owner', 'email_domain_removed')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Filter by explicit ?kind=email_domain_updated.
+    let (status, by_kind) = get(
+        &app,
+        &format!("{ACTIVITY}?kind=email_domain_updated"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_kind}");
+    let events = by_kind["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{by_kind}");
+    assert_eq!(events[0]["kind"], "email_domain_updated");
+
+    // Included in ?recordType=connector alongside sibling email_domain_* events.
+    let (status, by_type) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_type}");
+    let connector_kinds: Vec<&str> = by_type["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        connector_kinds.contains(&"email_domain_updated"),
+        "missing email_domain_updated in recordType=connector: {connector_kinds:?}"
+    );
+
+    // Searchable via plain label ?q=Email%20domain%20updated.
+    let (status, by_search) = get(
+        &app,
+        &format!("{ACTIVITY}?q=Email%20domain%20updated"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_search}");
+    let matched: Vec<&str> = by_search["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(matched, vec!["email_domain_updated"]);
+
+    // CSV export carries the plain label in the action column.
+    let (status, _, bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&recordType=connector",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported_csv = String::from_utf8(bytes).unwrap();
+    let row = exported_csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect::<Vec<_>>())
+        .find(|cols| cols.get(2) == Some(&"email_domain_updated"))
+        .unwrap_or_else(|| panic!("missing email_domain_updated in CSV export: {exported_csv}"));
+    assert_eq!(row[3], "Email domain updated");
+
+    // JSON export includes the filtered event.
+    let (status, _, json_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=json&kind=email_domain_updated",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let exported_json: Value = serde_json::from_slice(&json_bytes).unwrap();
+    assert_eq!(exported_json["eventCount"], 1);
+    assert_eq!(exported_json["events"][0]["kind"], "email_domain_updated");
 }

@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,7 +8,7 @@ import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, TightStack } from "../../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, TightStack } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
@@ -33,6 +34,8 @@ export default function PublishedDocumentPeek({
   onPrevious,
   onNext,
   onClose,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   slug: string;
@@ -44,6 +47,8 @@ export default function PublishedDocumentPeek({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const active = document !== undefined || notFound
@@ -62,6 +67,8 @@ export default function PublishedDocumentPeek({
           onPrevious={onPrevious}
           onNext={onNext}
           onClose={onClose}
+          onRequestEdit={onRequestEdit}
+          onRequestNewerVersion={onRequestNewerVersion}
           onRequestWithdraw={onRequestWithdraw}
         />
       )}
@@ -79,6 +86,8 @@ function PublishedDocumentPeekBody({
   onPrevious,
   onNext,
   onClose,
+  onRequestEdit,
+  onRequestNewerVersion,
   onRequestWithdraw,
 }: {
   slug: string;
@@ -90,6 +99,8 @@ function PublishedDocumentPeekBody({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
+  onRequestEdit: (document: TrustCenterDocument) => void;
+  onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
   const activeDocument = notFound ? undefined : document;
@@ -115,6 +126,16 @@ function PublishedDocumentPeekBody({
           alignment="end"
           items={[
             {
+              label: "Edit details",
+              isDisabled: isBusy,
+              onClick: () => onRequestEdit(activeDocument),
+            },
+            {
+              label: "Publish newer version",
+              isDisabled: isBusy,
+              onClick: () => onRequestNewerVersion(activeDocument),
+            },
+            {
               label: "Withdraw document",
               variant: "destructive" as const,
               isDisabled: isBusy,
@@ -124,6 +145,13 @@ function PublishedDocumentPeekBody({
         />
       ) : undefined}
       focusKey={documentId}
+      footer={activeDocument ? (
+        <Button
+          label="Open in Evidence"
+          variant="secondary"
+          href={workspaceHref("evidence", { section: "documents", document: activeDocument.documentId })}
+        />
+      ) : undefined}
     >
       {!activeDocument ? (
         <ContentStack id={TRUST_CENTER_PEEK_ID}>
@@ -168,14 +196,24 @@ function PublishedDocumentPeekBody({
                   inline
                 />
               </MetadataListItem>
-              {!published && activeDocument.withdrawnBy && (
-                <MetadataListItem label="Withdrawn by">
-                  <Person person={activeDocument.withdrawnBy} inline />
+              {activeDocument.updatedBy && (
+                <MetadataListItem label="Updated by">
+                  <Person
+                    person={activeDocument.updatedBy}
+                    secondary={activeDocument.updatedAt ? <DateText value={activeDocument.updatedAt} withTime /> : undefined}
+                    inline
+                  />
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Fingerprint">
-                <Identifier value={activeDocument.digest} label="document fingerprint" />
-              </MetadataListItem>
+              {!published && activeDocument.withdrawnBy && (
+                <MetadataListItem label="Withdrawn by">
+                  <Person
+                    person={activeDocument.withdrawnBy}
+                    secondary={activeDocument.withdrawnAt ? <DateText value={activeDocument.withdrawnAt} withTime /> : undefined}
+                    inline
+                  />
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
           {activeDocument.publicSummary && (
@@ -183,25 +221,23 @@ function PublishedDocumentPeekBody({
               <WrittenText>{activeDocument.publicSummary}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock>
-            <InlineRow>
-              {published && (
-                <Link
-                  href={publicDocumentDownloadHref(slug, activeDocument.id)}
-                  download={activeDocument.fileName}
-                  hasUnderline
-                >
-                  Download public copy
-                </Link>
-              )}
-              <Link
-                href={workspaceHref("evidence", { section: "documents", document: activeDocument.documentId })}
-                hasUnderline
-              >
-                Open in Evidence
-              </Link>
-            </InlineRow>
+          <PeekBlock title="Details">
+            <Facts placement="peek">
+              <MetadataListItem label="Fingerprint">
+                <Identifier value={activeDocument.digest} label="document fingerprint" />
+              </MetadataListItem>
+            </Facts>
           </PeekBlock>
+          {published && (
+            <PeekBlock>
+              <Link
+                href={publicDocumentDownloadHref(slug, activeDocument.id)}
+                download={activeDocument.fileName}
+              >
+                Download public copy
+              </Link>
+            </PeekBlock>
+          )}
         </>
       )}
     </PeekPanel>

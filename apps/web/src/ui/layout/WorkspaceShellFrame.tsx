@@ -1,4 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
+import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -9,17 +10,21 @@ import {
   SideNavCollapseButton,
   SideNavHeading,
   SideNavItem,
+  SideNavRenderContext,
   SideNavSection,
   useSideNavCollapse,
   useSideNavRenderMode,
 } from "@astryxdesign/core/SideNav";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { useIsCompact } from "../breakpoints";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
+import { RailItemIcon } from "../nav-icons";
+import { RailInnerSidebarProvider, useRailInnerSidebarState } from "./RailInnerSidebarContext";
 import "../shell.css";
 
 export type ShellNavItem = {
@@ -89,30 +94,83 @@ function readRailCollapsed(): boolean {
   }
 }
 
-function useRememberedRailCollapse(active: boolean) {
-  const { isCollapsed, toggle } = useSideNavCollapse();
-  const restored = useRef(false);
-  const restoring = useRef(false);
-  useLayoutEffect(() => {
-    if (!active || restored.current) return;
-    restored.current = true;
-    if (readRailCollapsed() && !isCollapsed) {
-      restoring.current = true;
-      toggle();
-    }
-  }, [active, isCollapsed, toggle]);
-  useEffect(() => {
-    if (!active || !restored.current) return;
-    if (restoring.current) {
-      restoring.current = isCollapsed ? false : restoring.current;
-      return;
-    }
-    try {
-      window.localStorage.setItem(railCollapsedKey, String(isCollapsed));
-    } catch {
-      // Without storage the rail simply opens expanded on the next visit.
-    }
-  }, [active, isCollapsed]);
+function RailNavScope({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const compactRail = isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  return (
+    <div
+      className={className ? `workspace-rail-nav-scope ${className}` : "workspace-rail-nav-scope"}
+      data-oc-nav="rail"
+      data-rail-collapsed={compactRail ? "true" : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
+const RAIL_SKELETON_GROUPS = [
+  ["min(68%, 8rem)", "min(54%, 6.5rem)"],
+  ["min(64%, 7.5rem)", "min(48%, 5.5rem)", "min(72%, 8.5rem)", "min(78%, 9.5rem)"],
+  ["min(62%, 7rem)", "min(74%, 8.5rem)", "min(58%, 6.5rem)", "min(46%, 5rem)", "min(60%, 7rem)", "min(66%, 7.5rem)", "min(58%, 6.5rem)"],
+  ["min(56%, 6.5rem)", "min(70%, 8rem)"],
+] as const;
+
+function WorkspaceRailItemsSkeleton() {
+  const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const compactRail = isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  return (
+    <VStack
+      gap={compactRail ? 2 : 3}
+      hAlign={compactRail ? "center" : undefined}
+      className="workspace-rail-skeleton"
+      aria-hidden="true"
+    >
+      {RAIL_SKELETON_GROUPS.map((group, groupIndex) => (
+        <VStack key={groupIndex} gap={1} hAlign={compactRail ? "center" : undefined}>
+          {!compactRail && groupIndex > 0 && (
+            <Skeleton width="var(--spacing-12)" height="var(--spacing-3)" radius={1} />
+          )}
+          {group.map((width, itemIndex) => (
+            <Skeleton
+              key={itemIndex}
+              width={compactRail ? "var(--size-element-md)" : width}
+              height="var(--size-element-md)"
+              radius={1}
+            />
+          ))}
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+function WorkspaceRailDockSkeleton() {
+  const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const compactRail = isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  return (
+    <VStack
+      gap={1}
+      hAlign={compactRail ? "center" : undefined}
+      className="workspace-rail-dock-skeleton"
+      aria-hidden="true"
+    >
+      <Divider />
+      <Skeleton
+        width={compactRail ? "var(--size-element-md)" : "100%"}
+        height={compactRail ? "var(--size-element-md)" : "var(--spacing-10)"}
+        radius={compactRail ? "rounded" : 1}
+      />
+    </VStack>
+  );
 }
 
 function RailTopToggle({ onExpandActivate }: { onExpandActivate: () => void }) {
@@ -144,7 +202,6 @@ function WorkspaceRailHeader({
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const railMode = !isCompact && renderMode !== "drawer" && renderMode !== "drawer-content";
   const showInlineCollapse = railMode && !isCollapsed;
-  useRememberedRailCollapse(railMode);
 
   useEffect(() => {
     if (!showInlineCollapse || !expandFocusPendingRef.current) return;
@@ -183,7 +240,7 @@ export function SignedRailDockSlot({
   const accountMenu = renderAccountMenu({ compactRail, isInDrawer });
   return (
     <VStack
-      gap={2}
+      gap={1}
       className={compactRail ? "workspace-rail-dock workspace-rail-dock-collapsed" : "workspace-rail-dock"}
       data-in-drawer={isInDrawer ? "true" : undefined}
     >
@@ -205,7 +262,7 @@ export function PublicRailDockSlot({
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   if (isCollapsed && !isInDrawer) {
     return (
-      <VStack gap={2} className="workspace-rail-dock workspace-rail-dock-collapsed">
+      <VStack gap={1} className="workspace-rail-dock workspace-rail-dock-collapsed">
         <Divider />
         <VStack gap={1.5} hAlign="center">
           {renderAppearance({ compactRail: true })}
@@ -223,7 +280,7 @@ export function PublicRailDockSlot({
     );
   }
   return (
-    <VStack gap={2} className="workspace-rail-dock" data-in-drawer={isInDrawer ? "true" : undefined}>
+    <VStack gap={1} className="workspace-rail-dock" data-in-drawer={isInDrawer ? "true" : undefined}>
       <Divider />
       <VStack gap={0.5} className="workspace-public-dock">
         {renderAppearance({ compactRail: false })}
@@ -262,7 +319,7 @@ function readPseudoBlockSize(element: Element | null, pseudo: "::before" | "::af
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement) {
+function updateRailOverflowEdges(container: HTMLElement, scroller: HTMLElement): void {
   const hasTop = scroller.scrollTop > 1;
   const hasBottom = scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
   if (hasTop) {
@@ -295,11 +352,31 @@ function RailSelectedItemAligner({
   railFooterRef: RefObject<HTMLDivElement | null>;
 }) {
   const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const compactRail = isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  const containerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => () => {
+    const container = containerRef.current;
+    if (container) {
+      container.removeAttribute("data-oc-rail-overflow-top");
+      container.removeAttribute("data-oc-rail-overflow-bottom");
+      containerRef.current = null;
+    }
+  }, []);
 
   // Keep the selected outer rail item scrolled inside the visible middle region above Settings
-  // and the account dock, and keep scroll-edge cues in step with viewport, dock, and nav changes.
+  // and the account dock, and keep scroll-edge attributes in step with viewport, dock, and nav changes.
+  // R8: the rail scrolls cleanly with no floating overflow chip over sidebar items at any height.
   useEffect(() => {
-    if (isCompact && !mobileNavOpen) return;
+    if (isCompact && !mobileNavOpen) {
+      if (containerRef.current) {
+        containerRef.current.removeAttribute("data-oc-rail-overflow-top");
+        containerRef.current.removeAttribute("data-oc-rail-overflow-bottom");
+        containerRef.current = null;
+      }
+      return;
+    }
 
     let cancelled = false;
     let retryFrameId: number | null = null;
@@ -307,7 +384,12 @@ function RailSelectedItemAligner({
     let attachedContainer: HTMLElement | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
+    const syncEdges = (container: HTMLElement, scroller: HTMLElement) => {
+      updateRailOverflowEdges(container, scroller);
+    };
+
     const alignSelectedRailItem = (container: HTMLElement, scroller: HTMLElement) => {
+      updateRailOverflowEdges(container, scroller);
       if (selectedKey) {
         const selected = scroller.querySelector<HTMLElement>('[aria-current="page"]');
         if (selected) {
@@ -365,12 +447,12 @@ function RailSelectedItemAligner({
           }
         }
       }
-      updateRailOverflowEdges(container, scroller);
+      syncEdges(container, scroller);
     };
 
     const onScroll = () => {
       if (attachedContainer && attachedScroller) {
-        updateRailOverflowEdges(attachedContainer, attachedScroller);
+        syncEdges(attachedContainer, attachedScroller);
       }
     };
 
@@ -384,7 +466,7 @@ function RailSelectedItemAligner({
       if (cancelled) return;
       const items = railItemsRef.current;
       const container = isCompact
-        ? items?.closest<HTMLElement>(".astryx-mobile-nav-drawer") ?? null
+        ? items?.closest<HTMLElement>(".astryx-mobile-nav-drawer, .workspace-more-sheet") ?? null
         : sideNavRef.current ?? items?.closest<HTMLElement>("nav.workspace-sidebar") ?? null;
       if (!container || !container.isConnected) {
         scheduleRetry(allowRetry);
@@ -405,10 +487,27 @@ function RailSelectedItemAligner({
 
       attachedContainer = container;
       attachedScroller = scroller;
+      containerRef.current = container;
+      const readOuterHeights = () => ({
+        containerHeight: Math.round(container.getBoundingClientRect().height),
+        dockHeight: Math.round(container.querySelector<HTMLElement>(".workspace-rail-dock")?.getBoundingClientRect().height ?? 0),
+      });
+      let outerHeights = readOuterHeights();
+
       scroller.addEventListener("scroll", onScroll, { passive: true });
       if (typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver(() => {
-          if (!cancelled) alignSelectedRailItem(container, scroller);
+          if (cancelled) return;
+          const nextHeights = readOuterHeights();
+          if (
+            nextHeights.containerHeight !== outerHeights.containerHeight
+            || nextHeights.dockHeight !== outerHeights.dockHeight
+          ) {
+            outerHeights = nextHeights;
+            alignSelectedRailItem(container, scroller);
+          } else {
+            syncEdges(container, scroller);
+          }
         });
         resizeObserver.observe(scroller);
       }
@@ -421,12 +520,98 @@ function RailSelectedItemAligner({
       cancelled = true;
       window.cancelAnimationFrame(frameId);
       if (retryFrameId !== null) window.cancelAnimationFrame(retryFrameId);
-      if (attachedScroller) attachedScroller.removeEventListener("scroll", onScroll);
+      if (attachedScroller) {
+        attachedScroller.removeEventListener("scroll", onScroll);
+      }
       resizeObserver?.disconnect();
     };
-  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, sideNavRef, railItemsRef, railFooterRef]);
+  }, [selectedKey, navSignature, isCompact, mobileNavOpen, isCollapsed, compactRail, sideNavRef, railItemsRef, railFooterRef]);
 
   return null;
+}
+
+/** The rail items that stay one tap away in the bottom bar below 640 px, in bar order. */
+const TAB_BAR_KEYS: readonly string[] = ["overview", "my-work"];
+
+/**
+ * Below 640 px the rail's everyday places sit in a bottom bar, and "More" opens the whole rail in a sheet.
+ * An item is marked as current the way the rail marks it: the selected fill alone. "More" carries that fill
+ * while the current page is one the sheet holds.
+ */
+function WorkspaceTabBar({
+  items,
+  isMoreSelected,
+  isMoreOpen,
+  moreButtonRef,
+  onOpenMore,
+  onNavigate,
+}: {
+  items: readonly ShellNavItem[];
+  isMoreSelected: boolean;
+  isMoreOpen: boolean;
+  moreButtonRef: RefObject<HTMLButtonElement | null>;
+  onOpenMore: () => void;
+  onNavigate?: (event: MouseEvent) => void;
+}) {
+  return (
+    <nav aria-label="Primary navigation" className="workspace-tab-bar" data-oc-nav="rail">
+      {items.map((item) => (
+        <a
+          key={item.key}
+          href={item.href}
+          className="workspace-tab-bar-item"
+          aria-current={item.isSelected ? "page" : undefined}
+          onClick={onNavigate}
+        >
+          <RailItemIcon icon={item.icon} isSelected={item.isSelected} />
+          <Text as="span">{item.label}</Text>
+        </a>
+      ))}
+      <button
+        ref={moreButtonRef}
+        type="button"
+        className="workspace-tab-bar-item"
+        aria-haspopup="dialog"
+        aria-expanded={isMoreOpen}
+        data-selected={isMoreSelected ? "true" : undefined}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          onOpenMore();
+        }}
+      >
+        <RailItemIcon icon="menu" isSelected={isMoreSelected} />
+        <Text as="span">More</Text>
+      </button>
+    </nav>
+  );
+}
+
+/** The whole rail (every item, Settings and the account row) in a bottom sheet, as the drawer holds it from 640 px. */
+function WorkspaceMoreSheet({
+  isOpen,
+  onOpenChange,
+  finalFocusRef,
+  children,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  finalFocusRef: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      finalFocusRef={finalFocusRef}
+      label="Navigation"
+      padding={0}
+      height="tall"
+    >
+      <nav aria-label="Navigation" className="workspace-more-sheet">
+        <SideNavRenderContext value="drawer-content">{children}</SideNavRenderContext>
+      </nav>
+    </BottomSheet>
+  );
 }
 
 /**
@@ -440,6 +625,8 @@ export function WorkspaceShellFrame({
   navGroups,
   pinnedFooterNav,
   footer,
+  railPending = false,
+  expectInnerSidebar = false,
   onNavigate,
   overlays,
   children,
@@ -449,17 +636,53 @@ export function WorkspaceShellFrame({
   navGroups: readonly ShellNavGroup[];
   pinnedFooterNav?: ShellNavItem;
   footer: ReactNode;
+  /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
+  railPending?: boolean;
+  /** True when the active desktop route hosts an inner sidebar, so SideNav mounts collapsed on render 1. */
+  expectInnerSidebar?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   overlays?: ReactNode;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
+  const isNarrow = useIsNarrow();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { reportedShown, reportedHidden, controller: innerSidebarController } = useRailInnerSidebarState();
+  const hasInnerSidebar = reportedShown || (!reportedHidden && !isCompact && expectInnerSidebar);
+  const [userCollapsed, setUserCollapsed] = useState<boolean>(() => readRailCollapsed());
+  const [innerSidebarExpanded, setInnerSidebarExpanded] = useState(false);
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const sideNavRef = useRef<HTMLElement>(null);
   const railItemsRef = useRef<HTMLDivElement>(null);
   const railFooterRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNarrow) setMoreOpen(false);
+  }, [isNarrow]);
+
+  useLayoutEffect(() => {
+    if (!hasInnerSidebar) {
+      setInnerSidebarExpanded(false);
+    }
+  }, [hasInnerSidebar]);
+
+  const isRailCollapsed = hasInnerSidebar ? !innerSidebarExpanded : userCollapsed;
+
+  const handleRailCollapsedChange = useCallback((nextCollapsed: boolean) => {
+    if (hasInnerSidebar) {
+      setInnerSidebarExpanded(!nextCollapsed);
+      return;
+    }
+    setUserCollapsed(nextCollapsed);
+    try {
+      window.localStorage.setItem(railCollapsedKey, String(nextCollapsed));
+    } catch {
+      // Without storage the rail simply opens expanded on the next visit.
+    }
+  }, [hasInnerSidebar]);
 
   const selectedKey =
     pinnedFooterNav?.isSelected
@@ -472,6 +695,10 @@ export function WorkspaceShellFrame({
     ...navGroups.flatMap((group) => group.items.map((item) => item.key)),
     pinnedFooterNav?.key ?? "",
   ].join(",");
+
+  const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
+  const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
+  const isMoreSelected = selectedKey !== undefined && !tabBarItems.some((item) => item.key === selectedKey);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     setMobileNavOpen(open);
@@ -488,15 +715,17 @@ export function WorkspaceShellFrame({
       ref={sideNavRef}
       aria-label="Workspace navigation"
       className="workspace-sidebar"
-      collapsible={!isCompact ? { hasButton: false } : false}
+      // Controlled collapse combines the member's remembered preference with inner-sidebar auto-collapse:
+      // whenever a desktop inner sidebar shows, the rail collapses to icons while the toggle still expands it.
+      collapsible={!isCompact ? { hasButton: false, isCollapsed: isRailCollapsed, onCollapsedChange: handleRailCollapsedChange } : false}
       header={(
-        <div className="workspace-rail-nav-scope" data-oc-nav="rail">
+        <RailNavScope>
           <WorkspaceRailHeader
             isCompact={isCompact}
             headingHref={headingHref}
             expandFocusPendingRef={expandFocusPendingRef}
           />
-        </div>
+        </RailNavScope>
       )}
       topContent={!isCompact ? (
         <RailTopToggle
@@ -509,74 +738,88 @@ export function WorkspaceShellFrame({
         <div
           ref={railFooterRef}
           className="workspace-rail-footer"
-          data-has-pinned-nav={pinnedFooterNav ? "true" : undefined}
+          data-has-pinned-nav={!railPending && pinnedFooterNav ? "true" : undefined}
         >
-          <RailSelectedItemAligner
-            selectedKey={selectedKey}
-            navSignature={navSignature}
-            isCompact={isCompact}
-            mobileNavOpen={mobileNavOpen}
-            sideNavRef={sideNavRef}
-            railItemsRef={railItemsRef}
-            railFooterRef={railFooterRef}
-          />
-          {pinnedFooterNav && (
-            <div className="workspace-rail-nav-scope" data-oc-nav="rail">
-              <SideNavSection title="Workspace settings" isHeaderHidden>
-                <SideNavItem
-                  key={pinnedFooterNav.key}
-                  label={pinnedFooterNav.label}
-                  href={pinnedFooterNav.href}
-                  icon={pinnedFooterNav.icon}
-                  isSelected={pinnedFooterNav.isSelected}
-                  className="workspace-sidebar-link"
-                  onClick={onNavigate}
-                />
-              </SideNavSection>
-            </div>
+          {!railPending && (
+            <RailSelectedItemAligner
+              selectedKey={selectedKey}
+              navSignature={navSignature}
+              isCompact={isCompact}
+              mobileNavOpen={isNarrow ? moreOpen : mobileNavOpen}
+              sideNavRef={sideNavRef}
+              railItemsRef={railItemsRef}
+              railFooterRef={railFooterRef}
+            />
           )}
-          {footer}
+          {railPending ? (
+            <WorkspaceRailDockSkeleton />
+          ) : (
+            <>
+              {pinnedFooterNav && (
+                <RailNavScope>
+                  <SideNavSection title="Workspace settings" isHeaderHidden className="workspace-sidebar-pinned-section">
+                    <SideNavItem
+                      key={pinnedFooterNav.key}
+                      label={pinnedFooterNav.label}
+                      href={pinnedFooterNav.href}
+                      icon={<RailItemIcon icon={pinnedFooterNav.icon} isSelected={pinnedFooterNav.isSelected} />}
+                      isSelected={pinnedFooterNav.isSelected}
+                      className="workspace-sidebar-link"
+                      onClick={onNavigate}
+                    />
+                  </SideNavSection>
+                </RailNavScope>
+              )}
+              {footer}
+            </>
+          )}
         </div>
       )}
     >
-      <div ref={railItemsRef} className="workspace-rail-nav-scope workspace-rail-items" data-oc-nav="rail">
-        {publicLinks?.map((link) => (
-          <SideNavItem
-            key={link.href}
-            label={link.label}
-            href={link.href}
-            icon={link.icon}
-            isSelected={link.isSelected}
-            className="workspace-sidebar-link"
-            onClick={onNavigate}
-          />
-        ))}
-        {navGroups.map((group, index) => (
-          <SideNavSection
-            key={group.id}
-            title={group.title}
-            isHeaderHidden={group.isHeaderHidden}
-            className={
-              group.isHeaderHidden
-                ? undefined
-                : index === 0
-                  ? "workspace-sidebar-section"
-                  : "workspace-sidebar-section workspace-sidebar-section-grouped"
-            }
-          >
-            {group.items.map((item) => (
+      <div ref={railItemsRef} className="workspace-rail-items">
+        {railPending ? (
+          <WorkspaceRailItemsSkeleton />
+        ) : (
+          <RailNavScope>
+            {publicLinks?.map((link) => (
               <SideNavItem
-                key={item.key}
-                label={item.label}
-                href={item.href}
-                icon={item.icon}
-                isSelected={item.isSelected}
+                key={link.href}
+                label={link.label}
+                href={link.href}
+                icon={<RailItemIcon icon={link.icon} isSelected={link.isSelected} />}
+                isSelected={link.isSelected}
                 className="workspace-sidebar-link"
                 onClick={onNavigate}
               />
             ))}
-          </SideNavSection>
-        ))}
+            {navGroups.map((group, index) => (
+              <SideNavSection
+                key={group.id}
+                title={group.title}
+                isHeaderHidden={group.isHeaderHidden}
+                className={
+                  group.isHeaderHidden
+                    ? "workspace-sidebar-section"
+                    : index === 0
+                      ? "workspace-sidebar-section"
+                      : "workspace-sidebar-section workspace-sidebar-section-grouped"
+                }
+              >
+                {group.items.map((item) => (
+                  <SideNavItem
+                    key={item.key}
+                    label={item.label}
+                    href={item.href}
+                    icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
+                    isSelected={item.isSelected}
+                    className="workspace-sidebar-link"
+                    onClick={onNavigate}
+                  />
+                ))}
+              </SideNavSection>
+            ))}
+          </RailNavScope>
+        )}
       </div>
     </SideNav>
   );
@@ -592,7 +835,7 @@ export function WorkspaceShellFrame({
           </Text>
         </HStack>
       )}
-      endContent={(
+      endContent={isNarrow ? undefined : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
           <Tooltip content="Open navigation" placement="below">
             <MobileNavToggle
@@ -613,11 +856,34 @@ export function WorkspaceShellFrame({
       height="fill"
       variant="elevated"
       contentPadding={0}
-      mobileNav={{ breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
+      data-oc-tab-bar={isNarrow ? "true" : undefined}
+      mobileNav={isNarrow ? {
+        breakpoint: "lg",
+        hasToggle: false,
+        isOpen: moreOpen,
+        onOpenChange: setMoreOpen,
+        content: (
+          <>
+            <WorkspaceTabBar
+              items={tabBarItems}
+              isMoreSelected={isMoreSelected}
+              isMoreOpen={moreOpen}
+              moreButtonRef={moreButtonRef}
+              onOpenMore={() => setMoreOpen(true)}
+              onNavigate={onNavigate}
+            />
+            <WorkspaceMoreSheet isOpen={moreOpen} onOpenChange={setMoreOpen} finalFocusRef={moreButtonRef}>
+              {sideNav}
+            </WorkspaceMoreSheet>
+          </>
+        ),
+      } : { breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
       sideNav={sideNav}
       topNav={compactTopNav}
     >
-      {children}
+      <RailInnerSidebarProvider controller={innerSidebarController}>
+        {children}
+      </RailInnerSidebarProvider>
       {overlays}
     </AppShell>
   );

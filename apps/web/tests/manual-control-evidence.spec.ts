@@ -67,11 +67,26 @@ async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess = () =
   });
 }
 
+async function openControlEvidence(page: Page) {
+  await page.goto(`/controls/${control.id}`);
+  const items = page.getByRole("region", { name: "Evidence items", exact: true });
+  await expect(items).toBeVisible();
+  return items;
+}
+
 async function openManualEvidence(page: Page) {
   await page.goto(`/controls/${control.id}`);
   const section = page.getByRole("region", { name: "Manual evidence", exact: true });
   await expect(section).toBeVisible();
   return section;
+}
+
+async function openRecordManualDrawer(page: Page) {
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+  await expect(form).toBeVisible();
+  return form;
 }
 
 function recorded(input: RecordEvidence) {
@@ -90,9 +105,7 @@ function recorded(input: RecordEvidence) {
 }
 
 async function fillForm(page: Page, reference = metadata.documentReference) {
-  await page.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
-  await expect(form).toBeVisible();
+  const form = await openRecordManualDrawer(page);
   await form.getByLabel("Evidence title").fill(metadata.title);
   await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
   await form.getByLabel("Document reference").fill(reference);
@@ -122,9 +135,9 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
     return route.fulfill({ json: { access: operator, evidence: saved ? [saved] : [], nextBefore: saved ? "31" : null } });
   });
 
-  const section = await openManualEvidence(page);
-  await expect(section.getByText("No manual evidence has been recorded.")).toBeVisible();
-  const form = await fillForm(page, "https://example.com/private.pdf");
+  await openControlEvidence(page);
+  await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toHaveCount(0);
+  const form = await fillForm(page, "   ");
   const submit = form.getByRole("button", { name: "Save manual evidence" });
   await submit.click();
   await expect(fieldError(form, "Enter a document reference")).toBeVisible();
@@ -132,7 +145,8 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   // The date input keeps an empty live region of its own; no alert says anything.
   await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
-  await form.getByLabel("Document reference").fill(metadata.documentReference);
+  const urlReference = "https://sharepoint.example.com/Shared Documents/SOC 2/access review.pdf";
+  await form.getByLabel("Document reference").fill(urlReference);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not record manual evidence." })).toBeVisible();
   await form.getByLabel("File checksum").fill(metadata.documentDigest.toUpperCase());
@@ -140,38 +154,36 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(writes[0]).toEqual({
-    ...metadata, workspaceId: operator.workspaceId, memberId: operator.memberId,
+    ...metadata, documentReference: urlReference, workspaceId: operator.workspaceId, memberId: operator.memberId,
     expectedRevision: 2, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
   });
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
 
+  const section = page.getByRole("region", { name: "Manual evidence", exact: true });
   const record = section.getByRole("listitem").filter({ hasText: metadata.title });
-  await expect(record.getByText("Control revision 2")).toBeVisible();
-  await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
-  await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
-  await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
   await expect(record).toContainText("Priya Shah");
-  await expect(record).toContainText("Submitted by");
   await expect(record).not.toContainText(operator.memberId);
+  await expect(record).not.toContainText("sha256:");
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
-  await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
   await expect(record.getByRole("link")).toHaveCount(0);
   await expect(record.getByText("Passed", { exact: true })).toHaveCount(0);
+  await record.getByRole("button", { name: new RegExp(metadata.title) }).click();
+  const detailDrawer = page.getByRole("dialog", { name: metadata.title });
+  await expect(detailDrawer.getByText("Revision 2")).toBeVisible();
+  await expect(detailDrawer.getByText(urlReference, { exact: true })).toBeVisible();
+  await expect(detailDrawer.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
+  await expect(detailDrawer.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
+  await detailDrawer.getByRole("button", { name: "Close" }).click();
   await section.getByRole("button", { name: "Load older manual evidence" }).click();
-  await expect(section.getByRole("listitem").filter({ hasText: historical.title }).getByText("Control revision 1")).toBeVisible();
+  await expect(section.getByRole("listitem").filter({ hasText: historical.title })).toBeVisible();
   await expect(record).toBeVisible();
 });
 
 test("closing the manual evidence FormDrawer asks to discard only after editing", async ({ page }) => {
   await mockWorkspace(page);
-  const section = await openManualEvidence(page);
-  const openDrawer = async () => {
-    await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-    const drawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
-    await expect(drawer).toBeVisible();
-    return drawer;
-  };
+  await openControlEvidence(page);
+  const openDrawer = () => openRecordManualDrawer(page);
   await expectUntouchedClosesAtOnce(page, openDrawer);
   await expectChangedAsksFirst(
     page,
@@ -202,10 +214,11 @@ test("requires an explicit reload and fresh entry when the control revision chan
     return route.fulfill({ status: 201, json: { access: operator, evidence: saved } });
   });
 
-  const section = await openManualEvidence(page);
+  await openControlEvidence(page);
   const initialRevisionReads = revisionReads;
   let form = await fillForm(page);
   await form.getByRole("button", { name: "Save manual evidence" }).click();
+  const section = page.getByRole("region", { name: "Manual evidence", exact: true });
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
@@ -217,8 +230,7 @@ test("requires an explicit reload and fresh entry when the control revision chan
   expect(revisionReads).toBe(initialRevisionReads + 1);
   expect(writes).toHaveLength(1);
 
-  await section.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-  form = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+  form = await openRecordManualDrawer(page);
   await expect(form.getByLabel("Evidence title")).toHaveValue("");
   await expect(form.getByLabel("Document reference")).toHaveValue("");
   await form.getByLabel("Evidence title").fill(metadata.title);
@@ -226,7 +238,7 @@ test("requires an explicit reload and fresh entry when the control revision chan
   await form.getByLabel("Document reference").fill(metadata.documentReference);
   await form.getByLabel("File checksum").fill(metadata.documentDigest);
   await form.getByRole("button", { name: "Save manual evidence" }).click();
-  await expect(section.getByRole("listitem").filter({ hasText: metadata.title }).getByText("Control revision 3")).toBeVisible();
+  await expect(section.getByRole("listitem").filter({ hasText: metadata.title })).toBeVisible();
   expect(writes.map(({ expectedRevision }) => expectedRevision)).toEqual([2, 3]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
 });
@@ -246,7 +258,7 @@ test("discards a held write on control switch and makes no manual evidence reque
   });
 
   try {
-    await openManualEvidence(page);
+    await openControlEvidence(page);
     const form = await fillForm(page);
     const started = page.waitForRequest((request) => request.method() === "POST" && manualPath.test(request.url()));
     await form.getByRole("button", { name: "Save manual evidence" }).click();
@@ -320,7 +332,69 @@ test("an accepted upload reads as its file with a download; a reference reads as
   await expect(reference.locator(referenceOnly, { hasText: "Reference only, no stored file" })).toBeVisible();
   // A record whose response sent no person for its submitter reads "Unknown member", never the member ID.
   await expect(reference).toContainText("Unknown member");
-  await expect(reference).toContainText("Submitted by");
   await expect(reference).not.toContainText(operator.memberId);
   await expect(reference.getByRole("link")).toHaveCount(0);
+});
+
+test("records manual evidence with an omitted checksum, rejects malformed checksums, omits the checksum row, and decodes U+FEFF references", async ({ page }) => {
+  await mockWorkspace(page);
+  const bomRef = "\uFEFFhttps://drive.example.com/Shared Drive/bom.pdf";
+  const existingWithBom = {
+    ...recorded({
+      title: "Existing BOM reference",
+      evidenceOn: "2026-11-28",
+      documentReference: bomRef,
+      documentDigest: null,
+      workspaceId: operator.workspaceId,
+      memberId: operator.memberId,
+      requestId: "bom-ref",
+      expectedRevision: 2,
+    }),
+    id: "30",
+    document: null,
+  };
+  let saved: ReturnType<typeof recorded> | undefined;
+  const writes: RecordEvidence[] = [];
+  await page.route(manualPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: RecordEvidence = route.request().postDataJSON();
+      writes.push(body);
+      saved = recorded(body);
+      return route.fulfill({ status: 201, json: { access: operator, evidence: { ...saved, document: null } } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        evidence: saved ? [{ ...saved, document: null }, existingWithBom] : [existingWithBom],
+        nextBefore: null,
+      },
+    });
+  });
+
+  const section = await openManualEvidence(page);
+  // Existing record with U+FEFF decodes cleanly via trimProgramText and hides SHA-256 when documentDigest is null.
+  const bomRow = section.getByRole("listitem").filter({ hasText: "Existing BOM reference" });
+  await expect(bomRow).toBeVisible();
+  await expect(bomRow.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
+  await expect(bomRow.getByText("SHA-256", { exact: true })).toHaveCount(0);
+
+  const form = await openRecordManualDrawer(page);
+  await form.getByLabel("Evidence title").fill("Cloud access sheet");
+  await form.getByLabel("Evidence date").fill("2026-11-30");
+  await form.getByLabel("Document reference").fill("https://drive.example.com/Shared Drive/access sheet.pdf");
+  await form.getByLabel(/File checksum/).fill("not-valid-hex");
+  await form.getByRole("button", { name: "Save manual evidence" }).click();
+  await expect(fieldError(form, "Enter 64 hexadecimal characters")).toBeVisible();
+  expect(writes).toHaveLength(0);
+
+  await form.getByLabel(/File checksum/).fill("");
+  await form.getByRole("button", { name: "Save manual evidence" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(notifications(page).getByText("Manual evidence recorded.")).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.documentDigest).toBeNull();
+  const savedRow = section.getByRole("listitem").filter({ hasText: "Cloud access sheet" });
+  await expect(savedRow).toBeVisible();
+  await expect(savedRow.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
+  await expect(savedRow.getByText("SHA-256", { exact: true })).toHaveCount(0);
 });

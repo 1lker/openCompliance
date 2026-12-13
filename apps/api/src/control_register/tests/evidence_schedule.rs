@@ -3,7 +3,7 @@ use std::time::Duration;
 use chrono::{Days, Months};
 
 use super::*;
-use crate::control_register::evidence_schedule::job;
+use crate::control_register::{PAGE_SIZE, evidence_schedule::job};
 
 const READINESS: &str = "/api/workspace/readiness/control-evidence";
 /// How long a job run is given to finish while another transaction holds the control it works on.
@@ -555,7 +555,7 @@ async fn one_time_design_evidence_stays_current_until_the_revision_changes() {
         Some(&fixture.operator),
         Some(json!({
             "workspaceId":fixture.workspace,"memberId":"operator","requestId":"design-2","expectedRevision":1,
-            "title":"design","objective":"Review who can reach production","scope":"Payments platform",
+            "title":"design","objective":"Review who can reach production","scope":"Payments platform v2",
             "ownerMemberId":"owner","applicability":"applicable","nextReviewOn":"2028-01-01",
             "evidenceCadence":"one_time_design"
         })),
@@ -1270,6 +1270,126 @@ async fn a_stale_control_is_not_counted_as_evidenced_in_readiness_or_needs_atten
     let gaps = &attention["groups"]["scopeEvidenceGaps"];
     assert_eq!(gaps["total"], 1, "{gaps}");
     assert_eq!(gaps["rows"][0]["id"], stale.to_string());
+}
+
+/// Every control of the register under `filters`, newest first, following the page cursor, as
+/// its ID and the evidence state its row shows; each page but the last is full.
+async fn evidence_states(app: &Router, cookie: &str, filters: &str) -> Vec<(i64, String)> {
+    let mut rows = Vec::new();
+    let mut before = String::new();
+    loop {
+        let path = format!("{CONTROLS}?{filters}{before}");
+        let (status, page) = call(app, &path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {page}");
+        let controls = page["controls"].as_array().unwrap();
+        rows.extend(controls.iter().map(|control| {
+            (
+                control["id"].as_str().unwrap().parse().unwrap(),
+                control["freshness"]["state"].as_str().unwrap().to_owned(),
+            )
+        }));
+        assert_eq!(page["hasMore"], page["nextBefore"].is_string(), "{path}");
+        match page["nextBefore"].as_str() {
+            Some(next) => {
+                assert_eq!(controls.len(), PAGE_SIZE, "{path}");
+                before = format!("&before={next}");
+            }
+            None => return rows,
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_register_filters_by_the_evidence_state_its_rows_show_across_pages() {
+    let fixture = fixture().await;
+    let current = fixture
+        .control("current", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    fixture.evidence(current, fixture.today, None).await;
+    let stale = fixture
+        .control("stale", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    fixture
+        .evidence(stale, previous(fixture.today, 2), None)
+        .await;
+    // Last month is covered and this month's grace window, set by revision 2, is open.
+    let due_soon = fixture
+        .control("due-soon", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    fixture
+        .revise_on(due_soon, 2, Some("monthly"), fixture.today)
+        .await;
+    fixture.open_grace(due_soon, 2).await;
+    let this_month = fixture.period("monthly", fixture.today).await;
+    fixture
+        .record_on(due_soon, 2, previous(this_month.0, 1), None)
+        .await;
+    // Its evidence is on revision 1, so the current revision has none.
+    let revised = fixture
+        .control("revised", "one_time_design", None, None, None)
+        .await;
+    fixture.evidence(revised, fixture.today, None).await;
+    fixture.revise_on(revised, 2, None, fixture.today).await;
+    // More than a page of newer controls stands before every one of them.
+    sqlx::query(
+        "INSERT INTO program_controls
+             (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+              created_by_member_id,request_id)
+         SELECT $1, 'Newer ' || n, 'Objective', 'Scope',
+                CASE WHEN n % 2 = 0 THEN 'deputy' ELSE 'owner' END,
+                'applicable', '2028-01-01', 'operator', 'newer-' || n
+         FROM generate_series(1, $2) n",
+    )
+    .bind(&fixture.workspace)
+    .bind(i32::try_from(PAGE_SIZE).unwrap() + 5)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    let shown = evidence_states(&fixture.app, &fixture.operator, "").await;
+    assert_eq!(shown.len(), PAGE_SIZE + 9);
+    let state_of = |id: i64| {
+        let position = shown.iter().position(|row| row.0 == id).unwrap();
+        assert!(position >= PAGE_SIZE, "{id} is past the first page");
+        shown[position].1.as_str()
+    };
+    assert_eq!(state_of(current), "current");
+    assert_eq!(state_of(stale), "stale");
+    assert_eq!(state_of(due_soon), "due_soon");
+    assert_eq!(state_of(revised), "never_provided");
+
+    // Each filter finds exactly the controls whose rows show that state, in the same order.
+    for state in ["current", "due_soon", "stale", "never_provided"] {
+        let expected: Vec<_> = shown.iter().filter(|row| row.1 == state).cloned().collect();
+        let filter = format!("freshness={state}");
+        let found = evidence_states(&fixture.app, &fixture.operator, &filter).await;
+        assert_eq!(found, expected, "{state}");
+        let foreign = evidence_states(&fixture.app, &fixture.foreign, &filter).await;
+        assert!(foreign.is_empty(), "{state}: {foreign:?}");
+    }
+
+    // Numbered pages are cut after the filter too, and it narrows along with the others.
+    let path = format!("{CONTROLS}?freshness=never_provided&sort=title_asc&page=2");
+    let (status, page) = call(&fixture.app, &path, Some(&fixture.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["controls"].as_array().unwrap().len(), 6);
+    assert_eq!(page["hasMore"], false);
+    let deputy = "freshness=never_provided&owner=deputy";
+    let deputys = evidence_states(&fixture.app, &fixture.operator, deputy).await;
+    assert_eq!(deputys.len(), (PAGE_SIZE + 5) / 2);
+    let none = "freshness=stale&owner=deputy";
+    let none = evidence_states(&fixture.app, &fixture.operator, none).await;
+    assert!(none.is_empty(), "{none:?}");
+
+    for refused in ["not_required", "Stale", ""] {
+        let path = format!("{CONTROLS}?freshness={refused}");
+        assert_eq!(
+            call(&fixture.app, &path, Some(&fixture.operator), None).await,
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "{refused}"
+        );
+    }
 }
 
 #[tokio::test]

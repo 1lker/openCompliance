@@ -1,8 +1,9 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
-import { sameAccess } from "../shared/access";
+import { sameAccess, sameMember } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { deferFormAuthFailure, deferFormSessionChange, releaseDeferredFormSignIns } from "../ui/overlay/formAuthGuard";
 import { readEvidence } from "./readEvidence";
 import { accessFailure, isRoleRestricted } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
@@ -183,6 +184,7 @@ export function useDataViewLifecycle({
         setSessionResolved(true);
         setState(failure);
       } else {
+        if (!accessRef.current && confirmed) setAccess(confirmed);
         setSessionResolved(true);
         setState((current) => {
           const sameViewReady =
@@ -210,10 +212,8 @@ export function useDataViewLifecycle({
         }
         if (isSuperseded()) return;
         admittedForLoad = admitted;
-        if (admitted && (
-          landAfterSignIn(admitted, attempt)
-          || isRoleRestricted(admitted, targetView)
-        )) {
+        const landed = admitted ? landAfterSignIn(admitted, attempt) : false;
+        if (admitted && (landed || isRoleRestricted(admitted, targetView))) {
           settleInFlight();
           if (!known || !sameAccess(known, admitted)) {
             resetScopeWatermarks();
@@ -222,7 +222,7 @@ export function useDataViewLifecycle({
           }
           setSessionResolved(true);
           setVerifiedNavRevision((current) => Math.max(current, startedNav));
-          setState({ kind: "session_ready", loadedAt: new Date().toISOString() });
+          setState(landed ? { kind: "loading" } : { kind: "session_ready", loadedAt: new Date().toISOString() });
           return;
         }
       }
@@ -327,6 +327,7 @@ export function useDataViewLifecycle({
       (next, sessionSeq) => {
         const participantSwitch = next.role === "participant" && access?.role !== "participant";
         if (revision !== scopeRevision.current || sessionSeq < (participantSwitch ? latestSession200SeqRef.current : confirmedDataSeq.current)) return;
+        releaseDeferredFormSignIns(sessionSeq);
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
           setSessionResolved(true);
@@ -336,13 +337,22 @@ export function useDataViewLifecycle({
           if (sessionGateActiveRef.current) supersedePreSessionDataFetch();
           return;
         }
-        const applySwitch = () => {
+        const switchSession = () => {
           resetScopeWatermarks();
           clearReviewScope();
           setAccess(next);
           setSessionResolved(true);
           setState({ kind: "loading" });
           setAttempt((value) => value + 1);
+        };
+        // The same member's new role or scope waits for a drawer that holds typed input to close.
+        const applySwitch = () => {
+          if (access && sameMember(access, next) && deferFormSessionChange(() => {
+            if (revision === scopeRevision.current) switchSession();
+          })) {
+            return;
+          }
+          switchSession();
         };
         if (!participantSwitch && inFlightDataSeq.current > sessionSeq) {
           if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
@@ -372,7 +382,19 @@ export function useDataViewLifecycle({
               discardScope({ kind: "loading" });
               setAttempt((value) => value + 1);
             }
-            : () => discardScope(accessFailure(error));
+            : () => {
+              const failure = accessFailure(error);
+              // A sign-out found here waits only for a drawer saving, or holding a save refused because the session ended.
+              if (error.status === 401 && deferFormAuthFailure(401, {
+                onDismiss: () => {
+                  if (revision === scopeRevision.current) discardScope(failure);
+                },
+                signInSince: sessionSeq,
+              })) {
+                return;
+              }
+              discardScope(failure);
+            };
           if (inFlightDataSeq.current > sessionSeq) {
             if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
               pendingSessionDenialRef.current = { seq: sessionSeq, apply: applyDenial };

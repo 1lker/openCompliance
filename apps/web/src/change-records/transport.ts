@@ -66,6 +66,7 @@ const VALID_HISTORY_ACTIONS = new Set<string>([
   "implemented",
   "implemented_without_approval",
   "closed",
+  "closed_without_approval",
   "imported",
   "api_recorded",
 ]);

@@ -124,10 +124,10 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   expect(initial.get("owner")).toBeNull();
   expect(initial.get("before")).toBeNull();
 
-  const tablist = page.getByRole("tablist", { name: "Vendor lists" });
-  await expect(tablist.getByRole("tab", { name: "All vendors", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(tablist.getByRole("tab", { name: "Subprocessors", exact: true })).toHaveAttribute("aria-selected", "false");
-  await expect(page.getByText("4 of 4 vendors", { exact: false })).toBeVisible();
+  const lists = page.getByRole("navigation", { name: "Vendor lists" });
+  await expect(lists.getByRole("link", { name: "All vendors", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(lists.getByRole("link", { name: "Subprocessors", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("4 vendors", { exact: true })).toBeVisible();
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Proposed", exact: true }).click();
@@ -136,7 +136,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=proposed(%2C|,)ended/);
   await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(page.getByText("2 of 2 vendors", { exact: false })).toBeVisible();
+  await expect(page.getByText("2 vendors", { exact: true })).toBeVisible();
 
   await page.getByRole("combobox", { name: "Owner" }).click();
   await page.getByRole("option", { name: "Omar Haddad", exact: true }).click();
@@ -144,7 +144,7 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   await expect(page).toHaveURL(/owner=omar/);
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("link", { name: "Legacy Fax" })).toBeVisible();
-  await expect(page.getByText("1 of 1 vendors", { exact: false })).toBeVisible();
+  await expect(page.getByText("1 vendor", { exact: true })).toBeVisible();
 
   // Reloading keeps every facet from the URL and re-reads the filtered list.
   await page.reload();
@@ -189,9 +189,6 @@ test("vendor title links open a side peek with Open full record, survive reload,
   const peek = page.getByRole("dialog", { name: "Courier Mail" });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
-  await expect(peek.getByRole("link", { name: /Reviews/ })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12");
-  await expect(peek.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=details");
-  await expect(peek.getByRole("link", { name: /History/ })).toHaveAttribute("href", "/vendors?status=proposed&vendor=12&tab=history");
 
   // Browser Back with a peek open closes the peek to the filtered list.
   await page.goBack();
@@ -350,9 +347,11 @@ test("keeps one page heading and waits for session verification before fetching 
   await expect(searchbox).toHaveValue("Ledger");
   await expect(searchbox).toBeFocused();
   await expect(page).toHaveURL(/q=Ledger/);
-  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
-  await page.getByRole("tab", { name: "All vendors", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "All vendors", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   await searchbox.fill("");
   await expect(payrollLink).toBeVisible();
   expect(completedSessions).toBe(sessionsBeforeFilters);
@@ -362,7 +361,8 @@ test("keeps one page heading and waits for session verification before fetching 
   await payrollLink.click();
   const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+  await expect(peek.getByRole("term").filter({ hasText: /^Reviews$/ })).toBeVisible();
+  await expect(peek.getByRole("button", { name: "More actions for Ledger Payroll" })).toBeVisible();
   await expect.poll(() => completedSessions).toBeGreaterThan(sessionsBeforePeek);
 
   const detailBeforeOpen = detailRequests;
@@ -479,9 +479,6 @@ test("opening a listed vendor whose detail returns 404 shows Vendor not found wi
   await expect(peek.getByRole("heading", { name: "Vendor not found" })).toBeVisible();
   await expect(peek.getByRole("term")).toHaveCount(0);
   await expect(peek.getByText(payroll.service)).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: /Reviews/ })).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: "Details" })).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: /History/ })).toHaveCount(0);
   await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Record review" })).toHaveCount(0);
 
@@ -516,7 +513,7 @@ test("a peek whose detail read fails with 500 shows a retryable error banner and
   detailFails = false;
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
+  await expect(peek.getByRole("term").filter({ hasText: /^Reviews$/ })).toBeVisible();
   await expect(peek.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
   expect(detailCalls).toBeGreaterThan(callsBeforeRetry);
 

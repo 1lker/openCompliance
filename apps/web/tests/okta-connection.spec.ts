@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { OktaAccountResult, OktaConnection, OktaRun } from "../src/okta-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -414,7 +416,7 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   await expectAccessible(page);
 });
 
-test("the header menu links to Setup check and Connectors, and Disconnect confirms before stopping runs", async ({ page }) => {
+test("the header menu links to Setup check, and Disconnect confirms before stopping runs", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnected = 0;
@@ -450,8 +452,7 @@ test("the header menu links to Setup check and Connectors, and Disconnect confir
 
   const menu = page.getByRole("button", { name: "Okta connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Okta?" });
@@ -564,7 +565,7 @@ for (const member of [controlOwner, complianceManager]) {
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
-    if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    if (narrow) await navigationToggle(page).click();
     const navigation = narrow
       ? page.getByRole("dialog", { name: "Navigation", exact: true })
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -739,6 +740,7 @@ test("reviewers have no Okta view and read nothing", async ({ page }) => {
 
 test("the Connectors screen lists Okta, links to its page and shows its key file as the secret reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["okta"]));
   const okta: Connector = {
     provider: "okta",
     collection: "connected",
@@ -761,7 +763,6 @@ test("the Connectors screen lists Okta, links to its page and shows its key file
   await page.goto("/connectors");
   const okRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Okta" });
   await expect(okRow.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
-  // The secret reference has its own column from 640 px; below that the row keeps its name, status and last run.
-  if ((page.viewportSize()?.width ?? 1440) >= 640) await expect(okRow).toContainText("okta_service_app_key");
+  await expect(await connectorPeekSecret(page, "Okta")).toContainText("okta_service_app_key");
   await expectNoHorizontalOverflow(page);
 });

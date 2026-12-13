@@ -92,7 +92,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period end").fill("2026-10-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
@@ -109,7 +109,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Policies & scope", exact: true }).click();
   const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
   await expect(pinned).toContainText(statement.title);
   expect(writes).toHaveLength(2);
@@ -194,10 +194,10 @@ test("rechecks a missing statement once and waits for an explicit retry", async 
   await view.click();
   await refresh;
   await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
-  await expect(pinned.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   expect(reads).toBe(1);
   await pinned.getByRole("button", { name: "Retry" }).click();
-  await expect(pinned.getByRole("table", { name: "Statement controls" })).toContainText(entry.controlTitle);
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toContainText(entry.controlTitle);
   expect(reads).toBe(2);
 });
 

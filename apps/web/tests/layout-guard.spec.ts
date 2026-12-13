@@ -3,7 +3,7 @@ import { ESLint } from "eslint";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Check } from "../src/api";
+import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { WorkItem } from "../src/my-work/transport";
 import { activityEvent, activityPath, operator, priya } from "./support/activityMocks";
@@ -443,4 +443,199 @@ test("Page unpins its header on short and text-zoomed viewports and keeps it pin
     sticky: true,
     horizontalOverflow: 0,
   });
+});
+
+test("Page keeps standalone headerless empty pages centred at desktop width (IAN-772)", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+
+  const measureHeadingCentring = () =>
+    page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>('[role="main"]');
+      const heading = document.querySelector<HTMLElement>("h1");
+      if (!main || !heading) return null;
+      const mainRect = main.getBoundingClientRect();
+      const headingRect = heading.getBoundingClientRect();
+      return {
+        offsetFromMainCenter: Math.abs((headingRect.left + headingRect.right) / 2 - (mainRect.left + mainRect.right) / 2),
+        mainOverflow: main.scrollWidth - main.clientWidth,
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+
+  // Standalone WorkspaceNotFound (type="form" hideHeader) stays centred at 1440 px.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/does-not-exist");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
+  await expect.poll(measureHeadingCentring).toMatchObject({ mainOverflow: 0, docOverflow: 0 });
+  expect((await measureHeadingCentring())!.offsetFromMainCenter).toBeLessThanOrEqual(2);
+
+  // Standalone headerless InternalAuditsView unavailable empty states (type="record" hideHeader) stay centred at 1440 px.
+  const contributor: WorkspaceAccess = {
+    workspaceId: operator.workspaceId,
+    memberId: "elena-vargas",
+    role: "operator",
+    presets: ["contributor"],
+    capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+  };
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.fulfill({ json: contributor }));
+  for (const [path, headingName] of [
+    ["/audits/internal?audit=1", "Internal audits are not available"],
+    ["/audits/internal?review=1", "Management reviews are not available"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: headingName, exact: true })).toBeVisible();
+    await expect.poll(measureHeadingCentring).toMatchObject({ mainOverflow: 0, docOverflow: 0 });
+    expect((await measureHeadingCentring())!.offsetFromMainCenter).toBeLessThanOrEqual(2);
+  }
+});
+
+test("full-bleed Page tabs keep keyboard focus inside LayoutHeader without overflowing main (IAN-772)", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+
+  // Register tabs row with its filters at the right end (/vendors at 1440 px).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/vendors");
+  const vendorTabs = page.getByRole("navigation", { name: "Vendor lists", exact: true });
+  const allVendorsTab = vendorTabs.getByRole("link", { name: "All vendors", exact: true });
+  await expect(allVendorsTab).toBeVisible();
+  await allVendorsTab.focus();
+  await page.keyboard.press("Tab");
+  await expect(vendorTabs.getByRole("link", { name: "Subprocessors", exact: true })).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>('[role="main"]');
+        return {
+          focusVisible: document.activeElement?.matches(":focus-visible") ?? false,
+          mainOverflow: main ? main.scrollWidth - main.clientWidth : -1,
+          mainTabIndex: main?.getAttribute("tabindex") ?? null,
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      }),
+    )
+    .toEqual({ focusVisible: true, mainOverflow: 0, mainTabIndex: "-1", docOverflow: 0 });
+
+  // Narrow record page with overflowing full-bleed TabList (/controls/1 at 360 px).
+  const control: components["schemas"]["Control"] = {
+    id: "1",
+    title: "Periodic access review",
+    objective: "Review production access quarterly.",
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 1,
+    revisedByMemberId: operator.memberId,
+    revisedBy: priya,
+    revisedAt: "2026-12-01T12:00:00Z",
+  };
+  await page.route("**/api/controls/1/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/1/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [] } }));
+  await page.route("**/api/controls/1/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/1/mappings*", (route) =>
+    route.fulfill({ json: { access: operator, mappings: [] } }));
+  await page.route("**/api/controls/1/reviews*", (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], nextBefore: null } }));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/controls/1");
+  const controlNav = page.getByRole("navigation", { name: "Control sections", exact: true });
+  const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
+  await expect(evidenceTab).toBeVisible();
+  await evidenceTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(controlNav.getByRole("button", { name: "Details", exact: true })).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>('[role="main"]');
+        return {
+          focusVisible: document.activeElement?.matches(":focus-visible") ?? false,
+          mainOverflow: main ? main.scrollWidth - main.clientWidth : -1,
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      }),
+    )
+    .toEqual({ focusVisible: true, mainOverflow: 0, docOverflow: 0 });
+});
+
+test("Page pinned header stays unbordered at rest and shows hairline separation only while scrolled", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  const controls: components["schemas"]["Control"][] = Array.from({ length: 28 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Control ${index + 1}`,
+    objective: `Verify requirement ${index + 1}.`,
+    scope: "Production",
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: priya,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: "2027-01-12",
+    createdByMemberId: operator.memberId,
+    createdAt: "2026-12-01T09:00:00Z",
+    revision: 1,
+    revisedByMemberId: operator.memberId,
+    revisedBy: priya,
+    revisedAt: "2026-12-01T12:00:00Z",
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls, nextBefore: null, hasMore: false, owners: [priya] } }),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/controls");
+  await expect(page.getByRole("link", { name: "Control 1", exact: true })).toBeVisible();
+
+  const header = page.locator(".oc-layout-header").first();
+  await expect(header).toBeVisible();
+
+  const atRest = await header.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      scrolledAttr: el.getAttribute("data-oc-scrolled"),
+      boxShadow: style.boxShadow,
+      backgroundColor: style.backgroundColor,
+      height: Math.round(el.getBoundingClientRect().height),
+    };
+  });
+  expect(atRest.scrolledAttr).toBeNull();
+  expect(atRest.boxShadow).toBe("none");
+  expect(atRest.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".oc-page-content-compact-top, .oc-page-content-after-header");
+    if (!scroller) throw new Error("Expected pinned LayoutContent scroller");
+    scroller.scrollTop = 240;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+
+  await expect(header).toHaveAttribute("data-oc-scrolled", "true");
+  const whileScrolled = await header.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      boxShadow: style.boxShadow,
+      height: Math.round(el.getBoundingClientRect().height),
+    };
+  });
+  expect(whileScrolled.boxShadow).not.toBe("none");
+  expect(whileScrolled.height).toBe(atRest.height);
+
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".oc-page-content-compact-top, .oc-page-content-after-header");
+    if (!scroller) throw new Error("Expected pinned LayoutContent scroller");
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+
+  await expect(header).not.toHaveAttribute("data-oc-scrolled", "true");
+  await expect.poll(() => header.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
 });

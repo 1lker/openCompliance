@@ -96,7 +96,6 @@ export default function CorrectScopeFirstDayDialog({
     >
       <DateField
         label="First day in scope (UTC)"
-        presentation="native"
         isRequired
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}
@@ -106,7 +105,7 @@ export default function CorrectScopeFirstDayDialog({
       />
       <TextArea
         label="Reason"
-        description="Recorded on this entry and in Activity."
+        description="Recorded on this entry and in Activity log."
         value={reason}
         onChange={setReason}
         isRequired

@@ -374,36 +374,56 @@ test("operator queries policy timeline on a date and during a period and inspect
       },
     }),
   );
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions(?:\\?|$)`), (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [
+          { ...revision2, revision: 3, state: "draft", publication: null, review: null, submission: null },
+          revision2,
+          {
+            ...revision2,
+            revision: 1,
+            state: "superseded",
+            change: null,
+            publication: { ...revision2.publication!, effectiveFrom: "2026-01-01", supersedesRevision: null },
+          },
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
   await routeTimelineAndRoster(page, timelineQueries, exportFormats, true);
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await page.getByRole("button", { name: "History", exact: true }).click();
 
-  const timelineTable = page.getByRole("table", { name: "Policy timeline" });
-  await expect(timelineTable).toContainText("Revision 1");
-  await expect(timelineTable).toContainText("Revision 2");
-  await expect(timelineTable).toContainText("Revision 3");
+  const historyRegion = page.getByRole("region", { name: "Revision history" });
+  await expect(historyRegion).toContainText("Revision 1");
+  await expect(historyRegion).toContainText("Revision 2");
+  await expect(historyRegion).toContainText("Revision 3");
 
   await page.getByRole("radio", { name: "On date", exact: true }).click();
-  await page.getByLabel("As of date (UTC)").fill("2026-03-15");
-  await page.getByLabel("As of date (UTC)").press("Enter");
+  await page.getByLabel("In force on").fill("2026-03-15");
+  await page.getByLabel("In force on").press("Enter");
   await expect.poll(() => timelineQueries.some((q) => q.includes("asOf=2026-03-15"))).toBe(true);
-  await expect(timelineTable).toContainText("Revision 1");
-  await expect(timelineTable).not.toContainText("Revision 2");
+  const timelineList = page.getByRole("list", { name: "Policy versions in force" });
+  await expect(timelineList).toContainText("Revision 1");
+  await expect(timelineList).not.toContainText("Revision 2");
 
-  await page.getByRole("radio", { name: "Period", exact: true }).click();
-  await page.getByLabel("From (UTC)").fill("2026-01-01");
-  await page.getByLabel("From (UTC)").press("Enter");
-  await page.getByLabel("To (UTC)").fill("2026-06-30");
-  await page.getByLabel("To (UTC)").press("Enter");
+  await page.getByRole("radio", { name: "In period", exact: true }).click();
+  await page.getByLabel("From", { exact: true }).fill("2026-01-01");
+  await page.getByLabel("From", { exact: true }).press("Enter");
+  await page.getByLabel("To", { exact: true }).fill("2026-06-30");
+  await page.getByLabel("To", { exact: true }).press("Enter");
   await expect
     .poll(() => timelineQueries.some((q) => q.includes("from=2026-01-01") && q.includes("to=2026-06-30")))
     .toBe(true);
-  await expect(timelineTable).toContainText("Revision 1");
-  await expect(timelineTable).toContainText("Revision 2");
-  await expect(timelineTable).not.toContainText("Revision 3");
+  await expect(timelineList).toContainText("Revision 1");
+  await expect(timelineList).toContainText("Revision 2");
+  await expect(timelineList).not.toContainText("Revision 3");
 
-  const viewRosterButton = timelineTable.getByRole("button", { name: "View roster", exact: true }).first();
+  const viewRosterButton = timelineList.getByRole("button", { name: /^Revision 1\b.*View roster/ });
   await viewRosterButton.click();
   const drawer = page.getByRole("dialog", { name: "Acknowledgement roster · Revision 1" });
   await expect(drawer).toBeVisible();
@@ -414,14 +434,18 @@ test("operator queries policy timeline on a date and during a period and inspect
   await expect(drawer).toContainText("Legacy Employee");
   await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Export CSV", exact: true }).click();
+  const exportMenu = drawer.getByRole("button", { name: "Export", exact: true });
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Export CSV", exact: true }).click();
   await expect.poll(() => exportFormats).toEqual(["csv"]);
   await expect(notifications(page).getByText("Exported revision 1 roster as CSV.", { exact: true })).toBeVisible();
-  await drawer.getByRole("button", { name: "Export JSON", exact: true }).click();
+  await expect(exportMenu).toBeFocused();
+  await exportMenu.click();
+  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
   await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
   await expect(notifications(page).getByText("Exported revision 1 roster as JSON.", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
-  await drawer.getByRole("button", { name: "Export JSON", exact: true }).focus();
+  await expect(exportMenu).toBeEnabled();
+  await expect(exportMenu).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);

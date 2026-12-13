@@ -22,6 +22,7 @@ use serde::{
 };
 use tokio::time::Instant;
 use url::Url;
+use zeroize::Zeroize;
 
 use super::rules::{
     Administrator, BitlockerVolume, DirectoryInsightsPremium, DirectoryInsightsStatus,
@@ -120,10 +121,7 @@ impl fmt::Debug for ApiKey {
 
 impl Drop for ApiKey {
     fn drop(&mut self) {
-        // SAFETY: overwriting UTF-8 string bytes with NUL bytes preserves valid UTF-8.
-        unsafe {
-            self.0.as_bytes_mut().fill(0);
-        }
+        self.0.zeroize();
     }
 }
 

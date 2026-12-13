@@ -11,10 +11,6 @@ import type {
   EmergencyApprovalStatus,
 } from "./types";
 
-/** Single sentence (<= 90 chars) for the Changes view header per DESIGN.md 4.7. */
-export const CHANGES_VIEW_DESCRIPTION =
-  "Changes made outside a code host, with their approvals, rollback plans and outcomes.";
-
 /** Plain 404 / not_found messages for change-record actions that do not target an existing record. */
 export const CHANGE_ACTION_NOT_FOUND_MESSAGES = {
   create: "Creating change records is not available in this workspace. Refresh and try again.",
@@ -113,11 +109,11 @@ export const CHANGE_SOURCE_LABELS: Record<ChangeSource, string> = {
 export const EMERGENCY_APPROVAL_STATUS_LABELS: Record<EmergencyApprovalStatus, string> = {
   not_applicable: "Not applicable",
   pending: "Waiting for review",
-  overdue: "Post-hoc approval overdue",
+  overdue: "Follow-up approval overdue",
   approved: "Approved",
   approved_on_time: "Approved within window",
   approved_late: "Approved after window",
-  rejected: "Post-hoc review rejected",
+  rejected: "Follow-up review rejected",
 };
 
 export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> = {
@@ -130,6 +126,7 @@ export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> =
   implemented: "Recorded implementation",
   implemented_without_approval: "Implemented without approval",
   closed: "Closed change",
+  closed_without_approval: "Closed without approval",
   imported: "Imported from CSV",
   api_recorded: "Recorded via automation API",
 };
@@ -140,10 +137,10 @@ export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
   environment: "Environment",
 };
 
-export const CHANGE_DRAFT_CHECKLIST_COUNT = 3;
-
 /**
- * Six-step change management checklist. Steps 1–3 are ticked while preparing a draft;
+ * Six-step change management checklist. Steps 1–3 derive from the recorded fields
+ * (title, description and affected system when the workspace has in-scope systems;
+ * risk/impact note; testing note and rollback plan);
  * steps 4–6 reflect recorded approval, implementation and closure stages on the record.
  */
 export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
@@ -155,25 +152,47 @@ export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
   "6. Close the change record once review and verification are complete.",
 ];
 
-export const CHANGE_DRAFT_CHECKLIST_STEPS: readonly string[] = CHANGE_CHECKLIST_STEPS.slice(
-  0,
-  CHANGE_DRAFT_CHECKLIST_COUNT,
-);
-
 export function emptyChecklist(): boolean[] {
   return CHANGE_CHECKLIST_STEPS.map(() => false);
 }
 
 /**
  * Derives the effective 6-step checklist state for a change record:
- * - Steps 1–3 come from the draft form checkboxes.
+ * - Step 1 is complete when title, description and affected system are recorded (or title and
+ *   description alone when the workspace has no in-scope systems, matching SQL derivation).
+ * - Step 2 is complete when a risk and impact note is recorded.
+ * - Step 3 is complete when both testing note and rollback plan are recorded.
  * - Step 4 is complete once an approval is recorded (or for a pre-approved standard change).
  * - Step 5 is complete once implementation is recorded.
  * - Step 6 is complete once the change record is closed.
  */
 export function effectiveChecklist(
-  record: Pick<ChangeRecord, "checklist" | "changeType" | "state" | "approvedAt" | "implementedAt" | "closedAt">,
+  record: Pick<
+    ChangeRecord,
+    | "title"
+    | "description"
+    | "systemScopeEntryId"
+    | "checklist"
+    | "riskImpactNote"
+    | "testingNote"
+    | "rollbackPlan"
+    | "changeType"
+    | "state"
+    | "approvedAt"
+    | "implementedAt"
+    | "closedAt"
+  >,
+  hasInScopeSystems?: boolean,
 ): boolean[] {
+  const hasSystem = Boolean(record.systemScopeEntryId?.trim());
+  const systemRecordedOrExempt = hasInScopeSystems !== undefined
+    ? hasSystem || !hasInScopeSystems
+    : hasSystem || Boolean(record.checklist?.[0]);
+  const basicsRecorded = record.title.trim().length > 0
+    && record.description.trim().length > 0
+    && systemRecordedOrExempt;
+  const riskImpactRecorded = Boolean(record.riskImpactNote?.trim());
+  const testingAndRollbackRecorded = Boolean(record.testingNote?.trim()) && Boolean(record.rollbackPlan?.trim());
   const approved = record.approvedAt !== null
     || (
       record.changeType === "standard"
@@ -182,9 +201,9 @@ export function effectiveChecklist(
   const implemented = record.implementedAt !== null;
   const closed = record.closedAt !== null || record.state === "closed";
   return [
-    Boolean(record.checklist[0]),
-    Boolean(record.checklist[1]),
-    Boolean(record.checklist[2]),
+    basicsRecorded,
+    riskImpactRecorded,
+    testingAndRollbackRecorded,
     approved,
     implemented,
     closed,

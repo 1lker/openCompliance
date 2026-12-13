@@ -15,7 +15,6 @@ import { person } from "./support/people";
 import { notifications, PROMPT_TOAST_DISMISS_MS } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
-type EmailDomainsState = components["schemas"]["EmailDomains"];
 type SetupCheck = components["schemas"]["SetupCheck"];
 
 const operator: WorkspaceAccess = {
@@ -230,7 +229,7 @@ test("drawer and peek links navigate inside the app while API download links kee
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, documents: [], nextBefore: null } }));
+    route.fulfill({ json: { access: operator, documents: [], total: 0, nextBefore: null, limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } } }));
   await page.route("**/api/documents/42", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route(/\/api\/checks(?:\?|$)/, (route) =>
@@ -597,7 +596,7 @@ test("remediation task drawer omits Open request on that request's detail page a
 
   // 1. Opened from that same request's detail page: omit the redundant Open request link.
   await page.goto("/privacy/requests?request=212");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("button", { name: /Open task$/ }).click();
   const taskDrawer = page.getByRole("dialog", { name: "DSR-2026-012 · Customer billing service" });
   await expect(taskDrawer).toBeVisible();
   await expect(taskDrawer.getByText("Erasure", { exact: true })).toBeVisible();
@@ -607,8 +606,8 @@ test("remediation task drawer omits Open request on that request's detail page a
 
   // 2. Opened from My work: keep Open request and navigate in-app without reloading.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: dsrWorkItem.title })
-    .getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: dsrWorkItem.title })
+    .getByRole("link", { name: dsrWorkItem.title, exact: true }).click();
   await expect(taskDrawer).toBeVisible();
   const openRequest = taskDrawer.getByRole("link", { name: "Open request", exact: true });
   await expect(openRequest).toBeVisible();
@@ -623,14 +622,6 @@ test("remediation task drawer omits Open request on that request's detail page a
 
 test("menu links navigate inside the app at desktop and narrow viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
-  const emailDomains: EmailDomainsState = {
-    access: operator,
-    resolver: "the system resolver",
-    domains: [],
-    schedule: null,
-    running: false,
-    lastRun: null,
-  };
   const setupCheck: SetupCheck = {
     access: operator,
     checkedAt: "2026-12-03T09:30:00Z",
@@ -638,20 +629,34 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
     probes: [{ id: "active_operator", status: "ok", code: "operator_present" }],
     nextStep: "open_evidence",
   };
-  await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains }));
+  await page.route(/\/api\/connectors\/aws(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      configured: true,
+      accountId: "123456789012",
+      roleName: "OpenComplianceReadOnly",
+      regions: ["us-east-1"],
+      health: "verified",
+      disconnected: false,
+      running: false,
+      schedule: null,
+      latestRun: null,
+      tests: [],
+    },
+  }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: setupCheck }));
   await page.route("**/api/handoff-signing-keys", (route) =>
     route.fulfill({ json: { access: operator, configured: true, keys: [], nextAfter: null } }));
 
-  await page.goto("/email-domains");
-  const actionsButton = page.getByRole("button", { name: "Email domains actions", exact: true });
+  await page.goto("/aws");
+  const actionsButton = page.getByRole("button", { name: "AWS connection actions", exact: true });
   await expect(actionsButton).toBeVisible();
 
   await setWindowMarker(page, "menu-link");
   await actionsButton.click();
   const setupCheckItem = page
-    .getByRole("menuitem", { name: "Open Setup check", exact: true })
-    .or(page.getByRole("link", { name: "Open Setup check", exact: true }));
+    .getByRole("menuitem", { name: "Open Workspace settings", exact: true })
+    .or(page.getByRole("link", { name: "Open Workspace settings", exact: true }));
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 
@@ -695,9 +700,10 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
     }));
 
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await page.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
-  await confirm.getByRole("button", { name: "Activate framework", exact: true }).click();
+  await confirm.getByRole("button", { name: "Activate GDPR", exact: true }).click();
 
   const viewLink = notifications(page).getByRole("link", { name: "View", exact: true });
   await expect(viewLink).toBeVisible();

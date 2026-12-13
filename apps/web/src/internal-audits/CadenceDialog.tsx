@@ -123,48 +123,38 @@ export default function CadenceDialog({
         label="Internal audit interval (months)"
         type="text"
         inputMode="numeric"
-        description="Positive whole number of months."
         value={auditMonths}
         onChange={setAuditMonths}
-        isOptional
         isDisabled={busy}
         status={!parsedAuditMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
       <DateField
         label="Next internal audit due (UTC)"
-        description="Used to surface upcoming and overdue internal audits."
         value={toDateValue(auditNextDue)}
         onChange={(value) => setAuditNextDue(value ?? "")}
-        isOptional
         isDisabled={busy}
       />
       <TextInput
         label="Management review interval (months)"
         type="text"
         inputMode="numeric"
-        description="Positive whole number of months."
         value={reviewMonths}
         onChange={setReviewMonths}
-        isOptional
         isDisabled={busy}
         status={!parsedReviewMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
       <DateField
         label="Next management review due (UTC)"
-        description="Used to surface overdue management reviews in Home."
         value={toDateValue(reviewNextDue)}
         onChange={(value) => setReviewNextDue(value ?? "")}
-        isOptional
         isDisabled={busy}
       />
       <TextInput
         label="Effectiveness check target (days)"
         type="text"
         inputMode="numeric"
-        description="Positive whole number of days."
         value={effectDays}
         onChange={setEffectDays}
-        isOptional
         isDisabled={busy}
         status={!parsedEffectDays.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />

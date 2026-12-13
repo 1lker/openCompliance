@@ -12,6 +12,7 @@ import {
   priya,
   type MockActivityRecord,
 } from "./support/activityMocks";
+import { closeOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { chosenPerson as chosenValue } from "./support/personPicker";
 
 const ACTIVE_BILLING_CORE_ID = "902";
@@ -61,10 +62,43 @@ async function toggleNarrowFilters(page: Page) {
   if (page.viewportSize()!.width < 640) await page.getByRole("button", { name: /^Filters/ }).click();
 }
 
+/** At 640 px and wider, Record type and Record sit in the toolbar's Filters menu, which closes on a click outside it. */
+const inFiltersMenu = (page: Page) => page.viewportSize()!.width >= 640;
+const filtersMenuButton = (page: Page) => page.getByRole("search").getByRole("button", { name: /^Filters/ }).first();
+
 async function chooseRecordType(page: Page, name: string) {
-  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name, exact: true }).click();
-  await expect(recordField(page)).toBeVisible();
+  if (!inFiltersMenu(page)) await expect(recordField(page)).toBeVisible();
+}
+
+/**
+ * Shows the Record field, opening the Filters menu where it sits there. The menu closes when the field is first added
+ * to it, and that can still be under way here, so the menu is opened only once it is closed.
+ */
+async function showRecordField(page: Page) {
+  const field = recordField(page);
+  if (inFiltersMenu(page)) {
+    await expect(async () => {
+      if (!(await field.isVisible()) && (await filtersMenuButton(page).getAttribute("aria-expanded")) !== "true") {
+        await filtersMenuButton(page).click();
+      }
+      await expect(field).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+  }
+  await expect(field).toBeVisible();
+}
+
+/**
+ * Opens the Record field's list. The Filters menu moves focus to its first field when it opens; when that is the Record
+ * field, the focus alone reads the list, and a read that ends the session can take the field away before a click.
+ */
+async function openRecordList(page: Page) {
+  if (!inFiltersMenu(page)) return recordField(page).click();
+  await showRecordField(page);
+  const field = recordField(page);
+  const focused = await field.evaluate((element) => element === element.ownerDocument.activeElement).catch(() => true);
+  if (!focused) await field.click();
 }
 
 test("finds a retired record beyond the first answer by search and pages through its activity", async ({ page }) => {
@@ -89,7 +123,7 @@ test("finds a retired record beyond the first answer by search and pages through
   expect(reads).toEqual([]);
 
   // The first answer is bounded, says that it left records out, and tells records that share a title apart.
-  await recordField(page).click();
+  await openRecordList(page);
   const billing = page.getByRole("option", { name: /^Billing Core/ });
   await expect(billing).toHaveCount(2);
   await expect(billing.nth(0)).not.toContainText("Retired");
@@ -115,6 +149,7 @@ test("finds a retired record beyond the first answer by search and pages through
 
   // A shared link names its record from the server, with one read of that record alone.
   await page.reload();
+  await showRecordField(page);
   await expect(chosenValue(page, "Record")).toContainText("Legacy Payroll");
   expect(reads.slice(2).map((url) => url.searchParams.get("recordId"))).toEqual([LEGACY_PAYROLL_ID]);
 
@@ -140,14 +175,14 @@ test("offers incident exercises and the workspace's own system actor", async ({ 
   await page.goto("/activity");
   await expect(activityTable(page)).toBeVisible();
   await chooseRecordType(page, "Incident");
-  await recordField(page).click();
+  await openRecordList(page);
   const exercise = page.getByRole("option", { name: /^Ransomware tabletop/ });
   await expect(exercise).toContainText("Exercise");
   await exercise.click();
   await expect(page).toHaveURL(/recordType=incident&recordId=31(?:&|$)/);
 
   await chooseRecordType(page, "Member & sign-in");
-  await recordField(page).click();
+  await openRecordList(page);
   await expect(page.getByRole("option", { name: /^Lena Fischer/ })).toContainText("Removed");
   await page.getByRole("option", { name: "System", exact: true }).click();
   await expect(page).toHaveURL(/recordType=member&recordId=system(?:&|$)/);
@@ -155,6 +190,7 @@ test("offers incident exercises and the workspace's own system actor", async ({ 
 });
 
 test("reports a failed or malformed record list once and reads it again on Retry", { tag: "@narrow" }, async ({ page }) => {
+  test.skip(inFiltersMenu(page), "At 640 px and wider the field sits in the Filters menu, which Retry closes; the next test covers it.");
   await mockSession(page);
   let mode: "fail" | "malformed" | "answer" = "fail";
   let reads = 0;
@@ -221,6 +257,41 @@ test("reports a failed or malformed record list once and reads it again on Retry
   }
 });
 
+test("in the Filters menu, a failed record list marks the field and is read again when the menu opens", { tag: "@webkit" }, async ({ page }) => {
+  test.skip(!inFiltersMenu(page), "Below 640 px the field stays in the page; the test above covers it.");
+  await mockSession(page);
+  let fails = true;
+  let reads = 0;
+  await page.route(activityRecordsPath, (route) => {
+    reads += 1;
+    return fails
+      ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+      : route.fulfill({ json: activityRecordPage(operator, scopeEntries, new URL(route.request().url())) });
+  });
+  await mockActivity(page);
+
+  await page.goto("/activity");
+  await expect(activityTable(page)).toBeVisible();
+  await chooseRecordType(page, "Scope entry");
+  await openRecordList(page);
+  await expect(recordField(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(retryButton(page)).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  const failedReads = reads;
+
+  // Retry sits outside the menu: with the menu closed it withdraws the notice, and opening the menu reads the list.
+  await closeOverflowFilters(page);
+  await expect(recordField(page)).toHaveCount(0);
+  fails = false;
+  await retryButton(page).click();
+  await expect(retryButton(page)).toHaveCount(0);
+  expect(reads).toBe(failedReads);
+  await openRecordList(page);
+  await expect(page.getByRole("option", { name: /^Billing Core/ })).toHaveCount(2);
+  await expect(recordField(page)).not.toHaveAttribute("aria-invalid", "true");
+  expect(reads).toBe(failedReads + 1);
+});
+
 test("keeps the filter and offers Retry when the selected record cannot be named", async ({ page }) => {
   await mockSession(page);
   let fails = true;
@@ -234,11 +305,13 @@ test("keeps the filter and offers Retry when the selected record cannot be named
   await expect(page).toHaveURL(new RegExp(`recordId=${LEGACY_PAYROLL_ID}(?:&|$)`));
   fails = false;
   await retryButton(page).click();
-  await expect(chosenValue(page, "Record")).toContainText("Legacy Payroll");
   await expect(retryButton(page)).toHaveCount(0);
+  await showRecordField(page);
+  await expect(chosenValue(page, "Record")).toContainText("Legacy Payroll");
 });
 
-test("Retry opens the search of a record that is already chosen, with one read per click", { tag: "@webkit" }, async ({ page }) => {
+test("Retry opens the search of a record that is already chosen, with one read per click", { tag: "@matrix" }, async ({ page }) => {
+  test.skip(inFiltersMenu(page), "At 640 px and wider the field sits in the Filters menu, which Retry closes.");
   await mockSession(page);
   let fails = false;
   const searches: Array<string | null> = [];
@@ -252,6 +325,7 @@ test("Retry opens the search of a record that is already chosen, with one read p
   await mockActivity(page);
 
   await page.goto(`/activity?recordType=scope_entry&recordId=${LEGACY_PAYROLL_ID}`);
+  await toggleNarrowFilters(page);
   const chosen = chosenValue(page, "Record");
   await expect(chosen).toContainText("Legacy Payroll");
 
@@ -307,6 +381,7 @@ test("drops a slower answer to an earlier search or record type", async ({ page 
   await page.goto("/activity");
   await expect(activityTable(page)).toBeVisible();
   await chooseRecordType(page, "Scope entry");
+  await openRecordList(page);
   // "platform" matches more records than one answer holds.
   await recordField(page).fill("platform");
   await expect.poll(() => held.length).toBe(1);
@@ -324,7 +399,7 @@ test("drops a slower answer to an earlier search or record type", async ({ page 
   await expect.poll(() => held.length).toBe(2);
   await page.keyboard.press("Escape");
   await chooseRecordType(page, "Incident");
-  await recordField(page).click();
+  await openRecordList(page);
   await expect(page.getByRole("option", { name: "Ransomware tabletop" })).toBeVisible();
   await held[1]!();
   await recordField(page).fill("ransomware");
@@ -344,7 +419,7 @@ test("checks the session again, with no empty list, when the server no longer fi
   await page.goto("/activity");
   await expect(activityTable(page)).toBeVisible();
   await chooseRecordType(page, "Scope entry");
-  await recordField(page).click();
+  await openRecordList(page);
   await expect(page.getByRole("option", { name: /^Billing Core/ })).toHaveCount(2);
   const sessionsBefore = sessionRequests;
   isFound = false;
@@ -367,7 +442,7 @@ test("asks for sign-in when the session ended before a record search", async ({ 
   await page.goto("/activity");
   await expect(activityTable(page)).toBeVisible();
   await chooseRecordType(page, "Scope entry");
-  await recordField(page).click();
+  await openRecordList(page);
   await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });

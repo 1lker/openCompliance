@@ -1,0 +1,90 @@
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { useRef, useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
+import { FormDialog } from "../ui/overlay/Dialogs";
+
+function validateNote(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("\0")) return "Enter a closure note.";
+  if (codePointLength(trimmed) > TEXT_MAX) return "Use 2,000 characters or fewer.";
+  return "";
+}
+
+export interface CloseDecisionDialogProps {
+  isOpen?: boolean;
+  taskTitle?: string;
+  busy: boolean;
+  error: string;
+  onSubmit: (note: string) => void;
+  onClose: () => void;
+}
+
+/**
+ * Prompts program management for a required written note to close a remediation task by decision.
+ * Validates on blur and submit: default-width form Dialog, required Closure note field, ghost
+ * Cancel, primary Close task.
+ */
+export function CloseDecisionDialog({
+  isOpen = true,
+  taskTitle,
+  busy,
+  error,
+  onSubmit,
+  onClose,
+}: CloseDecisionDialogProps) {
+  const [note, setNote] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setNote("");
+      setTouched(false);
+    }
+  }
+
+  const noteError = validateNote(note);
+
+  function submit() {
+    if (busy) return;
+    setTouched(true);
+    if (noteError) {
+      formRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+      return;
+    }
+    onSubmit(note.trim());
+  }
+
+  return (
+    <FormDialog
+      isOpen={isOpen}
+      title="Close by decision"
+      subtitle={taskTitle}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Close task"
+      isSubmitting={busy}
+      isSubmitDisabled={busy}
+      error={error || undefined}
+      formRef={formRef}
+    >
+      <TextArea
+        label="Closure note"
+        description="Explain why this task is closed by decision. The note stays in the task history."
+        value={note}
+        onChange={setNote}
+        onBlur={() => setTouched(true)}
+        maxLength={TEXT_MAX}
+        rows={4}
+        hasAutoFocus
+        isDisabled={busy}
+        status={touched && noteError ? { type: "error", message: noteError } : undefined}
+      />
+    </FormDialog>
+  );
+}
+
+export default CloseDecisionDialog;

@@ -97,10 +97,11 @@ test("operators add a member without typing an ID and see the one-time code once
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester, former], writes);
   await page.goto("/?view=members");
-  const expectedHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Settings" : "Members";
-  await expect(page.getByRole("heading", { name: expectedHeading, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
   const table = page.getByRole("table", { name: "Workspace members" });
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  const selfRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
+  await expect(selfRow.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
+  await expect(selfRow.getByText("You", { exact: true })).toBeVisible();
   await expect(table.locator('[data-status-form="plain"]').filter({ hasText: /^Ended/ }).first()).toBeVisible();
   const scan = await scanAccessibility(page, (axe) =>
     axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
@@ -302,11 +303,19 @@ test("a member with no display name reads Name not set, with the ID as plain tex
   const writes: Array<{ path: string; body: unknown }> = [];
   const nameless: Row = { ...tester, memberId: "svc-9f3a2c71", displayName: null, role: "reviewer" };
   const other: Row = { ...tester, memberId: "svc-4b8e1d05", displayName: null, role: "participant" };
-  await mockDirectory(page, [owner, nameless, other], writes);
+  const emailOnly: Row = {
+    ...tester, memberId: "email-only", displayName: "email-only@example.invalid",
+    contactEmail: "EMAIL-ONLY@example.invalid", role: "operator",
+  };
+  await mockDirectory(page, [owner, nameless, other, emailOnly], writes);
   await page.goto("/?view=members");
   const table = page.getByRole("table", { name: "Workspace members" });
   const row = table.getByRole("row").filter({ hasText: nameless.memberId });
   await expect(row.getByText("Name not set", { exact: true })).toBeVisible();
+  // Email-fallback members show the address once instead of repeating it on the supporting line.
+  const emailRow = table.getByRole("row").filter({ hasText: "email-only@example.invalid" });
+  await expect(emailRow).toBeVisible();
+  expect((await emailRow.innerText()).match(/email-only@example\.invalid/gi)).toHaveLength(1);
   // Two members with no name are told apart by their IDs, plain text and not a chip with a copy control.
   await expect(table.getByText(other.memberId, { exact: true })).toBeVisible();
   await expect(row.getByText(nameless.memberId, { exact: true })).toBeVisible();
@@ -516,7 +525,7 @@ test("members page forward and back with Pagination instead of Load more", async
   await page.goto("/members");
   const table = page.getByRole("table", { name: "Workspace members" });
   const pages = page.getByRole("navigation", { name: "Member pages" });
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
@@ -780,7 +789,7 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   const table = page.getByRole("table", { name: "Workspace members" });
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
-  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
 
   // Visit page 2 and return so page 2 is already in the cache before the add.
   await pages.getByRole("button", { name: "Go to next page" }).click();

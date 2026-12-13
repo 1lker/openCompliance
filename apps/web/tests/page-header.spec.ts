@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -16,7 +17,7 @@ type ViewCase = {
   title?: string;
   /** The one primary action the view's header shows (DESIGN.md 4.6), or none. */
   primary?: string;
-  /** Every action the header shows, the primary first; absent when the view's header has none. */
+  /** Every action the header shows, in order: the secondary, the view's menu, then the primary last; absent when the view's header has none. */
   actions?: string[];
   /** The data this state of the view reads, over the workspace every view shares. */
   mock?: (page: Page) => Promise<unknown>;
@@ -40,10 +41,10 @@ async function signedInAsTester(page: Page) {
  */
 const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
-  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
+  { name: "My work", path: viewPaths["my-work"], actions: [] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
-  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"] },
+  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },
   { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry" },
   {
     name: "Statement of Applicability",
@@ -77,7 +78,7 @@ const operatorViews: ViewCase[] = [
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
     name: "Internal audits", path: viewPaths["internal-audits"], title: "Internal audits", primary: "Plan internal audit",
-    actions: ["Plan internal audit", "More internal audit actions"],
+    actions: ["More internal audit actions", "Plan internal audit"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
   { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token" },
@@ -91,29 +92,25 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], title: "Workspace" },
   { name: "Migrations", path: viewPaths.migrations, title: "Import", primary: "New import" },
-  {
-    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
-    actions: ["Publish document", "More Trust Center actions"],
-  },
+  { name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document" },
   { name: "Activity", path: viewPaths.activity, title: "Activity log" },
   { name: "Tests", path: viewPaths.tests },
-  // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
-  // Documents section's.
+  // DESIGN.md 4.6 & G4-20: check export actions live inside CheckDetail's header beside Place legal hold.
   { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [] },
   {
-    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"],
+    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: [],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
   },
   {
     name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
-    actions: ["Download evidence", "More evidence actions"],
+    actions: [],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
   },
   {
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document",
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
+  { name: "GitHub, not set up", path: viewPaths.github, title: "GitHub", primary: "Create GitHub App" },
   {
     name: "AWS, connected", path: viewPaths.aws, title: "AWS",
     actions: ["Enable schedule", "Run again", "AWS connection actions"],
@@ -126,7 +123,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Slack, not connected", path: viewPaths.slack, title: "Slack",
-    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"],
+    primary: "Connect Slack", actions: ["Slack connection actions", "Connect Slack"],
   },
   {
     name: "Slack, connected", path: viewPaths.slack, title: "Slack",
@@ -145,7 +142,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
-    primary: "Add domain", actions: ["Add domain", "Email domains actions"],
+    actions: [],
   },
   {
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
@@ -154,7 +151,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"],
+    primary: "Connect Google Workspace", actions: ["More Google Workspace actions", "Connect Google Workspace"],
     mock: signedInWithShared,
   },
   {
@@ -184,7 +181,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "JumpCloud, not connected", path: viewPaths.jumpcloud, title: "JumpCloud",
-    primary: "Connect JumpCloud", actions: ["Connect JumpCloud", "JumpCloud connection actions"],
+    primary: "Connect JumpCloud", actions: ["JumpCloud connection actions", "Connect JumpCloud"],
     mock: (page) => page.route(connections.jumpcloud.path, (route) => route.fulfill({ json: connections.jumpcloud.notConnected })),
   },
   {
@@ -332,7 +329,7 @@ const operatorViews: ViewCase[] = [
     name: "Changes",
     path: viewPaths.changes,
     primary: "New change",
-    actions: ["Import CSV", "New change", "More change register actions"],
+    actions: ["Import CSV", "More change register actions", "New change"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
@@ -341,7 +338,7 @@ const operatorViews: ViewCase[] = [
     name: "Vulnerabilities",
     path: viewPaths.vulnerabilities,
     primary: "Add vulnerability",
-    actions: ["Import CSV", "Add vulnerability", "More vulnerability register actions"],
+    actions: ["More vulnerability register actions", "Add vulnerability"],
   },
   {
     name: "Prowler scans",
@@ -362,11 +359,12 @@ function actionLabels(header: Locator) {
 }
 
 async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH) {
-    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  return page.getByRole("dialog", { name: "Navigation", exact: true });
+  const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
+    ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+    : (await navigationToggle(page).click(),
+      page.getByRole("dialog", { name: "Navigation", exact: true }));
+  await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
+  return nav;
 }
 
 const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
@@ -374,35 +372,91 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
   // Restrict aria-busy and spinner checks to visible nodes so hidden loading states inside closed drawers are ignored.
+  // A spinner is a progress bar without a value; a bar with a value (Home's setup progress) is content, not loading.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('[role="progressbar"]:not([aria-valuenow])').filter({ visible: true })).toHaveCount(0);
 }
 
-for (const view of operatorViews) {
-  test(`${view.name} opens with the shared header and its action in the header`, async ({ page }) => {
-    const { unanswered } = await mockOperatorWorkspace(page);
-    await view.mock?.(page);
-    await page.goto(view.path);
-    const header = pageHeader(page);
-    const heading = header.getByRole("heading", { level: 1 });
-    await expect(heading).toBeVisible();
-    if (view.title) await expect(heading).toHaveText(view.title);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await waitForPageSettled(page);
+const VIEW_BATCH_SIZE = 10;
 
-    // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
-    if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
-    if (view.actions) {
-      await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+async function assertOperatorViewHeader(page: Page, view: ViewCase) {
+  if (page.url() !== "about:blank") {
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.goto("about:blank");
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const { unanswered } = await mockOperatorWorkspace(page);
+  await view.mock?.(page);
+  await page.goto(view.path);
+  const header = pageHeader(page);
+  const heading = header.getByRole("heading", { level: 1 });
+  await expect(heading, `${view.name} heading`).toBeVisible();
+  if (view.title) await expect(heading, `${view.name} title`).toHaveText(view.title);
+  await expect(page.getByRole("heading", { level: 1 }), `${view.name} single H1`).toHaveCount(1);
+  await waitForPageSettled(page);
+
+  // Poll header actions so lazy route chunks, follow-up queries, and PageHeaderActions portals finish committing.
+  if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true }), `${view.name} primary`).toBeVisible();
+  if (view.actions) {
+    await expect.poll(() => actionLabels(header), { message: `${view.name} header actions` }).toEqual(view.actions);
+  }
+  await waitForPageSettled(page);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ }), `${view.name} no alerts`).toHaveCount(0);
+  expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
+}
+
+for (let start = 0; start < operatorViews.length; start += VIEW_BATCH_SIZE) {
+  const batch = operatorViews.slice(start, start + VIEW_BATCH_SIZE);
+  const first = batch[0]!.name;
+  const last = batch.at(-1)!.name;
+  test(`operator views ${start + 1}-${start + batch.length} (${first} through ${last}) open with the shared header and actions`, async ({ page }) => {
+    for (const view of batch) {
+      await assertOperatorViewHeader(page, view);
     }
-    await waitForPageSettled(page);
-    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-    expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
   });
 }
 
-test("each navigation label is the title of the page it opens", { tag: "@narrow" }, async ({ page }) => {
+test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: "@narrow" }, async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.frameworks);
+  const header = pageHeader(page);
+  const title = header.getByRole("heading", { level: 1, name: "Frameworks", exact: true });
+  const primary = header.getByRole("button", { name: "Add starter controls", exact: true });
+  const menu = header.getByRole("button", { name: "More framework actions", exact: true });
+  await expect(primary).toBeVisible();
+  const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
+  expect(headerBox && titleBox && primaryBox, "header boxes").toBeTruthy();
+  if (width >= 640) {
+    await expect(menu, "no menu from 640 px up").toHaveCount(0);
+    expect(await actionLabels(header.locator(".oc-header-actions")), "secondary, then the primary last").toEqual(["Import custom pack", "Add starter controls"]);
+    expect(Math.abs((primaryBox!.y + primaryBox!.height / 2) - (titleBox!.y + titleBox!.height / 2)), "primary level with the title")
+      .toBeLessThanOrEqual(titleBox!.height);
+    return;
+  }
+  // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
+  // and the primary wrap under it together, at the end of the header, the primary at its own width.
+  await expect(menu, "the menu sits beside the primary").toBeVisible();
+  const menuBox = await menu.boundingBox();
+  expect(titleBox!.height, "the title keeps one line").toBeLessThan(48);
+  expect(menuBox!.y, "menu shares the primary's line").toBeLessThan(primaryBox!.y + primaryBox!.height);
+  expect(menuBox!.y + menuBox!.height, "menu shares the primary's line").toBeGreaterThan(primaryBox!.y);
+  expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
+  expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
+  expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+    .toBeLessThan(headerBox!.width - 40);
+  await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
+test("each navigation label is the title of the page it opens", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -410,12 +464,27 @@ test("each navigation label is the title of the page it opens", { tag: "@narrow"
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
   // Settings and Audits open their default section on desktop (>= 1024 px) and use the area title below 1024 px.
-  const containerLandingTitles: Record<string, string> = {
-    [viewPaths.settings]: (page.viewportSize()?.width ?? 1440) < NAV_RAIL_MIN_WIDTH ? "Settings" : "Workspace",
-    [viewPaths.audits]: (page.viewportSize()?.width ?? 1440) < NAV_RAIL_MIN_WIDTH ? "Audits" : "Audit engagements",
+  const desktopContainerLandingTitles: Record<string, string> = {
+    [viewPaths.settings]: "Workspace",
+    [viewPaths.audits]: "Audit engagements",
   };
   for (const link of links) {
     await page.goto(link.href);
-    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(containerLandingTitles[link.href] ?? link.label);
+    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(desktopContainerLandingTitles[link.href] ?? link.label);
+  }
+
+  // Below 1024 px, navigation moves into a dialog with the same links; Settings keeps its active section title and Audits lands on its area title.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(viewPaths.overview);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const narrowLinks = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
+    .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
+  expect(narrowLinks).toEqual(links);
+  for (const [href, expectedTitle] of [
+    [viewPaths.settings, "Workspace"],
+    [viewPaths.audits, "Audits"],
+  ] as const) {
+    await page.goto(href);
+    await expect(page.getByRole("heading", { level: 1 }), `${href} (< 1024 px)`).toHaveText(expectedTitle);
   }
 });

@@ -1,5 +1,5 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
-import { buildEngagementsSearch } from "../audit-engagements/helpers";
+import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
@@ -35,13 +35,17 @@ export type WorkScope = Schemas["WorkScope"];
 export const workScopes: readonly WorkScope[] = ["mine", "everyone", "no_owner"];
 export type WorkKind = Schemas["WorkKind"];
 export type WorkAction = Schemas["WorkAction"];
-export type WorkGroup = Schemas["WorkGroup"];
-export type WorkGroups = Schemas["WorkGroups"];
+/**
+ * One urgency group. `records` counts every record its rows stand for (a grouped row of many reviews counts all of
+ * them); an API that does not send it yet leaves it out, and the group then counts its rows.
+ */
+export type WorkGroup = Omit<Schemas["WorkGroup"], "records"> & { records?: number };
+export type WorkGroups = { [Key in keyof Schemas["WorkGroups"]]: WorkGroup };
 export type WorkGroupKey = keyof WorkGroups;
 export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
-export type MyWork = Schemas["MyWork"];
-export type MyWorkPage = Schemas["MyWorkPage"];
+export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
+export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
@@ -63,6 +67,8 @@ const workActions: readonly WorkAction[] = [
   "decide_exception",
   "acknowledge_policy",
   "record_report",
+  "record_retest",
+  "assign_remediation",
   "review_audit",
   "record_vendor_review",
   "review_policy",
@@ -85,6 +91,8 @@ const workActions: readonly WorkAction[] = [
   "open_change_record",
   "open_incident",
   "open_incident_follow_up",
+  "send_reminders",
+  "start_renewal",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -135,6 +143,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
+  "policy_acknowledgements_overdue",
+  "policy_acknowledgement_renewal",
 ];
 const workKinds = allWorkKinds;
 
@@ -249,13 +259,16 @@ function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): W
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
+  if (value.records !== undefined && (!isNonNegativeSafeInteger(value.records) || value.records < value.total)) {
+    throw new MyWorkScopeError();
+  }
   const items = value.items.map((item) => decodeItem(item, group));
   const { total, nextCursor } = value;
   if (items.length > total || (nextCursor !== null && items.length === 0)
     || (firstPage && (nextCursor !== null) !== total > items.length)) {
     throw new MyWorkScopeError();
   }
-  return { total, items, nextCursor };
+  return value.records === undefined ? { total, items, nextCursor } : { total, records: value.records, items, nextCursor };
 }
 
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
@@ -448,9 +461,19 @@ export function bulkMoveWorkDueDate(
   return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
 }
 
-/** Total items across every group. */
+/** Total rows across every group. */
 export function workTotal(groups: WorkGroups): number {
   return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
+}
+
+/** The records a group's rows stand for: a row of many reviews counts every review (its rows, from an API that does not say). */
+export function groupRecords(group: WorkGroup): number {
+  return group.records ?? group.total;
+}
+
+/** Records across every group, the count My work and Home both show. */
+export function workRecordTotal(groups: WorkGroups): number {
+  return workGroupKeys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
 }
 
 /** True when the row stands for every item of its kind in its group: the same task across many records. */
@@ -504,6 +527,9 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
+/** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
+const ENGAGEMENT_FOLLOW_UP = "engagement:";
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
   switch (item.kind) {
@@ -526,15 +552,20 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       // The live check opens the exception's renewal, which names its owner; the exception's own
       // revision is read-only history.
       return item.checkId ? renewalHref(item.checkId, item.id) : views.evidence.href;
-    case "policy_acknowledgement":
-      if (access && isRoleRestricted(access, "assigned-policies")) {
+    case "policy_acknowledgement": {
+      const isOwn = !access || item.owner == null || item.owner.id === access.memberId;
+      if (!isOwn || (access && isRoleRestricted(access, "assigned-policies"))) {
         return item.parentId
           ? policyRecordHref(item.parentId, { tab: "acknowledgements" })
           : views.policies.href;
       }
       return workspaceHref("assigned-policies", { assignment: item.id });
+    }
     case "finding":
-      return hrefForViewSearch(buildFindingsSearch(item.id));
+      return hrefForViewSearch(buildFindingsSearch(
+        item.id,
+        item.primaryAction === "assign_remediation" ? "remediation" : undefined,
+      ));
     case "engagement":
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_review":
@@ -571,6 +602,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "corrective_action":
       return nonconformityHref(item.id);
     case "review_follow_up":
+      // A follow-up on an engagement record names its engagement and opens its thread there.
+      if (item.parentId && item.id.startsWith(ENGAGEMENT_FOLLOW_UP)) {
+        return engagementHref({ engagementId: item.parentId, followUpId: item.id.slice(ENGAGEMENT_FOLLOW_UP.length) });
+      }
       return item.checkId ? workspaceHref("evidence", { check: item.checkId, followUp: item.id }) : views.evidence.href;
     case "setup_evidence":
       return item.parentId ? controlRecordHref(item.parentId, { tab: "evidence" }) : views.controls.href;
@@ -592,5 +627,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
         : views.incidents.href;
+    // The policy owner's follow-up of an open round opens the policy's acknowledgements, where the
+    // round's reminders and its renewal are sent.
+    case "policy_acknowledgements_overdue":
+      return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
+    case "policy_acknowledgement_renewal":
+      return policyRecordHref(item.id, { tab: "acknowledgements" });
   }
 }

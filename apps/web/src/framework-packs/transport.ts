@@ -66,8 +66,14 @@ export async function setActivation(access: WorkspaceAccess, pack: PackKey, acti
   return payload.pack;
 }
 
-export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: AbortSignal): Promise<GapView> {
-  const { payload, status } = await requestControlResponse(packPath(pack, "requirements"), access, { signal });
+export async function readGaps(
+  access: WorkspaceAccess,
+  pack: PackKey,
+  signal: AbortSignal,
+  options?: { preview?: boolean },
+): Promise<GapView> {
+  const suffix = options?.preview ? "requirements?preview=true" : "requirements";
+  const { payload, status } = await requestControlResponse(packPath(pack, suffix), access, { signal });
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
@@ -144,7 +150,8 @@ function isDocumentGap(value: unknown) {
 }
 
 function isRequirementGap(value: unknown) {
-  return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state);
+  return isRecord(value) && isText(value.identifier) && isText(value.title) && isText(value.state)
+    && (value.retiredControlCount === undefined || isCount(value.retiredControlCount));
 }
 
 function isAuditPeriod(value: unknown): value is AuditPeriod {

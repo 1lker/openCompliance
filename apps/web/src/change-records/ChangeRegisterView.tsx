@@ -8,30 +8,26 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
-  Region,
   RegisterTable,
-  TightStack,
+  RowSummary,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { DueText } from "../ui/status/DueText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
 import {
@@ -46,7 +42,7 @@ import { ChangeCsvImportDrawer } from "./ChangeCsvImportDrawer";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { ChangeRecordPeek } from "./ChangeRecordPeek";
-import { ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
+import { ChangeRowStatus, changeScheduleFact } from "./ChangeStatusText";
 import {
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_SHORT_LABELS,
@@ -57,7 +53,7 @@ import {
   CHANGE_TYPES,
   CHANGE_TYPE_LABELS,
 } from "./constants";
-import { useChangeMutationsSync, useChangeRegisterQuery } from "./queries";
+import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprover } from "./queries";
 import {
   buildChangeRegisterSearch,
   changePeekHref,
@@ -83,57 +79,6 @@ function dateValue(value: string): DateInputProps["value"] {
   return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
-function renderStateCell(record: ChangeRecord) {
-  const needsEmergencyReviewNote =
-    record.changeType === "emergency"
-    && record.state === "implemented"
-    && record.approvedAt === null
-    && record.emergencyApprovalStatus !== "not_applicable";
-  const stateMark = (
-    <ChangeStateText
-      state={record.state}
-      implementedWithoutApproval={record.implementedWithoutApproval}
-    />
-  );
-  if (!needsEmergencyReviewNote) return stateMark;
-  return (
-    <ItemLines>
-      {stateMark}
-      {record.emergencyApprovalDueAt ? (
-        <DueText
-          date={record.emergencyApprovalDueAt}
-          state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-          size="supporting"
-        />
-      ) : (
-        <EmergencyApprovalStatusText
-          status={record.emergencyApprovalStatus}
-          dueAt={null}
-          size="supporting"
-        />
-      )}
-    </ItemLines>
-  );
-}
-
-function renderNarrowTimeSummary(record: ChangeRecord) {
-  if (record.actualAt) {
-    return (
-      <Text type="supporting" color="secondary">
-        Actual <DateText value={record.actualAt} withTime />
-      </Text>
-    );
-  }
-  if (record.plannedAt) {
-    return (
-      <Text type="supporting" color="secondary">
-        Planned <DateText value={record.plannedAt} withTime />
-      </Text>
-    );
-  }
-  return <Text type="supporting" color="secondary">No time recorded</Text>;
-}
-
 /**
  * Non-code change register (`/changes`).
  * Follows the Astryx `table-filter` template, `DESIGN.md` pattern 1 (register list + peek),
@@ -151,7 +96,6 @@ export default function ChangeRegisterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
-  const tablet = useIsCompact();
   const toast = useActionToast();
   const route = useMemo(() => parseChangeRegisterRoute(search), [search]);
   const registerFilters = useMemo(() => {
@@ -190,17 +134,45 @@ export default function ChangeRegisterView({
     },
     onAccessChange,
   );
-  const { invalidateListAndRecord, invalidateSettings } = useChangeMutationsSync(access);
+  const { invalidateListAndRecord, invalidateApprovers, invalidateSettings } = useChangeMutationsSync(access);
 
   const canCreate = canCreateChange(access);
   const canManage = canManageChanges(access);
+  const closeRecord = activeAction?.kind === "close" ? activeAction.record : null;
+  const closeOtherApprover = useHasOtherChangeApprover(
+    access,
+    closeRecord?.requesterMemberId ?? null,
+    Boolean(
+      closeRecord
+      && closeRecord.changeType === "emergency"
+      && closeRecord.state === "implemented"
+      && closeRecord.approvedAt === null
+      && canManage,
+    ),
+  );
   const filtered = hasActiveChangeFilters(route);
 
+  const searchBox = useDebouncedSearch(route.q, (committed) => {
+    onNavigateSearch(
+      buildChangeRegisterSearch({
+        ...route,
+        q: committed,
+        after: null,
+        page: 1,
+        peekId: null,
+      }),
+      { replace: true, settled: true },
+    );
+  });
+
   function updateFilters(patch: Partial<ChangeRegisterRoute>) {
+    const q = "q" in patch ? (patch.q ?? "") : searchBox.takeCommittedDraft();
+    if ("q" in patch) searchBox.reset(q);
     onNavigateSearch(
       buildChangeRegisterSearch({
         ...route,
         ...patch,
+        q,
         after: null,
         page: 1,
         peekId: null,
@@ -210,6 +182,7 @@ export default function ChangeRegisterView({
   }
 
   function clearFilters() {
+    searchBox.reset("");
     onNavigateSearch(
       buildChangeRegisterSearch({
         q: "",
@@ -228,6 +201,7 @@ export default function ChangeRegisterView({
   }
 
   function openPeek(changeId: string, replace = route.peekId !== null) {
+    searchBox.discardPending();
     onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
@@ -247,6 +221,7 @@ export default function ChangeRegisterView({
   }
 
   function goToPage(targetPage: number) {
+    searchBox.discardPending();
     if (targetPage > route.page && list.nextAfter) {
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };
@@ -257,6 +232,7 @@ export default function ChangeRegisterView({
   function handleRecordSaved(saved: ChangeRecord, message: string) {
     setCreating(false);
     setActiveAction(null);
+    list.reinstate();
     list.remember(saved);
     markSaved(saved.id);
     invalidateListAndRecord(saved.id);
@@ -268,6 +244,7 @@ export default function ChangeRegisterView({
 
   function handleImported(result: CsvImportResult, message: string) {
     setImporting(false);
+    list.reinstate();
     invalidateListAndRecord();
     toast.done(message || `Imported ${result.createdCount} ${result.createdCount === 1 ? "change" : "changes"}.`);
   }
@@ -286,158 +263,75 @@ export default function ChangeRegisterView({
   // DESIGN.md 1.6: hide the peek while a form drawer is open so two drawers are never visible at once.
   const formDrawerOpen = creating || importing || activeAction?.kind === "edit" || activeAction?.kind === "implement";
 
-  const renderChangeLinkCell = (record: ChangeRecord, supportingText: string) => {
-    const href = changePeekHref(route, record.id);
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (record: ChangeRecord) => {
     const isCurrent = route.peekId === record.id;
-    return (
-      <ItemLines>
-        <Link
-          href={href}
-          hasUnderline
-          aria-current={isCurrent ? "true" : undefined}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-            event.preventDefault();
-            openPeek(record.id, route.peekId !== null);
-          }}
-        >
+    if (narrow) {
+      return (
+        <Link href={changeRecordHref(record.id, "overview", registerFilters)} aria-current={isCurrent ? "true" : undefined}>
           {record.title}
         </Link>
-        <Text type="supporting" color="secondary">
-          {supportingText}
-        </Text>
-      </ItemLines>
+      );
+    }
+    return (
+      <Link
+        href={changePeekHref(route, record.id)}
+        aria-current={isCurrent ? "true" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openPeek(record.id, route.peekId !== null);
+        }}
+      >
+        {record.title}
+      </Link>
     );
   };
 
-  const narrowColumns: TableColumn<ChangeRecord>[] = [
-    {
-      key: "change",
-      header: "Change",
-      width: proportional(1),
-      renderCell: (record) => {
-        const href = changeRecordHref(record.id, "overview", registerFilters);
-        const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
-        return (
-          <ItemLines>
-            <Link href={href} hasUnderline aria-current={route.peekId === record.id ? "true" : undefined}>
-              {record.title}
-            </Link>
-            <InlineFacts>
-              <InlineFact>{CHANGE_TYPE_LABELS[record.changeType]}</InlineFact>
-              <InlineFact>{requester}</InlineFact>
-              <InlineFact>{CHANGE_SOURCE_LABELS[record.source]}</InlineFact>
-            </InlineFacts>
-            <InlineRow>
-              {renderStateCell(record)}
-              {renderNarrowTimeSummary(record)}
-            </InlineRow>
-          </ItemLines>
-        );
-      },
-    },
-  ];
-
-  const desktopColumns: TableColumn<ChangeRecord>[] = tablet
-    ? [
-      {
-        key: "change",
-        header: "Change",
-        width: proportional(2.2),
-        renderCell: (record) => {
-          const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
-          return renderChangeLinkCell(
-            record,
-            `${CHANGE_TYPE_LABELS[record.changeType]} · ${requester} · ${CHANGE_SOURCE_LABELS[record.source]}`,
-          );
-        },
-      },
-      {
-        key: "state",
-        header: "State",
-        width: proportional(1.5),
-        renderCell: (record) => renderStateCell(record),
-      },
-      {
-        key: "planned",
-        header: "Planned",
-        renderCell: (record) => (
-          record.plannedAt
-            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "actual",
-        header: "Actual",
-        renderCell: (record) => (
-          record.actualAt
-            ? <Text><DateText value={record.actualAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "change",
-        header: "Change",
-        width: proportional(2.2),
-        renderCell: (record) => renderChangeLinkCell(
-          record,
-          `${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}`,
-        ),
-      },
-      {
-        key: "requester",
-        header: "Requester",
-        renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
-      },
-      {
-        key: "state",
-        header: "State",
-        width: proportional(1.5),
-        renderCell: (record) => renderStateCell(record),
-      },
-      {
-        key: "planned",
-        header: "Planned",
-        renderCell: (record) => (
-          record.plannedAt
-            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "actual",
-        header: "Actual",
-        renderCell: (record) => (
-          record.actualAt
-            ? <Text><DateText value={record.actualAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "source",
-        header: "Source",
-        renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
-      },
-    ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over the change number, type and requester, with the change's one date at the end of that line, under the
+  // status.
+  const columns: TableColumn<ChangeRecord>[] = [{
+    key: "change",
+    header: "Change",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (record) => (
+      <RowSummary
+        title={titleLink(record)}
+        status={<ChangeRowStatus record={record} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `Change #${record.id}`,
+              CHANGE_TYPE_LABELS[record.changeType],
+              record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL,
+            ]}
+          />
+        )}
+        date={changeScheduleFact(record) ?? undefined}
+      />
+    ),
+  }];
 
   const isEmptyRegister = Boolean(
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
   );
   const showFilters = filtered || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  // The count is a plain number; "of" appears only when this page holds part of what matches.
+  const countNoun = list.total === 1 ? "change" : "changes";
   const countText = list.items && !isEmptyRegister
-    ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
+    ? list.total > rows.length
+      ? `${rows.length} of ${list.total} ${countNoun}`
+      : `${list.total} ${countNoun}`
     : undefined;
 
-  const windowDescription = list.settings
-    ? list.settings.emergencyApprovalWindowHours !== null
-      ? `Emergency approval window: ${list.settings.emergencyApprovalWindowHours.toLocaleString("en")} ${
-        list.settings.emergencyApprovalWindowHours === 1 ? "hour" : "hours"
-      }.`
-      : "Emergency approval window: Not configured."
-    : undefined;
+  const emergencyWindowHours = list.settings?.emergencyApprovalWindowHours ?? null;
+  const emergencyWindowSummary = emergencyWindowHours !== null
+    ? `${emergencyWindowHours.toLocaleString("en")} ${emergencyWindowHours === 1 ? "hour" : "hours"}`
+    : "Not configured";
+  const readOnlyWindowNote = !isEmptyRegister && !canManage && emergencyWindowHours !== null ? (
+    <Text type="supporting" color="secondary">Emergency approval window: {emergencyWindowSummary}</Text>
+  ) : undefined;
 
   const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: CHANGE_STATE_LABELS[state] }));
   const typeOptions = CHANGE_TYPES.map((type) => ({ value: type, label: CHANGE_TYPE_LABELS[type] }));
@@ -447,15 +341,6 @@ export default function ChangeRegisterView({
   }));
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
 
-  const hasPeriodFilter = Boolean(route.from || route.to);
-  const [periodOpen, setPeriodOpen] = useState(hasPeriodFilter);
-  const [prevHasPeriodFilter, setPrevHasPeriodFilter] = useState(hasPeriodFilter);
-  if (hasPeriodFilter !== prevHasPeriodFilter) {
-    setPrevHasPeriodFilter(hasPeriodFilter);
-    if (hasPeriodFilter) {
-      setPeriodOpen(true);
-    }
-  }
   const activeSecondaryFilterCount = [
     route.from,
     route.to,
@@ -471,10 +356,12 @@ export default function ChangeRegisterView({
       isLabelHidden
       placeholder="Title, ticket or system"
       type="search"
+      enterKeyHint="search"
       startIcon="search"
       hasClear
-      value={route.q}
-      onChange={(value) => updateFilters({ q: value })}
+      value={searchBox.draft}
+      onChange={searchBox.onChange}
+      onKeyDown={searchBox.onKeyDown}
     />
   );
 
@@ -483,7 +370,7 @@ export default function ChangeRegisterView({
       <Selector
         label="State"
         isLabelHidden
-        placeholder="Any state"
+        placeholder="State"
         hasClear
         value={route.state ?? null}
         options={stateOptions}
@@ -492,7 +379,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Type"
         isLabelHidden
-        placeholder="Any type"
+        placeholder="Type"
         hasClear
         value={route.type ?? null}
         options={typeOptions}
@@ -501,7 +388,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Category"
         isLabelHidden
-        placeholder="Any category"
+        placeholder="Category"
         hasClear
         value={route.category ?? null}
         options={categoryOptions}
@@ -510,7 +397,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Source"
         isLabelHidden
-        placeholder="Any source"
+        placeholder="Source"
         hasClear
         value={route.source ?? null}
         options={sourceOptions}
@@ -519,16 +406,22 @@ export default function ChangeRegisterView({
     </>
   );
 
-  const periodFilters = (
+  // In the toolbar row the labels stand as placeholders; where the fields have a row of their own (narrow screens, and
+  // the "Filters" popover, which FilterBar handles) they carry their visible labels.
+  const periodFilters = (inToolbarRow: boolean) => (
     <>
       <DateField
         label="Period from (UTC)"
+        isLabelHidden={inToolbarRow}
+        placeholder={inToolbarRow ? "Period from (UTC)" : undefined}
         hasClear
         value={dateValue(route.from)}
         onChange={(value) => updateFilters({ from: value ?? "" })}
       />
       <DateField
         label="Period to (UTC)"
+        isLabelHidden={inToolbarRow}
+        placeholder={inToolbarRow ? "Period to (UTC)" : undefined}
         hasClear
         value={dateValue(route.to)}
         onChange={(value) => updateFilters({ to: value ?? "" })}
@@ -536,38 +429,23 @@ export default function ChangeRegisterView({
     </>
   );
 
-  if (list.status === "unavailable") {
-    return (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
+  const primaryHeaderAction = canCreate ? (
+    <Button label="New change" variant="primary" onClick={() => setCreating(true)} />
+  ) : undefined;
 
-  const headerActions = canCreate || canManage ? (
+  const secondaryHeaderActions = canManage ? (
     <>
-      {canManage && (
-        <Button label="Import CSV" variant="secondary" onClick={() => setImporting(true)} />
-      )}
-      {canCreate && (
-        <Button label="New change" variant="primary" onClick={() => setCreating(true)} />
-      )}
-      {canManage && (
-        <PageHeaderMenu
-          label="More change register actions"
-          items={[
-            {
-              label: "Emergency approval window",
-              onClick: () => setSettingsOpen(true),
-            },
-          ]}
-        />
-      )}
+      <Button label="Import CSV" variant="secondary" onClick={() => setImporting(true)} />
+      <PageHeaderMenu
+        label="More change register actions"
+        items={[
+          {
+            label: "Emergency approval window",
+            description: emergencyWindowSummary,
+            onClick: () => setSettingsOpen(true),
+          },
+        ]}
+      />
     </>
   ) : undefined;
 
@@ -646,7 +524,9 @@ export default function ChangeRegisterView({
       <CloseChangeDialog
         isOpen={activeAction?.kind === "close"}
         access={access}
-        record={activeAction?.kind === "close" ? activeAction.record : null}
+        record={closeRecord}
+        allowSoloEmergencyClose={closeOtherApprover === "none"}
+        onApproverChange={invalidateApprovers}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}
@@ -669,120 +549,134 @@ export default function ChangeRegisterView({
     </>
   );
 
-  return (
-    <Page type="register" actions={headerActions} overlays={overlays}>
-      <Region
-        title="Change log"
-        meta={countText}
-        description={windowDescription}
-        actions={filtered ? (
-          <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-        ) : undefined}
+  if (list.status === "unavailable") {
+    // An open form stays over the withdrawn register with what the member typed; the session decides whether the
+    // screen stays.
+    return (
+      <Page
+        type="register"
+        overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}
       >
-        <ContentStack>
-          {showFilters && (
-            narrow ? (
-              <FilterBar label="Filter changes">
-                {searchInput}
-                <Collapsible
-                  defaultIsOpen={false}
-                  trigger={(
-                    <Text as="span" type="label">
-                      {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
-                    </Text>
-                  )}
-                >
-                  <FilterBar>
-                    {periodFilters}
-                    {facetSelectors}
-                  </FilterBar>
-                </Collapsible>
-              </FilterBar>
-            ) : (
-              <TightStack>
-                <FilterBar label="Filter changes">
-                  {searchInput}
-                  {facetSelectors}
-                </FilterBar>
-                <Collapsible
-                  isOpen={periodOpen}
-                  onOpenChange={setPeriodOpen}
-                  trigger={(
-                    <Text as="span" type="supporting" color="secondary">
-                      {hasPeriodFilter ? "Period filter (active)" : "Filter by period"}
-                    </Text>
-                  )}
-                >
-                  <InlineRow vAlign="end">
-                    {periodFilters}
-                  </InlineRow>
-                </Collapsible>
-              </TightStack>
-            )
-          )}
+        <PageFailure
+          kind="denied"
+          title="Changes unavailable"
+          description="Could not confirm your access to this workspace's change register."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
 
-          {list.status === "error" && list.items && (
-            <PageFailure
-              kind="refresh"
-              title="Changes could not be refreshed."
-              description={list.loadedAt ? undefined : "Showing the last loaded list."}
-              loadedAt={list.loadedAt || undefined}
-              onRetry={list.retry}
-            />
-          )}
+  const clearFiltersAction = filtered && rows.length > 0 ? (
+    <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
+  ) : undefined;
+  const toolbarEndContent = readOnlyWindowNote || clearFiltersAction ? (
+    <>
+      {readOnlyWindowNote}
+      {clearFiltersAction}
+    </>
+  ) : undefined;
 
-          {!list.items && list.status === "loading" ? (
-            <RegionSkeleton label="Loading changes" rows={4} />
-          ) : !list.items && list.status === "error" ? (
-            <PageFailure
-              kind="load"
-              title="Changes could not be loaded."
-              description="Try loading the change register again."
-              onRetry={list.retry}
-            />
-          ) : rows.length > 0 ? (
-            <RegisterTable
-              kind="records"
-              aria-label="Change records"
-              aria-busy={list.busy}
-              data={rows}
-              idKey="id"
-              verticalAlign="middle"
-              columns={desktopColumns}
-              narrowColumns={narrowColumns}
-              recentlySavedRowId={recentlySavedRowId}
-              onRecentlySavedEnd={clearSaved}
-              pagination={(route.after || list.nextAfter) ? (
-                <Pagination
-                  variant="none"
-                  label="Change register pages"
-                  page={route.page}
-                  hasMore={list.nextAfter !== null}
-                  onChange={goToPage}
-                  getPageHref={(target) => changeRegisterHref(targetPageRoute(target))}
-                />
-              ) : undefined}
-            />
-          ) : filtered ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No changes match"
-              description="Change or clear the period or facet filters to see more change records."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-            />
-          ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No changes recorded yet"
-              description={canCreate
-                ? "Record a non-code change such as an infrastructure, firewall, database or SaaS configuration update."
-                : "Changes sampled for your audit engagements appear here."}
-            />
+  const registerToolbar = showFilters ? (
+    narrow ? (
+      <FilterBar
+        label="Filter changes"
+        count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+        endContent={toolbarEndContent}
+      >
+        {searchInput}
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
+            </Text>
           )}
-        </ContentStack>
-      </Region>
+        >
+          <FilterBar>
+            {periodFilters(false)}
+            {facetSelectors}
+          </FilterBar>
+        </Collapsible>
+      </FilterBar>
+    ) : (
+      <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
+        {searchInput}
+        {facetSelectors}
+        {periodFilters(true)}
+      </FilterBar>
+    )
+  ) : undefined;
+
+  return (
+    <Page
+      type="register"
+      primaryAction={primaryHeaderAction}
+      secondaryActions={secondaryHeaderActions}
+      toolbar={registerToolbar}
+      overlays={overlays}
+    >
+      <ContentStack>
+        {list.status === "error" && list.items && (
+          <PageFailure
+            kind="refresh"
+            title="Changes could not be refreshed."
+            description={list.loadedAt ? undefined : "Showing the last loaded list."}
+            loadedAt={list.loadedAt || undefined}
+            onRetry={list.retry}
+          />
+        )}
+
+        {!list.items && list.status === "loading" ? (
+          <RegionSkeleton label="Loading changes" rows={4} />
+        ) : !list.items && list.status === "error" ? (
+          <PageFailure
+            kind="load"
+            title="Changes could not be loaded."
+            description="Try loading the change register again."
+            onRetry={list.retry}
+          />
+        ) : rows.length > 0 ? (
+          <RegisterTable
+            kind="records"
+            aria-label="Change records"
+            aria-busy={list.busy}
+            data={rows}
+            idKey="id"
+            columns={columns}
+            isOneColumnList
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+            pagination={(route.after || list.nextAfter) ? (
+              <Pagination
+                variant="none"
+                label="Change register pages"
+                page={route.page}
+                hasMore={list.nextAfter !== null}
+                onChange={goToPage}
+                getPageHref={(target) => changeRegisterHref(targetPageRoute(target))}
+              />
+            ) : undefined}
+          />
+        ) : filtered ? (
+          <EmptyState
+            isCompact
+            headingLevel={2}
+            title="No changes match"
+            description="Change or clear the filters to see more change records."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+          />
+        ) : (
+          <EmptyState
+            isCompact
+            headingLevel={2}
+            title="No changes recorded yet"
+            description={canCreate
+              ? "Record an infrastructure, firewall, database or SaaS configuration change."
+              : "Changes sampled for your audit engagements appear here."}
+          />
+        )}
+      </ContentStack>
     </Page>
   );
 }

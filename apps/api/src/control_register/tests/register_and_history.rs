@@ -1095,3 +1095,438 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     );
     assert_eq!(foreign_resp, missing_resp);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn revising_control_with_unchanged_definition_returns_conflict() {
+    let (pool, app) = setup(Some(14)).await;
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+
+    let base = control_payload(&workspace, "unchanged-create", "Access review", json!({}));
+    let (status, created) = call(&app, CONTROLS, Some(&alice), Some(base.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["control"]["id"].as_str().unwrap().to_owned();
+    let revisions_path = format!("{CONTROLS}/{id}/revisions");
+
+    // Revising with identical fields (including whitespace that normalizes to the same definition)
+    // must fail with 409 control_unchanged and write neither a revision nor a control_revised event.
+    let mut unchanged = base.clone();
+    unchanged["requestId"] = json!("unchanged-edit-1");
+    unchanged["expectedRevision"] = json!(1);
+    unchanged["title"] = json!("  Access review  ");
+    let (status, conflict) = call(&app, &revisions_path, Some(&alice), Some(unchanged)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict, json!({"error": "control_unchanged"}));
+
+    let (status, history) = call(&app, &revisions_path, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
+    let revised_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND control_id = $2::bigint AND kind = 'control_revised'",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revised_events, 0);
+
+    // A genuine change succeeds at revision 2, and retrying that exact request still replays 200 OK.
+    let mut changed = base;
+    changed["requestId"] = json!("changed-edit-1");
+    changed["expectedRevision"] = json!(1);
+    changed["objective"] = json!("Keep quarterly access reviews complete.");
+    let (status, revised) = call(&app, &revisions_path, Some(&alice), Some(changed.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(revised["control"]["revision"], 2);
+
+    let (status, replayed) = call(&app, &revisions_path, Some(&alice), Some(changed)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["control"]["revision"], 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_counts() {
+    let (pool, app) = setup(Some(14)).await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "bob", Role::Operator).await;
+
+    let overdue_day = utc_day(&pool, -5).await;
+    let upcoming_day = utc_day(&pool, 60).await;
+    let later_day = utc_day(&pool, 120).await;
+
+    let create = |req: &str, title: &str, next_review: &str| {
+        control_payload(&workspace, req, title, json!({"nextReviewOn": next_review}))
+    };
+    let (_, c1_body) = call(
+        &app,
+        CONTROLS,
+        Some(&alice),
+        Some(create("fw-c1", "MFA for admins", &overdue_day)),
+    )
+    .await;
+    let c1 = c1_body["control"]["id"].as_str().unwrap().to_owned();
+    let (_, c2_body) = call(
+        &app,
+        CONTROLS,
+        Some(&alice),
+        Some(create("fw-c2", "Production change review", &upcoming_day)),
+    )
+    .await;
+    let c2 = c2_body["control"]["id"].as_str().unwrap().to_owned();
+    let (_, c3_body) = call(
+        &app,
+        CONTROLS,
+        Some(&alice),
+        Some(create("fw-c3", "Backup restore drill", &later_day)),
+    )
+    .await;
+    let c3 = c3_body["control"]["id"].as_str().unwrap().to_owned();
+
+    let (_, foreign_c) = call(
+        &app,
+        CONTROLS,
+        Some(&foreign),
+        Some(json!({
+            "workspaceId": foreign_workspace,
+            "memberId": "bob",
+            "requestId": "fw-foreign-c1",
+            "title": "Foreign control",
+            "objective": "Isolated tenant control.",
+            "scope": "Production",
+            "ownerMemberId": "bob",
+            "applicability": "applicable",
+            "nextReviewOn": upcoming_day,
+        })),
+    )
+    .await;
+    let foreign_c_id = foreign_c["control"]["id"].as_str().unwrap().to_owned();
+
+    // Helper to create a framework pack, one requirement, map controls, and set activation history.
+    async fn seed_pack(
+        pool: &PgPool,
+        workspace: &str,
+        edition: &str,
+        name: &str,
+        controls: &[&str],
+        active: bool,
+    ) -> i64 {
+        let pack_id: i64 = sqlx::query_scalar(
+            "INSERT INTO framework_packs (workspace_id,origin,framework,edition,name,source_note,
+                 licence_note,content_digest,recorded_by_member_id,request_id)
+             VALUES ($1,'custom','soc2',$2,$3,'Test import','Internal use',
+                 repeat('b',64),'alice','pack-' || $2)
+             RETURNING id",
+        )
+        .bind(workspace)
+        .bind(edition)
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let req_id: i64 = sqlx::query_scalar(
+            "INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+             VALUES ($1,$2,0,'CC6.1','Logical access') RETURNING id",
+        )
+        .bind(workspace)
+        .bind(pack_id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        for (i, control_id) in controls.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+                     control_revision,mapped_by_member_id,request_id)
+                 VALUES ($1,$2,$3::bigint,1,'alice','map-' || $4 || '-' || $5)",
+            )
+            .bind(workspace)
+            .bind(req_id)
+            .bind(control_id)
+            .bind(edition)
+            .bind(i.to_string())
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        for (index, state) in std::iter::once(true)
+            .chain((!active).then_some(false))
+            .enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO framework_pack_activations (workspace_id,pack_id,active,recorded_by_member_id,request_id)
+                 VALUES ($1,$2,$3,'alice','act-' || $4 || '-' || $5)",
+            )
+            .bind(workspace)
+            .bind(pack_id)
+            .bind(state)
+            .bind(edition)
+            .bind(index.to_string())
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        pack_id
+    }
+
+    let active_pack = seed_pack(&pool, &workspace, "2026-soc2", "SOC 2", &[&c1, &c2], true).await;
+    let inactive_pack = seed_pack(&pool, &workspace, "2022-iso", "ISO 27001", &[&c3], false).await;
+    let foreign_pack = seed_pack(
+        &pool,
+        &foreign_workspace,
+        "2026-foreign",
+        "Foreign Pack",
+        &[&foreign_c_id],
+        true,
+    )
+    .await;
+
+    // Attach a passing check receipt and an open evidence request to c1.
+    let check_id = format!("northwind-{}", "c".repeat(72));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'MFA enforced','Synthetic','northwind/core','2026-06-01T12:00:00Z','passed','Fixture')",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, review) = call(
+        &app,
+        &format!("/api/checks/{check_id}/review"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let (status, linked) = call(
+        &app,
+        &format!("{CONTROLS}/{c1}/evidence-links"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "expectedRevision": 1,
+            "checkId": check_id,
+            "evidenceRevisionDigest": review["evidenceRevisionDigest"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+
+    let future_due = utc_day(&pool, 15).await;
+    let (status, req) = call(
+        &app,
+        &format!("{CONTROLS}/{c1}/evidence-requests"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "fw-ev-req-1",
+            "expectedRevision": 1,
+            "assigneeMemberId": "alice",
+            "prompt": "Provide admin MFA export.",
+            "dueOn": future_due,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{req}");
+
+    // Link two policies to c1 and retire one without unlinking it; sectionCounts.policies counts only active policies.
+    const POLICIES: &str = "/api/program/policies";
+    for (req_id, title, retire) in [
+        ("fw-pol-active", "Access control policy", false),
+        ("fw-pol-retired", "Legacy access policy", true),
+    ] {
+        let (status, created_policy) = call(
+            &app,
+            POLICIES,
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": req_id,
+                "title": title,
+                "content": "Access to production systems is reviewed quarterly.",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created_policy}");
+        let policy_id = created_policy["revision"]["policyId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, linked_policy) = call(
+            &app,
+            &format!("{POLICIES}/{policy_id}/controls"),
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": format!("link-{req_id}"),
+                "controlIds": [&c1],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{linked_policy}");
+        if retire {
+            let (status, retired_policy) = call(
+                &app,
+                &format!("{POLICIES}/{policy_id}/retire"),
+                Some(&alice),
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "alice",
+                    "requestId": format!("retire-{req_id}"),
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{retired_policy}");
+        }
+    }
+
+    // Unfiltered list: totalCount = 3, active workspace frameworks = [SOC 2], next_review_asc puts overdue c1 first.
+    let (status, all) = call(
+        &app,
+        &format!("{CONTROLS}?sort=next_review_asc"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["totalCount"], 3);
+    assert_eq!(
+        all["frameworks"],
+        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+    );
+    let ordered_ids: Vec<&str> = all["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ordered_ids, vec![c1.as_str(), c2.as_str(), c3.as_str()]);
+
+    let first = &all["controls"][0];
+    assert_eq!(first["latestCheck"]["checkId"], check_id);
+    assert_eq!(first["latestCheck"]["checkTitle"], "MFA enforced");
+    assert_eq!(first["latestCheck"]["result"], "passed");
+    assert_eq!(
+        first["frameworks"],
+        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+    );
+    assert_eq!(first["requirementRefs"], json!(["CC6.1"]));
+    // c3 is mapped only to the inactive pack, so it lists no requirement.
+    assert_eq!(all["controls"][2]["requirementRefs"], json!([]));
+    assert_eq!(first["sectionCounts"]["frameworkRequirements"], 1);
+    assert_eq!(first["sectionCounts"]["policies"], 1);
+    assert_eq!(first["sectionCounts"]["openEvidenceRequests"], 1);
+    assert!(first["sectionCounts"]["activityEvents"].as_i64().unwrap() >= 3);
+
+    // Filtered by active SOC 2 pack: totalCount = 2, only c1 & c2.
+    let (status, filtered) = call(
+        &app,
+        &format!("{CONTROLS}?framework={active_pack}&sort=next_review_asc"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["totalCount"], 2);
+    let filtered_ids: Vec<&str> = filtered["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(filtered_ids, vec![c1.as_str(), c2.as_str()]);
+
+    // Inactive pack or foreign workspace pack yields 0 controls.
+    for pack in [inactive_pack, foreign_pack] {
+        let (status, empty) = call(
+            &app,
+            &format!("{CONTROLS}?framework={pack}"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{empty}");
+        assert_eq!(empty["totalCount"], 0);
+        assert_eq!(empty["controls"], json!([]));
+    }
+
+    // Malformed framework query parameter returns 400.
+    for bad in ["not-a-number", "0", "-5"] {
+        let (status, err) = call(
+            &app,
+            &format!("{CONTROLS}?framework={bad}"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn creating_control_with_review_interval_stores_schedule_and_validates_bounds() {
+    let (pool, app) = setup(Some(14)).await;
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+
+    let body = control_payload(
+        &workspace,
+        "create-interval-6",
+        "Quarterly key rotation",
+        json!({"reviewIntervalMonths": 6}),
+    );
+    let (status, created) = call(&app, CONTROLS, Some(&alice), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["control"]["reviewIntervalMonths"], 6);
+    let id = created["control"]["id"].as_str().unwrap();
+
+    let (status, reviews) = call(
+        &app,
+        &format!("{CONTROLS}/{id}/reviews"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reviews}");
+    assert_eq!(reviews["schedule"]["intervalMonths"], 6);
+
+    // Exact replay returns 200; same requestId with a different interval returns 409 request_id_reused.
+    let (status, replay) = call(&app, CONTROLS, Some(&alice), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    let mut different = body;
+    different["reviewIntervalMonths"] = json!(12);
+    let (status, conflict) = call(&app, CONTROLS, Some(&alice), Some(different)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict, json!({"error": "request_id_reused"}));
+
+    // Invalid intervals are rejected with 400.
+    let zero = control_payload(
+        &workspace,
+        "create-interval-0",
+        "Bad zero interval",
+        json!({"reviewIntervalMonths": 0}),
+    );
+    let (status, err) = call(&app, CONTROLS, Some(&alice), Some(zero)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+
+    let too_long = control_payload(
+        &workspace,
+        "create-interval-huge",
+        "Too long interval",
+        json!({"reviewIntervalMonths": 999_999}),
+    );
+    let (status, err) = call(&app, CONTROLS, Some(&alice), Some(too_long)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err, json!({"error": "review_interval_too_long"}));
+}

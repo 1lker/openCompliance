@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +20,7 @@ import {
   Actions,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -449,7 +450,7 @@ export default function SoaSection({
     {
       key: "code",
       header: "Control",
-      width: proportional(2.4, { minWidth: 180 }),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (entry) => {
         const note = entry.suggestedExclusion
           ? "Suggested exclusion awaiting review"
@@ -482,7 +483,7 @@ export default function SoaSection({
     {
       key: "applicability",
       header: "Applies",
-      width: pixel(96),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text>{entry.applicable ? "Applicable" : "Excluded"}</Text>
       ),
@@ -490,7 +491,7 @@ export default function SoaSection({
     {
       key: "implementation",
       header: "Status",
-      width: pixel(128),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text color={entry.implementationStatus ? undefined : "secondary"}>
           {implementationStatusLabel(entry.implementationStatus)}
@@ -500,7 +501,7 @@ export default function SoaSection({
     {
       key: "linkedControls",
       header: "Linked",
-      width: pixel(96),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text hasTabularNumbers color={entry.linkedControls.length === 0 && entry.applicable ? "secondary" : undefined}>
           {entry.linkedControls.length === 0
@@ -512,7 +513,7 @@ export default function SoaSection({
     {
       key: "justification",
       header: "Justification",
-      width: proportional(1.6, { minWidth: 140 }),
+      width: proportional(1.6, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text color={entry.justification ? "secondary" : undefined}>
           {entry.justification
@@ -757,8 +758,9 @@ export default function SoaSection({
             }
           >
             <FilterBar label="Select Statement of Applicability version">
-              <Selector
+              <FilterSelector
                 label="Statement of Applicability version"
+                isScope
                 options={versionOptions}
                 value={resolvedVersionId ?? ""}
                 onChange={(value) => {
@@ -848,11 +850,12 @@ export default function SoaSection({
                   onNavigate({ domain: nextDomain }, true);
                 }}
               />
-              <Selector
+              <FilterSelector
                 label="Applicability filter"
                 isLabelHidden
                 options={ENTRY_FILTER_OPTIONS}
                 value={entryFilter}
+                defaultValue="all"
                 onChange={(value) => {
                   if (
                     value === "all"

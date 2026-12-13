@@ -259,21 +259,29 @@ test("connects MongoDB Atlas without sending raw secrets or unknown fields, vali
   await page.getByRole("button", { name: "Connect MongoDB Atlas" }).click();
   const drawer = page.getByRole("dialog", { name: "Connect MongoDB Atlas" });
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText(SECRET_REF);
-  // Secrets stay on the server: no secret input exists in the browser form.
+  // Keep server file paths out of the setup drawer and never show a browser password input.
+  await expect(drawer).not.toContainText(SECRET_REF);
   await expect(drawer.locator("input[type='password']")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeDisabled();
+  const submitButton = drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true });
+  await expect(submitButton).toBeEnabled();
 
-  // RFC 7617 §2: clientId with ':' is rejected before submit.
+  // Submitting empty required Organization ID marks it invalid inline without calling the API.
+  await submitButton.click();
+  await expect(drawer.getByLabel("Organization ID")).toHaveAttribute("aria-invalid", "true");
+  expect(connectPayloads).toHaveLength(0);
+
+  // RFC 7617 §2: clientId with ':' is rejected inline before submit while keeping the button enabled.
   await drawer.getByLabel("Organization ID").fill(ORG_ID);
   await drawer.getByLabel("Service Account Client ID").fill("bad:client");
+  await submitButton.click();
   await expect(drawer.getByLabel("Service Account Client ID")).toHaveAttribute("aria-invalid", "true");
-  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeDisabled();
+  await expect(submitButton).toBeEnabled();
+  expect(connectPayloads).toHaveLength(0);
 
   // Valid orgId and clientId submit the exact ConnectRequest contract (deny_unknown_fields).
   await drawer.getByLabel("Service Account Client ID").fill(CLIENT_ID);
-  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeEnabled();
-  await drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true }).click();
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
 
   await expect(drawer).toBeHidden();
   expect(connectPayloads).toEqual([{ orgId: ORG_ID, clientId: CLIENT_ID }]);
@@ -302,8 +310,8 @@ test("updating an existing connection preserves stored parameters in the connect
 
   await page.goto("/mongodb-atlas");
   await page.getByRole("button", { name: "MongoDB Atlas connection actions" }).click();
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const drawer = page.getByRole("dialog", { name: "Update MongoDB Atlas connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit MongoDB Atlas connection" });
   const nextClientId = "mdb_sa_id_updated_client_999";
   await drawer.getByLabel("Service Account Client ID").fill(nextClientId);
   await drawer.getByRole("button", { name: "Save connection" }).click();
@@ -426,8 +434,8 @@ test("409 collection_paused explains paused collection across runs, verify, and 
   await expect(page.locator("body")).not.toContainText("collection_paused");
 
   await page.getByRole("button", { name: "MongoDB Atlas connection actions" }).click();
-  await page.getByRole("menuitem", { name: "Update connection" }).click();
-  const drawer = page.getByRole("dialog", { name: "Update MongoDB Atlas connection" });
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit MongoDB Atlas connection" });
   await drawer.getByRole("button", { name: "Save connection" }).click();
   await expect(drawer.getByRole("alert")).toContainText(/paused/i);
   await expect(drawer).not.toContainText("collection_paused");
@@ -525,8 +533,7 @@ test("Disconnect confirms before posting /disconnect, stops runs, and preserves 
 
   const menu = page.getByRole("button", { name: "MongoDB Atlas connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });

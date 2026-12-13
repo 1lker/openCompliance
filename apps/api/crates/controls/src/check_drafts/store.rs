@@ -3,7 +3,7 @@ use serde_json::Value;
 use sqlx::{FromRow, PgConnection, types::Json};
 
 use super::types::{DraftAction, DraftActor, DraftEvent, DraftSource};
-use crate::access::Member;
+use crate::{access::Member, people::profile_display_name_sql};
 
 pub(crate) struct NewDraft<'a> {
     pub(crate) request_id: &'a str,
@@ -229,15 +229,17 @@ pub(crate) async fn history(
     check_id: &str,
     draft_id: i64,
 ) -> Result<Vec<DraftEvent>, sqlx::Error> {
-    let rows: Vec<EventRow> = sqlx::query_as(
-        "SELECT e.version, e.action, e.actor_member_id, p.display_name,
+    let rows: Vec<EventRow> = sqlx::query_as(concat!(
+        "SELECT e.version, e.action, e.actor_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS display_name,
                 (p.deactivated_at IS NULL) AS active, e.recorded_at, e.text
          FROM check_draft_events e
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = e.workspace_id AND p.member_id = e.actor_member_id
          WHERE e.workspace_id = $1 AND e.check_id = $2 AND e.draft_id = $3
-         ORDER BY e.version DESC",
-    )
+         ORDER BY e.version DESC"
+    ))
     .bind(&member.workspace_id)
     .bind(check_id)
     .bind(draft_id)

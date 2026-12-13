@@ -12,10 +12,12 @@ import {
   verifyRepositoriesPath,
   routeOperatorSession,
 } from "./support/githubRepositories";
+import { routeQuietGitHubRegions } from "./support/githubPage";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
+  await routeQuietGitHubRegions(page, () => scope);
 });
 
 const connectionPath = "**/api/connectors/github";
@@ -73,7 +75,8 @@ test("lists every repository with its decision, selects an undecided repository 
   }
   const billing = rowOf(repositories, "example/billing");
   await expect(billing).toContainText("Production");
-  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(1);
+  // Its decision (selected), its coverage (covered) and its connection (connected) are each the good side of a judgement.
+  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(3);
   await expect(rowOf(repositories, "example/sandbox").locator('[data-status-form="attention"]')).toHaveCount(1);
   expect(reads()).toBe(1);
 
@@ -379,6 +382,30 @@ test("targets the chosen or sole selected repository for pull request capture an
   ]);
 });
 
+test("a decision refused because the session ended reaches the server again on the next save", async ({ page }) => {
+  const writes: unknown[] = [];
+  await routeRepositories(page);
+  await page.route(decisionsPath, (route) => {
+    writes.push(route.request().postDataJSON());
+    return writes.length === 1
+      ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+      : route.fulfill({ status: 409, json: { error: "repository_not_accessible" } });
+  });
+  await openPage(page);
+
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
+  await drawer(page).getByLabel("Reason").fill("Not ours.");
+  const save = drawer(page).getByRole("button", { name: "Mark out of scope" });
+  await save.click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(drawer(page).getByLabel("Reason")).toHaveValue("Not ours.");
+
+  await save.click();
+  await expect.poll(() => writes.length).toBe(2);
+});
+
 test("shows the denied state when listing, verification, or decisions is refused to this role", async ({ page }) => {
   let refuseListing = true;
   await page.route(repositoriesPath, (request) =>
@@ -409,5 +436,209 @@ test("shows the denied state when listing, verification, or decisions is refused
   await drawer(page).getByRole("radio", { name: /Mark out of scope/ }).check();
   await drawer(page).getByLabel("Reason").fill("Not ours.");
   await drawer(page).getByRole("button", { name: "Mark out of scope" }).click();
+  await drawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer(page)).toBeHidden();
   await expectDenied();
+});
+
+test("creates the first Program scope entry in place and selects the repository when none exist yet", async ({ page }) => {
+  let current = fiveRepositories();
+  const scopeWrites: Array<Record<string, unknown>> = [];
+  const decisionWrites: unknown[] = [];
+  await routeRepositories(page, () => current);
+  await page.route(connectionPath, (route) => route.fulfill({ json: configured }));
+  await page.route(scopeEntriesPath, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, entries: [], nextBefore: null } });
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    scopeWrites.push(body);
+    if (scopeWrites.length === 1) {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        entry: {
+          id: "99",
+          kind: body.kind,
+          name: body.name,
+          description: body.description,
+          createdAt: "2026-12-12T00:00:00Z",
+          createdByMemberId: operator.memberId,
+          createdBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
+          revision: 1,
+          revisedAt: "2026-12-12T00:00:00Z",
+          revisedByMemberId: operator.memberId,
+          revisedBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
+          status: "active",
+          latestPeriodId: "100",
+          inScopeFrom: "2026-12-12",
+          retiredOn: null,
+          linkedControls: 0,
+          linkedRisks: 0,
+        },
+      },
+    });
+  });
+  await page.route(decisionsPath, (route) => {
+    decisionWrites.push(route.request().postDataJSON());
+    const chosen = selected("104", "example/sandbox", {
+      scopeEntry: { id: "99", name: "Billing API" },
+      coverage: "not_collected",
+      checkpoint: null,
+      lastWindow: null,
+      health: "unchecked",
+    });
+    const legacy = repository("105", "example/legacy-tools");
+    current = reportOf(
+      [...current.repositories.filter((item) => item.decision === "selected"), chosen, legacy],
+      [notCovered(legacy, "undecided")],
+    );
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto("/?view=github");
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  const decisionPanel = drawer(page);
+  await decisionPanel.getByRole("radio", { name: /Select this repository/ }).check();
+  await expect(decisionPanel.getByRole("button", { name: "Select repository" })).toBeDisabled();
+  const addScope = decisionPanel.getByRole("button", { name: "Add scope entry" });
+  await expect(addScope).toBeVisible();
+  await addScope.click();
+
+  const scopePanel = page.getByRole("dialog", { name: "Add scope entry" });
+  await expect(scopePanel).toBeVisible();
+  await expect(scopePanel.getByRole("combobox", { name: /^Scope type/ })).toBeFocused();
+  await scopePanel.getByRole("button", { name: "Back" }).click();
+  await expect(decisionPanel.getByRole("radio", { name: /Select this repository/ })).toBeChecked();
+  await expect(addScope).toBeFocused();
+  await addScope.click();
+  await expect(scopePanel.getByRole("combobox", { name: /^Scope type/ })).toBeFocused();
+
+  await scopePanel.getByRole("combobox", { name: /^Scope type/ }).click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  await scopePanel.getByLabel("Name").fill("Billing API");
+  await scopePanel.getByLabel("Description").fill("Handles customer invoicing.");
+  const saveScope = scopePanel.getByRole("button", { name: "Save scope entry" });
+  await expect(saveScope).toBeEnabled();
+
+  // First save fails transiently; input stays intact and retry reuses the same requestId.
+  await saveScope.click();
+  await expect(scopePanel.getByRole("alert")).toBeVisible();
+  await expect(scopePanel.getByLabel("Name")).toHaveValue("Billing API");
+  await expect(scopePanel.getByLabel("Description")).toHaveValue("Handles customer invoicing.");
+  await saveScope.click();
+
+  await expect.poll(() => scopeWrites.length).toBe(2);
+  expect(scopeWrites[0]?.requestId).toBe(scopeWrites[1]?.requestId);
+  expect(scopeWrites[1]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    kind: "system",
+    name: "Billing API",
+    description: "Handles customer invoicing.",
+  });
+
+  // Returns to Decide repository with the new scope entry selected, focused, and announced.
+  await expect(decisionPanel).toBeVisible();
+  const scopeSelector = decisionPanel.getByRole("combobox", { name: /^Program scope entry/ });
+  await expect(scopeSelector).toContainText("Billing API");
+  await expect(scopeSelector).toBeFocused();
+  await expect(decisionPanel.getByRole("status").filter({ hasText: /Billing API/ })).toBeAttached();
+  const selectRepo = decisionPanel.getByRole("button", { name: "Select repository" });
+  await expect(selectRepo).toBeEnabled();
+  await selectRepo.click();
+
+  await expect(decisionPanel).toBeHidden();
+  expect(decisionWrites).toEqual([
+    { ...scope, decisions: [{ repositoryId: "104", decision: "selected", scopeEntryId: "99" }] },
+  ]);
+  await expect(rowOf(repositoriesRegion(page), "example/sandbox")).toContainText("Billing API");
+});
+
+test("confirms discarding a scope draft after Back and routes 404 and 403 scope-save failures cleanly", async ({ page }) => {
+  const needsScope = selected("104", "example/sandbox", {
+    scopeEntry: null,
+    coverage: "not_collected",
+    checkpoint: null,
+    lastWindow: null,
+    health: "unchecked",
+  });
+  const current = reportOf([needsScope], [notCovered(needsScope, "no_scope_entry")]);
+  let postStatus: 404 | 403 = 404;
+
+  await routeRepositories(page, () => current);
+  await page.route(connectionPath, (route) => route.fulfill({ json: configured }));
+  await page.route(scopeEntriesPath, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, entries: [], nextBefore: null } });
+    }
+    return route.fulfill({
+      status: postStatus,
+      json: { error: postStatus === 404 ? "not_found" : "role_not_allowed" },
+    });
+  });
+
+  // 1. Repository opens with initial === "selected": typing a scope draft, clicking Back, and
+  // cancelling must prompt to discard the retained scope draft.
+  await page.goto("/?view=github");
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  const decisionPanel = drawer(page);
+  await expect(decisionPanel.getByRole("radio", { name: /Select this repository/ })).toBeChecked();
+  await decisionPanel.getByRole("button", { name: "Add scope entry" }).click();
+
+  const scopePanel = page.getByRole("dialog", { name: "Add scope entry" });
+  await scopePanel.getByLabel("Name").fill("Draft API");
+  await scopePanel.getByRole("button", { name: "Back" }).click();
+  await expect(decisionPanel).toBeVisible();
+  await decisionPanel.getByRole("button", { name: "Cancel", exact: true }).click();
+  const discardDialog = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await decisionPanel.getByRole("button", { name: "Add scope entry" }).click();
+  await expect(scopePanel.getByLabel("Name")).toHaveValue("Draft API");
+  await scopePanel.getByRole("button", { name: "Back" }).click();
+  await decisionPanel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discardDialog.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(decisionPanel).toBeHidden();
+
+  // 2. 404 on POST /api/program/scope rejects stale scope state and exits Add scope entry cleanly.
+  postStatus = 404;
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await decisionPanel.getByRole("button", { name: "Add scope entry" }).click();
+  await scopePanel.getByRole("combobox", { name: /^Scope type/ }).click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  await scopePanel.getByLabel("Name").fill("Billing API");
+  await scopePanel.getByLabel("Description").fill("Handles invoicing.");
+  await scopePanel.getByRole("button", { name: "Save scope entry" }).click();
+
+  await expect(decisionPanel).toBeVisible();
+  await expect(decisionPanel.getByRole("button", { name: "Add scope entry" })).toHaveCount(0);
+  await expect(decisionPanel.getByRole("alert")).toHaveCount(0);
+  await expect(decisionPanel.getByRole("button", { name: "Select repository" })).toBeDisabled();
+  await expect(decisionPanel.getByRole("radio", { name: /Select this repository/ })).toBeFocused();
+  await decisionPanel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(decisionPanel).toBeHidden();
+
+  // 3. 403 on POST /api/program/scope stays deferred on Add scope entry with typed fields intact,
+  // and clicking Back settles the refusal instead of bleeding the 403 banner onto Decide repository.
+  postStatus = 403;
+  await page.goto("/?view=github");
+  await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
+  await decisionPanel.getByRole("button", { name: "Add scope entry" }).click();
+  await scopePanel.getByRole("combobox", { name: /^Scope type/ }).click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  await scopePanel.getByLabel("Name").fill("Billing API");
+  await scopePanel.getByLabel("Description").fill("Handles invoicing.");
+  await scopePanel.getByRole("button", { name: "Save scope entry" }).click();
+
+  await expect(scopePanel).toBeVisible();
+  await expect(scopePanel.getByRole("alert")).toBeVisible();
+  await expect(scopePanel.getByLabel("Name")).toHaveValue("Billing API");
+  await scopePanel.getByRole("button", { name: "Back" }).click();
+  await expect(decisionPanel).toBeHidden();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
 });

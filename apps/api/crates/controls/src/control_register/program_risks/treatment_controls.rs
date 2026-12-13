@@ -11,7 +11,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::revisions::{current_revision, require_readable_risk, require_risk};
+use super::{
+    closure,
+    revisions::{current_revision, require_readable_risk, require_risk},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -169,7 +172,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Risk or control revision unavailable in this scope", body = ApiError),
-        (status = 409, description = "The current risk revision changed", body = ApiError),
+        (status = 409, description = "The current risk revision changed, the risk is closed, or the control is retired", body = ApiError),
         (status = 500, description = "The treatment control could not be linked", body = ApiError)
     )
 )]
@@ -185,8 +188,8 @@ pub async fn attach(
     let control_id = input.validate(&member)?;
     require_risk(&mut tx, &member, id, false).await?;
     // Take the control's foreign-key lock before holding the risk row.
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM program_controls control
+    let retired = sqlx::query_scalar::<_, bool>(
+        "SELECT control.retired_at IS NOT NULL FROM program_controls control
          WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
              SELECT 1 FROM program_control_revisions revision
              WHERE (revision.workspace_id,revision.control_id,revision.revision)=(control.workspace_id,control.id,$3)
@@ -199,6 +202,9 @@ pub async fn attach(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if retired {
+        return Err(errors::conflict(ErrorCode::ControlRetired));
+    }
     require_risk(&mut tx, &member, id, true).await?;
     let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
@@ -218,6 +224,7 @@ pub async fn attach(
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
+        closure::require_open_risk(&mut tx, &member, id).await?;
         if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
@@ -304,6 +311,7 @@ pub async fn unlink(
             }
         }
         _ => {
+            closure::require_open_risk(&mut tx, &member, id).await?;
             let reused = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM risk_treatment_controls
                  WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",

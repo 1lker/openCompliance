@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import { oktaRosterDecisionLabels, type OktaRosterDecisionRecord } from "../src/activity/transport";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -54,7 +55,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  if (compact) await navigationToggle(page).press("Enter");
   const navigation = compact
     ? page.getByRole("dialog", { name: "Navigation" })
     : page.getByRole("navigation", { name: "Workspace navigation" });
@@ -64,6 +65,21 @@ async function workspaceNavigation(page: Page) {
 
 function activityTable(page: Page) {
   return page.getByRole("table", { name: "Activity events", exact: true });
+}
+
+/** The peek's "Filter the log" menu holds the quick filters; its items render in a portal outside the dialog. */
+async function filterMenuItem(page: Page, peek: Locator, name: string | RegExp) {
+  await peek.getByRole("button", { name: "Filter the log", exact: true }).click();
+  const item = page.getByRole("menuitem", { name });
+  await expect(item).toBeVisible();
+  return item;
+}
+
+async function expectFilterMenuItem(page: Page, peek: Locator, name: string | RegExp) {
+  await filterMenuItem(page, peek, name);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(peek).toBeVisible();
 }
 
 function activityRows(page: Page) {
@@ -117,7 +133,7 @@ test("reads activity only after authorization and retries history by exact curso
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
-    await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+    await expect(navigationToggle(page)).toBeFocused();
   }
   const failedInitialReads = cursors.length;
   initialUnavailable = false;
@@ -340,6 +356,64 @@ test("names each control a policy was linked to or unlinked from", async ({ page
     await expect(rows.nth(index)).toContainText(`Control: ${control}`);
     await expect(rows.nth(index)).toContainText("Policy: Change management policy, revision 1");
   }
+});
+
+test("names the policy and the risk a bulk owner change was recorded for", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const events = [
+    { ...first, id: "35", kind: "policy_owner_changed", policyId: "41", policyRevision: 2, policyTitle: "Change management policy" },
+    { ...first, id: "34", kind: "risk_revised", riskId: "29", riskTitle: "Legacy batch signing" },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Change management policy");
+  await expect(rows.nth(1)).toContainText("Legacy batch signing");
+});
+
+test("renders risk close, reopen, and treatment item cancellation activity events with reasons and titles", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const events = [
+    {
+      ...first,
+      id: "43",
+      kind: "risk_reopened",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      riskLifecycleReason: "Staging jump box still uses static keys.",
+    },
+    {
+      ...first,
+      id: "42",
+      kind: "risk_closed",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      riskLifecycleReason: "Bastion host retired after SSM cutover.",
+    },
+    {
+      ...first,
+      id: "41",
+      kind: "risk_treatment_item_cancelled",
+      riskId: "29",
+      riskTitle: "Legacy SSH bastion",
+      auditItemId: "77",
+      riskTreatmentItemTitle: "Rotate bastion host keys",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Risk reopened");
+  await expect(rows.nth(0)).toContainText("Legacy SSH bastion");
+  await expect(rows.nth(0)).toContainText("Staging jump box still uses static keys.");
+  await expect(rows.nth(1)).toContainText("Risk closed");
+  await expect(rows.nth(1)).toContainText("Bastion host retired after SSM cutover.");
+  await expect(rows.nth(2)).toContainText("Risk treatment plan item cancelled");
+  await expect(rows.nth(2)).toContainText("Rotate bastion host keys");
 });
 
 test("names who acted and the member each event concerns", async ({ page }) => {
@@ -1074,7 +1148,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   await expect(rows).toHaveCount(kinds.length);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   const actionTexts = await rows.evaluateAll((items) =>
-    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+    items.map((item) => item.querySelector("td a")?.textContent?.trim() ?? ""),
   );
   expect(actionTexts.every((text) => text.length > 0)).toBe(true);
   expect(new Set(actionTexts).size).toBe(kinds.length);
@@ -1164,28 +1238,28 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await activityTable(page).getByRole("link", { name: "BambooHR schedule updated" }).click();
   const bambooPeek = page.getByRole("dialog", { name: "BambooHR schedule updated" });
   await expect(bambooPeek).toBeVisible();
-  await expect(bambooPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, bambooPeek, /Filter by connectors/i);
   await expect(bambooPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Deel schedule updated" }).click();
   const deelPeek = page.getByRole("dialog", { name: "Deel schedule updated" });
   await expect(deelPeek).toBeVisible();
-  await expect(deelPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, deelPeek, /Filter by connectors/i);
   await expect(deelPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Snyk schedule updated" }).click();
   const snykPeek = page.getByRole("dialog", { name: "Snyk schedule updated" });
   await expect(snykPeek).toBeVisible();
-  await expect(snykPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expectFilterMenuItem(page, snykPeek, /Filter by connectors/i);
   await expect(snykPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();
   const peopleJoinsPeek = page.getByRole("dialog", { name: "Pre-employment screening import recorded" });
   await expect(peopleJoinsPeek).toBeVisible();
-  await expect(peopleJoinsPeek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+  await expectFilterMenuItem(page, peopleJoinsPeek, "Filter by connectors");
   await expect(peopleJoinsPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
@@ -1195,18 +1269,18 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.filter({ hasText: /onepassword_/ })).toHaveCount(0);
   const actionTexts = await rows.evaluateAll((items) =>
-    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+    items.map((item) => item.querySelector("td a")?.textContent?.trim() ?? ""),
   );
   expect(actionTexts).toHaveLength(2);
   expect(actionTexts.every((text) => text.includes("1Password"))).toBe(true);
   expect(new Set(actionTexts).size).toBe(2);
 
-  await rows.nth(1).locator("td").nth(2).getByRole("link").click();
+  await rows.nth(1).locator("td").first().getByRole("link").click();
   await expect(page).toHaveURL(/peek=9007199254741011/);
   const peek = page.getByRole("dialog", { name: /1Password/ });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
-  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
+  await expectFilterMenuItem(page, peek, "Filter by connectors");
 });
 
 test("KnowBe4 runs and schedule changes read as their own events and link to the check or connectors", async ({ page }) => {
@@ -1291,6 +1365,8 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
   await mockSession(page, () => operator);
   const decided = { ...riskProposed, memberId: approver.id, member: approver };
   const events = [
+    { ...riskProposed, id: "9007199254741015", kind: "risk_acceptance_withdrawn", riskTitle: "Withdrawn exposure",
+      riskAcceptance: { ...riskProposed.riskAcceptance, reasonCode: "PROPORTIONALITY_COST_VS_IMPACT" } },
     { ...decided, id: "9007199254741014", kind: "risk_acceptance_rejected", riskTitle: "Rejected exposure" },
     { ...riskProposed, id: "9007199254741013", kind: "risk_acceptance_approved", riskTitle: "Self approved exposure",
       riskAcceptance: { ...riskProposed.riskAcceptance, singleOperator: true } },
@@ -1302,8 +1378,17 @@ test("a risk acceptance proposal and its decisions name the risk, the proposer a
 
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const withdrawn = rows.filter({ hasText: "Withdrawn exposure" });
+  await expect(withdrawn).toContainText("Risk acceptance withdrawn");
+  await expect(withdrawn).toContainText("Priya Shah");
+  await expect(withdrawn).toContainText(riskAcceptanceReasons.PROPORTIONALITY_COST_VS_IMPACT.label);
+  await expect(withdrawn).not.toContainText(/Proposed by/);
+  await expect(withdrawn).not.toContainText(/Independent approver/);
+  await expect(withdrawn).not.toContainText(/No independent approver/);
+  await expect(withdrawn.locator(`time[datetime="${riskProposed.riskAcceptance.reviewOn}"]`)).toHaveCount(0);
+
   const proposal = rows.filter({ hasText: "Risk acceptance proposed" });
   await expect(proposal).toContainText("Priya Shah");
   await expect(proposal).toContainText("Proposed exposure");
@@ -1344,6 +1429,8 @@ test("rejects a risk acceptance event that contradicts itself", async ({ page })
   await mockSession(page, () => operator);
   const accepted = riskProposed.riskAcceptance;
   const invalidEvents = [
+    { kind: "risk_acceptance_withdrawn", riskAcceptance: { ...accepted, singleOperator: true } },
+    { kind: "risk_acceptance_withdrawn", riskAcceptance: { ...accepted, proposedBy: person("another-proposer", "Anna Berg") } },
     { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: true } },
     { kind: "risk_acceptance_rejected", riskAcceptance: { ...accepted, singleOperator: false } },
     { kind: "risk_acceptance_approved", riskAcceptance: { ...accepted, singleOperator: false } },
@@ -1606,7 +1693,7 @@ test("a scope first-day correction names the entry, both dates, the reason, and 
     "href",
     "/settings/program-scope?entry=22",
   );
-  await peek.getByRole("button", { name: "Filter by this scope entry", exact: true }).click();
+  await (await filterMenuItem(page, peek, "Filter by this scope entry")).click();
   await expect(page).toHaveURL(/recordType=scope_entry/);
   await expect(page).toHaveURL(/recordId=22/);
 });
@@ -2129,4 +2216,17 @@ test("names events from all six registers without raw IDs or dead links, and hid
 
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("Export stays a visible header button at every width and is disabled while the log is empty", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
+  await page.goto("/?view=activity");
+  await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
+
+  const exportButton = page.getByRole("button", { name: "Export", exact: true });
+  await expect(exportButton).toBeVisible();
+  await expect(exportButton).toBeDisabled();
+  // A menu that held only Export would hide it, and the reason it is disabled, behind a "...".
+  await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
 });

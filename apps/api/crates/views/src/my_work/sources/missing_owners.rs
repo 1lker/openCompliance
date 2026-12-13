@@ -126,7 +126,7 @@ fn risks() -> String {
              WHERE (revision.workspace_id,revision.risk_id)=(risk.workspace_id,risk.id)
              ORDER BY revision DESC LIMIT 1
          ) latest ON TRUE
-         WHERE risk.workspace_id=$1 AND NOT {operator}",
+         WHERE risk.workspace_id=$1 AND risk.closed_at IS NULL AND NOT {operator}",
         operator = current_operator("COALESCE(latest.owner_member_id,risk.owner_member_id)"),
     )
 }

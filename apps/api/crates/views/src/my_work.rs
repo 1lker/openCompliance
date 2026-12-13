@@ -19,7 +19,7 @@ use crate::{
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, invalid_setting, setting},
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
-    control_register::{PAGE_SIZE, date_state},
+    control_register::{PAGE_SIZE, date_state, policies::distribution},
     errors, github_inventory,
     people::{self, NamesPeople, PersonRef, person_json},
     route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
@@ -71,10 +71,12 @@ pub enum WorkKind {
     ChangeRecord,
     SecurityIncident,
     IncidentFollowUp,
+    PolicyAcknowledgementsOverdue,
+    PolicyAcknowledgementRenewal,
 }
 
 impl WorkKind {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 34] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -107,6 +109,8 @@ impl WorkKind {
         Self::ChangeRecord,
         Self::SecurityIncident,
         Self::IncidentFollowUp,
+        Self::PolicyAcknowledgementsOverdue,
+        Self::PolicyAcknowledgementRenewal,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -143,6 +147,8 @@ impl WorkKind {
             Self::ChangeRecord => "change_record",
             Self::SecurityIncident => "security_incident",
             Self::IncidentFollowUp => "incident_follow_up",
+            Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
+            Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
         }
     }
 
@@ -174,6 +180,10 @@ pub(crate) enum WorkAction {
     DecideException,
     AcknowledgePolicy,
     RecordReport,
+    /// Record a retest of a finding that already has a report.
+    RecordRetest,
+    /// Open a remediation task for a confirmed finding that has none.
+    AssignRemediation,
     ReviewAudit,
     RecordVendorReview,
     ReviewPolicy,
@@ -197,6 +207,8 @@ pub(crate) enum WorkAction {
     OpenChangeRecord,
     OpenIncident,
     OpenIncidentFollowUp,
+    SendReminders,
+    StartRenewal,
 }
 
 impl WorkAction {
@@ -208,6 +220,8 @@ impl WorkAction {
             Self::DecideException => "decide_exception",
             Self::AcknowledgePolicy => "acknowledge_policy",
             Self::RecordReport => "record_report",
+            Self::RecordRetest => "record_retest",
+            Self::AssignRemediation => "assign_remediation",
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
             Self::ReviewPolicy => "review_policy",
@@ -230,6 +244,8 @@ impl WorkAction {
             Self::OpenChangeRecord => "open_change_record",
             Self::OpenIncident => "open_incident",
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
+            Self::SendReminders => "send_reminders",
+            Self::StartRenewal => "start_renewal",
         }
     }
 }
@@ -294,7 +310,7 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement.
     #[schema(required = true)]
     parent_id: Option<String>,
     /// Control or processing activity revision the link opens.
@@ -378,8 +394,11 @@ fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct WorkGroup {
-    /// Every item in the group at asOf.
+    /// Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for.
     total: i64,
+    /// Records the group's rows stand for at asOf: a grouped row counts every record it stands for,
+    /// so this equals `total` when no row is grouped.
+    records: i64,
     /// One page of items in the group's order, at most 30.
     items: Vec<WorkItem>,
     /// Pass to `/api/my-work/{group}` for the next page; null on the last page.
@@ -640,8 +659,12 @@ const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results cus
 /// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
 const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
     "(SELECT connector_disconnected_at(task.workspace_id,
-    CASE WHEN task.source_kind='connector_check' AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
-         WHEN task.source_kind='github_scheduled_check' THEN 'github' END)
+    CASE WHEN task.source_kind='connector_check'
+              AND record.provider IS NOT NULL
+              AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
+         WHEN task.source_kind='github_scheduled_check'
+           OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
+         THEN 'github' END)
     FROM remediation_tasks task
     LEFT JOIN connector_check_records record
       ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
@@ -685,7 +708,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group, a row of a grouped kind once.
+/// group: `total` counts a row of a grouped kind once, `records` every record it stands for.
 pub(crate) fn queue_sql_for(
     member: &Member,
     scope: WorkScope,
@@ -732,6 +755,7 @@ pub(crate) fn queue_sql_for(
         format!(
             "(SELECT jsonb_build_object(
                 'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
+                'records',(SELECT COALESCE(sum(count),0)::bigint FROM collapsed WHERE state='{state}'),
                 'items',COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
                                   FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
@@ -935,6 +959,17 @@ async fn prepare_inputs(
     let has_kind = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
+    // A policy revision whose effective date has arrived reissues its open rounds before the
+    // owner's queue reads which rounds are overdue or due for renewal.
+    if has_kind(|kind| {
+        matches!(
+            kind,
+            WorkKind::PolicyAcknowledgementsOverdue | WorkKind::PolicyAcknowledgementRenewal
+        )
+    }) {
+        distribution::activate_due_material_revisions_in_tx(tx, Some(&member.workspace_id), None)
+            .await?;
+    }
     let undecidable =
         undecidable_exceptions(state, tx, member, scope, kinds, github_installation).await?;
     let superseded_follow_ups = if only_group

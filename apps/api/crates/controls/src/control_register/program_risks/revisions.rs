@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::{
     Json,
     extract::{
@@ -7,18 +9,23 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
     CreateProgramRisk, FIELDS, ProgramRisk, ProgramRiskResponse, RiskLevel, RiskTreatment,
-    SCOPE_JOIN, require_active_scope, settle_exceptions,
+    RiskTreatmentStrategy, SCOPE_JOIN, closure, require_active_scope, settle_exceptions,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{Member, RiskReadScope},
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
-    errors,
+    access::{self, Member, RiskReadScope, Role},
+    control_register::{
+        ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+        revisions::{
+            OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
+        },
+    },
+    errors, valid_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -77,6 +84,8 @@ pub struct ProgramRiskRevisionPage {
     revisions: Vec<ProgramRisk>,
     #[schema(required = true)]
     next_before: Option<String>,
+    /// Close and reopen lifecycle transitions recorded on the revisions in this page, newest first.
+    lifecycle_events: Vec<closure::RiskLifecycleEvent>,
 }
 
 #[utoipa::path(
@@ -133,12 +142,21 @@ pub async fn list(
     } else {
         None
     };
+    let min_revision = if next_before.is_some() {
+        revisions.last().map(|risk| risk.revision)
+    } else {
+        None
+    };
+    let lifecycle_events =
+        closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
+            .await?;
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
         access: member,
         revisions,
         next_before,
+        lifecycle_events,
     }))
 }
 
@@ -194,6 +212,7 @@ pub async fn append(
         }
         (StatusCode::OK, saved)
     } else {
+        closure::require_open_risk(&mut tx, &member, id).await?;
         let current = current_revision(&mut tx, &member, id).await?;
         if current != expected_revision {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
@@ -202,41 +221,27 @@ pub async fn append(
             .checked_add(1)
             .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
         eligibility?;
-        sqlx::query(
-            "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
-                 owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
-                 treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+        let fields = RiskRevisionFields {
+            title: &input.title,
+            risk_statement: &input.risk_statement,
+            owner_member_id: &input.owner_member_id,
+            likelihood: input.likelihood,
+            impact: input.impact,
+            residual_likelihood: input.residual_likelihood,
+            residual_impact: input.residual_impact,
+            treatment_strategy: input.treatment.as_ref().map(|plan| plan.strategy),
+            treatment_rationale: input.treatment.as_ref().map(|plan| plan.rationale.as_str()),
+            annex_a_codes: &input.annex_a_codes,
+        };
+        insert_revision(
+            &mut tx,
+            &member,
+            (id, revision),
+            &fields,
+            &scope_ids,
+            &input.request_id,
         )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(revision)
-        .bind(&input.title)
-        .bind(&input.risk_statement)
-        .bind(&input.owner_member_id)
-        .bind(input.likelihood)
-        .bind(input.impact)
-        .bind(input.residual_likelihood)
-        .bind(input.residual_impact)
-        .bind(input.treatment.as_ref().map(|plan| plan.strategy))
-        .bind(input.treatment.as_ref().map(|plan| plan.rationale.as_str()))
-        .bind(&input.annex_a_codes)
-        .bind(&member.member_id)
-        .bind(&input.request_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_input)?;
-        sqlx::query(
-            "INSERT INTO program_risk_revision_scope_entries (workspace_id,risk_id,revision,scope_entry_id)
-             SELECT $1,$2,$3,entry_id FROM unnest($4::bigint[]) entry_id",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(revision)
-        .bind(&scope_ids)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_input)?;
+        .await?;
         let saved = by_request(&mut tx, &member, id, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
@@ -257,6 +262,77 @@ pub async fn append(
             risk,
         }),
     ))
+}
+
+/// The assessed fields of one risk revision.
+struct RiskRevisionFields<'a> {
+    title: &'a str,
+    risk_statement: &'a str,
+    owner_member_id: &'a str,
+    likelihood: Option<RiskLevel>,
+    impact: Option<RiskLevel>,
+    residual_likelihood: Option<RiskLevel>,
+    residual_impact: Option<RiskLevel>,
+    treatment_strategy: Option<RiskTreatmentStrategy>,
+    treatment_rationale: Option<&'a str>,
+    annex_a_codes: &'a [String],
+}
+
+/// Records a revision of a risk the caller has locked, with its scope entries, and the Activity
+/// entry naming the risk.
+async fn insert_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    (risk_id, revision): (i64, i32),
+    fields: &RiskRevisionFields<'_>,
+    scope_ids: &[i64],
+    request_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
+             owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
+             treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .bind(revision)
+    .bind(fields.title)
+    .bind(fields.risk_statement)
+    .bind(fields.owner_member_id)
+    .bind(fields.likelihood)
+    .bind(fields.impact)
+    .bind(fields.residual_likelihood)
+    .bind(fields.residual_impact)
+    .bind(fields.treatment_strategy)
+    .bind(fields.treatment_rationale)
+    .bind(fields.annex_a_codes)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    sqlx::query(
+        "INSERT INTO program_risk_revision_scope_entries (workspace_id,risk_id,revision,scope_entry_id)
+         SELECT $1,$2,$3,entry_id FROM unnest($4::bigint[]) entry_id",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .bind(revision)
+    .bind(scope_ids)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,risk_id) VALUES ($1,$2,'risk_revised',$3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(risk_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 pub(super) async fn current_revision(
@@ -351,4 +427,216 @@ async fn by_request(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BulkReassignRiskOwner {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    /// 1 to 30 distinct risk IDs.
+    #[schema(min_items = 1, max_items = 30)]
+    risk_ids: Vec<String>,
+    /// An active operator in the same workspace.
+    owner_member_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReassignedRisk {
+    id: String,
+    revision: i32,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskOwnerSkipReason {
+    Unchanged,
+    Closed,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedRiskOwner {
+    id: String,
+    reason: RiskOwnerSkipReason,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkRiskOwnerOutcome {
+    access: Member,
+    updated: Vec<ReassignedRisk>,
+    skipped: Vec<SkippedRiskOwner>,
+}
+
+#[derive(FromRow)]
+struct CurrentRiskSnapshot {
+    revision: i32,
+    title: String,
+    risk_statement: String,
+    owner_member_id: String,
+    likelihood: Option<RiskLevel>,
+    impact: Option<RiskLevel>,
+    residual_likelihood: Option<RiskLevel>,
+    residual_impact: Option<RiskLevel>,
+    treatment_strategy: Option<RiskTreatmentStrategy>,
+    treatment_rationale: Option<String>,
+    annex_a_codes: Vec<String>,
+}
+
+async fn current_snapshot(
+    connection: &mut PgConnection,
+    member: &Member,
+    risk_id: i64,
+) -> Result<CurrentRiskSnapshot, AppError> {
+    sqlx::query_as(
+        "SELECT revision, title, risk_statement, owner_member_id, likelihood, impact,
+                residual_likelihood, residual_impact, treatment_strategy, treatment_rationale,
+                annex_a_codes
+         FROM program_risk_snapshots
+         WHERE workspace_id = $1 AND risk_id = $2
+         ORDER BY revision DESC
+         LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+type RiskOwnerBatch = OwnerBatchResult<ReassignedRisk, SkippedRiskOwner>;
+
+fn risk_owner_outcome(access: Member, result: RiskOwnerBatch) -> Json<BulkRiskOwnerOutcome> {
+    Json(BulkRiskOwnerOutcome {
+        access,
+        updated: result.updated,
+        skipped: result.skipped,
+    })
+}
+
+#[utoipa::path(
+    post, path = "/api/program/risks/reassign-owner", operation_id = "reassignRiskOwners",
+    request_body = BulkReassignRiskOwner,
+    responses(
+        (status = 200, description = "Original answer for an exact retry", body = BulkRiskOwnerOutcome),
+        (status = 201, description = "Each risk with a different owner moved to the new owner as a new revision recorded in Activity; risks already owned by that member are listed as skipped", body = BulkRiskOwnerOutcome),
+        (status = 400, description = "Invalid owner, request ID or risk list", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "A risk or the requested owner is unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID reused or a risk reached the revision limit", body = ApiError),
+        (status = 500, description = "The reassignment could not be recorded", body = ApiError)
+    )
+)]
+pub async fn bulk_reassign_owner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<BulkReassignRiskOwner>, JsonRejection>,
+) -> Result<(StatusCode, Json<BulkRiskOwnerOutcome>), AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    if !valid_id(&input.request_id) || !valid_id(&input.owner_member_id) {
+        return Err(invalid());
+    }
+    let risk_ids = batch_ids(&input.risk_ids)?;
+    let digest = owner_batch_digest(&input.owner_member_id, &risk_ids)?;
+    if let Some(result) =
+        replay_owner_batch(&mut tx, &member, "risk", &input.request_id, &digest).await?
+    {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, risk_owner_outcome(member, result)));
+    }
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let sorted_ids: BTreeSet<i64> = risk_ids.iter().copied().collect();
+    for &risk_id in &sorted_ids {
+        require_risk(&mut tx, &member, risk_id, true).await?;
+    }
+    let mut result = RiskOwnerBatch::default();
+    for risk_id in risk_ids {
+        if closure::is_risk_closed(&mut tx, &member, risk_id).await? {
+            result.skipped.push(SkippedRiskOwner {
+                id: risk_id.to_string(),
+                reason: RiskOwnerSkipReason::Closed,
+            });
+            continue;
+        }
+        let head = current_snapshot(&mut tx, &member, risk_id).await?;
+        if head.owner_member_id == input.owner_member_id {
+            result.skipped.push(SkippedRiskOwner {
+                id: risk_id.to_string(),
+                reason: RiskOwnerSkipReason::Unchanged,
+            });
+            continue;
+        }
+        let next_rev = head
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
+        let scope_ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT scope_entry_id FROM program_risk_scope_entries
+             WHERE workspace_id = $1 AND risk_id = $2 AND $3 = 1
+             UNION ALL
+             SELECT scope_entry_id FROM program_risk_revision_scope_entries
+             WHERE workspace_id = $1 AND risk_id = $2 AND revision = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(risk_id)
+        .bind(head.revision)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let fields = RiskRevisionFields {
+            title: &head.title,
+            risk_statement: &head.risk_statement,
+            owner_member_id: &input.owner_member_id,
+            likelihood: head.likelihood,
+            impact: head.impact,
+            residual_likelihood: head.residual_likelihood,
+            residual_impact: head.residual_impact,
+            treatment_strategy: head.treatment_strategy,
+            treatment_rationale: head.treatment_rationale.as_deref(),
+            annex_a_codes: &head.annex_a_codes,
+        };
+        insert_revision(
+            &mut tx,
+            &member,
+            (risk_id, next_rev),
+            &fields,
+            &scope_ids,
+            &format!("{}:risk:{risk_id}", input.request_id),
+        )
+        .await?;
+        result.updated.push(ReassignedRisk {
+            id: risk_id.to_string(),
+            revision: next_rev,
+        });
+    }
+    record_owner_batch(
+        &mut tx,
+        &member,
+        "risk",
+        &input.request_id,
+        &digest,
+        &result,
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, risk_owner_outcome(member, result)))
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -122,7 +123,6 @@ const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name
 
 async function openConnectionMenu(page: Page) {
   await pageHeader(page).getByRole("button", { name: "Azure connection actions", exact: true }).click();
-  await expect(menuItem(page, "Manage connectors")).toBeVisible();
 }
 
 async function mockSession(page: Page, access: WorkspaceAccess) {
@@ -142,7 +142,7 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(sidebar).toBeVisible();
     return sidebar;
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
   return drawer;
@@ -193,7 +193,7 @@ test("shows each subscription by name with its own results, coverage kept apart 
     await expect(row).toContainText("A permission is missing");
   }
   // Health sits beside the title in the header; the facts strip holds subscriptions, schedule, runs and tenant.
-  await expect(pageHeader(page).locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  await expect(pageHeader(page).locator('[data-status-tone="warning"]').first()).toContainText("Needs attention");
   const connection = page.getByRole("region", { name: "Connection" });
   await expect(connection).toContainText("2 subscriptions");
   await expect(connection).toContainText("Every 24 hours");
@@ -375,8 +375,7 @@ test("the header menu links out and confirms Disconnect", async ({ page }) => {
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Setup check")).toHaveAttribute("href", "/settings/workspace");
-  await expect(menuItem(page, "Manage connectors")).toHaveAttribute("href", "/connectors");
+  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Azure?" });
   await expect(confirm).toBeVisible();

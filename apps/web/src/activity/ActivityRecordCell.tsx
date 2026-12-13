@@ -646,6 +646,7 @@ export function ActivityRecordDetails({
     || hasTimedRosterFields(oktaRoster)
     || hasTimedRosterFields(entraRoster)
     || event.riskAcceptance !== null
+    || event.riskLifecycleReason !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null
     || event.retentionDueAt !== null;
@@ -784,17 +785,19 @@ export function ActivityRecordDetails({
       });
     }
     if (event.riskAcceptance !== null) {
-      if (event.kind === "risk_acceptance_proposed") {
+      if (event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn") {
         primaryFacts.push({
           key: "risk-reason",
           content: <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
           supporting: true,
         });
-        primaryFacts.push({
-          key: "risk-review",
-          content: <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
-          supporting: true,
-        });
+        if (event.kind === "risk_acceptance_proposed") {
+          primaryFacts.push({
+            key: "risk-review",
+            content: <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            supporting: true,
+          });
+        }
       } else {
         primaryFacts.push({
           key: "risk-proposer",
@@ -837,6 +840,13 @@ export function ActivityRecordDetails({
         content: isOpenEnded(event.accessEndsOn)
           ? NO_END_DATE
           : <>Access until <DateText value={event.accessEndsOn} /></>,
+        supporting: true,
+      });
+    }
+    if (event.riskLifecycleReason !== null) {
+      trailingFacts.push({
+        key: "risk-lifecycle-reason",
+        content: <>Reason: <bdi>{event.riskLifecycleReason}</bdi></>,
         supporting: true,
       });
     }
@@ -945,9 +955,9 @@ export function ActivityRecordDetails({
       )}
       {event.riskAcceptance !== null && (
         <InlineFacts
-          items={event.kind === "risk_acceptance_proposed" ? [
+          items={event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn" ? [
             <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
-            <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            event.kind === "risk_acceptance_proposed" && <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
           ] : [
             <>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
             riskDecisionRule(event.kind, event.riskAcceptance.singleOperator),
@@ -970,6 +980,9 @@ export function ActivityRecordDetails({
         <Text type="supporting" color="secondary">
           {isOpenEnded(event.accessEndsOn) ? NO_END_DATE : <>Access until <DateText value={event.accessEndsOn} /></>}
         </Text>
+      )}
+      {event.riskLifecycleReason !== null && (
+        <ActivityText label="Reason" value={event.riskLifecycleReason} supporting />
       )}
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />

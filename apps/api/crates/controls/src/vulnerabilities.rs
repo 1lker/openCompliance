@@ -31,19 +31,20 @@ pub mod types;
 pub use constants::BODY_LIMIT;
 pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
-    ClosedTimeliness, CreateVulnerability, DecideFalsePositive, DecideVulnerabilityAcceptance,
-    EditableVulnerabilityStatus, FalsePositiveDecision, FalsePositiveDecisionKind,
-    FalsePositiveProposal, FalsePositiveState, FixVulnerability, ImportRowAction,
-    PreviewVulnerabilityImport, ProposeFalsePositive, ProposeVulnerabilityAcceptance,
-    ReopenVulnerability, SelectVulnerabilityForEngagement, SeverityScale, UpdateVulnerability,
-    UpdateVulnerabilityPolicy, Vulnerability, VulnerabilityAcceptance, VulnerabilityDetail,
-    VulnerabilityHistoryEntry, VulnerabilityHistoryPage, VulnerabilityHistoryQuery,
-    VulnerabilityImportApplySummary, VulnerabilityImportMissingItem, VulnerabilityImportPreview,
-    VulnerabilityImportPreviewRow, VulnerabilityImportPreviewSummary, VulnerabilityImportResult,
-    VulnerabilityImportSource, VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy,
-    VulnerabilityPolicyResponse, VulnerabilityResponse, VulnerabilityReviewerSelection,
-    VulnerabilityScopeKind, VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource,
-    VulnerabilityStatus, VulnerabilitySummary, VulnerabilityTimeliness,
+    ChangeVulnerabilityOwner, ClosedTimeliness, CreateVulnerability, DecideFalsePositive,
+    DecideVulnerabilityAcceptance, EditableVulnerabilityStatus, FalsePositiveDecision,
+    FalsePositiveDecisionKind, FalsePositiveProposal, FalsePositiveState, FixVulnerability,
+    ImportRowAction, PreviewVulnerabilityImport, ProposeFalsePositive,
+    ProposeVulnerabilityAcceptance, ReopenVulnerability, SelectVulnerabilityForEngagement,
+    SeverityScale, UpdateVulnerability, UpdateVulnerabilityPolicy, Vulnerability,
+    VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
+    VulnerabilityHistoryPage, VulnerabilityHistoryQuery, VulnerabilityImportApplySummary,
+    VulnerabilityImportMissingItem, VulnerabilityImportPreview, VulnerabilityImportPreviewRow,
+    VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityImportSource,
+    VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy, VulnerabilityPolicyResponse,
+    VulnerabilityResponse, VulnerabilityReviewerSelection, VulnerabilityScopeKind,
+    VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource, VulnerabilityStatus,
+    VulnerabilitySummary, VulnerabilityTimeliness,
 };
 
 use constants::PAGE_SIZE;
@@ -595,6 +596,121 @@ pub async fn update(
     )
     .await?;
     record_event(&mut tx, &member, "vulnerability_updated", Some(id)).await?;
+
+    let vulnerability = load_vulnerability(
+        &mut tx,
+        &member,
+        Reader::Operator,
+        id,
+        due_soon_days(window),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(VulnerabilityResponse {
+        access: member,
+        vulnerability,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/vulnerabilities/{id}/owner", operation_id = "changeVulnerabilityOwner",
+    params(("id" = String, Path, description = "Vulnerability ID")),
+    request_body = ChangeVulnerabilityOwner,
+    responses(
+        (status = 200, description = "Vulnerability owner updated without overwriting other fields; identical retries replay", body = VulnerabilityResponse),
+        (status = 400, description = "Invalid vulnerability ID, owner or request ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vulnerability or owner unavailable in this scope", body = ApiError),
+        (status = 409, description = "vulnerability_not_open or request_id_reused", body = ApiError),
+        (status = 500, description = "Vulnerability owner could not be updated", body = ApiError)
+    )
+)]
+pub async fn change_owner(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    window: Option<Extension<DueSoonWindow>>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeVulnerabilityOwner>, JsonRejection>,
+) -> Result<Json<VulnerabilityResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_session(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        Some(&input.request_id),
+    )?;
+    if !valid_id(&input.owner_member_id) {
+        return Err(invalid());
+    }
+
+    let canonical = serde_json::json!({
+        "id": id,
+        "ownerMemberId": &input.owner_member_id,
+    });
+    let digest = request_digest("change_vulnerability_owner", &canonical)?;
+
+    let mut locked = lock_vulnerability(&mut tx, &member.workspace_id, id).await?;
+    if check_history_replay(&mut tx, &member, id, "updated", &input.request_id, &digest).await? {
+        let vulnerability = load_vulnerability(
+            &mut tx,
+            &member,
+            Reader::Operator,
+            id,
+            due_soon_days(window),
+        )
+        .await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(VulnerabilityResponse {
+            access: member,
+            vulnerability,
+        }));
+    }
+
+    let today = today_utc(&mut tx).await?;
+    materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
+    if locked.status != "open" && locked.status != "in_progress" {
+        return Err(conflict(ErrorCode::VulnerabilityNotOpen));
+    }
+
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+
+    if locked.owner_member_id != input.owner_member_id {
+        sqlx::query(
+            "UPDATE vulnerabilities
+             SET owner_member_id = $3,
+                 updated_at = statement_timestamp(),
+                 updated_by_member_id = $4
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&input.owner_member_id)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+
+        record_history(
+            &mut tx,
+            &member,
+            id,
+            "updated",
+            "Changed owner.",
+            Some(&input.request_id),
+            Some(&digest),
+        )
+        .await?;
+        record_event(&mut tx, &member, "vulnerability_updated", Some(id)).await?;
+    }
 
     let vulnerability = load_vulnerability(
         &mut tx,

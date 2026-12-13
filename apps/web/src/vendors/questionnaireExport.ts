@@ -131,23 +131,65 @@ export function buildQuestionnaireJson(
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
-/** Escapes HTML special characters so untrusted vendor names or answers never inject markup. */
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll("\"", "&quot;")
-    .replaceAll("'", "&#39;");
+const PRINT_STYLES = [
+  'body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 2rem auto; max-width: 52rem; line-height: 1.5; padding: 0 1.25rem; }',
+  "header { border-bottom: 1px solid #d1d5db; padding-bottom: 1rem; margin-bottom: 1.5rem; }",
+  "h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }",
+  ".facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.875rem; color: #374151; margin: 0; }",
+  ".domain { margin: 1.5rem 0; }",
+  ".domain h2 { font-size: 1.125rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; margin: 0 0 1rem; }",
+  ".question { margin: 0 0 1.25rem; break-inside: avoid; }",
+  ".question h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.25rem; }",
+  ".meta { font-size: 0.8125rem; color: #4b5563; margin: 0.15rem 0; }",
+  ".answer { margin-top: 0.45rem; border: 1px solid #9ca3af; border-radius: 0.25rem; min-height: 2.25rem; padding: 0.45rem 0.6rem; font-size: 0.9rem; white-space: pre-wrap; }",
+  "footer { border-top: 1px solid #d1d5db; margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; color: #4b5563; }",
+  "@media print { body { margin: 0; max-width: none; padding: 0; } }",
+].join("\n");
+
+function createTextElement(doc: Document, tag: string, text: string, className?: string): HTMLElement {
+  const element = doc.createElement(tag);
+  if (className) element.className = className;
+  element.textContent = text;
+  return element;
 }
 
-/** Builds a standalone, print-friendly HTML document for sending to a vendor or printing to PDF. */
-export function buildPrintableQuestionnaireHtml(
+function createFactSpan(doc: Document, label: string, value: string): HTMLSpanElement {
+  const span = doc.createElement("span");
+  span.append(createTextElement(doc, "strong", label), doc.createTextNode(` ${value}`));
+  return span;
+}
+
+/** Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings). */
+export function populatePrintableQuestionnaireDocument(
+  doc: Document,
   vendor: Pick<Vendor, "name">,
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
-): string {
+): void {
+  const title = `${vendor.name} — Vendor review questionnaire`;
+  doc.documentElement.lang = "en";
+  doc.head.replaceChildren();
+  doc.body.replaceChildren();
+
+  const meta = doc.createElement("meta");
+  meta.setAttribute("charset", "utf-8");
+  const titleEl = createTextElement(doc, "title", title);
+  const styleEl = createTextElement(doc, "style", PRINT_STYLES);
+  doc.head.append(meta, titleEl, styleEl);
+
+  const header = doc.createElement("header");
+  header.append(createTextElement(doc, "h1", title));
+  const facts = doc.createElement("p");
+  facts.className = "facts";
+  facts.append(
+    createFactSpan(doc, "Tier:", tierLabels[questionSet.tier]),
+    createFactSpan(doc, "Data shared:", dataSharedLabels[questionSet.dataShared]),
+    createFactSpan(doc, "Questions:", String(questionSet.questions.length)),
+    createFactSpan(doc, "Date:", exportedOn),
+  );
+  header.append(facts);
+
   const byDomain = new Map<string, ReviewQuestion[]>();
   for (const question of questionSet.questions) {
     const list = byDomain.get(question.domain) ?? [];
@@ -155,68 +197,52 @@ export function buildPrintableQuestionnaireHtml(
     byDomain.set(question.domain, list);
   }
 
-  const sections = questionSet.domains.map((domain) => {
+  const main = doc.createElement("main");
+  for (const domain of questionSet.domains) {
     const questions = byDomain.get(domain.id) ?? [];
-    if (questions.length === 0) return "";
-    const items = questions.map((question) => {
+    if (questions.length === 0) continue;
+    const section = doc.createElement("section");
+    section.className = "domain";
+    section.append(createTextElement(doc, "h2", domain.title));
+
+    for (const question of questions) {
       const choices = optionsSummary(question);
       const answer = formatAnswerLabel(question, answers[question.id]);
-      return `
-        <article class="question">
-          <h3>${escapeHtml(question.text)}</h3>
-          <p class="meta">Answer type: ${escapeHtml(ANSWER_TYPE_LABELS[question.answerType])}${choices ? ` · Options: ${escapeHtml(choices)}` : ""}</p>
-          ${question.conditionalOn ? `<p class="meta">Applies when: ${escapeHtml(question.conditionalOn.note)}</p>` : ""}
-          <p class="meta">Evidence expected: ${escapeHtml(question.evidenceExpected)}</p>
-          <div class="answer">${answer ? escapeHtml(answer) : "&nbsp;"}</div>
-        </article>`;
-    }).join("\n");
-    return `
-      <section class="domain">
-        <h2>${escapeHtml(domain.title)}</h2>
-        ${items}
-      </section>`;
-  }).join("\n");
+      const article = doc.createElement("article");
+      article.className = "question";
+      article.append(createTextElement(doc, "h3", question.text));
+      const answerTypeLine = `Answer type: ${ANSWER_TYPE_LABELS[question.answerType]}${choices ? ` · Options: ${choices}` : ""}`;
+      article.append(createTextElement(doc, "p", answerTypeLine, "meta"));
+      if (question.conditionalOn) {
+        article.append(createTextElement(doc, "p", `Applies when: ${question.conditionalOn.note}`, "meta"));
+      }
+      article.append(createTextElement(doc, "p", `Evidence expected: ${question.evidenceExpected}`, "meta"));
+      article.append(createTextElement(doc, "div", answer || "\u00A0", "answer"));
+      section.append(article);
+    }
 
-  const title = `${vendor.name} — Vendor review questionnaire`;
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(title)}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 2rem auto; max-width: 52rem; line-height: 1.5; padding: 0 1.25rem; }
-    header { border-bottom: 1px solid #d1d5db; padding-bottom: 1rem; margin-bottom: 1.5rem; }
-    h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }
-    .facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.875rem; color: #374151; margin: 0; }
-    .domain { margin: 1.5rem 0; }
-    .domain h2 { font-size: 1.125rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; margin: 0 0 1rem; }
-    .question { margin: 0 0 1.25rem; break-inside: avoid; }
-    .question h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.25rem; }
-    .meta { font-size: 0.8125rem; color: #4b5563; margin: 0.15rem 0; }
-    .answer { margin-top: 0.45rem; border: 1px solid #9ca3af; border-radius: 0.25rem; min-height: 2.25rem; padding: 0.45rem 0.6rem; font-size: 0.9rem; white-space: pre-wrap; }
-    footer { border-top: 1px solid #d1d5db; margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; color: #4b5563; }
-    @media print { body { margin: 0; max-width: none; padding: 0; } }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>${escapeHtml(title)}</h1>
-    <p class="facts">
-      <span><strong>Tier:</strong> ${escapeHtml(tierLabels[questionSet.tier])}</span>
-      <span><strong>Data shared:</strong> ${escapeHtml(dataSharedLabels[questionSet.dataShared])}</span>
-      <span><strong>Questions:</strong> ${questionSet.questions.length}</span>
-      <span><strong>Date:</strong> ${escapeHtml(exportedOn)}</span>
-    </p>
-  </header>
-  <main>
-    ${sections}
-  </main>
-  <footer>
-    <p>${escapeHtml(questionSet.sourceNote)}</p>
-    <p>${escapeHtml(questionSet.licenceNote)}</p>
-  </footer>
-</body>
-</html>`;
+    main.append(section);
+  }
+
+  const footer = doc.createElement("footer");
+  footer.append(
+    createTextElement(doc, "p", questionSet.sourceNote),
+    createTextElement(doc, "p", questionSet.licenceNote),
+  );
+
+  doc.body.append(header, main, footer);
+}
+
+/** Builds a standalone, print-friendly HTML document by serializing a DOM-built document. */
+export function buildPrintableQuestionnaireHtml(
+  vendor: Pick<Vendor, "name">,
+  questionSet: VendorReviewQuestionsResponse,
+  answers: Readonly<QuestionnaireAnswers>,
+  exportedOn: string,
+): string {
+  const doc = document.implementation.createHTMLDocument("");
+  populatePrintableQuestionnaireDocument(doc, vendor, questionSet, answers, exportedOn);
+  return `<!doctype html>\n${doc.documentElement.outerHTML}`;
 }
 
 /** Triggers a browser download for a generated UTF-8 text file (CSV, JSON, or standalone HTML). */
@@ -233,12 +259,19 @@ export function downloadTextFile(content: string, fileName: string, mimeType: st
 }
 
 /**
- * Opens a standalone printable questionnaire tab and triggers the browser print dialog.
+ * Opens a standalone printable questionnaire tab built with DOM nodes and triggers the browser print dialog.
  * Falls back to downloading the standalone printable HTML file when pop-ups are blocked.
  */
-export function printQuestionnaireDocument(html: string, fallbackFileName: string): "printed" | "downloaded" {
+export function printQuestionnaireDocument(
+  vendor: Pick<Vendor, "name">,
+  questionSet: VendorReviewQuestionsResponse,
+  answers: Readonly<QuestionnaireAnswers>,
+  exportedOn: string,
+  fallbackFileName: string,
+): "printed" | "downloaded" {
   const popup = window.open("", "_blank");
   if (!popup) {
+    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn);
     downloadTextFile(html, fallbackFileName, "text/html;charset=utf-8");
     return "downloaded";
   }
@@ -247,9 +280,7 @@ export function printQuestionnaireDocument(html: string, fallbackFileName: strin
   } catch {
     // Some browsers disallow mutating opener on newly opened windows.
   }
-  popup.document.open();
-  popup.document.write(html);
-  popup.document.close();
+  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn);
   popup.focus();
   popup.print();
   return "printed";

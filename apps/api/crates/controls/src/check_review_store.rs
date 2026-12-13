@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, Postgres, Transaction, types::Json};
 use utoipa::ToSchema;
@@ -9,6 +9,11 @@ pub use crate::connector_contract::exception_coverage::revision_digest;
 use crate::{
     ErrorCode,
     access::{self, Member, Role},
+    capabilities::{Capability, Preset},
+    checks::{self, reviewer_guard::ReviewerCheckAccess},
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
     people::{self, NamesPeople, PersonRef, person_sql},
 };
 
@@ -140,6 +145,50 @@ pub(crate) struct ReviewFollowUp {
     resolution_note: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FollowUpTurnState {
+    WaitingOnOperator,
+    WaitingOnReviewer,
+    Resolved,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckFollowUp {
+    id: String,
+    prompt: String,
+    turn_state: FollowUpTurnState,
+    author_member_id: String,
+    author: PersonRef,
+    recorded_at: DateTime<Utc>,
+    response_count: i64,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckDisposition {
+    disposition: Disposition,
+    rationale: String,
+    reviewer_member_id: String,
+    reviewer: PersonRef,
+    recorded_at: DateTime<Utc>,
+}
+
+#[derive(Clone, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementCheckReview {
+    engagement_id: String,
+    engagement_title: String,
+    evidence_revision_digest: String,
+    matches_current_revision: bool,
+    #[sqlx(json(nullable))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disposition: Option<EngagementCheckDisposition>,
+    #[sqlx(json)]
+    follow_ups: Vec<EngagementCheckFollowUp>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckReview {
@@ -152,6 +201,10 @@ pub(crate) struct CheckReview {
     current_disposition: Option<DispositionRevision>,
     disposition_history: Vec<DispositionRevision>,
     follow_ups: Vec<ReviewFollowUp>,
+    /// Dispositions and follow-ups recorded against this check inside released, non-revoked
+    /// audit engagements (operators only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    engagement_reviews: Vec<EngagementCheckReview>,
 }
 
 impl NamesPeople for CheckReview {
@@ -175,6 +228,14 @@ impl NamesPeople for CheckReview {
                     .iter_mut()
                     .map(|response| &mut response.author),
             );
+        }
+        for engagement_review in &mut self.engagement_reviews {
+            if let Some(disposition) = &mut engagement_review.disposition {
+                named.push(&mut disposition.reviewer);
+            }
+            for follow_up in &mut engagement_review.follow_ups {
+                named.push(&mut follow_up.author);
+            }
         }
         named
     }
@@ -243,6 +304,92 @@ pub(crate) async fn read(
     .bind(digest)
     .fetch_all(&mut **tx)
     .await?;
+    let engagement_reviews = if crate::route_guard::MANAGE_PROGRAM.admits(member) {
+        sqlx::query_as::<_, EngagementCheckReview>(concat!(
+            "SELECT e.id AS engagement_id, e.title AS engagement_title,
+                    c.evidence_revision_digest,
+                    (c.evidence_revision_digest = $3) AS matches_current_revision,
+                    disp.value AS disposition,
+                    COALESCE(fus.items, '[]'::jsonb) AS follow_ups
+             FROM audit_engagement_checks c
+             JOIN audit_engagements e
+               ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+             LEFT JOIN LATERAL (
+                 SELECT jsonb_build_object(
+                     'disposition', f.disposition::text,
+                     'rationale', COALESCE(f.message, ''),
+                     'reviewerMemberId', f.author_member_id,
+                     'reviewer', ",
+            person_sql!("f.workspace_id", "f.author_member_id"),
+            ",
+                     'recordedAt', f.recorded_at
+                 ) AS value, f.recorded_at
+                 FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = c.workspace_id
+                   AND f.engagement_id = c.engagement_id
+                   AND f.check_id = c.check_id
+                   AND f.evidence_revision_digest = c.evidence_revision_digest
+                   AND f.kind = 'disposition'
+                 ORDER BY f.id DESC
+                 LIMIT 1
+             ) disp ON true
+             LEFT JOIN LATERAL (
+                 SELECT jsonb_agg(jsonb_build_object(
+                     'id', f.id::text,
+                     'prompt', COALESCE(f.message, ''),
+                     'turnState', CASE
+                         WHEN EXISTS (
+                             SELECT 1 FROM audit_engagement_feedback r
+                             WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                                 = (f.workspace_id, f.engagement_id, f.id)
+                               AND r.kind = 'resolution'
+                         ) THEN 'resolved'
+                         WHEN EXISTS (
+                             SELECT 1 FROM audit_engagement_feedback r
+                             WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                                 = (f.workspace_id, f.engagement_id, f.id)
+                               AND r.kind = 'response'
+                         ) THEN 'waiting_on_reviewer'
+                         ELSE 'waiting_on_operator'
+                     END,
+                     'authorMemberId', f.author_member_id,
+                     'author', ",
+            person_sql!("f.workspace_id", "f.author_member_id"),
+            ",
+                     'recordedAt', f.recorded_at,
+                     'responseCount', (
+                         SELECT count(*) FROM audit_engagement_feedback r
+                         WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                             = (f.workspace_id, f.engagement_id, f.id)
+                           AND r.kind = 'response'
+                     )
+                 ) ORDER BY f.id DESC) AS items,
+                 max(f.recorded_at) AS latest_at
+                 FROM audit_engagement_feedback f
+                 WHERE f.workspace_id = c.workspace_id
+                   AND f.engagement_id = c.engagement_id
+                   AND f.check_id = c.check_id
+                   AND f.evidence_revision_digest = c.evidence_revision_digest
+                   AND f.kind = 'follow_up'
+             ) fus ON true
+             WHERE c.workspace_id = $1
+               AND c.check_id = $2
+               AND c.withdrawn_at IS NULL
+               AND e.released_at IS NOT NULL
+               AND e.revoked_at IS NULL
+               AND (disp.value IS NOT NULL OR fus.items IS NOT NULL)
+             ORDER BY (c.evidence_revision_digest = $3) DESC,
+                      GREATEST(COALESCE(disp.recorded_at, '-infinity'::timestamptz), COALESCE(fus.latest_at, '-infinity'::timestamptz)) DESC,
+                      e.id ASC"
+        ))
+        .bind(&member.workspace_id)
+        .bind(check_id)
+        .bind(digest)
+        .fetch_all(&mut **tx)
+        .await?
+    } else {
+        Vec::new()
+    };
     let mut review = CheckReview {
         workspace_id: member.workspace_id.clone(),
         member_id: member.member_id.clone(),
@@ -253,6 +400,7 @@ pub(crate) async fn read(
         current_disposition,
         disposition_history,
         follow_ups,
+        engagement_reviews,
     };
     people::as_seen_by(member.role, [&mut review]);
     Ok(review)
@@ -414,7 +562,7 @@ pub(crate) async fn apply(
         }
     }
 
-    let kind = match action {
+    let (kind, outbox) = match action {
         Action::Disposition {
             disposition,
             rationale,
@@ -435,7 +583,7 @@ pub(crate) async fn apply(
             .execute(&mut **tx)
             .await
             .map_err(Error::InputWrite)?;
-            "review_disposition_recorded"
+            ("review_disposition_recorded", None)
         }
         Action::Request {
             observation_id,
@@ -457,10 +605,11 @@ pub(crate) async fn apply(
                 }
             }
             // Retain the link on the historical revision if an observation is replaced.
-            sqlx::query(
+            let follow_up_id: i64 = sqlx::query_scalar(
                 "INSERT INTO review_follow_ups
                   (workspace_id, check_id, observation_id, prompt, requested_by_member_id, evidence_revision_digest)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 RETURNING id",
             )
             .bind(workspace)
             .bind(check_id)
@@ -468,21 +617,26 @@ pub(crate) async fn apply(
             .bind(prompt)
             .bind(actor)
             .bind(digest)
-            .execute(&mut **tx)
+            .fetch_one(&mut **tx)
             .await
             .map_err(Error::InputWrite)?;
-            "review_follow_up_opened"
+            (
+                "review_follow_up_opened",
+                Some(FollowUpOutbox::Opened { follow_up_id }),
+            )
         }
         Action::Respond {
             follow_up_id,
             note,
             source_reference,
         } => {
-            lock_open_follow_up(tx, workspace, check_id, digest, follow_up_id).await?;
-            sqlx::query(
+            let requested_by_member_id =
+                lock_open_follow_up(tx, workspace, check_id, digest, follow_up_id).await?;
+            let response_id: i64 = sqlx::query_scalar(
                 "INSERT INTO review_follow_up_responses
                   (workspace_id, check_id, follow_up_id, author_member_id, note, source_reference)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 RETURNING id",
             )
             .bind(workspace)
             .bind(check_id)
@@ -490,10 +644,17 @@ pub(crate) async fn apply(
             .bind(actor)
             .bind(note)
             .bind(source_reference)
-            .execute(&mut **tx)
+            .fetch_one(&mut **tx)
             .await
             .map_err(Error::InputWrite)?;
-            "review_follow_up_responded"
+            (
+                "review_follow_up_responded",
+                Some(FollowUpOutbox::Responded {
+                    follow_up_id,
+                    response_id,
+                    requested_by_member_id,
+                }),
+            )
         }
         Action::Resolve {
             follow_up_id,
@@ -514,7 +675,10 @@ pub(crate) async fn apply(
             .execute(&mut **tx)
             .await
             .map_err(Error::InputWrite)?;
-            "review_follow_up_resolved"
+            (
+                "review_follow_up_resolved",
+                Some(FollowUpOutbox::Resolved { follow_up_id }),
+            )
         }
     };
     sqlx::query(
@@ -533,6 +697,222 @@ pub(crate) async fn apply(
     .await
     .map_err(Error::InputWrite)?;
     access::event(tx, workspace, actor, kind, Some(check_id)).await?;
+    if let Some(outbox) = outbox
+        && workspace != access::DEMO_WORKSPACE
+    {
+        emit_follow_up_notification(tx, workspace, actor, check_id, digest, outbox).await?;
+    }
+    Ok(())
+}
+
+enum FollowUpOutbox {
+    Opened {
+        follow_up_id: i64,
+    },
+    Responded {
+        follow_up_id: i64,
+        response_id: i64,
+        requested_by_member_id: String,
+    },
+    Resolved {
+        follow_up_id: i64,
+    },
+}
+
+fn check_follow_up_link(check_id: &str, follow_up_id: i64) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("check", check_id)
+        .append_pair("followUp", &follow_up_id.to_string())
+        .finish();
+    format!("/evidence?{query}")
+}
+
+async fn check_title(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check_id: &str,
+    digest: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(
+             (SELECT NULLIF(btrim(receipt.evidence->>'title'), '')
+              FROM review_evidence_receipts receipt
+              WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                  = ($1, $2, $3)),
+             (SELECT NULLIF(btrim(chk.title), '')
+              FROM checks chk
+              WHERE (chk.workspace_id, chk.id) = ($1, $2)),
+             $2
+         )",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(digest)
+    .fetch_one(&mut **tx)
+    .await
+}
+
+async fn check_reply_recipient_scope(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check_id: &str,
+    digest: &str,
+    requested_by_member_id: &str,
+) -> Result<Option<RecipientScope>, sqlx::Error> {
+    let member_row: Option<(Role, Vec<Preset>)> = sqlx::query_as(
+        "SELECT role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(requested_by_member_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((role, presets)) = member_row else {
+        return Ok(None);
+    };
+    let reviewer = Member::new(workspace, requested_by_member_id, role, &presets);
+    if !reviewer.is_reviewer() {
+        return Ok(None);
+    }
+
+    let ReviewerCheckAccess::Allowed {
+        has_review_grant,
+        selections,
+    } = checks::reviewer_guard::evaluate_reviewer_check_access(
+        tx,
+        workspace,
+        requested_by_member_id,
+        check_id,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    if !checks::in_scope(tx, &reviewer, check_id).await? {
+        return Ok(None);
+    }
+
+    let mut engagements: Vec<String> = selections
+        .iter()
+        .filter(|row| {
+            row.evidence_revision_digest == digest
+                && row.is_open_and_active
+                && !row.withdrawn
+                && !row.restricted
+        })
+        .map(|row| row.engagement_id.clone())
+        .collect();
+    engagements.sort();
+    engagements.dedup();
+
+    if engagements.len() == 1 {
+        return Ok(engagements
+            .into_iter()
+            .next()
+            .map(RecipientScope::engagement_reviewers));
+    }
+    if engagements.len() > 1 {
+        let reviewers: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT r.member_id
+             FROM audit_engagement_reviewers r
+             JOIN workspace_members m
+               ON (m.workspace_id, m.member_id) = (r.workspace_id, r.member_id)
+             WHERE r.workspace_id = $1
+               AND r.engagement_id = ANY($2)
+               AND r.removed_at IS NULL
+               AND m.role = 'reviewer'
+             ORDER BY r.member_id ASC",
+        )
+        .bind(workspace)
+        .bind(&engagements)
+        .fetch_all(&mut **tx)
+        .await?;
+        return Ok((!reviewers.is_empty()).then_some(RecipientScope::members(reviewers)));
+    }
+
+    let revision_blocked = selections.iter().any(|row| {
+        row.evidence_revision_digest == digest
+            && (row.withdrawn
+                || row.restricted
+                || (!row.is_open_and_active && !row.is_future_scheduled))
+    });
+    if !has_review_grant || revision_blocked {
+        return Ok(None);
+    }
+    Ok(Some(RecipientScope::members([requested_by_member_id])))
+}
+
+async fn emit_follow_up_notification(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    actor: &str,
+    check_id: &str,
+    digest: &str,
+    outbox: FollowUpOutbox,
+) -> Result<(), sqlx::Error> {
+    let mut payload = Map::new();
+    payload.insert("checkId".to_owned(), json!(check_id));
+    payload.insert("evidenceRevisionDigest".to_owned(), json!(digest));
+
+    let (event_kind, dedupe_key, follow_up_id, recipient_scope, turn_state) = match outbox {
+        FollowUpOutbox::Opened { follow_up_id } => (
+            NotificationEventKind::AuditorFollowUp,
+            format!("check_follow_up:{follow_up_id}:opened"),
+            follow_up_id,
+            RecipientScope::capability(Capability::ProgramManagement),
+            FollowUpTurnState::WaitingOnOperator,
+        ),
+        FollowUpOutbox::Responded {
+            follow_up_id,
+            response_id,
+            requested_by_member_id,
+        } => {
+            let Some(scope) = check_reply_recipient_scope(
+                tx,
+                workspace,
+                check_id,
+                digest,
+                &requested_by_member_id,
+            )
+            .await?
+            else {
+                return Ok(());
+            };
+            payload.insert("responseId".to_owned(), json!(response_id.to_string()));
+            (
+                NotificationEventKind::AuditorReply,
+                format!("check_follow_up:{follow_up_id}:response:{response_id}"),
+                follow_up_id,
+                scope,
+                FollowUpTurnState::WaitingOnReviewer,
+            )
+        }
+        FollowUpOutbox::Resolved { follow_up_id } => (
+            NotificationEventKind::AuditorResolved,
+            format!("check_follow_up:{follow_up_id}:resolved"),
+            follow_up_id,
+            RecipientScope::capability(Capability::ProgramManagement),
+            FollowUpTurnState::Resolved,
+        ),
+    };
+
+    let title = check_title(tx, workspace, check_id, digest).await?;
+
+    let follow_up_id_text = follow_up_id.to_string();
+    payload.insert("followUpId".to_owned(), json!(follow_up_id_text));
+    payload.insert("turnState".to_owned(), json!(turn_state));
+
+    let target = NotificationTarget::new(
+        "check_review_follow_up",
+        follow_up_id_text,
+        title,
+        check_follow_up_link(check_id, follow_up_id),
+    );
+    let event =
+        NewNotificationEvent::new(workspace, event_kind, dedupe_key, target, recipient_scope)
+            .with_actor(actor)
+            .with_payload(payload);
+    notification_events::emit(tx, event).await?;
     Ok(())
 }
 
@@ -542,9 +922,9 @@ async fn lock_open_follow_up(
     check_id: &str,
     digest: &str,
     id: i64,
-) -> Result<(), Error> {
-    let resolved = sqlx::query_scalar::<_, bool>(
-        "SELECT resolved_at IS NOT NULL FROM review_follow_ups
+) -> Result<String, Error> {
+    let (resolved, requested_by_member_id) = sqlx::query_as::<_, (bool, String)>(
+        "SELECT resolved_at IS NOT NULL, requested_by_member_id FROM review_follow_ups
          WHERE workspace_id = $1 AND check_id = $2 AND id = $3 AND evidence_revision_digest = $4
          FOR UPDATE",
     )
@@ -558,5 +938,5 @@ async fn lock_open_follow_up(
     if resolved {
         return Err(Error::Conflict(ErrorCode::FollowUpResolved));
     }
-    Ok(())
+    Ok(requested_by_member_id)
 }

@@ -400,7 +400,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
-  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period end").fill("2026-01-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
   return form;
@@ -594,7 +594,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
 
   await submit.click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
-  await page.getByRole("region", { name: "Overview", exact: true }).getByRole("link", { name: "Selected evidence", exact: true }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ }).click();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pinned Prowler scanner results (2)" })).toBeVisible();
 
@@ -904,7 +904,7 @@ test("assigned reviewer inspects frozen Prowler projections and full-scan checks
   await expect(pinnedFull.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
   await expect(pinnedFull.getByText(truncateMiddle(digestA), { exact: true })).toHaveCount(1);
   await expect(pinnedFull.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
-  await pinnedFull.getByRole("button", { name: "Inspect", exact: true }).click();
+  await pinnedFull.getByRole("button", { name: `Inspect ${pinnedProwlerCheck902.title}`, exact: true }).click();
   const inspectPanel = page.getByRole("region", { name: pinnedProwlerCheck902.title, exact: true });
   await expect(inspectPanel).toBeVisible();
   await expect(inspectPanel.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();
@@ -1221,7 +1221,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expect(pinned.locator('a[href="/connectors/prowler-scans/71"]')).toBeVisible();
   // Full-scan list rows keep identifiers out of list rows and surface them in the Inspect panel
   await expect(pinned.getByText(truncateMiddle(scanSourceDigest71), { exact: true })).toHaveCount(0);
-  await pinned.getByRole("button", { name: "Inspect", exact: true }).first().click();
+  await pinned.getByRole("button", { name: `Inspect ${pinnedProwlerCheck902.title}`, exact: true }).first().click();
   const inspectPanel = page.getByRole("region", { name: pinnedProwlerCheck902.title, exact: true });
   await expect(inspectPanel).toBeVisible();
   await expect(inspectPanel.getByText(truncateMiddle(digestA), { exact: true })).toBeVisible();

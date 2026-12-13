@@ -30,6 +30,8 @@ pub struct DueWorkQueue {
 pub struct NotificationFailures {
     pub email: u64,
     pub webhook: u64,
+    pub slack: u64,
+    pub teams: u64,
 }
 
 /// PostgreSQL connection pool state sampled at scrape time.
@@ -92,6 +94,8 @@ pub async fn collect(state: &AppState) -> Result<Snapshot, sqlx::Error> {
     let notification_failures = NotificationFailures {
         email: u64::try_from(notif_counts.failed_email).unwrap_or(0),
         webhook: u64::try_from(notif_counts.failed_webhook).unwrap_or(0),
+        slack: u64::try_from(notif_counts.failed_slack).unwrap_or(0),
+        teams: u64::try_from(notif_counts.failed_teams).unwrap_or(0),
     };
 
     let evidence_store = match &state.evidence_store {
@@ -210,6 +214,8 @@ pub fn render(snapshot: &Snapshot) -> String {
     for (channel, count) in [
         ("email", snapshot.notification_failures.email),
         ("webhook", snapshot.notification_failures.webhook),
+        ("slack", snapshot.notification_failures.slack),
+        ("teams", snapshot.notification_failures.teams),
     ] {
         write_labeled_u64(
             &mut out,
@@ -391,6 +397,8 @@ mod tests {
             notification_failures: NotificationFailures {
                 email: 5,
                 webhook: 1,
+                slack: 2,
+                teams: 3,
             },
             db_pool: DbPoolSnapshot {
                 total: 3,
@@ -429,6 +437,8 @@ mod tests {
             "# TYPE open_compliance_notification_failures_total counter",
             "open_compliance_notification_failures_total{channel=\"email\"} 5",
             "open_compliance_notification_failures_total{channel=\"webhook\"} 1",
+            "open_compliance_notification_failures_total{channel=\"slack\"} 2",
+            "open_compliance_notification_failures_total{channel=\"teams\"} 3",
             "# TYPE open_compliance_db_pool_connections gauge",
             "open_compliance_db_pool_connections{state=\"total\"} 3",
             "open_compliance_db_pool_connections{state=\"idle\"} 2",
@@ -470,10 +480,29 @@ mod tests {
     }
 
     #[test]
+    fn renders_zero_initialized_notification_failure_series_for_all_channels() {
+        let mut snapshot = sample_snapshot();
+        snapshot.notification_failures = NotificationFailures::default();
+        let rendered = render(&snapshot);
+        for expected in [
+            "open_compliance_notification_failures_total{channel=\"email\"} 0",
+            "open_compliance_notification_failures_total{channel=\"webhook\"} 0",
+            "open_compliance_notification_failures_total{channel=\"slack\"} 0",
+            "open_compliance_notification_failures_total{channel=\"teams\"} 0",
+        ] {
+            assert!(
+                rendered.contains(expected),
+                "missing expected zero-initialized metric line {expected:?} in:\n{rendered}"
+            );
+        }
+    }
+
+    #[test]
     fn every_emitted_label_uses_only_allowlisted_keys_and_values() {
         let rendered = render(&sample_snapshot());
         let allowed_connectors: Vec<&str> =
             ALL_PROVIDERS.into_iter().map(Provider::as_str).collect();
+        let mut seen_channels = Vec::new();
         for line in rendered.lines() {
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -498,10 +527,13 @@ mod tests {
                         ),
                         "unexpected kind label {value:?}"
                     ),
-                    "channel" => assert!(
-                        matches!(value, "email" | "webhook"),
-                        "unexpected channel label {value:?}"
-                    ),
+                    "channel" => {
+                        assert!(
+                            matches!(value, "email" | "webhook" | "slack" | "teams"),
+                            "unexpected channel label {value:?}"
+                        );
+                        seen_channels.push(value);
+                    }
                     "state" => assert!(
                         matches!(value, "total" | "idle" | "active"),
                         "unexpected state label {value:?}"
@@ -510,5 +542,6 @@ mod tests {
                 }
             }
         }
+        assert_eq!(seen_channels, ["email", "webhook", "slack", "teams"]);
     }
 }

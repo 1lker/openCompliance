@@ -238,25 +238,17 @@ test(
       return route.fulfill({ json: detail });
     });
 
-    const width = page.viewportSize()!.width;
-
-    // 1. Register table cell (above narrow stack breakpoint).
+    // 1. Register row meta line (every width): each person is one fact, named with their role and You.
     await page.goto("/external-findings");
     const table = page.getByRole("table", { name: "Findings" });
     await expect(table).toBeVisible();
-    if (width >= 640) {
-      const row = table.getByRole("row").filter({ hasText: finding.title });
-      const testerCell = row.getByRole("cell").nth(2);
-      const ownerCell = row.getByRole("cell").nth(3);
-      await expect(ownerCell).toContainText("Priya Shah");
-      await expect(ownerCell).toContainText("You");
-
-      await expectOneLineWithoutLiteralSeparator(ownerCell, ["Priya Shah", "You"]);
-
-      const testerHeight = (await testerCell.locator(".oc-person-text").boundingBox())!.height;
-      const ownerHeight = (await ownerCell.locator(".oc-person-text").boundingBox())!.height;
-      expect(Math.abs(ownerHeight - testerHeight)).toBeLessThanOrEqual(2);
-    }
+    const row = table.getByRole("row").filter({ hasText: finding.title });
+    const testerFact = row.locator(".oc-fact").filter({ hasText: "Lena Fischer" });
+    const ownerFact = row.locator(".oc-fact").filter({ hasText: "Priya Shah" });
+    await expect(testerFact).toHaveText("Lena Fischer (tester)");
+    await expect(ownerFact).toHaveText("Priya Shah (owner, you)");
+    await expectOneLineWithoutLiteralSeparator(ownerFact, ["Priya Shah", "owner", "you"]);
+    await expectOneLineWithoutLiteralSeparator(testerFact, ["Lena Fischer", "tester"]);
 
     // 2. Peek side panel (Facts placement="peek").
     await page.goto(`/external-findings?peek=${finding.id}`);
@@ -277,6 +269,37 @@ test(
     for (let index = 0; index < 2; index += 1) {
       await expectOneLineWithoutLiteralSeparator(recordSelfPeople.nth(index), ["Priya Shah", "You"]);
     }
+  },
+);
+
+test(
+  "findings register meta line says when the tester or the remediation owner left the workspace",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page);
+    const left = person(lena.id, lena.displayName, false);
+    const finding: Finding = {
+      id: "finding-left",
+      workspaceId: operator.workspaceId,
+      title: "Open redirect on the login callback",
+      scope: "Login callback validation.",
+      createdByMemberId: operator.memberId,
+      createdBy: priya,
+      testerMemberId: left.id,
+      tester: left,
+      remediationOwnerMemberId: omar.id,
+      remediationOwner: { ...omar, active: false },
+      createdAt: "2026-12-09T10:00:00Z",
+      latestOutcome: "finding_confirmed",
+    };
+    await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => route.fulfill({
+      json: { findings: [finding], nextAfter: null },
+    }));
+
+    await page.goto("/external-findings");
+    const row = page.getByRole("table", { name: "Findings" }).getByRole("row").filter({ hasText: finding.title });
+    await expect(row.locator(".oc-fact").filter({ hasText: "Lena Fischer" })).toHaveText("Lena Fischer (tester, left the workspace)");
+    await expect(row.locator(".oc-fact").filter({ hasText: "Omar Haddad" })).toHaveText("Omar Haddad (owner, left the workspace)");
   },
 );
 
@@ -453,7 +476,7 @@ test(
       json: { access: operator, pins: [], nextBefore: null },
     }));
     await page.route("**/api/controls/17/policies*", (route) => route.fulfill({
-      json: { access: operator, links: [] },
+      json: { access: operator, links: [], nextBefore: null },
     }));
     await page.route("**/api/controls/17/framework-references*", (route) => route.fulfill({
       json: { access: operator, references: [] },
@@ -475,22 +498,30 @@ test(
       assigneeLine.locator(".oc-person-text").filter({ hasText: "Unknown member" }).locator(".oc-fact"),
     ).toHaveCount(2);
 
-    // Stacked MemberPerson on Controls register with operator={false} (no person object).
+    // Controls register meta line with operator={false} (no person object): the owner is one fact, the status in brackets.
     await page.goto("/controls");
     const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
-    const ownerCell = row.getByRole("cell").filter({ hasText: "Unknown member" });
-    await expect(ownerCell).toHaveCount(1);
-    await expect(ownerCell.locator(".oc-fact")).toHaveCount(1);
-    const selected = await selectElementText(ownerCell);
-    expect(selected).toContain("Unknown member");
-    expect(selected).toContain("No longer an operator");
-    expect(selected).not.toContain("·");
-    await expectAriaReadsFactsOnce(ownerCell, ["Unknown member", "No longer an operator"]);
+    const ownerFact = row.locator(".oc-fact").filter({ hasText: "Unknown member" });
+    await expect(ownerFact).toHaveText("Unknown member (no longer an operator)");
+    await expectOneLineWithoutLiteralSeparator(ownerFact, ["Unknown member", "no longer an operator"]);
+    await expectAriaReadsFactsOnce(row.locator(".oc-list-row-meta-line"), ["Unknown member"]);
+
+    // Stacked MemberPerson in ControlPeek with operator={false} (no person object).
+    await row.getByRole("link", { name: control.title }).click();
+    const peek = page.getByRole("dialog", { name: control.title, exact: true });
+    const peekOwner = peek.locator(".oc-person-text").filter({ hasText: "Unknown member" });
+    await expect(peekOwner).toHaveCount(1);
+    await expect(peekOwner.locator(".oc-fact")).toHaveCount(1);
+    const peekSelected = await selectElementText(peekOwner);
+    expect(peekSelected).toContain("Unknown member");
+    expect(peekSelected).toContain("No longer an operator");
+    expect(peekSelected).not.toContain("·");
+    await expectAriaReadsFactsOnce(peekOwner, ["Unknown member", "No longer an operator"]);
   },
 );
 
 test(
-  "a long member name truncates with an ellipsis while You stays on one line, visible and whole, with full name available",
+  "a long member name stays on one register meta line with the whole name on hover, and truncates beside You in the peek and record, with the full name available",
   { tag: ["@narrow", "@tablet", "@webkit"] },
   async ({ page }) => {
     const danielOperator: WorkspaceAccess = {
@@ -555,36 +586,27 @@ test(
       expect(overflow).toBeLessThanOrEqual(0);
     };
 
-    // 1. External findings register: 360 px narrow cell, 768 px narrow column, and 1440 px desktop column.
+    // 1. External findings register: the facts keep the whole name and You, on one meta line at every width.
     await page.goto("/external-findings");
     const table = page.getByRole("table", { name: "Findings" });
     await expect(table).toBeVisible();
     const longRow = table.getByRole("row").filter({ hasText: longNameFinding.title });
-    if (width < 640) {
-      const narrowCell = longRow.getByRole("cell").first();
-      const longPerson = narrowCell.locator(".oc-person").filter({ hasText: alexandra.displayName });
-      await expect(longPerson).toHaveCount(1);
-      await expectOneLineWithoutLiteralSeparator(
-        longPerson,
-        [alexandra.displayName, "Tester", "You"],
-        { expectNameTruncated: true },
-      );
-      const cellBox = (await narrowCell.boundingBox())!;
-      const personBox = (await longPerson.boundingBox())!;
-      expect(personBox.x + personBox.width).toBeLessThanOrEqual(cellBox.x + cellBox.width + 1);
-    } else {
-      const ownerCell = longRow.getByRole("cell").nth(3);
-      await expectOneLineWithoutLiteralSeparator(
-        ownerCell,
-        [alexandra.displayName, "You"],
-        { expectNameTruncated: true },
-      );
-      // Hovering the truncated name reveals the full name in the shared truncation tooltip.
-      const truncatedName = ownerCell.locator(".oc-person-name");
-      await truncatedName.hover();
-      await expect(page.getByRole("tooltip")).toContainText(alexandra.displayName);
-      await page.mouse.move(0, 0);
-    }
+    const longFacts = longRow.locator(".oc-fact").filter({ hasText: alexandra.displayName });
+    await expect(longFacts).toHaveText([
+      `${alexandra.displayName} (tester, you)`,
+      `${alexandra.displayName} (owner, you)`,
+    ]);
+    // The meta is one line; where the whole name does not fit it ends in an ellipsis, and the row's meta keeps the whole
+    // names, roles and You on hover.
+    const longMeta = longRow.locator(".oc-list-row-meta");
+    await expect(longMeta).toHaveAttribute(
+      "title",
+      `${alexandra.displayName} (tester, you), ${alexandra.displayName} (owner, you)`,
+    );
+    const isOneLine = await longRow.locator(".oc-facts-line").evaluate((meta) => (
+      meta.getBoundingClientRect().height < Number.parseFloat(getComputedStyle(meta).fontSize) * 2
+    ));
+    expect(isOneLine, "the meta stays on one line").toBe(true);
     await expectNoHorizontalOverflow();
 
     // 2. Peek side panel (narrow 360 px truncates; wide 768/1440 keeps one line).
@@ -617,24 +639,15 @@ test(
     }
     await expectNoHorizontalOverflow();
 
-    // 4. Ordinary-length signed-in name ("Daniel Okafor") in a narrow 768 px register table cell.
-    if (width >= 640 && width < 1024) {
-      activeSession = danielOperator;
-      await page.goto("/external-findings");
-      const danielTable = page.getByRole("table", { name: "Findings" });
-      await expect(danielTable).toBeVisible();
-      const danielRow = danielTable.getByRole("row").filter({ hasText: ordinaryFinding.title });
-      const testerCell = danielRow.getByRole("cell").nth(2);
-      const ownerCell = danielRow.getByRole("cell").nth(3);
-      await expectOneLineWithoutLiteralSeparator(
-        ownerCell,
-        [daniel.displayName, "You"],
-        { expectNameTruncated: true },
-      );
-      const testerHeight = (await testerCell.locator(".oc-person-text").boundingBox())!.height;
-      const ownerHeight = (await ownerCell.locator(".oc-person-text").boundingBox())!.height;
-      expect(Math.abs(ownerHeight - testerHeight)).toBeLessThanOrEqual(2);
-    }
+    // 4. Ordinary-length signed-in name ("Daniel Okafor") stays on one line on the register's meta line.
+    activeSession = danielOperator;
+    await page.goto("/external-findings");
+    const danielTable = page.getByRole("table", { name: "Findings" });
+    await expect(danielTable).toBeVisible();
+    const danielRow = danielTable.getByRole("row").filter({ hasText: ordinaryFinding.title });
+    const danielFact = danielRow.locator(".oc-fact").filter({ hasText: daniel.displayName });
+    await expect(danielFact).toHaveText(`${daniel.displayName} (owner, you)`);
+    await expectOneLineWithoutLiteralSeparator(danielFact, [daniel.displayName, "owner", "you"]);
 
     // 5. Multi-fact inline MemberPerson with former-operator status keeps status untruncated and readable.
     activeSession = operator;
@@ -702,7 +715,7 @@ test(
       json: { access: operator, pins: [], nextBefore: null },
     }));
     await page.route("**/api/controls/19/policies*", (route) => route.fulfill({
-      json: { access: operator, links: [] },
+      json: { access: operator, links: [], nextBefore: null },
     }));
     await page.route("**/api/controls/19/framework-references*", (route) => route.fulfill({
       json: { access: operator, references: [] },
@@ -901,7 +914,7 @@ test(
     );
 
     await page.goto("/controls?control=17&request=25");
-    const requestRegion = page.getByRole("region", { name: "Evidence request", exact: true });
+    const requestRegion = page.getByRole("region", { name: periodicRequest.prompt, exact: true });
     await expect(requestRegion).toBeVisible();
     const facts = requestRegion.locator("dl").first();
     await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested", "Period"]);
@@ -983,14 +996,40 @@ test(
     await expectNoHorizontalOverflow();
 
     await openEngagementSection("Reviewer feedback");
-    const feedbackRegion = page.getByRole("region", { name: "Feedback ledger" });
+    const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
-    await expectPersonAndSecondaryUnclipped(
-      feedbackRow.locator(".oc-person"),
-      feedbackRow,
-      "Priya Shah",
-      ["Reviewer", "10 Dec 2026,", "22:35 UTC", "Production change approval"],
+    // IAN-857 Addendum 1: feedback list rows keep the meta line on one truncated line with intact
+    // "·" separators between author name and role, and full metadata exposed via hover title.
+    const feedbackAuthor = feedbackRow.getByText("Priya Shah");
+    await expect(feedbackAuthor).toBeVisible();
+    const feedbackMetaLayout = await feedbackRow.evaluate((row) => {
+      const secondarySpan = [...row.querySelectorAll("span")].find(
+        (el) => el.textContent?.trim().startsWith("Reviewer ·") && el.querySelector("time") !== null,
+      );
+      const lineBox = secondarySpan?.parentElement ?? null;
+      const metaContainer = lineBox?.closest<HTMLElement>("[title]") ?? null;
+      const secondaryBefore = secondarySpan ? getComputedStyle(secondarySpan, "::before").content : "";
+      const lineRect = lineBox?.getBoundingClientRect() ?? null;
+      return {
+        foundSecondary: Boolean(secondarySpan),
+        secondaryBefore,
+        lineHeight: lineRect ? Math.round(lineRect.height) : 0,
+        whiteSpace: lineBox ? getComputedStyle(lineBox).whiteSpace : "",
+        textOverflow: lineBox ? getComputedStyle(lineBox).textOverflow : "",
+        overflowX: lineBox ? getComputedStyle(lineBox).overflowX : "",
+        title: metaContainer?.getAttribute("title") ?? "",
+      };
+    });
+    expect(feedbackMetaLayout.foundSecondary).toBe(true);
+    expect(feedbackMetaLayout.secondaryBefore).toContain("·");
+    expect(feedbackMetaLayout.lineHeight).toBeGreaterThan(0);
+    expect(feedbackMetaLayout.lineHeight).toBeLessThanOrEqual(28);
+    expect(feedbackMetaLayout.whiteSpace).toBe("nowrap");
+    expect(feedbackMetaLayout.textOverflow).toBe("ellipsis");
+    expect(feedbackMetaLayout.overflowX).toBe("hidden");
+    expect(feedbackMetaLayout.title).toMatch(
+      /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );
     await expectNoHorizontalOverflow();
   },

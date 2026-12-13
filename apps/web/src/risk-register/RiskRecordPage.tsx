@@ -11,7 +11,9 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -19,10 +21,10 @@ import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
 import { riskListHref, type RiskTab } from "./route";
-import { formatRatingPair, RiskStatusCell } from "./riskStatus";
+import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
-import { treatmentStrategies, type Risk } from "./transport";
+import type { Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 
 /**
@@ -42,6 +44,7 @@ export default function RiskRecordPage({
   status,
   refreshFailure,
   tab,
+  searchQuery,
   formOpen,
   loading,
   staleTreatmentPins,
@@ -50,6 +53,9 @@ export default function RiskRecordPage({
   onTab,
   onRetry,
   onReassess,
+  onCloseRisk,
+  onReopenRisk,
+  onPeekControl,
   onAccessError,
   onStaleTreatmentPin,
   onReloadRisk,
@@ -59,6 +65,7 @@ export default function RiskRecordPage({
   status: "loading" | "ready" | "missing" | "error";
   refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
+  searchQuery?: string;
   formOpen: boolean;
   loading: boolean;
   staleTreatmentPins: ReadonlySet<string>;
@@ -67,12 +74,16 @@ export default function RiskRecordPage({
   onTab: (tab: RiskTab) => void;
   onRetry: () => void;
   onReassess: (risk: Risk, buttonId: string) => void;
+  onCloseRisk?: (risk: Risk) => void;
+  onReopenRisk?: (risk: Risk) => void;
+  onPeekControl?: (controlId: string, revision?: number) => void;
   onAccessError: (failure: unknown) => void;
   onStaleTreatmentPin: (pin: string) => void;
   onReloadRisk: (risk: Risk, signal: AbortSignal) => Promise<unknown>;
 }) {
   useOwnPageHeader(true);
   useRecordTitle(risk?.title);
+  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const loadedId = risk?.id;
 
@@ -80,22 +91,20 @@ export default function RiskRecordPage({
     if (loadedId) heading.current?.focus();
   }, [loadedId]);
 
-  const crumbs = (
+  const listHref = riskListHref(searchQuery);
+  const crumbs = (current: string) => (
     <Breadcrumbs label="Risk navigation">
-      <BreadcrumbItem href={riskListHref()}>Risk register</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{risk?.title ?? "Risk"}</BreadcrumbItem>
+      <BreadcrumbItem href={listHref}>Risks</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (status === "missing") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState headingLevel={1} title="Risk not found"
-            description="It may not exist in this workspace."
-            actions={<Link href={riskListHref()} hasUnderline>Back to risk register</Link>} />
-        </ContentStack>
+      <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
+        <EmptyState headingLevel={2} title="Risk not found"
+          description="It may not exist in this workspace."
+          actions={<Link href={listHref}>Back to risks</Link>} />
       </Page>
     );
   }
@@ -103,22 +112,22 @@ export default function RiskRecordPage({
   if (!risk) {
     if (status === "error") {
       return (
-        <Page type="record" hideHeader overlays={overlays}>
-          <ContentStack>
-            {crumbs}
-            <PageFailure
-              kind="load"
-              title="Could not load this risk."
-              onRetry={onRetry}
-            />
-          </ContentStack>
+        <Page type="record" title="Risk" breadcrumbs={crumbs("Load error")} overlays={overlays}>
+          <PageFailure
+            kind="load"
+            title="Could not load this risk."
+            onRetry={onRetry}
+          />
         </Page>
       );
     }
     return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
-          {crumbs}
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={host?.areaBreadcrumbs}
+            screenBreadcrumbs={crumbs("Loading")}
+          />
           <PageSkeleton kind="record" label="Loading risk" />
         </ContentStack>
       </Page>
@@ -126,17 +135,29 @@ export default function RiskRecordPage({
   }
 
   const canManage = reachesSection(access, "manageRisks");
+  const isClosed = Boolean(risk.closure);
   const canReadHistory = reachesSection(access, "riskHistory");
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
-  const activeTab: RiskTab = tab === "history" && !canReadHistory ? "controls" : tab;
+  // A section with nothing to show has no tab: Exceptions until a check exception names this risk,
+  // Acceptance until the treatment is Accept.
+  const hasExceptionsTab = risk.exceptions.length > 0;
+  const hasAcceptanceTab = risk.treatment?.strategy === "accept";
+  const activeTab: RiskTab = (tab === "history" && !canReadHistory)
+    || (tab === "exceptions" && !hasExceptionsTab)
+    || (tab === "acceptance" && !hasAcceptanceTab)
+    ? "controls"
+    : tab;
   const reassessId = `reassess-risk-${risk.id}`;
+  const reopenId = `reopen-risk-${risk.id}`;
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
   const tabs = (
     <TabList value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
       <Tab value="controls" label="Treatment controls" />
-      <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
-      <Tab value="acceptance" label="Acceptance" />
+      {hasExceptionsTab && (
+        <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
+      )}
+      {hasAcceptanceTab && <Tab value="acceptance" label="Acceptance" />}
       <Tab value="details" label="Details" />
       {canReadHistory && (
         <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
@@ -164,9 +185,7 @@ export default function RiskRecordPage({
         </Text>
       </MetadataListItem>
       <MetadataListItem label="Treatment">
-        <Text color={risk.treatment ? "primary" : "secondary"}>
-          {risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "None"}
-        </Text>
+        <RiskTreatmentCell risk={risk} />
       </MetadataListItem>
       <MetadataListItem label="Status">
         <RiskStatusCell risk={risk} />
@@ -174,22 +193,49 @@ export default function RiskRecordPage({
     </Facts>
   );
 
+  const primaryAction = canManage ? (
+    isClosed ? (
+      onReopenRisk ? (
+        <Button
+          id={reopenId}
+          label="Reopen risk"
+          variant="primary"
+          isDisabled={formOpen || loading}
+          onClick={() => onReopenRisk(risk)}
+        />
+      ) : undefined
+    ) : (
+      <Button
+        id={reassessId}
+        label="Reassess risk"
+        variant="primary"
+        isDisabled={formOpen || loading}
+        onClick={() => onReassess(risk, reassessId)}
+      />
+    )
+  ) : undefined;
+
+  const secondaryActions = canManage && !isClosed && onCloseRisk ? (
+    <PageHeaderMenu
+      label="More risk actions"
+      isDisabled={formOpen || loading}
+      items={[{
+        label: "Close risk",
+        variant: "destructive",
+        onClick: () => onCloseRisk(risk),
+      }]}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs}
+      breadcrumbs={crumbs(risk.title)}
       title={risk.title}
       description={risk.riskStatement}
       headingRef={heading}
-      primaryAction={canManage ? (
-        <Button
-          id={reassessId}
-          label="Reassess risk"
-          variant="primary"
-          isDisabled={formOpen || loading}
-          onClick={() => onReassess(risk, reassessId)}
-        />
-      ) : undefined}
+      primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       tabs={tabs}
       notice={refreshFailure ? (
         <PageFailure
@@ -214,12 +260,14 @@ export default function RiskRecordPage({
             onAccessError={onAccessError}
             onStaleRisk={() => onStaleTreatmentPin(treatmentPin)}
             onReloadRisk={(signal) => onReloadRisk(risk, signal)}
+            onPeekControl={onPeekControl}
           />
           <TreatmentItemsSection
             key={`items:${risk.id}`}
             access={access}
             risk={risk}
             onAccessError={onAccessError}
+            onPeekControl={onPeekControl}
           />
           {annexACodes.length > 0 && (
             <Region
@@ -227,7 +275,7 @@ export default function RiskRecordPage({
               mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
               actions={canOpenSoa ? (
-                <Link href={iso27001Href({ section: "soa" })} hasUnderline>
+                <Link href={iso27001Href({ section: "soa" })}>
                   Open Statement of Applicability
                 </Link>
               ) : undefined}

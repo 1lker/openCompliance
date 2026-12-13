@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { mockOperatorWorkspace, operator as northwind } from "./support/headerViews";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -101,10 +102,9 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
 
   const pickerTable = drawer.getByRole("table");
   await pickerTable.getByRole("checkbox", { name: current.title, exact: true }).check();
-  await drawer.getByRole("button", { name: /^Selected control/ }).click();
-  await page.getByRole("option", { name: new RegExp(current.title) }).click();
+  await drawer.getByRole("tab", { name: /^Notes & revisions/ }).click();
   await drawer.getByRole("button", { name: "Choose an earlier revision", exact: true }).click();
-  await drawer.getByRole("combobox", { name: "Control revision", exact: true }).click();
+  await drawer.getByRole("combobox", { name: /^Revision\b/ }).click();
   await page.getByRole("option", { name: "Revision 1", exact: true }).click();
   await expect(drawer).toContainText(historical.title);
   await expect(drawer.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
@@ -114,6 +114,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await drawer.getByRole("combobox", { name: /^Implementation status/ }).click();
   await page.getByRole("option", { name: "Not implemented", exact: true }).click();
 
+  await drawer.getByRole("tab", { name: "Select controls", exact: true }).click();
   for (const total of [30, 60, 90, 93]) {
     await drawer.getByRole("checkbox", { name: new RegExp(`^Select all ${total} shown$`) }).check();
     await expect(
@@ -147,8 +148,8 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(page).toHaveURL("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: header.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Priya Shah");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
-  const historicRow = controlsTable.getByRole("row").filter({ hasText: historical.title });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
+  const historicRow = controlsTable.getByRole("listitem").filter({ hasText: historical.title });
   await expect(historicRow).toContainText(historical.applicabilityRationale!);
   await expect(historicRow).toContainText(rationale);
   await expect(historicRow).toContainText("Not implemented");
@@ -200,13 +201,13 @@ test("pages statement headers and aborts a previous detail response when another
     await expect(table).toContainText(earlier.title);
     await expect(table).not.toContainText(header.title);
     await openStatementFromList(page, earlier.title);
-    await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+    await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   } finally {
     release();
     await settled;
   }
   await expect(page.getByRole("heading", { name: earlier.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
 });
 
 test("requires the cumulative statement count at the end and below the total when more pages are reported", async ({ page }) => {
@@ -234,26 +235,26 @@ test("requires the cumulative statement count at the end and below the total whe
   const unavailable = page.getByRole("heading", { name: "Applicability statements unavailable" });
   const reopen = async () => {
     await page.getByRole("button", { name: "Recheck access" }).click();
-    await expect(page.getByRole("table", { name: "Statement controls" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Statement controls" })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Showing 1–30 of 31 controls");
   };
 
   await open();
   await expect(page).toHaveTitle(/^2026 applicability statement · /);
   await next();
-  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls." })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   olderPage = "truncated";
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(unavailable).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   await expect(page).not.toHaveTitle(/^2026 applicability statement · /);
   for (const malformed of ["continuation", "overflow"] as const) {
     olderPage = malformed;
     await reopen();
     await next();
     await expect(unavailable).toBeVisible();
-    await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   }
   olderPage = "complete";
   await reopen();
@@ -281,10 +282,10 @@ test("clears statement details on an unreadable older success and blocks restric
   });
   await page.goto("/?view=applicability-statements");
   await openStatementFromList(page, header.title);
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   const operatorReads = reads;
   active = undefined;
   await page.goto("/?view=applicability-statements");
@@ -367,8 +368,100 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   await expect(page.getByRole("main")).toContainText("Showing 1–30 of 255 controls");
 
   await page.getByRole("navigation", { name: "Statement navigation" })
-    .getByRole("link", { name: "Statement of Applicability" }).click();
+    .getByRole("link", { name: "Applicability statements" }).click();
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText("Full 255-control statement");
   await expect(listTable).toContainText("255 controls");
+});
+
+test("searches a framework's statements, keeps the search through a reload, and clears a search that matches none", async ({ page }) => {
+  const titles = ["SOC 2 applicability statement", "ISO 27001 applicability statement", "Vendor review applicability statement"];
+  const statements = titles.map((title, index): Header => ({ ...header, id: String(48 - index), title }));
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: northwind,
+      packs: [{
+        origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", sourceNote: "",
+        licenceNote: "", requirementCount: 1, mappedRequirementCount: 0, active: true,
+        activation: { active: true, recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+        recorded: { recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+      }],
+    },
+  }));
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: northwind, statements, nextBefore: null } }));
+
+  const table = page.getByRole("table", { name: "Applicability statements" });
+  const search = page.getByRole("searchbox", { name: "Search applicability statements" });
+  const onlyShown = async (...shown: string[]) => {
+    for (const title of titles) {
+      await expect(table.getByRole("link", { name: title, exact: true }), title).toHaveCount(shown.includes(title) ? 1 : 0);
+    }
+  };
+
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&tab=applicability");
+  await onlyShown(...titles);
+  await search.fill("ISO");
+  await onlyShown(titles[1]!);
+  await expect(page).toHaveURL(/[?&]q=ISO(?:&|$)/);
+
+  await page.reload();
+  await expect(search).toHaveValue("ISO");
+  await onlyShown(titles[1]!);
+
+  await search.fill("no such statement");
+  await expect(page.getByRole("heading", { level: 2, name: "No applicability statements match", exact: true })).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await onlyShown(...titles);
+});
+
+test("opens a statement peek and its record page from the Frameworks Applicability tab and returns with Back", async ({ page }) => {
+  const statement: Header = { ...header, title: "Workspace applicability statement" };
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: northwind,
+      packs: [{
+        origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", sourceNote: "",
+        licenceNote: "", requirementCount: 1, mappedRequirementCount: 0, active: true,
+        activation: { active: true, recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+        recorded: { recordedByMemberId: northwind.memberId, recordedAt: timestamp },
+      }],
+    },
+  }));
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: northwind, statements: [statement], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => route.fulfill({
+    json: { access: northwind, statement, entries: [entry(current, { controlId: current.id, controlRevision: current.revision, rationale: "Reviewed each release." })], nextBefore: null },
+  }));
+
+  await page.goto("/frameworks?tab=applicability");
+  const table = page.getByRole("table", { name: "Applicability statements" });
+  await table.getByRole("link", { name: statement.title, exact: true }).click();
+
+  // The row opens the peek on the tab itself: the tab stays selected and no framework is named.
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
+  const inPeek = new URL(page.url());
+  expect(inPeek.pathname).toBe("/frameworks");
+  expect(inPeek.searchParams.get("tab")).toBe("applicability");
+  expect(inPeek.searchParams.get("pack")).toBeNull();
+  const peek = page.getByRole("dialog", { name: statement.title });
+  await expect(peek).toBeVisible();
+
+  // The peek links to the statement's record page on the same tab, and Back returns to the open peek.
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("statement")).toBe("48");
+  const onRecord = new URL(page.url());
+  expect(onRecord.pathname).toBe("/frameworks");
+  expect(onRecord.searchParams.get("tab")).toBe("applicability");
+  expect(onRecord.searchParams.get("pack")).toBeNull();
+  await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
+
+  await page.goBack();
+  await expect(peek).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
 });

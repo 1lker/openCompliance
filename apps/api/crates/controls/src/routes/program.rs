@@ -103,11 +103,35 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/program/risks/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::revisions::bulk_reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/risks/{id}",
             route_guard::get(
                 Members(ANY_INTERNAL_MEMBER),
                 control_register::program_risks::read,
             ),
+        )
+        .route(
+            "/program/risks/{id}/close",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::closure::close,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/reopen",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::closure::reopen,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/program/risks/{id}/revisions",
@@ -136,6 +160,14 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::program_risks::acceptances::decide,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/acceptances/{acceptance_id}/withdraw",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::acceptances::withdraw,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/{id}/owner-acceptance",
@@ -288,6 +320,14 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::program_risks::treatment_items::update,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items/{item_id}/cancel",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::cancel,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/snapshots",

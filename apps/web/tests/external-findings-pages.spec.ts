@@ -256,7 +256,7 @@ test("report history page 2 keeps header status, anchors retest checks to page 1
 
   await page.goto(`/external-findings?finding=${findingPaged.id}`);
 
-  const headerFacts = page.locator("#finding-detail dl").first();
+  const headerFacts = page.locator("#finding-detail header").first();
   await expect(headerFacts).toContainText("Resolved");
 
   // When additional report pages exist, neither the Reports tab nor Report history meta presents the 1-row slice as total.
@@ -515,7 +515,8 @@ test("remediation tab keeps finding A task hidden while finding B loads and orde
   await table.getByRole("link", { name: findingBeta.title, exact: true }).click();
   const peek = page.getByRole("dialog", { name: findingBeta.title });
   await expect(peek).toBeVisible();
-  await peek.getByRole("link", { name: "Remediation", exact: true }).click();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("button", { name: "Remediation", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: findingBeta.title, level: 1, exact: true })).toBeVisible();
   await expect.poll(() => betaRemediationRequested).toBe(true);

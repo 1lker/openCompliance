@@ -252,6 +252,8 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await showTrayItems(drawer);
   const selectedItems = drawer.getByLabel("Selected items", { exact: true });
   await expect(selectedItems.getByText("Not available", { exact: true })).toHaveCount(2);
+  await expect(selectedItems.locator(".oc-status-badge", { hasText: "Not available" })).toHaveCount(0);
+  await expect(selectedItems.locator('[data-status-form="attention"]', { hasText: "Not available" })).toHaveCount(0);
 
   const submitButton = drawer.getByRole("button", { name: "Create engagement" });
   await expect(submitButton).toBeEnabled();
@@ -398,6 +400,6 @@ test("an engagement shows the server's period state next to its audit team state
   await page.getByRole("dialog", { name: "Quarterly review" }).getByRole("link", { name: "Open full record" }).click();
   const detail = page.getByLabel("Quarterly review", { exact: true });
   await expect(detail.getByText("Released", { exact: true }).first()).toBeVisible();
-  await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-04-01"]')).toBeVisible();
+  await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-03-31"]')).toBeVisible();
   await expect(detail.getByText("Period in progress")).toHaveCount(0);
 });

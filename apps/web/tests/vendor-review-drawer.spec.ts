@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { components } from "../src/generated/schema";
+import type { components, paths } from "../src/generated/schema";
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { documentSlotTrigger, pickDocument } from "./support/documentSlot";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -183,7 +184,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
 
   // Report picker replaces the open drawer view instead of stacking a second dialog.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(reviewDrawer).toHaveCount(0);
   const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
@@ -212,7 +213,7 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reportPicker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText(`${reportDocument.title}, version 1`);
-  await expect(reviewDrawer.getByRole("button", { name: "Change report received" })).toBeFocused();
+  await expect(reviewDrawer.getByRole("button", { name: "Change document for report received" })).toBeFocused();
 
   // Every previously entered review field stays intact.
   await expect(reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ })).toHaveValue("ISO/IEC 27001");
@@ -221,18 +222,18 @@ test("picking review documents keeps one drawer open, disables Use this version 
   await expect(reviewDrawer.getByRole("textbox", { name: /^Finding/ })).toHaveValue("Missing subprocessor notice");
 
   // Questionnaire picker also keeps one dialog open and disables Use this version until chosen.
-  await reviewDrawer.getByRole("button", { name: "Choose questionnaire" }).click();
+  await pickDocument(page, reviewDrawer, "questionnaire", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   const questionnairePicker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
   await expect(questionnairePicker).toBeVisible();
   await expect(questionnairePicker.getByRole("button", { name: "Use this version", exact: true })).toBeDisabled();
   await expect(questionnairePicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
-  await questionnairePicker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await questionnairePicker.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(reviewDrawer).toBeVisible();
 
   // Certificate document picker keeps one dialog open, requires a chosen version, and fills the field.
-  await reviewDrawer.getByRole("button", { name: "Choose certificate document" }).click();
+  await pickDocument(page, reviewDrawer, "certificate document", "Choose document");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   const certPicker = page.getByRole("dialog", { name: "Choose certificate document", exact: true });
   await expect(certPicker).toBeVisible();
@@ -301,20 +302,20 @@ test("cancelling the document picker preserves review form state and keeps disca
   await notes.fill("Draft notes before picking");
 
   // Leaving an untouched picker returns immediately to Record review without a discard prompt.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(notes).toHaveValue("Draft notes before picking");
 
   // Leaving a picker with a chosen document asks before discarding only the picker selection.
-  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
   await picker.getByRole("combobox", { name: "Document" }).click();
   await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
 
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
@@ -322,7 +323,7 @@ test("cancelling the document picker preserves review form state and keeps disca
   await expect(picker).toBeVisible();
   await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
 
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
   await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(discard).toBeHidden();
   await expect(picker).toHaveCount(0);
@@ -357,8 +358,10 @@ test("the in-drawer document picker retries a failed document load and restores 
 
   await page.getByRole("button", { name: "Record review", exact: true }).first().click();
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
-  const chooseReport = reviewDrawer.getByRole("button", { name: "Choose report received" });
+  const chooseReport = documentSlotTrigger(reviewDrawer, "report received");
   await chooseReport.focus();
+  // Enter opens the slot's menu; Enter again takes its first action, Choose document.
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
 
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
@@ -375,4 +378,287 @@ test("the in-drawer document picker retries a failed document load and restores 
   await expect(picker).toHaveCount(0);
   await expect(reviewDrawer).toBeVisible();
   await expect(chooseReport).toBeFocused();
+});
+
+test("finding risk picker queries /api/program/risks?q= to link risks beyond page 1", async ({ page }) => {
+  const riskQueries: Array<string | null> = [];
+  const writes: Array<Record<string, unknown>> = [];
+  const searchedRisk: paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number] = {
+    id: "42",
+    title: "Unnotified subprocessor change",
+    riskStatement: "A subprocessor changes without prior notice.",
+    ownerMemberId: "priya",
+    owner: person("priya", "Priya Shah"),
+    ownerActive: true,
+    scopeEntries: [],
+    likelihood: "medium",
+    impact: "high",
+    residualLikelihood: null,
+    residualImpact: null,
+    treatment: { strategy: "mitigate", rationale: "Require 30-day advance notice." },
+    annexACodes: [],
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+    revision: 1,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: "priya",
+    createdBy: person("priya", "Priya Shah"),
+    revisedAt: "2026-11-01T09:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: person("priya", "Priya Shah"),
+  };
+
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+  await page.unroute(/\/api\/program\/risks(?:\?|$)/);
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    riskQueries.push(q);
+    return route.fulfill({
+      json: {
+        access: operator,
+        risks: q && q.toLowerCase().includes("subproc") ? [searchedRisk] : [],
+        nextBefore: null,
+      },
+    });
+  });
+  await page.route("**/api/vendors/9/reviews", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...payroll, revision: 6, change: "reviewed" } } });
+  });
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await pickDocument(page, reviewDrawer, "report received", "Choose document");
+  const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await reportPicker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
+  await reportPicker.getByRole("button", { name: "Use this version", exact: true }).click();
+
+  await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
+  const riskInput = reviewDrawer.getByRole("combobox", { name: /^Linked risk/ });
+  await riskInput.click();
+  await riskInput.fill("subproc");
+  await expect(page.getByRole("option", { name: searchedRisk.title, exact: true })).toBeVisible();
+  await page.getByRole("option", { name: searchedRisk.title, exact: true }).click();
+  expect(riskQueries).toContain("subproc");
+
+  await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    findings: [{ title: "Missing subprocessor notice", riskId: "42" }],
+  });
+});
+
+test("finding risk picker renders all returned page items without a 10-item cap, hints when more match, surfaces load failures with Retry, and rechecks access on scope mismatch", async ({ page }) => {
+  type RiskRow = paths["/api/program/risks"]["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+  const makeRisk = (index: number): RiskRow => ({
+    id: String(200 - index),
+    title: `Vendor exposure risk ${index}`,
+    riskStatement: `Risk statement ${index}.`,
+    ownerMemberId: "priya",
+    owner: person("priya", "Priya Shah"),
+    ownerActive: true,
+    scopeEntries: [],
+    likelihood: "medium",
+    impact: "high",
+    residualLikelihood: null,
+    residualImpact: null,
+    treatment: { strategy: "mitigate", rationale: "Mitigate." },
+    annexACodes: [],
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+    revision: 1,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: "priya",
+    createdBy: person("priya", "Priya Shah"),
+    revisedAt: "2026-11-01T09:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: person("priya", "Priya Shah"),
+  });
+  const fifteenRisks = Array.from({ length: 15 }, (_, index) => makeRisk(index + 1));
+
+  let mode: "page" | "error" | "scope" = "page";
+  let sessionReads = 0;
+
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.unroute(/\/api\/program\/risks(?:\?|$)/);
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => {
+    if (mode === "error") {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (mode === "scope") {
+      return route.fulfill({
+        json: {
+          access: { ...operator, workspaceId: "different-workspace" },
+          risks: [],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        risks: fifteenRisks,
+        nextBefore: fifteenRisks[fifteenRisks.length - 1]!.id,
+      },
+    });
+  });
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Subprocessor visibility gap");
+
+  const riskInput = reviewDrawer.getByRole("combobox", { name: /^Linked risk/ });
+  await riskInput.click();
+  await expect(page.getByRole("option", { name: "Vendor exposure risk 15", exact: true })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(15);
+  await expect(page.getByText(/More risks match/i)).toBeVisible();
+
+  // Server 500 surfaces a retryable failure instead of hiding behind "No matching risks".
+  const riskAlert = reviewDrawer.getByRole("alert").filter({ hasText: "Could not load risks" });
+  mode = "error";
+  await riskInput.fill("outage");
+  await expect(riskAlert).toBeVisible();
+  const retryButton = reviewDrawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+
+  mode = "page";
+  await retryButton.click();
+  await expect(riskAlert).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Vendor exposure risk 1", exact: true })).toBeVisible();
+
+  // Scope mismatch (ControlScopeError) forwards to access revalidation instead of swallowing it.
+  const sessionReadsBeforeScope = sessionReads;
+  mode = "scope";
+  await riskInput.fill("scope-check");
+  await expect.poll(() => sessionReads).toBeGreaterThan(sessionReadsBeforeScope);
+});
+
+test("opening Record review from a Medium-tier VendorRecord surfaces saved in-app questionnaire draft without marking required evidence Optional", async ({ page }) => {
+  const mediumTiering: Tiering = {
+    ...tiering,
+    tiers: [
+      { id: "medium", reviewInterval: "yearly", reviewMustExamineOneOf: ["report", "questionnaire", "certificate"], source: "ISO/IEC 27001" },
+      ...tiering.tiers,
+    ],
+  };
+  const mediumVendor: Vendor = {
+    ...payroll,
+    id: "19",
+    name: "Linear Tracker",
+    dataShared: "internal",
+    processingRole: "none",
+    tier: "medium",
+    tierAnswers: { system_access: "yes" },
+  };
+  const writes: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route("**/api/vendors/19", (route) =>
+    route.fulfill({ json: { access: operator, tiering: mediumTiering, vendor: mediumVendor, reviews: [], revisions: [mediumVendor], revisionsNextBefore: null } satisfies VendorDetail }));
+  await page.route("**/api/vendors/19/review-questions", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        vendorId: "19",
+        tier: "medium",
+        dataShared: "internal",
+        reviewMustExamineOneOf: ["report", "questionnaire", "certificate"],
+        sourceNote: "Starter questions.",
+        licenceNote: "Apache License 2.0.",
+        domains: [{ id: "governance-and-assurance", title: "Governance & Assurance", description: "Security governance." }],
+        questions: [
+          {
+            id: "VRQ-GOV-01",
+            domain: "governance-and-assurance",
+            text: "Who holds named responsibility for information security?",
+            findingTitle: "No named information security owner",
+            answerType: "short_text",
+            requiredForTiers: ["low", "medium", "high"],
+            conditionalOn: null,
+            evidenceExpected: "Named owner.",
+            findingTrigger: "Blank.",
+            starterControls: ["supplier-security"],
+            frameworkRequirements: {},
+            sources: [{ title: "UK NCSC", url: "https://www.ncsc.gov.uk/", dateRead: "2026-12-05" }],
+          },
+          {
+            id: "VRQ-GOV-05",
+            domain: "governance-and-assurance",
+            text: "Does the vendor maintain an approved information security policy?",
+            findingTitle: "No approved information security policy",
+            answerType: "yes_no",
+            requiredForTiers: ["medium", "high"],
+            conditionalOn: null,
+            evidenceExpected: "Approved policy.",
+            findingTrigger: "No policy.",
+            starterControls: ["supplier-security"],
+            frameworkRequirements: {},
+            sources: [{ title: "UK NCSC", url: "https://www.ncsc.gov.uk/", dateRead: "2026-12-05" }],
+          },
+        ],
+      },
+    }));
+  await page.route("**/api/vendors/19/review-questions/draft", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        vendorId: "19",
+        draft: {
+          answers: {
+            "VRQ-GOV-01": "security@linear.example",
+            "VRQ-GOV-05": "no",
+            "VRQ-PRI-03": "yes",
+          },
+          excludedRuleIds: [],
+          questionnaire: null,
+          updatedAt: "2026-11-10T10:00:00Z",
+          updatedBy: person("priya", "Priya Shah"),
+        },
+      },
+    }));
+  await page.route("**/api/vendors/19/reviews", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...mediumVendor, revision: 6, change: "reviewed" } } });
+  });
+
+  await page.goto("/vendors?vendor=19");
+  await expect(page.getByRole("heading", { name: mediumVendor.name, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(reviewDrawer).toBeVisible();
+
+  // Required tier evidence slots must not contradict the tier requirement by reading Optional.
+  await expect(reviewDrawer.locator("#vendor-review-report-label")).not.toContainText("Optional");
+  await expect(reviewDrawer.locator("#vendor-review-questionnaire-label")).not.toContainText("Optional");
+  await expect(reviewDrawer.getByText(/Certificate\s*·\s*Optional/)).toHaveCount(0);
+
+  // Saved in-app draft surfaces automatically and satisfies Medium-tier submit without file upload.
+  const draftCheckbox = reviewDrawer.getByRole("checkbox", { name: /Include in-app questionnaire answers \(2 answers\)/ });
+  await expect(draftCheckbox).toBeVisible();
+  await expect(draftCheckbox).toBeChecked();
+
+  const submitButton = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ useQuestionnaireDraft: true });
 });

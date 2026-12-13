@@ -1,4 +1,4 @@
-use crate::people::person_sql;
+use crate::people::{person_sql, profile_display_name_sql};
 
 /// SQL condition under which the audit team may work in the engagement aliased `$e`: the
 /// operator released it, it is neither revoked nor completed, and the database's UTC date is
@@ -106,8 +106,8 @@ pub(crate) use pinning::policy_event;
 pub(crate) use types::{AuditSelection, PinnedSelection, SelectedCheckMeta, WithdrawnMeta};
 
 use pinning::{
-    AuditTarget, attach, check_digest, engagement_in_scope, event, pin_check, pinned_records,
-    prelock_checks_for_share, receipt_error, selection_unavailable,
+    AuditTarget, attach, check_digest, engagement_in_scope, event, event_returning_id, pin_check,
+    pinned_records, prelock_checks_for_share, receipt_error, selection_unavailable,
 };
 use selection_queries::{
     named_selections, selected_check, selected_check_meta, selected_report,
@@ -126,6 +126,130 @@ const SCOPE: &str = concat!(
       AND r.removed_at IS NULL
 )))"
 );
+
+/// Availability predicate for a selected check aliased `$c` in engagement `$e`:
+/// not withdrawn, not tombstoned without a redacted copy, and not missing a required redaction.
+macro_rules! check_available_sql {
+    () => {
+        "c.withdrawn_at IS NULL
+       AND (
+           (('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
+            AND EXISTS (
+                SELECT 1 FROM evidence_redactions r
+                WHERE r.workspace_id = c.workspace_id
+                  AND r.target_kind = 'check_receipt'
+                  AND r.check_id = c.check_id
+                  AND r.evidence_revision_digest = c.evidence_revision_digest
+                  AND r.tombstoned_at IS NULL
+                  AND (c.redaction_id IS NULL OR r.id = c.redaction_id)
+            ))
+           OR (NOT ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
+               AND EXISTS (
+                   SELECT 1 FROM review_evidence_receipts receipt
+                   WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+                       = (c.workspace_id, c.check_id, c.evidence_revision_digest)
+                     AND receipt.tombstoned_at IS NULL
+               ))
+       )"
+    };
+}
+
+/// Availability predicate for a selected document version aliased `dv` in engagement `e`.
+macro_rules! document_version_available_sql {
+    () => {
+        "dv.withdrawn_at IS NULL
+         AND (
+             (('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
+              AND EXISTS (
+                  SELECT 1 FROM evidence_redactions r
+                  WHERE r.workspace_id = dv.workspace_id
+                    AND r.target_kind = 'document_version'
+                    AND r.document_id = dv.document_id
+                    AND r.document_version = dv.document_version
+                    AND r.tombstoned_at IS NULL
+                    AND (dv.redaction_id IS NULL OR r.id = dv.redaction_id)
+              ))
+             OR (NOT ('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
+                 AND EXISTS (
+                     SELECT 1 FROM evidence_document_versions v
+                     WHERE (v.workspace_id, v.document_id, v.version, v.content_digest)
+                         = (dv.workspace_id, dv.document_id, dv.document_version, dv.content_digest)
+                       AND v.tombstoned_at IS NULL
+                 ))
+         )"
+    };
+}
+
+/// Latest reviewer disposition per available selected item on engagement `e`, matching `ReviewSummary`.
+macro_rules! latest_available_dispositions_sql {
+    () => {
+        concat!(
+            "SELECT DISTINCT ON (
+                f.check_id, f.evidence_revision_digest, f.finding_id, f.report_id,
+                f.control_id, f.manual_evidence_id, f.policy_id, f.policy_revision,
+                f.policy_roster_id, f.iso27001_soa_version_id, f.risk_snapshot_id,
+                f.document_id, f.document_version, f.pinned_control_id, f.pinned_control_revision,
+                f.risk_id, f.risk_revision, f.applicability_statement_id,
+                f.prowler_control_id, f.prowler_evidence_id, f.prowler_control_revision
+            ) f.disposition
+            FROM audit_engagement_feedback f
+            WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id AND f.kind = 'disposition'
+              AND (f.check_id IS NULL OR EXISTS (
+                  SELECT 1 FROM audit_engagement_checks c
+                  WHERE (c.workspace_id, c.engagement_id, c.check_id, c.evidence_revision_digest)
+                      = (f.workspace_id, f.engagement_id, f.check_id, f.evidence_revision_digest)
+                    AND ",
+            check_available_sql!(),
+            "))
+              AND (f.finding_id IS NULL OR EXISTS (
+                  SELECT 1 FROM audit_engagement_reports r
+                  WHERE (r.workspace_id, r.engagement_id, r.finding_id, r.report_id)
+                      = (f.workspace_id, f.engagement_id, f.finding_id, f.report_id)
+                    AND r.withdrawn_at IS NULL
+              ))
+              AND (f.document_id IS NULL OR EXISTS (
+                  SELECT 1 FROM audit_engagement_document_versions dv
+                  WHERE (dv.workspace_id, dv.engagement_id, dv.document_id, dv.document_version)
+                      = (f.workspace_id, f.engagement_id, f.document_id, f.document_version)
+                    AND ",
+            document_version_available_sql!(),
+            "))
+            ORDER BY
+                f.check_id, f.evidence_revision_digest, f.finding_id, f.report_id,
+                f.control_id, f.manual_evidence_id, f.policy_id, f.policy_revision,
+                f.policy_roster_id, f.iso27001_soa_version_id, f.risk_snapshot_id,
+                f.document_id, f.document_version, f.pinned_control_id, f.pinned_control_revision,
+                f.risk_id, f.risk_revision, f.applicability_statement_id,
+                f.prowler_control_id, f.prowler_evidence_id, f.prowler_control_revision,
+                f.id DESC"
+        )
+    };
+}
+
+/// Server-computed engagement state SQL expression on `audit_engagements e`, shared between
+/// `ENGAGEMENT_FIELDS` and list filtering.
+macro_rules! engagement_state_sql {
+    () => {
+        "CASE
+        WHEN e.completed_at IS NOT NULL THEN 'completed'
+        WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
+        WHEN NOT EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL
+        ) AND EXISTS (
+            SELECT 1 FROM audit_engagement_reviewers r
+            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id
+        ) THEN 'reviewer_removed'
+        WHEN e.released_at IS NULL THEN 'draft'
+        WHEN e.access_starts_on > (now() AT TIME ZONE 'UTC')::date THEN 'access_scheduled'
+        WHEN EXISTS (
+            SELECT 1 FROM audit_engagement_feedback f
+            WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
+        ) THEN 'in_review'
+        ELSE 'released'
+    END"
+    };
+}
 
 /// Columns every engagement read selects next to `e.*`, with `$3` bound to the current member.
 const ENGAGEMENT_FIELDS: &str = concat!(
@@ -164,26 +288,9 @@ const ENGAGEMENT_FIELDS: &str = concat!(
        WHERE rs.workspace_id = e.workspace_id AND rs.engagement_id = e.id) AS review_items,
     (SELECT count(*) FROM audit_engagement_checks c
      WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id
-       AND c.withdrawn_at IS NULL
-       AND (
-           (('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
-            AND EXISTS (
-                SELECT 1 FROM evidence_redactions r
-                WHERE r.workspace_id = c.workspace_id
-                  AND r.target_kind = 'check_receipt'
-                  AND r.check_id = c.check_id
-                  AND r.evidence_revision_digest = c.evidence_revision_digest
-                  AND r.tombstoned_at IS NULL
-                  AND (c.redaction_id IS NULL OR r.id = c.redaction_id)
-            ))
-           OR (NOT ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
-               AND EXISTS (
-                   SELECT 1 FROM review_evidence_receipts receipt
-                   WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
-                       = (c.workspace_id, c.check_id, c.evidence_revision_digest)
-                     AND receipt.tombstoned_at IS NULL
-               ))
-       )
+       AND ",
+    check_available_sql!(),
+    "
        AND NOT EXISTS (
          SELECT 1 FROM audit_engagement_feedback f
          WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
@@ -211,26 +318,9 @@ const ENGAGEMENT_FIELDS: &str = concat!(
              AND f.policy_roster_id = pr.id))
     + (SELECT count(*) FROM audit_engagement_document_versions dv
        WHERE dv.workspace_id = e.workspace_id AND dv.engagement_id = e.id
-         AND dv.withdrawn_at IS NULL
-         AND (
-             (('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
-              AND EXISTS (
-                  SELECT 1 FROM evidence_redactions r
-                  WHERE r.workspace_id = dv.workspace_id
-                    AND r.target_kind = 'document_version'
-                    AND r.document_id = dv.document_id
-                    AND r.document_version = dv.document_version
-                    AND r.tombstoned_at IS NULL
-                    AND (dv.redaction_id IS NULL OR r.id = dv.redaction_id)
-              ))
-             OR (NOT ('document_versions' = ANY(e.restricted_export_classes) OR dv.redaction_id IS NOT NULL)
-                 AND EXISTS (
-                     SELECT 1 FROM evidence_document_versions v
-                     WHERE (v.workspace_id, v.document_id, v.version, v.content_digest)
-                         = (dv.workspace_id, dv.document_id, dv.document_version, dv.content_digest)
-                       AND v.tombstoned_at IS NULL
-                 ))
-         )
+         AND ",
+    document_version_available_sql!(),
+    "
          AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = dv.workspace_id AND f.engagement_id = dv.engagement_id AND f.kind = 'disposition'
@@ -278,32 +368,43 @@ const ENGAGEMENT_FIELDS: &str = concat!(
            SELECT 1 FROM audit_engagement_feedback r
            WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
              AND r.follow_up_id = f.id AND r.kind = 'resolution')) AS open_follow_ups,
-    (SELECT p.display_name FROM audit_engagement_reviewers r
+    (SELECT count(*) FROM audit_engagement_feedback f
+     WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id AND f.kind = 'follow_up'
+       AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback r
+           WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
+             AND r.follow_up_id = f.id AND r.kind = 'resolution')
+       AND EXISTS (
+           SELECT 1 FROM audit_engagement_feedback r
+           WHERE r.workspace_id = f.workspace_id AND r.engagement_id = f.engagement_id
+             AND r.follow_up_id = f.id AND r.kind = 'response')) AS answered_follow_ups,
+    (SELECT count(*) FROM (",
+    latest_available_dispositions_sql!(),
+    ") latest) AS reviewed_items,
+    (SELECT count(*) FROM (",
+    latest_available_dispositions_sql!(),
+    ") latest WHERE latest.disposition IN ('follow_up_requested', 'exception_noted')) AS flagged_items,
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
-    (SELECT p.display_name FROM workspace_member_profiles p
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM workspace_member_profiles p
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.created_by_member_id) AS created_by_display_name,
-    (SELECT p.display_name FROM workspace_member_profiles p
+    (SELECT ",
+    profile_display_name_sql!("p"),
+    " FROM workspace_member_profiles p
      WHERE p.workspace_id = e.workspace_id AND p.member_id = e.revoked_by_member_id) AS revoked_by_display_name,
-    CASE
-        WHEN e.completed_at IS NOT NULL THEN 'completed'
-        WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
-        WHEN NOT EXISTS (
-            SELECT 1 FROM audit_engagement_reviewers r
-            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL
-        ) AND EXISTS (
-            SELECT 1 FROM audit_engagement_reviewers r
-            WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id
-        ) THEN 'reviewer_removed'
-        WHEN e.released_at IS NULL THEN 'draft'
-        WHEN e.access_starts_on > (now() AT TIME ZONE 'UTC')::date THEN 'access_scheduled'
-        WHEN EXISTS (
-            SELECT 1 FROM audit_engagement_feedback f
-            WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
-        ) THEN 'in_review'
-        ELSE 'released'
-    END AS state"
+    ",
+    engagement_state_sql!(),
+    " AS state"
 );
+
+/// Server-computed engagement state expression on `audit_engagements e`, shared between
+/// `ENGAGEMENT_FIELDS` and list filtering.
+const ENGAGEMENT_STATE_SQL: &str = engagement_state_sql!();
 
 /// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
 const PEOPLE_SQL: &str = concat!(

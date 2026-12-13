@@ -248,7 +248,6 @@ export function CreateDocumentRedactionDrawer({
       isOpen={isOpen && activeVersion !== null}
       title="Create redacted copy"
       subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. Original bytes stay unchanged.` : undefined}
-      size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"
@@ -321,7 +320,7 @@ export function CreateDocumentRedactionDrawer({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity and alongside the derivative digest."
+        description="Recorded in Activity log and alongside the derivative digest."
         value={reason}
         onChange={setReason}
         rows={3}

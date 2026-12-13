@@ -30,7 +30,11 @@ import {
   submitChangeForApproval,
   updateChangeSettings,
 } from "./transport";
-import type { ChangeActionDialogProps, EmergencyWindowSettingDialogProps } from "./types";
+import type {
+  ChangeActionDialogProps,
+  CloseChangeDialogProps,
+  EmergencyWindowSettingDialogProps,
+} from "./types";
 
 const WINDOW_RULE = "Enter a positive whole number of hours (1 or more).";
 
@@ -73,6 +77,10 @@ function handleActionFailure(
 
 type ActiveChangeActionDialogProps = Omit<ChangeActionDialogProps, "isOpen" | "record"> & {
   record: NonNullable<ChangeActionDialogProps["record"]>;
+};
+
+type ActiveCloseChangeDialogProps = Omit<CloseChangeDialogProps, "isOpen" | "record"> & {
+  record: NonNullable<CloseChangeDialogProps["record"]>;
 };
 
 type ActiveEmergencyWindowSettingDialogProps = Omit<EmergencyWindowSettingDialogProps, "isOpen">;
@@ -487,7 +495,7 @@ function ApproveChangeDialogContent({
           </MetadataListItem>
         )}
         {isEmergencyPostHoc && (
-          <MetadataListItem label="Post-hoc approval due">
+          <MetadataListItem label="Follow-up approval due">
             {record.emergencyApprovalDueAt ? (
               <DateText value={record.emergencyApprovalDueAt} withTime />
             ) : (
@@ -503,7 +511,7 @@ function ApproveChangeDialogContent({
             dueAt={record.emergencyApprovalDueAt}
           />
           <Text color="secondary">
-            Recording retrospective approval keeps this change permanently marked emergency with both implementation and approval times preserved.
+            Recording follow-up approval keeps this change permanently marked emergency with both implementation and approval times preserved.
           </Text>
         </TightStack>
       )}
@@ -667,13 +675,12 @@ function RejectChangeDialogContent({
     >
       <Text>
         {isEmergencyPostHoc
-          ? "Rejecting this implemented emergency change records that post-hoc review did not approve it and stores your reason in the change history."
+          ? "Rejecting this implemented emergency change records that follow-up review did not approve it and stores your reason in the change history."
           : "Rejecting this change stops approval and records your reason in the change history."}
       </Text>
       <FormLayout defaultOptionality="required">
         <TextArea
           label="Rejection reason"
-          description="Explain why the change is not approved. Recorded in the history."
           value={reason}
           rows={3}
           hasAutoFocus
@@ -701,16 +708,20 @@ export function CloseChangeDialog({
   isOpen,
   access,
   record,
+  allowSoloEmergencyClose = false,
+  onApproverChange,
   onClose,
   onSaved,
   onAccessChange,
-}: ChangeActionDialogProps) {
+}: CloseChangeDialogProps) {
   return (
     <OverlayPresence value={isOpen && record ? record : null}>
       {(activeRecord) => (
         <CloseChangeDialogContent
           access={access}
           record={activeRecord}
+          allowSoloEmergencyClose={allowSoloEmergencyClose}
+          onApproverChange={onApproverChange}
           onClose={onClose}
           onSaved={onSaved}
           onAccessChange={onAccessChange}
@@ -723,10 +734,12 @@ export function CloseChangeDialog({
 function CloseChangeDialogContent({
   access,
   record,
+  allowSoloEmergencyClose = false,
+  onApproverChange,
   onClose,
   onSaved,
   onAccessChange,
-}: ActiveChangeActionDialogProps) {
+}: ActiveCloseChangeDialogProps) {
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -753,9 +766,11 @@ function CloseChangeDialogContent({
   }, [focusTick]);
 
   const needsEmergencyApproval = record.changeType === "emergency" && record.approvedAt === null;
+  const closingSoloEmergency = needsEmergencyApproval && allowSoloEmergencyClose;
+  const blockedByEmergencyApproval = needsEmergencyApproval && !allowSoloEmergencyClose;
 
   async function submit() {
-    if (busy || needsEmergencyApproval) return;
+    if (busy || blockedByEmergencyApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
@@ -778,11 +793,19 @@ function CloseChangeDialogContent({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
-      onSaved(updated, `${updated.title} closed.`);
+      onSaved(
+        updated,
+        closingSoloEmergency
+          ? `${updated.title} closed without approval.`
+          : `${updated.title} closed.`,
+      );
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
+      }
+      if (failure instanceof ChangeApiError && failure.code === "emergency_approval_required") {
+        onApproverChange?.();
       }
       const message = handleActionFailure(
         failure,
@@ -804,14 +827,14 @@ function CloseChangeDialogContent({
 
   return (
     <FormDialog
-      title="Close change"
+      title={closingSoloEmergency ? "Close emergency change without approval" : "Close change"}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Close change"
+      submitLabel={closingSoloEmergency ? "Close without approval" : "Close change"}
       isSubmitting={busy}
-      isSubmitDisabled={needsEmergencyApproval}
-      disabledReason={needsEmergencyApproval ? "Approve the emergency change before closing." : undefined}
+      isSubmitDisabled={blockedByEmergencyApproval}
+      disabledReason={blockedByEmergencyApproval ? "Approve the emergency change before closing." : undefined}
       error={error || undefined}
       formRef={formRef}
       useFormLayout={false}
@@ -820,12 +843,16 @@ function CloseChangeDialogContent({
         <Banner
           status="warning"
           role="alert"
-          title="Post-hoc approval is required before closing"
-          description="Record independent approval for this emergency change first so both implementation and approval times are preserved."
+          title={closingSoloEmergency
+            ? "Closing without follow-up approval"
+            : "Follow-up approval is required before closing"}
+          description={closingSoloEmergency
+            ? "No other operator with approval rights is in this workspace. Closing this emergency change now marks it as implemented without approval."
+            : "Record independent approval for this emergency change first so both implementation and approval times are preserved."}
         />
       )}
       <Text>
-        Closing this change completes its lifecycle for the period register. Recorded approvals, implementation details, linked evidence, and history stay readable.
+        Closing this change completes its lifecycle in the change log. Recorded approvals, implementation details, linked evidence, and history stay readable.
       </Text>
       <FormLayout defaultOptionality="required">
         <TextArea
@@ -834,7 +861,7 @@ function CloseChangeDialogContent({
           isOptional
           value={note}
           rows={3}
-          isDisabled={busy || needsEmergencyApproval}
+          isDisabled={busy || blockedByEmergencyApproval}
           onChange={(next) => {
             setNote(next);
             setNoteError(null);
@@ -966,7 +993,7 @@ function EmergencyWindowSettingDialogContent({
   return (
     <FormDialog
       title="Emergency approval window"
-      subtitle="Hours after implementing an emergency change to record independent post-hoc approval."
+      subtitle="Hours after implementing an emergency change to record independent follow-up approval."
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Save window"

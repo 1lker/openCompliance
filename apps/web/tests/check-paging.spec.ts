@@ -47,7 +47,7 @@ async function openWorkspace(page: Page) {
   return requests;
 }
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
+const checkRows = (page: Page) => page.getByRole("list", { name: "Checks", exact: true }).getByRole("link");
 
 /**
  * Holds the answer to the next request that matches until the test releases it. `reached` resolves
@@ -139,7 +139,7 @@ test("pages Evidence, opens off-page checks by URL, and falls back to the newest
   await expect(page.getByText("Pull request 900 was approved before it merged.")).toBeVisible();
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
-  await expect(page.getByRole("table", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
   expect(requests.some((url) => url.pathname === `/api/checks/${farId}`)).toBe(true);
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
 
@@ -213,7 +213,7 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
 
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
 
-  // 3. Keeps the list and the last opened check when reading another check fails, and Retry reads it again.
+  // 3. Keeps the list and shows a localized detail error when reading another check fails, and Retry reads it again.
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toBeVisible();
 
@@ -224,7 +224,8 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await checkRows(page).nth(1).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(checkRows(page)).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toBeVisible();
+  await expect(checkRows(page).nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Could not load check", level: 2, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Check unavailable" })).toHaveCount(0);
 
   failing = false;

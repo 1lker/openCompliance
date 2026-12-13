@@ -1,13 +1,15 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import "./icons";
 import "./ui.css";
+import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
+import { StatusMark } from "./status/StatusMark";
 import { UNNAMED_PERSON_LABEL, personName } from "./personName";
+import { PERSON_WHOLE_CLASS, useInWideRegister } from "./wholeUnits";
 
 export { UNNAMED_PERSON_LABEL, personName };
 
@@ -33,6 +35,16 @@ export function personStatus(person: PersonRecord | null | undefined, operator?:
   return null;
 }
 
+/**
+ * A person as one plain fact on a meta line: "Lena Fischer (tester, you, left the workspace)". `notes` say how the person
+ * relates to the record; the status `Person` shows (`personStatus`) follows them, so a register still says who left.
+ */
+export function personFact(person: PersonRecord, notes: readonly string[] = [], operator?: boolean): string {
+  const status = personStatus(person, operator);
+  const all = status ? [...notes, status.toLowerCase()] : notes;
+  return all.length > 0 ? `${personName(person)} (${all.join(", ")})` : personName(person);
+}
+
 /** Supporting facts shown beside or under a person's name: one node or separate facts joined by decorative CSS. */
 export type PersonSecondary = ReactNode | readonly (ReactNode | false | null | undefined)[];
 
@@ -52,6 +64,16 @@ function personSupporting(
   return [...fromSecondary, ...extra].filter(isPresentFact);
 }
 
+/** A sign-in name or email address used as a name: no spaces and one "@". */
+const ADDRESS_NAME = /^[^\s@]+@[^\s@]+$/;
+
+/** A name that is an address breaks only at its separators; a person's name stays whole while a stackable register shows columns. */
+export function PersonNameText({ name }: { name: string }) {
+  const inWideRegister = useInWideRegister();
+  if (ADDRESS_NAME.test(name)) return <BreakAtSeparators value={name} />;
+  return inWideRegister ? <span className={PERSON_WHOLE_CLASS}>{name}</span> : name;
+}
+
 function InlinePersonText({
   name,
   markers,
@@ -63,10 +85,18 @@ function InlinePersonText({
   secondary: readonly ReactNode[];
   size: "body" | "supporting";
 }) {
+  const inWideRegister = useInWideRegister();
   const hasMarkers = markers.length > 0;
   const hasSecondary = secondary.length > 0;
   if (!hasMarkers && !hasSecondary) {
-    return <Text type={size} className="oc-person-text">{name}</Text>;
+    if (inWideRegister && !ADDRESS_NAME.test(name)) {
+      return (
+        <Text type={size} maxLines={1} wordBreak="break-word" className="oc-person-text oc-person-name">
+          {name}
+        </Text>
+      );
+    }
+    return <Text type={size} className="oc-person-text"><PersonNameText name={name} /></Text>;
   }
   const secondaryNodes = secondary.map((part, index) => (
     <Fragment key={`s-${index}`}>
@@ -79,7 +109,7 @@ function InlinePersonText({
   if (!hasMarkers) {
     return (
       <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-        {name}
+        <PersonNameText name={name} />
         {secondaryNodes}
       </Text>
     );
@@ -121,6 +151,13 @@ function InlinePersonText({
   );
 }
 
+const PLAIN_EMPTY_PERSON_LABELS = new Set<string>([
+  "Not set",
+  "Not available",
+  UNKNOWN_MEMBER_LABEL,
+  "Former member",
+]);
+
 /**
  * A person is always a name. The ID is secondary text, shown where people can
  * share a name (`showId`) or have none, and it never becomes the label. `null`
@@ -152,10 +189,16 @@ export function Person({
   size?: "body" | "supporting";
 }) {
   if (!person) {
+    if (PLAIN_EMPTY_PERSON_LABELS.has(emptyLabel)) {
+      return (
+        <HStack vAlign="center" className="oc-person">
+          <Text type={size} color="secondary">{emptyLabel}</Text>
+        </HStack>
+      );
+    }
     return (
-      <HStack gap={1.5} vAlign="center" className="oc-person">
-        <Icon icon="oc:noOwner" size="sm" color="warning" />
-        <Text type={size} color="secondary">{emptyLabel}</Text>
+      <HStack vAlign="center" className="oc-person">
+        <StatusMark form="attention" label={emptyLabel} size={size} />
       </HStack>
     );
   }
@@ -180,7 +223,7 @@ export function Person({
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
-        <Text type={size}>{name}</Text>
+        <Text type={size}><PersonNameText name={name} /></Text>
         {supporting.length > 0 && <InlineFacts items={supporting} />}
       </VStack>
     </HStack>
@@ -219,7 +262,7 @@ export function UnknownPerson({
   const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
-      <Text type={size}>{UNKNOWN_MEMBER_LABEL}</Text>
+      <Text type={size}><PersonNameText name={UNKNOWN_MEMBER_LABEL} /></Text>
       {supporting.length > 0 && <InlineFacts items={supporting} />}
     </VStack>
   );

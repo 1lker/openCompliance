@@ -1,10 +1,12 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { riskReviewDateLabel } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -71,12 +73,11 @@ export default function RiskSnapshotDrawer({
       {detailQuery.isLoading && !snapshot ? (
         <PeekSkeleton label="Loading frozen risk assessment snapshot" />
       ) : isSnapshotNotFound && !snapshot ? (
-        <Banner
-          status="error"
-          role="alert"
+        <EmptyState
+          isCompact
+          headingLevel={3}
           title="Risk assessment snapshot not found"
           description="The requested risk assessment snapshot is unavailable in this workspace."
-          endContent={<Button label="Close" variant="secondary" onClick={onClose} />}
         />
       ) : detailQuery.isError && !snapshot ? (
         <PageFailure
@@ -220,12 +221,38 @@ export default function RiskSnapshotDrawer({
                           </TightStack>
                         </MetadataListItem>
                       )}
-                      {risk.acceptance && (
-                        <MetadataListItem label="Risk acceptance">
+                      {risk.acceptance && (() => {
+                        const reviewLabel = riskReviewDateLabel(risk.acceptance.state);
+                        const singleOperator = (risk.acceptance.state === "approved" || risk.acceptance.state === "review_due")
+                          && risk.acceptance.decision?.singleOperator === true;
+                        const statusMark = (
                           <LifecycleText
                             kind="risk_acceptance"
                             state={risk.acceptance.state}
-                            detail={<>review on <DateText value={risk.acceptance.reviewOn} /></>}
+                            detail={reviewLabel
+                              ? <>{reviewLabel.toLowerCase()} <DateText value={risk.acceptance.reviewOn} /></>
+                              : undefined}
+                          />
+                        );
+                        return (
+                          <MetadataListItem label="Risk acceptance">
+                            {singleOperator ? (
+                              <TightStack>
+                                {statusMark}
+                                <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                              </TightStack>
+                            ) : statusMark}
+                          </MetadataListItem>
+                        );
+                      })()}
+                      {risk.acceptance?.withdrawal && (
+                        <MetadataListItem label="Withdrawn by">
+                          <InlineFacts
+                            tone="body"
+                            items={[
+                              <Person key="withdrawn-by" person={risk.acceptance.withdrawal.withdrawnBy} inline />,
+                              <DateText key="withdrawn-at" value={risk.acceptance.withdrawal.withdrawnAt} withTime />,
+                            ]}
                           />
                         </MetadataListItem>
                       )}

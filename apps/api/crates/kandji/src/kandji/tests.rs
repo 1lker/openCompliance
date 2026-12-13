@@ -1320,7 +1320,7 @@ async fn response_body_timeout_after_rate_limit_retry_classifies_as_rate_limited
     let token = ApiToken::new(API_TOKEN).unwrap();
     let client = Kandji::new(origin)
         .unwrap()
-        .with_backoff_unit(Duration::from_millis(5));
+        .with_backoff_unit(Duration::from_millis(1));
     let short_deadline = tokio::time::Instant::now() + Duration::from_millis(250);
     let listing = client.list_device_information(&token, short_deadline).await;
     done.notify_one();

@@ -6,6 +6,7 @@ import type {
   DataSubjectRequestSummary,
   DsrPeriodExport,
 } from "../src/data-subject-requests/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -238,10 +239,12 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
     const url = new URL(route.request().url());
     queries.push(url.search);
     const queueState = url.searchParams.get("queueState");
+    const verificationStatus = url.searchParams.get("verificationStatus");
     const search = (url.searchParams.get("search") ?? "").toLowerCase();
     const all = [overdueRow, dueSoonRow, closedLateRow];
     const filtered = all.filter((row) => {
       if (queueState && row.queueState !== queueState) return false;
+      if (verificationStatus && row.identityVerificationStatus !== verificationStatus) return false;
       if (search && !row.requesterRef.toLowerCase().includes(search) && !row.summary.toLowerCase().includes(search)) {
         return false;
       }
@@ -264,8 +267,9 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("1 Dec 2026");
   await expect(table).not.toContainText("2026-12-01");
 
-  // Filter via facts strip link to Overdue and verify URL persistence across reload.
-  await page.getByRole("link", { name: /^Overdue:/ }).click();
+  // Filter by the State dropdown to Overdue and verify URL persistence across reload.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Overdue/ }).click();
   await expect(page).toHaveURL(/queueState=overdue/);
   await expect(table).toContainText("DSR-2026-001");
   await expect(table).not.toContainText("DSR-2026-002");
@@ -285,6 +289,87 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy\/requests$/);
   await expect(table).toContainText("DSR-2026-002");
+});
+
+const unableToVerifyRow = makeSummary({
+  id: "104",
+  requesterRef: "DSR-2026-004",
+  requestTypes: ["portability"],
+  identityVerificationStatus: "unable_to_verify",
+  queueState: "on_track",
+  receivedOn: "2026-11-20",
+  initialDueOn: "2026-12-20",
+  effectiveDueOn: "2026-12-20",
+});
+
+test("a request row names identity verification only while it blocks acceptance", { tag: "@narrow" }, async ({ page }) => {
+  const states = [
+    { status: "requested", words: "Verification requested" },
+    { status: "pending", words: "Verification pending" },
+    { status: "unable_to_verify", words: "Unable to verify" },
+    { status: "verified", words: null },
+    { status: "not_needed", words: null },
+  ] as const;
+  const rows = states.map((state, index) =>
+    makeSummary({
+      id: String(200 + index),
+      requesterRef: `DSR-2026-02${index}`,
+      identityVerificationStatus: state.status,
+      queueState: "on_track",
+    }),
+  );
+  await mockSession(page, privacyOperator);
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) }),
+  );
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+
+  for (const [index, state] of states.entries()) {
+    const row = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: new RegExp(`DSR-2026-02${index}`) }) });
+    await expect(row).toBeVisible();
+    if (state.words) {
+      await expect(row).toContainText(state.words);
+    } else {
+      await expect(row).not.toContainText(/Verif/);
+    }
+  }
+});
+
+test("the Verification filter narrows the register and the API query, and Clear filters restores it", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const queries: string[] = [];
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    queries.push(url.search);
+    const verificationStatus = url.searchParams.get("verificationStatus");
+    const rows = [overdueRow, dueSoonRow, unableToVerifyRow].filter(
+      (row) => !verificationStatus || row.identityVerificationStatus === verificationStatus,
+    );
+    return route.fulfill({ json: makePage(privacyOperator, rows, { total: rows.length }) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).toContainText("DSR-2026-004");
+
+  await (await revealFilterCombobox(page, "Identity verification")).click();
+  await page.getByRole("option", { name: "Requested", exact: true }).click();
+  await expect(page).toHaveURL(/verificationStatus=requested/);
+  await expect(table).toContainText("DSR-2026-002");
+  await expect(table).not.toContainText("DSR-2026-001");
+  await expect(table).not.toContainText("DSR-2026-004");
+  expect(queries.some((query) => query.includes("verificationStatus=requested"))).toBe(true);
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).not.toHaveURL(/verificationStatus/);
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).toContainText("DSR-2026-004");
 });
 
 test("pages forward and back using URL cursors", async ({ page }) => {
@@ -332,7 +417,8 @@ test("keeps already-loaded rows under an error banner and recovers on Retry", as
   await expect(table).toContainText("DSR-2026-001");
 
   // Trigger a refresh that fails: previous rows remain visible under a warning status banner.
-  await page.getByRole("link", { name: /^Due soon:/ }).click();
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await page.getByRole("option", { name: /^Due soon/ }).click();
   const statusBanner = page.getByRole("status").filter({ hasText: /Could not refresh data subject requests/i });
   await expect(statusBanner).toBeVisible();
   await expect(table).toContainText("DSR-2026-001");
@@ -375,19 +461,20 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
 
   await page.goto("/data-subject-requests");
   const firstLink = page.getByRole("table", { name: "Data subject requests" }).getByRole("link", { name: /DSR-2026-001/ });
-  await expect(firstLink).toHaveAttribute("href", /peek=101/);
+  await expect(firstLink).toHaveAttribute("href", /peek=dsr(%3A|:)101/);
   await firstLink.click();
 
-  await expect(page).toHaveURL(/peek=101/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)101/);
   const peek = page.getByRole("dialog", { name: /DSR-2026-001/ });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("1 affected system");
+  await expect(peek.getByRole("button", { name: "Record response", exact: true })).toBeVisible();
   const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecordLink).toHaveAttribute("href", /\/privacy\/requests\?.*request=101/);
 
   // Step to the next request inside the peek via header Next button, then back via K shortcut.
   await peek.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page).toHaveURL(/peek=102/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)102/);
   const secondPeek = page.getByRole("dialog", { name: /DSR-2026-002/ });
   await expect(secondPeek).toBeVisible();
   await expect(secondPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
@@ -396,10 +483,10 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
   );
 
   await page.keyboard.press("k");
-  await expect(page).toHaveURL(/peek=101/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)101/);
   await expect(page.getByRole("dialog", { name: /DSR-2026-001/ })).toBeVisible();
   await page.keyboard.press("j");
-  await expect(page).toHaveURL(/peek=102/);
+  await expect(page).toHaveURL(/peek=dsr(%3A|:)102/);
   await expect(secondPeek).toBeVisible();
 
   // Opening Log request hides DsrPeekDrawer so only one drawer is visible; cancelling restores the peek (348-14).
@@ -496,9 +583,10 @@ test("triggers pseudonymised period export and renders the timeliness summary", 
   // Same-day inclusive export (periodFrom === periodUntil) is accepted.
   await dialog.getByLabel(/^Period start \(UTC\)/).fill("2026-11-01");
   await dialog.getByLabel(/^Period end \(UTC\)/).fill("2026-11-01");
-  await dialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
+  await dialog.getByRole("button", { name: "Export pseudonymized log", exact: true }).click();
   await expect(dialog).toContainText("dsr-q4-2026.json");
   await expect(dialog).toContainText("1 request");
+  await expect(dialog).toContainText("0 on track");
   await expect(dialog.getByRole("button", { name: "Download JSON", exact: true })).toBeVisible();
   expect(exportPayloads).toHaveLength(1);
   expect(exportPayloads[0]).toMatchObject({
@@ -546,13 +634,15 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   });
 
   await page.goto("/data-subject-requests");
-  // Without a notification due-soon window, the Due soon fact is absent.
-  await expect(page.getByRole("link", { name: /^Due soon:/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Overdue:/ })).toBeVisible();
+  // Without a notification due-soon window, the Due soon option is absent.
+  await page.getByRole("combobox", { name: "Queue state" }).click();
+  await expect(page.getByRole("option", { name: /^Due soon/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Overdue/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // Without a retention period configured, Run retention anonymisation is hidden from the header menu.
+  // Without a retention period configured, Run retention anonymization is hidden from the header menu.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymization" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Retention settings" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Retention settings" });
@@ -563,9 +653,9 @@ test("hides due-soon queue controls and retention run when unset, and saves or c
   await expect(dialog).toHaveCount(0);
   expect(settingsPuts[0]).toMatchObject({ retentionDays: 180 });
 
-  // Once retentionDays is configured, Run retention anonymisation appears in the menu; clearing sends null.
+  // Once retentionDays is configured, Run retention anonymization appears in the menu; clearing sends null.
   await page.getByRole("button", { name: "More data subject request actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Run retention anonymisation" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Run retention anonymization" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Retention settings" }).click();
   const secondDialog = page.getByRole("dialog", { name: "Retention settings" });
   await secondDialog.getByRole("textbox", { name: /^Closed-request retention/ }).fill("");
@@ -622,4 +712,55 @@ test("enforces role boundaries: non-privacy admin redaction, reviewer pseudonymi
   await page.goto("/data-subject-requests");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   expect(apiCalls).toBe(0);
+});
+
+test("at 1024 px with scrollbars that take up width, the register settles on one layout whether or not its height brings up the page's scrollbar", async ({ playwright, baseURL }) => {
+  // Headless Chromium hides scrollbars unless told not to; a desktop browser with classic scrollbars shows them.
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // React's update-depth limit: "Maximum update depth exceeded", minified as error 185 in the production build.
+    page.on("console", (message) => {
+      if (message.type() === "error" && /Maximum update depth|errors\/185\b/.test(message.text())) errors.push(message.text());
+    });
+    await mockSession(page, privacyOperator);
+    // One long unbroken word in a request reference does not fit the wide Request column, so the register stacks.
+    const longRefRow = { ...closedLateRow, requesterRef: "DSR-2026-customer_workspace_billing_history_export_archive" };
+    await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+      route.fulfill({ json: makePage(privacyOperator, [overdueRow, dueSoonRow, longRefRow], { total: 3 }) }));
+
+    await page.goto("/data-subject-requests");
+    const table = page.getByRole("table", { name: "Data subject requests" });
+    const columns = async () => (await table.count()) === 0 ? 0 : table.evaluate((element) =>
+      [...(element.querySelector(":scope > tbody > tr")?.children ?? [])].filter((cell) => cell.getClientRects().length > 0).length);
+    // The register settles stacked: the wide table does not fit, scrollbar or not.
+    const settled = async () => ({ errors: [...errors], columns: await columns() });
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
+    const scrollbarWidth = await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.style.cssText = "overflow:scroll;width:100px;height:100px;position:absolute";
+      document.body.append(box);
+      const width = box.offsetWidth - box.clientWidth;
+      box.remove();
+      return width;
+    });
+    expect(scrollbarWidth).toBeGreaterThan(0);
+
+    // The window height at which the stacked list just fits the page's scroll box. The wide table is
+    // taller, so showing it brings up the scrollbar, which takes width from the register.
+    const fitHeight = await table.evaluate((element) => {
+      let scroller = element.parentElement;
+      while (scroller && !["auto", "scroll"].includes(window.getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (!scroller) return window.innerHeight;
+      return window.innerHeight - scroller.clientHeight + scroller.scrollHeight;
+    });
+    await page.setViewportSize({ width: 1024, height: fitHeight });
+    await page.reload();
+    await expect(table).toContainText("DSR-2026-customer_workspace_billing_history_export_archive");
+    await expect.poll(settled).toEqual({ errors: [], columns: 1 });
+  } finally {
+    await browser.close();
+  }
 });

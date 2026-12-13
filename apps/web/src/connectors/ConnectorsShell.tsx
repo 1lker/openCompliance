@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
 import { emailDomainKeys } from "../email-domains/queries";
 import { emailDomainsHealth } from "../email-domains/text";
 import { loadEmailDomains, type EmailDomains } from "../email-domains/transport";
@@ -14,11 +13,20 @@ import { slackConnectionKeys } from "../slack-connection/queries";
 import { readSlackConnection, type SlackConnection } from "../slack-connection/transport";
 import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { Mark } from "../ui/marks/Mark";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import type { WorkspaceView } from "../workspace-session/types";
-import { allowedConnectorTabs, ConnectorsTabs, type ConnectorTabView } from "./ConnectorsTabs";
 import { providerDisplay } from "./providerDisplay";
+import {
+  CONNECTOR_TAB_VIEWS,
+  firstAllowedConnectorsAreaHref,
+  isProwlerRecordPath,
+  PROVIDER_VIEW,
+  VIEW_TO_PROVIDER,
+  visibleConnectorOverviewItems,
+  type ConnectorAreaView,
+  type ScreenConnectorProvider,
+} from "./sections";
 import {
   isInventoryProvider,
   loadInventory,
@@ -30,53 +38,15 @@ import {
   type ConnectorProvider,
 } from "./transport";
 
-export type { ConnectorTabView };
-
-/** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-type ScreenlessConnectorProvider = "people_joins";
-type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
-
-const PROVIDER_VIEW = {
-  github: "github",
-  google_workspace: "google-workspace",
-  google_cloud: "google-cloud",
-  slack: "slack",
-  email_domain: "email-domains",
-  azure: "azure",
-  aws: "aws",
-  entra: "entra",
-  okta: "okta",
-  rippling: "rippling",
-  jumpcloud: "jumpcloud",
-  supabase: "supabase",
-  vercel: "vercel",
-  cloudflare: "cloudflare",
-  netlify: "netlify",
-  heroku: "heroku",
-  render: "render",
-  digitalocean: "digitalocean",
-  mongodb_atlas: "mongodb-atlas",
-  intune: "intune",
-  jamf_pro: "jamf-pro",
-  kandji: "kandji",
-  azure_devops: "azure-devops",
-  bitbucket: "bitbucket",
-  gitlab: "gitlab",
-  crowdstrike_falcon: "crowdstrike-falcon",
-  microsoft_defender_endpoint: "microsoft-defender-endpoint",
-  datadog: "datadog",
-  knowbe4: "knowbe4",
-  onepassword: "onepassword",
-  pagerduty: "pagerduty",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  jira: "jira",
-  linear: "linear",
-  snyk: "snyk",
-} as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
-
-export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];
-export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
+export {
+  connectorsRouteShowsInnerSidebar,
+  firstAllowedConnectorsAreaHref,
+  firstAllowedConnectorsAreaView,
+  isConnectorAreaView,
+  type ConnectorAreaView,
+  type ConnectorProviderView,
+  type ConnectorTabView,
+} from "./sections";
 
 function hasStandaloneScreen(provider: ConnectorProvider): provider is ScreenConnectorProvider {
   return Object.hasOwn(PROVIDER_VIEW, provider) && providerDisplay[provider].setup.href !== null;
@@ -86,27 +56,7 @@ const SCREEN_PROVIDER_ORDER: readonly ScreenConnectorProvider[] = (
   Object.keys(providerDisplay) as ConnectorProvider[]
 ).filter(hasStandaloneScreen);
 
-const VIEW_TO_PROVIDER = new Map<string, ScreenConnectorProvider>(
-  (Object.entries(PROVIDER_VIEW) as [ScreenConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
-    view,
-    provider,
-  ]),
-);
-
-const CONNECTOR_TAB_VIEWS: ReadonlySet<string> = new Set<ConnectorTabView>([
-  "connectors",
-  "connector-coverage",
-  "prowler-scans",
-]);
-
-const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
-  "connectors",
-  "connector-coverage",
-  "prowler-scans",
-];
-
 const SHELL_STALE_TIME_MS = 60_000;
-const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
 
 function upsertConnector(items: readonly Connector[], updated: Connector): Connector[] {
   const index = items.findIndex((item) => item.provider === updated.provider);
@@ -116,28 +66,15 @@ function upsertConnector(items: readonly Connector[], updated: Connector): Conne
   return next;
 }
 
-export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
-  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
-}
-
-export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefined): ConnectorTabView | undefined {
-  if (!access) return undefined;
-  return CONNECTOR_AREA_TAB_ORDER.find((candidate) => !isRoleRestricted(access, candidate));
-}
-
-export function firstAllowedConnectorsAreaHref(access: WorkspaceAccess | undefined): string | undefined {
-  const first = firstAllowedConnectorsAreaView(access);
-  return first ? workspaceHref(first) : undefined;
-}
-
 /**
- * Area host for Connectors, Connector coverage, Prowler scans, and all 36 individual connector screens.
- * - Full operator mode (non-demo, allowed to read `connectors`): renders the Connectors inner sidebar
- *   ("All connectors" + connected connectors that have a standalone screen in `providerDisplay` order,
- *   omitting screenless providers such as `people_joins` and always including the active connector page
- *   during setup) and supplies area tabs & Evidence-down breadcrumbs via `PageHostProvider`.
- * - Limited-role / demo mode: issues zero inventory or individual-connector API calls, omits the inner
- *   sidebar, and provides area tabs (when >= 2 tabs are permitted) and breadcrumbs directly.
+ * Area host for Connectors, Connector coverage, Prowler scans, and all 36 individual connector screens (Decision 7, IAN-731).
+ * - Renders the Connectors inner sidebar (`All connectors`, `Connector coverage`, `Prowler scans` filtered by role
+ *   access, plus only the connected standalone-screen providers under `Connections` for workspace administrators)
+ *   without a duplicate tab bar, and supplies Evidence-down breadcrumbs via `PageHostProvider`. A connector page that
+ *   is not connected keeps the three views and lists no entry of its own.
+ * - Limited-role / demo mode issues zero inventory or individual-connector API calls while still showing allowed
+ *   overview items when `>= 2` are permitted (`InnerNavLayout` omits both sidebar and compact picker when `<= 1`).
+ * - Omits the inner sidebar on Prowler scan record pages (`/connectors/prowler-scans/:id`).
  */
 export default function ConnectorsShell({
   view,
@@ -288,19 +225,14 @@ export default function ConnectorsShell({
   const emailDomainsData = cachedEmailDomains.data ?? bgEmailDomains.data ?? null;
 
   const activeProvider = VIEW_TO_PROVIDER.get(view);
-  const activeInnerId = activeProvider ?? "all";
-  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
-  const isProwlerRecord = view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
+  const activeInnerId = activeProvider ?? view;
+  const isProwlerRecord = isProwlerRecordPath(view, locationHref);
+  useReportInnerSidebar(isProwlerRecord ? false : undefined);
 
-  const activeTabView: ConnectorTabView | undefined =
-    view === "connectors" || view === "connector-coverage" || (view === "prowler-scans" && !isProwlerRecord)
-      ? view
-      : undefined;
-
-  const allowedTabs = useMemo(() => allowedConnectorTabs(access), [access]);
-  const areaTabs = activeTabView && allowedTabs.length > 1
-    ? <ConnectorsTabs current={activeTabView} />
-    : undefined;
+  const allowedOverview = useMemo(
+    () => visibleConnectorOverviewItems(access),
+    [access],
+  );
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(() => {
     const firstAllowedHref = firstAllowedConnectorsAreaHref(access);
@@ -312,10 +244,12 @@ export default function ConnectorsShell({
     if (view === "connectors") {
       return [{ label: "Evidence" }, { label: "Connectors" }];
     }
+    // Connector coverage and the Prowler scan list sit beside All connectors in the inner navigation, so the
+    // trail would only repeat their own title: no navigable ancestor, no trail.
     if (view === "connector-coverage") {
       return [
         { label: "Evidence" },
-        { label: "Connectors", href: connectorsParentHref },
+        { label: "Connectors" },
         { label: "Connector coverage" },
       ];
     }
@@ -329,7 +263,7 @@ export default function ConnectorsShell({
       }
       return [
         { label: "Evidence" },
-        { label: "Connectors", href: connectorsParentHref },
+        { label: "Connectors" },
         { label: "Prowler scans" },
       ];
     }
@@ -354,7 +288,6 @@ export default function ConnectorsShell({
     }
 
     return SCREEN_PROVIDER_ORDER.filter((provider) => {
-      if (provider === activeProvider) return true;
       if (isInventoryProvider(provider)) {
         return inventoryByProvider.get(provider)?.collection === "connected";
       }
@@ -367,52 +300,55 @@ export default function ConnectorsShell({
           return Boolean(emailDomainsData && emailDomainsHealth(emailDomainsData) !== "not_configured");
       }
     });
-  }, [activeProvider, canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
+  }, [canReadConnectors, effectiveInventory, emailDomainsData, googleCloudData, slackData]);
 
   const groups = useMemo<readonly InnerNavGroup[]>(() => {
-    if (!canReadConnectors) return [];
+    const result: InnerNavGroup[] = [];
 
-    const result: InnerNavGroup[] = [
-      {
-        id: "all",
-        items: [
-          {
-            id: "all",
-            label: "All connectors",
-            href: workspaceHref("connectors"),
-          },
-        ],
-      },
-    ];
-
-    const connectionItems = connectedProviders.flatMap((provider) => {
-      const display = providerDisplay[provider];
-      if (display.setup.href === null) return [];
-      return [
-        {
-          id: provider,
-          label: display.label,
-          href: display.setup.href,
-          startContent: <Mark kind="connector" id={provider} inline>{null}</Mark>,
-        },
-      ];
-    });
-
-    if (connectionItems.length > 0) {
+    if (allowedOverview.length > 0) {
       result.push({
-        id: "connections",
-        title: "Connections",
-        items: connectionItems,
+        id: "overview",
+        items: allowedOverview.map((item) => ({
+          id: item.view,
+          label: item.label,
+          href: workspaceHref(item.view),
+          ...(item.view === "prowler-scans"
+            ? { startContent: <Mark kind="scanner" id="prowler" inline>{null}</Mark> }
+            : {}),
+        })),
       });
     }
 
+    if (canReadConnectors) {
+      const connectionItems = connectedProviders.flatMap((provider) => {
+        const display = providerDisplay[provider];
+        if (display.setup.href === null) return [];
+        return [
+          {
+            id: provider,
+            label: display.label,
+            href: display.setup.href,
+            startContent: <Mark kind="connector" id={provider} inline>{null}</Mark>,
+          },
+        ];
+      });
+
+      if (connectionItems.length > 0) {
+        result.push({
+          id: "connections",
+          title: "Connections",
+          items: connectionItems,
+        });
+      }
+    }
+
     return result;
-  }, [canReadConnectors, connectedProviders]);
+  }, [allowedOverview, canReadConnectors, connectedProviders]);
 
   const selectInner = useCallback(
     (id: string) => {
-      if (id === "all") {
-        onNavigateSearch("?view=connectors");
+      if (CONNECTOR_TAB_VIEWS.has(id)) {
+        onNavigateSearch(`?view=${id}`);
         return;
       }
       if (Object.hasOwn(PROVIDER_VIEW, id)) {
@@ -424,20 +360,19 @@ export default function ConnectorsShell({
   );
 
   return (
-    <PageHostProvider areaTabs={areaTabs} areaBreadcrumbs={areaBreadcrumbs}>
-      {canReadConnectors ? (
+    <PageHostProvider areaBreadcrumbs={areaBreadcrumbs}>
+      {isProwlerRecord ? (
+        children
+      ) : (
         <InnerNavLayout
           label="Connectors navigation"
           heading="Connectors"
           groups={groups}
           activeId={activeInnerId}
           onSelect={selectInner}
-          hideCompactPicker={Boolean(activeProvider) && connectedProviders.length <= 1}
         >
           {children}
         </InnerNavLayout>
-      ) : (
-        children
       )}
     </PageHostProvider>
   );

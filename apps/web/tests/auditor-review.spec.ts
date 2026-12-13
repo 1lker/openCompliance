@@ -186,14 +186,14 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(reviewRegion.getByText("Pending review", { exact: true })).toBeVisible();
   // The decision card names nothing by fingerprint: the check and its revision are in the check's Details.
   await expect(reviewRegion.getByText(/sha256:/)).toHaveCount(0);
-  const checkDetails = page.getByRole("region", { name: "Details", exact: true });
-  await expect(checkDetails.getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
-  await expect(checkDetails.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
-  await expect(checkDetails.getByRole("button", { name: "Copy check", exact: true })).toBeVisible();
+  const article = page.getByRole("article", { name: evidenceV1.title, exact: true });
+  await article.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(article.getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Copy check", exact: true })).toBeVisible();
   await expect(page.getByText(digestV1, { exact: true })).toHaveCount(0);
 
   // Same-response evidence binding: CheckDetail displays review.evidence, never stale /api/check-summaries evidence.
-  const article = page.getByRole("article", { name: evidenceV1.title, exact: true });
   await expect(article.getByText("Passed", { exact: true })).toBeVisible();
   await expect(article.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   await expect(article.getByText("Outdated check list observation", { exact: false })).toHaveCount(0);
@@ -535,10 +535,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await inspectPriorBtn.click();
   const snapshotPanel = reviewRegion.getByRole("region", { name: "Historical evidence snapshot", exact: true });
   await expect(snapshotPanel).toBeVisible();
-  await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   // The snapshot keeps the GitHub account and the review number the check shows under Details.
-  await expect(snapshotPanel.getByText("Details", { exact: true })).toBeVisible();
+  await snapshotPanel.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
   await expect(snapshotPanel.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
   await expect(snapshotPanel.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
@@ -596,7 +596,8 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
   unavailable = false;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Details", exact: true }).getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByText(truncateMiddle(digestV1), { exact: true })).toBeVisible();
 
   await page.route(dispositionPath, (route) => route.fulfill({
     status: 409,
@@ -608,7 +609,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(reviewRegion.getByRole("alert")).not.toContainText(digestV2);
   revised = true;
   await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Details", exact: true }).getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
+  await expect(page.getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
 
   // 409 conflict without optional currentRevisionDigest (e.g. idempotency_conflict) surfaces Reload review cleanly.
@@ -702,7 +703,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
   await reviewRegion.getByLabel("Disposition rationale").fill("Submitting after cookie swap.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
-  await expect(reviewRegion.getByText(/Read-only for operators/)).toBeVisible();
+  await expect(reviewRegion).toHaveCount(0);
   await expectRoleScope(page, "Operator");
 
   // 6. 401 revoked session transitions cleanly to sign-in.
@@ -787,7 +788,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   const downloadEvidence = page.getByRole("button", { name: "Download evidence", exact: true });
-  const downloadBundle = page.getByRole("button", { name: "More evidence actions", exact: true });
+  const downloadBundle = page.getByRole("button", { name: "More check actions", exact: true });
 
   async function captureShellIdentity() {
     await page.evaluate(() => {
@@ -802,7 +803,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     original: Awaited<ReturnType<typeof captureShellIdentity>>,
   ) {
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(reviewRegion).toHaveCount(0);
@@ -998,7 +999,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
     revokedGetPhase = "refresh_error";
     await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
-    await expect(reviewRegion.getByText("Could not refresh independent review records.", { exact: true })).toBeVisible();
+    await expect(reviewRegion.getByText("Could not refresh independent review records", { exact: true })).toBeVisible();
 
     grantRevoked = true;
     revokedGetPhase = "revoked";
@@ -1285,7 +1286,8 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
   expect(dispositionAttempts[1]?.requestId).toBe(dispositionAttempts[0]?.requestId);
 
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Details", exact: true }).getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
   await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
 
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
@@ -1294,6 +1296,8 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
 
   await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
+  // An exception the auditor noted is a plain word, never the done form an accepted disposition takes.
+  await expect(reviewHeader(page, reviewRegion).locator('[data-status-form="plain"]', { hasText: "Exception noted" })).toBeVisible();
   expect(dispositionAttempts).toHaveLength(3);
   expect(dispositionAttempts[2]?.evidenceRevisionDigest).toBe(digestV2);
   expect(dispositionAttempts[2]?.requestId).toEqual(expect.stringMatching(validIdPattern));

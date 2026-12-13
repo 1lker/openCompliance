@@ -72,6 +72,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("check_exception_proposed", "Check exception proposed"),
     ("check_exception_approved", "Check exception approved"),
     ("check_exception_rejected", "Check exception rejected"),
+    ("check_exception_withdrawn", "Check exception withdrawn"),
     (
         "check_exception_retest_linked",
         "Verified exception retest linked",
@@ -132,6 +133,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("handoff_signing_key_rotated", "Handoff signing key rotated"),
     ("control_created", "Control created"),
     ("control_revised", "Control revised"),
+    ("control_retired", "Control retired"),
+    (
+        "control_scope_unlinked",
+        "Scope assignment removed from control",
+    ),
     ("control_evidence_attached", "Evidence linked to control"),
     (
         "control_manual_evidence_recorded",
@@ -195,6 +201,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    ("policy_owner_changed", "Policy owner changed"),
     (
         "framework_requirement_mapped",
         "Framework requirement mapped to a control",
@@ -211,6 +218,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_proposed", "Risk acceptance proposed"),
     ("risk_acceptance_approved", "Risk acceptance approved"),
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
+    ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
+    ("risk_revised", "Risk revised"),
+    ("risk_closed", "Risk closed"),
+    ("risk_reopened", "Risk reopened"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -223,6 +234,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_document_published",
         "Trust Center document published",
+    ),
+    (
+        "trust_center_document_updated",
+        "Trust Center document updated",
     ),
     (
         "trust_center_document_withdrawn",
@@ -388,6 +403,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("github_schedule_configured", "GitHub schedule updated"),
     ("github_remediation_assigned", "GitHub remediation assigned"),
     ("github_remediation_verified", "GitHub remediation verified"),
+    (
+        "github_remediation_migrated",
+        "GitHub remediation moved to connector remediation",
+    ),
     ("github_repository_selected", "GitHub repository selected"),
     (
         "github_repository_out_of_scope",
@@ -418,6 +437,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Google Cloud schedule updated",
     ),
     ("email_domain_added", "Email domain added"),
+    ("email_domain_updated", "Email domain updated"),
     ("email_domain_removed", "Email domain removed"),
     (
         "email_domain_schedule_changed",
@@ -605,6 +625,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "risk_treatment_item_updated",
         "Risk treatment plan item updated",
     ),
+    (
+        "risk_treatment_item_cancelled",
+        "Risk treatment plan item cancelled",
+    ),
     ("risk_snapshot_created", "Risk assessment snapshot frozen"),
     (
         "risk_snapshot_exported",
@@ -646,7 +670,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("legal_hold_placed", "Legal hold placed"),
     ("legal_hold_released", "Legal hold released"),
-    ("evidence_redacted", "Redacted derivative created"),
+    ("evidence_redacted", "Redacted copy created"),
     (
         "audit_export_restriction_updated",
         "Audit export restrictions updated",
@@ -669,6 +693,32 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Training completion import recorded",
     ),
     ("people_joins_collected", "People joins check run"),
+    ("notification_email_updated", "Notification email updated"),
+    ("notification_email_removed", "Notification email removed"),
+    (
+        "notification_destination_created",
+        "Notification destination created",
+    ),
+    (
+        "notification_destination_updated",
+        "Notification destination updated",
+    ),
+    (
+        "notification_destination_removed",
+        "Notification destination removed",
+    ),
+    (
+        "notification_destination_secret_rotated",
+        "Notification destination signing secret rotated",
+    ),
+    (
+        "notification_settings_updated",
+        "Notification settings updated",
+    ),
+    (
+        "notification_delivery_retried",
+        "Notification delivery retried",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -755,8 +805,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration =
-            include_str!("../../../../migrations/0198_framework_requirement_mapping_unmap.sql");
+        let migration = include_str!("../../../../migrations/0222_control_retirement.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
@@ -778,5 +827,29 @@ mod tests {
             missing.is_empty(),
             "event kinds in migration missing from EVENT_LABELS: {missing:?}"
         );
+    }
+
+    #[test]
+    fn notification_admin_event_kinds_have_plain_english_labels() {
+        for kind in [
+            "notification_email_updated",
+            "notification_email_removed",
+            "notification_destination_created",
+            "notification_destination_updated",
+            "notification_destination_removed",
+            "notification_destination_secret_rotated",
+            "notification_settings_updated",
+            "notification_delivery_retried",
+        ] {
+            assert!(is_known_kind(kind), "missing notification kind: {kind}");
+            assert!(
+                !VIEWED_EVENT_KINDS.contains(&kind),
+                "notification action kind {kind} should not be classified as viewed"
+            );
+            let label = event_label(kind);
+            assert!(!label.trim().is_empty(), "empty label for {kind}");
+            assert_ne!(label, "Recorded activity", "fallback label for {kind}");
+            assert_ne!(label, kind, "raw event kind used as label for {kind}");
+        }
     }
 }

@@ -124,7 +124,7 @@ async function routeControls(page: Page) {
 
 async function showLinks(page: Page) {
   await page.goto(`/controls/${control.id}`);
-  const region = page.getByRole("region", { name: "Linked evidence" });
+  const region = page.getByRole("region", { name: "Linked checks" });
   await expect(region).toBeVisible();
   return region;
 }
@@ -170,21 +170,38 @@ test("Link evidence and pinned evidence receipts distinguish self-reported check
   await page.keyboard.press("Escape");
   await expect(receipt).toBeHidden();
 
-  await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
-  const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
+  await page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Link check", exact: true });
+  const choice = drawer.getByRole("listitem").filter({ hasText: scripted.title });
   await expect(choice).toBeVisible();
   await expect(choice).toContainText("billing-db");
   await expect(choice).toContainText("Self-reported");
-  await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
+  await expect(choice).toContainText("Linked");
+  await expect(drawer.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
+  await expect(drawer.getByRole("button", { name: new RegExp(scripted.title) })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  await choice.click();
-  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
-  await expect(drawer.getByText("Not applicable", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Subject", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("billing-db")).toBeVisible();
-  await expect(drawer.getByText("Backup script", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Repository", { exact: true })).toHaveCount(0);
+  // On a newer control revision (revision 2), a check previously linked at revision 1 can be selected again
+  // and Step 2 preview shows self-reported Subject and token (595-9).
+  const revisedControl: Control = { ...control, revision: 2 };
+  await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, revisions: [revisedControl, control], nextBefore: null },
+  }));
+  await page.goto(`/controls/${control.id}`);
+  await page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
+  const rev2Drawer = page.getByRole("dialog", { name: "Link check", exact: true });
+  const rev2Choice = rev2Drawer.getByRole("button", { name: new RegExp(scripted.title) });
+  await expect(rev2Choice).toBeVisible();
+  await rev2Choice.click();
+  await expect(rev2Drawer.getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("Subject", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("billing-db")).toBeVisible();
+  await expect(rev2Drawer.getByText("Backup script", { exact: true })).toBeVisible();
+  await expect(rev2Drawer.getByText("Repository", { exact: true })).toHaveCount(0);
 });
 
 test("a reviewer reads a self-reported check that was not applicable in the review and in a prior snapshot", async ({ page }) => {
@@ -297,11 +314,14 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
   }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: work }));
 
-  for (const [path, where] of [["/", page.getByRole("region", { name: "Needs attention", exact: true })], ["/my-work", page.getByRole("main")]] as const) {
+  for (const [path, where] of [
+    ["/", page.getByRole("region", { name: "Needs attention", exact: true })],
+    ["/my-work", page.getByRole("main")],
+  ] as const) {
     await page.goto(path);
-    await expect(where.getByRole("row").filter({ hasText: scripted.title })).toContainText("Self-reported");
-    await expect(where.getByRole("row").filter({ hasText: connector.title })).toContainText(connector.repository);
-    await expect(where.getByRole("row").filter({ hasText: connector.title })).not.toContainText("Self-reported");
+    await expect(where.getByRole("listitem").filter({ hasText: scripted.title })).toContainText("Self-reported");
+    await expect(where.getByRole("listitem").filter({ hasText: connector.title })).toContainText(connector.repository);
+    await expect(where.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
   }
 });
 
@@ -335,15 +355,15 @@ test("the Evidence list and anonymous and demo Home recent checks say a check wa
   await expect(recent.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
 
   await page.goto("/evidence");
-  const table = page.getByRole("table", { name: "Checks", exact: true });
+  const table = page.getByRole("list", { name: "Checks", exact: true });
   const passedLinkSpec = page.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
   const passedLink = table.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
   await expect(passedLink).toHaveAttribute("href", `/evidence?check=${passed.id}`);
-  await expect(table.getByRole("row").filter({ has: passedLinkSpec })).toContainText("Self-reported");
+  await expect(table.getByRole("listitem").filter({ has: passedLinkSpec })).toContainText("Self-reported");
   const connectorLinkSpec = page.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
   const connectorLink = table.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
   await expect(connectorLink).toHaveAttribute("href", `/evidence?check=${connector.id}`);
-  await expect(table.getByRole("row").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
+  await expect(table.getByRole("listitem").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
 
   // Demo operator Home Recent checks preserves Self-reported in the pushed custom-rule link's accessible name.
   sessionAccess = demoOperator;
@@ -404,13 +424,12 @@ test("self-reported checks across complete, incomplete, and not_stated coverage 
     await expect(details.getByText(label)).toBeVisible();
     if (reason) await expect(details.getByText(reason)).toBeVisible();
     await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
-      .toBeVisible();
-    const table = page.getByRole("table", { name: "Checks", exact: true });
+    await expect(page.getByRole("region", { name: "Independent review", exact: true })).toHaveCount(0);
+    const table = page.getByRole("list", { name: "Checks", exact: true });
     const rowLinkSpec = page.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     const rowLink = table.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     await expect(rowLink).toHaveAttribute("aria-current", "true");
-    await expect(table.getByRole("row").filter({ has: rowLinkSpec })).toContainText("Self-reported");
+    await expect(table.getByRole("listitem").filter({ has: rowLinkSpec })).toContainText("Self-reported");
   }
   expect(remediationReads).toEqual([]);
 });

@@ -5,6 +5,7 @@ import type { NetlifyCheckSummary, NetlifyConnection, NetlifyRun } from "../src/
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -428,8 +429,7 @@ test("Disconnect confirms and calls the inventory endpoint, disables runs, and R
 
   const menu = page.getByRole("button", { name: "Netlify connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Netlify?" });
@@ -536,14 +536,13 @@ for (const [label, member, url] of [
 
 test("Connectors lists Netlify, links to /netlify, and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["netlify"]));
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem("connected")] },
   }));
   await page.goto("/connectors");
   const netlifyRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Netlify" });
   await expect(netlifyRow.getByRole("link", { name: "Netlify", exact: true })).toHaveAttribute("href", "/netlify");
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(netlifyRow).toContainText("netlify_token");
-  }
+  await expect(await connectorPeekSecret(page, "Netlify")).toContainText("netlify_token");
   await expectNoHorizontalOverflow(page);
 });

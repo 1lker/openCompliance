@@ -3,18 +3,17 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useCallback, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlReviews, { type ControlSchedule } from "../control-reviews/ControlReviews";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
 import { evidenceItemKeys } from "../evidence-items/queryKeys";
 import { MemberPerson } from "../people/useMemberPeople";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
-import { DueText, type TimeState } from "../ui/status/DueText";
-import { FreshnessText } from "../ui/status/FreshnessText";
+import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlActivity from "./ControlActivity";
@@ -23,13 +22,15 @@ import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
-import { applicabilityLabel } from "./ControlFields";
+import { applicabilityLabel, NextReview } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
+import { ControlHealthMark } from "./ControlHealthMark";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
-import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
+import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
@@ -68,38 +69,46 @@ export function useStaleControlPins(): StaleControlPins {
   return { manual, prowler, requests, framework, scope, markManual, markProwler, markRequests, markFramework, markScope };
 }
 
-function reviewDueState(control: Control): TimeState {
-  if (control.reviewState === "overdue") return "overdue";
-  if (control.reviewState === "due_soon") return "due_soon";
-  return "none";
-}
+export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
 
 export function ControlFactsStrip({ control }: { control: Control }) {
-  const nextReviewDate = control.reviewDueOn === undefined ? control.nextReviewOn : control.reviewDueOn;
+  // Below 640 the strip is one column, so each value keeps to one line to leave the tab content on the first screen.
+  const narrow = useIsNarrow();
   return (
     <Facts aria-label="Control facts">
       <MetadataListItem label="Owner">
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
-      <MetadataListItem label="Applicability">
-        {applicabilityLabel(control)}
-      </MetadataListItem>
-      <MetadataListItem label="Next review">
-        <DueText date={nextReviewDate} state={reviewDueState(control)} noDateText="No review date" />
-      </MetadataListItem>
-      <MetadataListItem label="Evidence">
-        {control.freshness ? (
-          <FreshnessText state={control.freshness.state} date={control.freshness.date} />
-        ) : (
-          <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
-            {evidenceTypeLabel(control.evidenceCadence)}
-          </Text>
-        )}
-      </MetadataListItem>
+      {control.applicability === "excluded" && control.health?.state !== "excluded" && (
+        <MetadataListItem label="Applicability">
+          {applicabilityLabel(control)}
+        </MetadataListItem>
+      )}
+      {!control.retirement && (
+        <MetadataListItem label="Health">
+          {control.health || control.freshness ? (
+            <ControlHealthMark control={control} stacked={!narrow} />
+          ) : (
+            <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
+              {evidenceTypeLabel(control.evidenceCadence)}
+            </Text>
+          )}
+        </MetadataListItem>
+      )}
+      {!control.retirement && (
+        <MetadataListItem label="Next review">
+          <NextReview control={control} showInterval stacked={!narrow} />
+        </MetadataListItem>
+      )}
       <MetadataListItem label="Revision">
-        <Text as="span" hasTabularNumbers>
-          Revision {control.revision} · <DateText value={control.revisedAt} />
-        </Text>
+        {narrow ? (
+          <InlineFacts tone="body" items={[`Revision ${control.revision}`, <DateText value={control.revisedAt} />]} />
+        ) : (
+          <TightStack>
+            <Text as="span" hasTabularNumbers>Revision {control.revision}</Text>
+            <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
+          </TightStack>
+        )}
       </MetadataListItem>
     </Facts>
   );
@@ -107,41 +116,43 @@ export function ControlFactsStrip({ control }: { control: Control }) {
 
 function ControlDefinitionDetails({ control, hideObjective = false }: { control: Control; hideObjective?: boolean }) {
   const sectionLevel = useControlSectionLevel();
+  const showApplicability = control.applicability === "excluded" || Boolean(control.applicabilityRationale);
   return (
     <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
-      <ContentStack>
+      <Facts aria-label="Definition">
         {!hideObjective && (
-          <TightStack>
-            <Text type="label" color="secondary">Objective</Text>
-            <WrittenText as="p">{control.objective}</WrittenText>
-          </TightStack>
+          <MetadataListItem label="Objective">
+            <WrittenText>{control.objective}</WrittenText>
+          </MetadataListItem>
         )}
-        <TightStack>
-          <Text type="label" color="secondary">Scope</Text>
-          <WrittenText as="p">{control.scope}</WrittenText>
-        </TightStack>
-        {control.applicabilityRationale && (
-          <TightStack>
-            <Text type="label" color="secondary">Applicability rationale</Text>
-            <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
-          </TightStack>
-        )}
-      </ContentStack>
-      <Facts aria-label="Definition metadata">
+        <MetadataListItem label="Scope">
+          <WrittenText>{control.scope}</WrittenText>
+        </MetadataListItem>
+        <MetadataListItem label="Evidence type">
+          <InlineFacts tone="body" items={evidenceLabelParts(control)} />
+        </MetadataListItem>
         {control.externalCode && (
           <MetadataListItem label="External code">
             <MachineText as="span">{control.externalCode}</MachineText>
           </MetadataListItem>
         )}
-        <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
         {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
           <MetadataListItem label="Evidence assignee">
             <MemberPerson person={control.evidenceAssignee} />
           </MetadataListItem>
         )}
-        <MetadataListItem label="Revised by">
-          <MemberPerson person={control.revisedBy} />
-        </MetadataListItem>
+        {showApplicability && (
+          <MetadataListItem label="Applicability">
+            {control.applicabilityRationale ? (
+              <TightStack>
+                <Text>{applicabilityLabel(control)}</Text>
+                <WrittenText type="supporting" color="secondary">{control.applicabilityRationale}</WrittenText>
+              </TightStack>
+            ) : (
+              applicabilityLabel(control)
+            )}
+          </MetadataListItem>
+        )}
       </Facts>
     </Region>
   );
@@ -153,6 +164,15 @@ export default function ControlDetailSection({
   openedFromRevision,
   activeTab,
   onTabChange,
+  pendingReviewOpen = false,
+  onReviewOpenHandled,
+  pendingIntervalOpen = false,
+  onIntervalOpenHandled,
+  reviewInHeader = false,
+  reviewFocusTarget,
+  pendingEvidenceAction = null,
+  onEvidenceActionHandled,
+  evidenceAddInHeader = false,
   headingRef,
   titleInPageHeader = false,
   tabsInPageHeader = false,
@@ -169,6 +189,15 @@ export default function ControlDetailSection({
   openedFromRevision?: number;
   activeTab?: ControlTab;
   onTabChange?: (tab: ControlTab) => void;
+  pendingReviewOpen?: boolean;
+  onReviewOpenHandled?: () => void;
+  pendingIntervalOpen?: boolean;
+  onIntervalOpenHandled?: () => void;
+  reviewInHeader?: boolean;
+  reviewFocusTarget?: RefObject<HTMLButtonElement | null>;
+  pendingEvidenceAction?: EvidenceAddKind | null;
+  onEvidenceActionHandled?: () => void;
+  evidenceAddInHeader?: boolean;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   titleInPageHeader?: boolean;
   tabsInPageHeader?: boolean;
@@ -185,9 +214,24 @@ export default function ControlDetailSection({
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
   const [documentPinsGeneration, setDocumentPinsGeneration] = useState(0);
   const [linkedChecksGeneration, setLinkedChecksGeneration] = useState(0);
+  const [requestsGeneration, setRequestsGeneration] = useState(0);
   const [evidenceGeneration, setEvidenceGeneration] = useState(0);
+  const [addItemSignal, setAddItemSignal] = useState(0);
+  const [pinDocSignal, setPinDocSignal] = useState(0);
+  const [linkCheckSignal, setLinkCheckSignal] = useState(0);
+  const [recordManualSignal, setRecordManualSignal] = useState(0);
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
+  const canChange = !control.retirement && changesControl(access, control);
+
+  useEffect(() => {
+    if (!pendingEvidenceAction || tab !== "evidence" || !canChange) return;
+    if (pendingEvidenceAction === "add_item") setAddItemSignal((n) => n + 1);
+    else if (pendingEvidenceAction === "pin_doc") setPinDocSignal((n) => n + 1);
+    else if (pendingEvidenceAction === "link_check") setLinkCheckSignal((n) => n + 1);
+    else setRecordManualSignal((n) => n + 1);
+    onEvidenceActionHandled?.();
+  }, [pendingEvidenceAction, tab, canChange, onEvidenceActionHandled]);
 
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
@@ -201,18 +245,39 @@ export default function ControlDetailSection({
     else setLinkedChecksGeneration((n) => n + 1);
     handleEvidenceChanged();
   }, [handleEvidenceChanged]);
+  const handlePeriodEvidenceChange = useCallback((source: "document" | "request") => {
+    if (source === "document") setDocumentPinsGeneration((n) => n + 1);
+    else setRequestsGeneration((n) => n + 1);
+    handleEvidenceChanged();
+  }, [handleEvidenceChanged]);
   const handleCheckLinked = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.control(access, control.id), exact: true });
     handleEvidenceChanged();
   }, [access, control.id, handleEvidenceChanged, queryClient]);
 
+  const extraAddActions = useMemo(() => (canChange && !evidenceAddInHeader ? [
+    { label: "Pin document", onClick: () => setPinDocSignal((n) => n + 1) },
+    { label: "Link check", onClick: () => setLinkCheckSignal((n) => n + 1) },
+    { label: "Record manual evidence", onClick: () => setRecordManualSignal((n) => n + 1) },
+  ] : undefined), [canChange, evidenceAddInHeader]);
+
   const tabRegions = (
     <>
       {tab === "evidence" && (
         <>
-          <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
-            canChange={changesControl(access, control)} onAccessError={onAccessError}
-            onEvidenceChange={handleItemEvidenceChange} />
+          <ControlEvidenceItems
+            key={`evidence-items:${control.id}`}
+            access={access}
+            controlId={control.id}
+            controlInterval={control.evidenceInterval}
+            canChange={canChange}
+            isRetired={Boolean(control.retirement)}
+            hideAddMenu={evidenceAddInHeader}
+            openAddItemSignal={addItemSignal}
+            extraAddActions={extraAddActions}
+            onAccessError={onAccessError}
+            onEvidenceChange={handleItemEvidenceChange}
+          />
           {control.evidenceCadence === "periodic_manual" && (
             <ControlEvidencePeriods
               key={`periods:${pin}`}
@@ -220,6 +285,7 @@ export default function ControlDetailSection({
               control={control}
               refreshToken={evidenceGeneration}
               onAccessError={onAccessError}
+              onEvidenceChange={handlePeriodEvidenceChange}
             />
           )}
           <ControlEvidence
@@ -228,33 +294,47 @@ export default function ControlDetailSection({
             control={control}
             historicControlRevision={openedFromRevision}
             refreshToken={linkedChecksGeneration}
+            openLinkSignal={linkCheckSignal}
+            hideWhenEmpty
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onEvidenceChange={handleCheckLinked}
           />
-          <ControlEvidenceRequests
-            key={`requests:${pin}`}
-            access={access}
-            control={control}
-            needsReload={stalePins.requests.has(pin)}
-            onAccessError={onAccessError}
-            onReloadControl={onReloadControl}
-            onStaleControl={() => stalePins.markRequests(pin)}
-            onEvidenceChange={handleEvidenceChanged}
-          />
+          <ManualEvidenceCompactContext.Provider value={true}>
+            <ControlEvidenceRequests
+              key={`requests:${pin}`}
+              access={access}
+              control={control}
+              refreshToken={requestsGeneration}
+              needsReload={stalePins.requests.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markRequests(pin)}
+              onEvidenceChange={handleEvidenceChanged}
+            />
+          </ManualEvidenceCompactContext.Provider>
           <ControlManualEvidence
             key={`manual:${pin}`}
             access={access}
             control={control}
             needsReload={stalePins.manual.has(pin)}
+            openRecordSignal={recordManualSignal}
+            hideWhenEmpty
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markManual(pin)}
             onEvidenceChange={handleEvidenceChanged}
           />
-          <ControlDocumentPins key={`documents:${pin}`} access={access} control={control}
-            refreshToken={documentPinsGeneration} onAccessError={onAccessError}
-            onEvidenceChange={handleEvidenceChanged} />
+          <ControlDocumentPins
+            key={`documents:${pin}`}
+            access={access}
+            control={control}
+            refreshToken={documentPinsGeneration}
+            openPinSignal={pinDocSignal}
+            hideWhenEmpty
+            onAccessError={onAccessError}
+            onEvidenceChange={handleEvidenceChanged}
+          />
           <ControlProwlerEvidence
             key={`prowler:${pin}`}
             access={access}
@@ -270,11 +350,30 @@ export default function ControlDetailSection({
         <>
           <ControlDefinitionDetails control={control} hideObjective={titleInPageHeader} />
           {control.automatedRule && (
-            <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
+            <ControlAutomatedRule
+              key={control.automatedRule}
+              access={access}
+              rule={control.automatedRule}
+              hasLinkedChecks={Boolean(control.health?.latestCheckResult)}
+              onAccessError={onAccessError}
+            />
           )}
-          <ControlReviews key={`reviews:${control.id}`} access={access} control={control}
-            canChange={changesControl(access, control)} onAccessError={onAccessError}
-            onReloadControl={onReloadControl} onControlChange={onControlChange} />
+          <ControlReviews
+            key={`reviews:${control.id}`}
+            access={access}
+            control={control}
+            canChange={canChange}
+            reviewInHeader={reviewInHeader}
+            reviewFocusTarget={reviewFocusTarget}
+            pendingReviewOpen={pendingReviewOpen}
+            onReviewOpenHandled={onReviewOpenHandled}
+            pendingIntervalOpen={pendingIntervalOpen}
+            onIntervalOpenHandled={onIntervalOpenHandled}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onControlChange={onControlChange}
+            onRefreshEvidence={handleEvidenceChanged}
+          />
         </>
       )}
       {tab === "mappings" && (
@@ -288,7 +387,14 @@ export default function ControlDetailSection({
             onReloadControl={onReloadControl}
             onStaleControl={() => stalePins.markFramework(pin)}
           />
-          <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
+          <ControlPolicies
+            key={`policies:${control.id}`}
+            access={access}
+            controlId={control.id}
+            controlTitle={control.title}
+            isRetired={Boolean(control.retirement)}
+            onAccessError={onAccessError}
+          />
           <ControlScopeAssignments
             key={`scope:${pin}`}
             access={access}

@@ -1,6 +1,7 @@
 //! The server encryption secret: one file the operator provides, from which each use derives its
-//! own AES-256-GCM key with HKDF-SHA256 and an info string of its own. A key derived for one use
-//! never opens what another use sealed. A new use adds a [`Purpose`] and its info string.
+//! own AES-256-GCM or HMAC-SHA256 key with HKDF-SHA256 and an info string of its own. A key
+//! derived for one use never opens or verifies another use's output. A new use adds a [`Purpose`]
+//! and its info string.
 
 use std::io;
 
@@ -9,17 +10,21 @@ use ring::{
     digest::SHA256_OUTPUT_LEN,
     error::Unspecified,
     hkdf::{HKDF_SHA256, Prk, Salt},
+    hmac,
     rand::{SecureRandom, SystemRandom},
     signature::{Ed25519KeyPair, KeyPair},
 };
 
-use crate::config::{Lookup, invalid_setting, secret_file, setting};
+use crate::{
+    config::{Lookup, invalid_setting, secret_file_wiped, setting},
+    secret_wipe::{VecWipeGuard, WipedBytes},
+};
 
 /// The setting naming the file that holds the server encryption secret.
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 
 /// What a derived key protects.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
@@ -43,10 +48,35 @@ pub enum Purpose {
     BitbucketToken,
     /// The GitLab read-only access tokens that scheduled GitLab tests use.
     GitlabToken,
+    /// The workspace SMTP passwords used to send notification emails.
+    NotificationSmtpPassword,
+    /// The workspace notification destination URLs (Slack, Teams, custom webhooks).
+    NotificationDestinationUrl,
+    /// The workspace custom webhook signing secrets.
+    NotificationWebhookSecret,
 }
 
 impl Purpose {
-    /// The HKDF info string that binds a derived key to this use.
+    /// Every AEAD sealing purpose.
+    #[cfg(test)]
+    const ALL: [Self; 14] = [
+        Self::HandoffSigningKey,
+        Self::GoogleRefreshToken,
+        Self::SlackUserToken,
+        Self::JumpcloudApiKey,
+        Self::HerokuToken,
+        Self::RenderToken,
+        Self::DigitaloceanToken,
+        Self::MongodbAtlasSecret,
+        Self::AzureDevopsCredential,
+        Self::BitbucketToken,
+        Self::GitlabToken,
+        Self::NotificationSmtpPassword,
+        Self::NotificationDestinationUrl,
+        Self::NotificationWebhookSecret,
+    ];
+
+    /// The HKDF info string that binds a derived AES-256-GCM key to this use.
     fn info(self) -> &'static [u8] {
         match self {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
@@ -60,6 +90,31 @@ impl Purpose {
             Self::AzureDevopsCredential => b"open-compliance/azure-devops-credential/v1",
             Self::BitbucketToken => b"open-compliance/bitbucket-token/v1",
             Self::GitlabToken => b"open-compliance/gitlab-token/v1",
+            Self::NotificationSmtpPassword => b"open-compliance/notification-smtp-password/v1",
+            Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
+            Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
+        }
+    }
+}
+
+/// What a derived HMAC-SHA256 key authenticates.
+///
+/// Kept separate from [`Purpose`] (AES-256-GCM sealing keys) in both the type system and the
+/// HKDF info domain (`open-compliance/hmac/...`) so AEAD and HMAC callers can never accept each
+/// other's variants or derive identical key bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HmacPurpose {
+    /// The stateless HMAC-SHA256 key that signs and verifies email unsubscribe tokens.
+    NotificationUnsubscribeKey,
+}
+
+impl HmacPurpose {
+    /// The primitive-separated HKDF info string that binds a derived HMAC-SHA256 key to this use.
+    fn info(self) -> &'static [u8] {
+        match self {
+            Self::NotificationUnsubscribeKey => {
+                b"open-compliance/hmac/notification-unsubscribe-key/v1"
+            }
         }
     }
 }
@@ -88,6 +143,14 @@ impl EncryptionSecret {
         LessSafeKey::new(key)
     }
 
+    /// The HMAC-SHA256 key for `purpose`.
+    pub fn hmac_key(&self, purpose: HmacPurpose) -> hmac::Key {
+        self.0
+            .expand(&[purpose.info()], hmac::HMAC_SHA256)
+            .map(hmac::Key::from)
+            .expect("an HMAC-SHA256 key length is a valid HKDF-SHA256 output length")
+    }
+
     /// Returns true when `sealed` opens under this secret's derived key for `purpose` and `aad`,
     /// wiping the plaintext buffer immediately without exposing any secret bytes.
     pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {
@@ -108,34 +171,84 @@ impl EncryptionSecret {
             | Purpose::MongodbAtlasSecret
             | Purpose::AzureDevopsCredential
             | Purpose::BitbucketToken
-            | Purpose::GitlabToken => (!plain.is_empty()).then_some(()),
+            | Purpose::GitlabToken
+            | Purpose::NotificationSmtpPassword
+            | Purpose::NotificationDestinationUrl
+            | Purpose::NotificationWebhookSecret => (!plain.is_empty()).then_some(()),
         })
         .is_some()
     }
+
+    /// Seals `plain` under the key derived for `purpose` and `aad`.
+    pub fn seal_for(
+        &self,
+        purpose: Purpose,
+        aad: &[u8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>, Unspecified> {
+        let key = self.key(purpose);
+        seal(&key, aad, plain)
+    }
+
+    /// Opens `sealed` under the key derived for `purpose` and `aad`, wiping the plaintext buffer
+    /// on return or panic unwind.
+    pub fn open_for<T>(
+        &self,
+        purpose: Purpose,
+        aad: &[u8],
+        sealed: &[u8],
+        read: impl FnOnce(&[u8]) -> Option<T>,
+    ) -> Option<T> {
+        let key = self.key(purpose);
+        open(&key, aad, sealed, read)
+    }
+}
+
+/// Fills `dest` with cryptographically strong random bytes from the OS CSPRNG.
+pub fn fill_random(dest: &mut [u8]) -> Result<(), Unspecified> {
+    SystemRandom::new().fill(dest)
 }
 
 /// Seals `plain` under `key` and `aad` with a fresh random nonce. The result is the nonce
-/// followed by the ciphertext and its tag.
+/// followed by the ciphertext and its tag. Any working plaintext copy is wiped via `zeroize` on
+/// error, unwind, and drop.
 pub fn seal(key: &LessSafeKey, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, Unspecified> {
     let mut nonce = [0; NONCE_LEN];
     SystemRandom::new().fill(&mut nonce)?;
-    let mut sealed = plain.to_vec();
+    // Pre-reserve space for the GCM tag so `seal_in_place_append_tag` never reallocates and
+    // leaves an unwiped copy of `plain` in a freed heap allocation.
+    let mut buf = Vec::with_capacity(plain.len() + AES_256_GCM.tag_len());
+    buf.extend_from_slice(plain);
+    let mut sealed = WipedBytes::new(buf);
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(nonce),
         Aad::from(aad),
-        &mut sealed,
+        sealed.as_mut_vec(),
     )?;
-    let mut out = nonce.to_vec();
-    out.append(&mut sealed);
+    let mut out = Vec::with_capacity(NONCE_LEN + sealed.len());
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&sealed);
     Ok(out)
 }
 
 /// Opens what [`seal`] produced under the same key and `aad`, hands the plaintext to `read`, then
-/// wipes it. `None` when the bytes do not open.
+/// wipes the plaintext buffer via `zeroize` on return or panic unwind. `None` when the bytes do
+/// not open.
 pub fn open<T>(
     key: &LessSafeKey,
     aad: &[u8],
     sealed: &[u8],
+    read: impl FnOnce(&[u8]) -> Option<T>,
+) -> Option<T> {
+    let mut buffer = Vec::new();
+    open_with_buffer(key, aad, sealed, &mut buffer, read)
+}
+
+fn open_with_buffer<T>(
+    key: &LessSafeKey,
+    aad: &[u8],
+    sealed: &[u8],
+    buffer: &mut Vec<u8>,
     read: impl FnOnce(&[u8]) -> Option<T>,
 ) -> Option<T> {
     if sealed.len() < NONCE_LEN {
@@ -143,13 +256,12 @@ pub fn open<T>(
     }
     let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
     let nonce = Nonce::try_assume_unique_for_key(nonce).ok()?;
-    let mut buffer = ciphertext.to_vec();
-    let value = key
-        .open_in_place(nonce, Aad::from(aad), &mut buffer)
+    buffer.clear();
+    buffer.extend_from_slice(ciphertext);
+    let mut guard = VecWipeGuard::new(buffer);
+    key.open_in_place(nonce, Aad::from(aad), &mut guard)
         .ok()
-        .and_then(|plain| read(plain));
-    buffer.fill(0);
-    value
+        .and_then(|plain| read(plain))
 }
 
 /// Reads the secret at startup. `None` when unset: what needs it then answers that it is not set
@@ -162,7 +274,7 @@ pub(crate) fn configure_with(lookup: Lookup<'_>) -> io::Result<Option<Encryption
     if lookup(SETTING).is_none() {
         return Ok(None);
     }
-    let secret = secret_file(lookup, SETTING)?;
+    let secret = secret_file_wiped(lookup, SETTING)?;
     // HKDF-SHA256 needs input keying material at least as long as its output to give a full-strength key.
     if secret.len() < SHA256_OUTPUT_LEN {
         return Err(invalid_setting(
@@ -250,5 +362,156 @@ mod tests {
         )
         .unwrap();
         assert!(!secret.can_open(Purpose::HandoffSigningKey, &signing_aad, &sealed_bad_pkcs8));
+    }
+
+    #[test]
+    fn notification_purposes_roundtrip_and_isolate_purpose_and_aad() {
+        let secret = EncryptionSecret::from_bytes(&[11; SHA256_OUTPUT_LEN]);
+        let wrong_secret = EncryptionSecret::from_bytes(&[12; SHA256_OUTPUT_LEN]);
+
+        let cases = [
+            (
+                Purpose::NotificationSmtpPassword,
+                b"ws-1\0smtp".as_slice(),
+                b"ws-2\0smtp".as_slice(),
+                b"smtp-secret-value".as_slice(),
+                Purpose::NotificationDestinationUrl,
+            ),
+            (
+                Purpose::NotificationDestinationUrl,
+                b"ws-1\0dest\x0042".as_slice(),
+                b"ws-1\0dest\x0043".as_slice(),
+                b"https://hooks.slack.com/services/T000/B000/XXX".as_slice(),
+                Purpose::NotificationWebhookSecret,
+            ),
+            (
+                Purpose::NotificationWebhookSecret,
+                b"ws-1\0whsec\x0042".as_slice(),
+                b"ws-1\0dest\x0042".as_slice(),
+                b"whsec-signing-secret-value".as_slice(),
+                Purpose::NotificationSmtpPassword,
+            ),
+        ];
+
+        for (purpose, aad, wrong_aad, plain, other_purpose) in cases {
+            let key = secret.key(purpose);
+            let wrong_key = wrong_secret.key(purpose);
+            let other_key = secret.key(other_purpose);
+            let slack_key = secret.key(Purpose::SlackUserToken);
+
+            let sealed = seal(&key, aad, plain).unwrap();
+            let opened = open(&key, aad, &sealed, |bytes| Some(bytes.to_vec())).unwrap();
+            assert_eq!(opened, plain);
+            assert!(secret.can_open(purpose, aad, &sealed));
+
+            // Wrong encryption secret fails.
+            assert!(open(&wrong_key, aad, &sealed, |_| Some(())).is_none());
+            assert!(!wrong_secret.can_open(purpose, aad, &sealed));
+
+            // Wrong AAD fails.
+            assert!(open(&key, wrong_aad, &sealed, |_| Some(())).is_none());
+            assert!(!secret.can_open(purpose, wrong_aad, &sealed));
+
+            // Cross-purpose keys fail.
+            assert!(open(&other_key, aad, &sealed, |_| Some(())).is_none());
+            assert!(!secret.can_open(other_purpose, aad, &sealed));
+            assert!(open(&slack_key, aad, &sealed, |_| Some(())).is_none());
+
+            // Tampered ciphertext fails.
+            let mut tampered = sealed.clone();
+            let last = tampered.last_mut().unwrap();
+            *last ^= 0x01;
+            assert!(open(&key, aad, &tampered, |_| Some(())).is_none());
+            assert!(!secret.can_open(purpose, aad, &tampered));
+
+            // Empty plaintext is rejected by can_open.
+            let empty = seal(&key, aad, b"").unwrap();
+            assert!(!secret.can_open(purpose, aad, &empty));
+        }
+    }
+
+    #[test]
+    fn unsubscribe_hmac_key_verifies_and_isolates_from_all_aead_purposes() {
+        let secret = EncryptionSecret::from_bytes(&[13; SHA256_OUTPUT_LEN]);
+        let wrong_secret = EncryptionSecret::from_bytes(&[14; SHA256_OUTPUT_LEN]);
+        let payload = b"ws-1\0member-1\0work_digest\x001\x001700000000";
+        let wrong_payload = b"ws-2\0member-1\0work_digest\x001\x001700000000";
+
+        let key = secret.hmac_key(HmacPurpose::NotificationUnsubscribeKey);
+        let wrong_key = wrong_secret.hmac_key(HmacPurpose::NotificationUnsubscribeKey);
+        let tag = hmac::sign(&key, payload);
+        assert!(hmac::verify(&key, payload, tag.as_ref()).is_ok());
+        assert!(hmac::verify(&key, wrong_payload, tag.as_ref()).is_err());
+        assert!(hmac::verify(&wrong_key, payload, tag.as_ref()).is_err());
+
+        // HMAC info string and derived 32-byte material must be disjoint from every AEAD purpose.
+        let mut hmac_raw = [0u8; SHA256_OUTPUT_LEN];
+        secret
+            .0
+            .expand(
+                &[HmacPurpose::NotificationUnsubscribeKey.info()],
+                hmac::HMAC_SHA256,
+            )
+            .unwrap()
+            .fill(&mut hmac_raw)
+            .unwrap();
+        for aead_purpose in Purpose::ALL {
+            assert_ne!(
+                HmacPurpose::NotificationUnsubscribeKey.info(),
+                aead_purpose.info(),
+                "HMAC and AEAD purposes must not share HKDF info strings"
+            );
+            let mut aead_raw = [0u8; SHA256_OUTPUT_LEN];
+            secret
+                .0
+                .expand(&[aead_purpose.info()], &AES_256_GCM)
+                .unwrap()
+                .fill(&mut aead_raw)
+                .unwrap();
+            assert_ne!(
+                hmac_raw, aead_raw,
+                "HMAC key bytes must never match AEAD key bytes for {aead_purpose:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn open_wipes_plaintext_buffer_on_return_and_panic_unwind() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let secret = EncryptionSecret::from_bytes(&[21; SHA256_OUTPUT_LEN]);
+        let key = secret.key(Purpose::NotificationSmtpPassword);
+        let aad = b"ws-1\0smtp";
+        let plaintext = b"smtp-plaintext-password-must-be-wiped";
+        let sealed = seal(&key, aad, plaintext).unwrap();
+
+        // Normal return wipes the decrypted plaintext buffer in place.
+        let mut normal_buf = Vec::new();
+        let len = open_with_buffer(&key, aad, &sealed, &mut normal_buf, |plain| {
+            assert_eq!(plain, plaintext);
+            Some(plain.len())
+        })
+        .unwrap();
+        assert_eq!(len, plaintext.len());
+        assert!(normal_buf.len() >= plaintext.len());
+        assert!(
+            normal_buf.iter().all(|&b| b == 0),
+            "open() must wipe the plaintext buffer before returning"
+        );
+
+        // Panic inside the caller's reader closure must still wipe the plaintext buffer on unwind.
+        let mut unwind_buf = Vec::new();
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            let _ = open_with_buffer::<()>(&key, aad, &sealed, &mut unwind_buf, |plain| {
+                assert_eq!(plain, plaintext);
+                panic!("simulated reader panic");
+            });
+        }));
+        assert!(res.is_err());
+        assert!(unwind_buf.len() >= plaintext.len());
+        assert!(
+            unwind_buf.iter().all(|&b| b == 0),
+            "open() must wipe the plaintext buffer even if the reader panics"
+        );
     }
 }

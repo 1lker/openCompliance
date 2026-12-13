@@ -1,4 +1,5 @@
 import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
+import { dayBefore } from "../audit-engagements/assurance";
 import { formatDate } from "../ui/format";
 
 export type HomeDescriptionInput = {
@@ -20,11 +21,28 @@ function formatMilestone(milestone: NextAuditMilestone): string {
     case "period_starts":
       return `${title} period starts ${date}`;
     case "period_ends":
-      return `${title} period ends ${date}`;
+      return `${title} period ends ${formatDate(dayBefore(milestone.date))}`;
     case "access_starts":
       return `${title} audit access starts ${date}`;
     case "access_ends":
       return `${title} audit access ends ${date}`;
+  }
+}
+
+/** The milestone's kind and date on their own, for the Next audit tile: "Period ends 31 Dec 2026". */
+export function milestoneDate(milestone: NextAuditMilestone): string {
+  const date = formatDate(milestone.date);
+  switch (milestone.kind) {
+    case "as_of":
+      return `As of ${date}`;
+    case "period_starts":
+      return `Period starts ${date}`;
+    case "period_ends":
+      return `Period ends ${formatDate(dayBefore(milestone.date))}`;
+    case "access_starts":
+      return `Audit access starts ${date}`;
+    case "access_ends":
+      return `Audit access ends ${date}`;
   }
 }
 

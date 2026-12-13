@@ -102,7 +102,6 @@ function OverviewSkeletonBody() {
           ))}
         </TileGrid>
       </VStack>
-      <Divider />
       <VStack gap={4}>
         <HStack gap={2} justify="between" vAlign="center">
           <Bar width="min(75%, 10.5rem)" height={6} />
@@ -165,7 +164,6 @@ export function ConnectionSkeletonBody() {
           </VStack>
         ))}
       </HStack>
-      <Divider />
       <VStack gap={4}>
         <Bar width="min(80%, 10rem)" height={6} />
         <SkeletonRows count={4} />
@@ -183,7 +181,6 @@ export function RecordSkeletonBody() {
         <Bar width="min(65%, 22rem)" height={7} />
         <Bar width="min(85%, 32rem)" height={4} />
       </VStack>
-      <Divider />
       <HStack gap={6} wrap="wrap">
         {[0, 1, 2, 3, 4].map((index) => (
           <VStack key={index} gap={1}>
@@ -192,7 +189,6 @@ export function RecordSkeletonBody() {
           </VStack>
         ))}
       </HStack>
-      <Divider />
       <SkeletonRows count={4} />
     </VStack>
   );
@@ -267,6 +263,51 @@ export function RegionSkeleton({
         <Bar key={index} height={10} />
       ))}
     </VStack>
+  );
+}
+
+/**
+ * Placeholder rows for a `DividerRows` list, or a table read as one, while it loads. The rows keep the list's own row
+ * padding and dividers and give each line of text its line box (`--spacing-5`; the two lines of an item sit `gap={1}`
+ * apart, as in `ItemLines`), so the region is as tall as the rows that replace it. `header` adds one single-line row
+ * for a table's column headings.
+ */
+export function DividerRowsSkeleton({
+  as = "ul",
+  kind = "records",
+  label,
+  rows,
+  lines = 2,
+  header = false,
+}: {
+  as?: "ul" | "ol";
+  kind?: "records" | "log";
+  label: string;
+  rows: number;
+  lines?: 1 | 2;
+  header?: boolean;
+}) {
+  return (
+    <>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
+      <VStack as={as} gap={0} aria-busy="true" aria-label={label} className="oc-divider-rows" data-rows-kind={kind}>
+        {header && (
+          <li className="oc-divider-row">
+            <VStack aria-hidden="true">
+              <Bar width="min(40%, 8.5rem)" height={5} />
+            </VStack>
+          </li>
+        )}
+        {Array.from({ length: rows }, (_, index) => (
+          <li key={index} className="oc-divider-row">
+            <VStack gap={1} aria-hidden="true">
+              <Bar width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} height={5} />
+              {lines === 2 && <Bar width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={5} />}
+            </VStack>
+          </li>
+        ))}
+      </VStack>
+    </>
   );
 }
 

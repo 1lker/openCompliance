@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
-import { sameAccess, sessionScopeKey } from "../shared/access";
+import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
@@ -8,6 +8,13 @@ import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
 import { viewPaths, viewSearchForLocation } from "../routes/paths";
+import { clearToasts } from "../ui/feedback";
+import {
+  clearDeferredFormAuthFailures,
+  deferFormAuthFailure,
+  updateDeferredFormAuthFailure,
+  type FormAuthDeferred,
+} from "../ui/overlay/formAuthGuard";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -46,7 +53,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "program-scope": new Set(["show"]),
   incidents: new Set(["q", "kind", "severity", "state", "mode", "before"]),
   activity: new Set(["q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "before"]),
-  "my-work": new Set(["scope", "kind", "urgency"]),
+  "my-work": new Set(["scope", "kind", "urgency", "pages"]),
   vendors: new Set(["list", "q", "status", "tier", "owner", "before"]),
   changes: new Set(["q", "from", "to", "state", "type", "category", "source", "after", "page"]),
   notifications: new Set(["status", "after"]),
@@ -135,6 +142,15 @@ export function useWorkspaceSession() {
   const minGateDataSeqRef = useRef(0);
   const pendingSessionDenialRef = useRef<PendingSessionDenial | undefined>(undefined);
   const refusalRef = useRef<ViewRefusal | undefined>(undefined);
+  const deferredRefusalRef = useRef<{
+    navRevision: number;
+    sessionKey: string;
+    revision: number;
+    inFlight: boolean;
+    deferred: FormAuthDeferred;
+  } | undefined>(undefined);
+  const roleRestrictedRef = useRef(false);
+  const recordSignOutRef = useRef<(previousAccess: WorkspaceAccess | undefined, restricted: boolean) => void>(() => undefined);
   const verifiedNavRevisionRef = useRef(verifiedNavRevision);
   verifiedNavRevisionRef.current = verifiedNavRevision;
   /** Session-view scopes already confirmed by `/api/session` for the current session key. */
@@ -292,6 +308,9 @@ export function useWorkspaceSession() {
   }, []);
 
   const resetScopeWatermarks = useCallback(() => {
+    clearToasts();
+    deferredRefusalRef.current = undefined;
+    clearDeferredFormAuthFailures();
     clearRefusal();
     sameScopeGateRef.current = false;
     verifiedSessionScopesRef.current.clear();
@@ -323,7 +342,18 @@ export function useWorkspaceSession() {
   }, []);
 
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
-  const signOutState = useWorkspaceSignOut(endSession, sessionKey);
+  const handleSignOut = useCallback(() => {
+    recordSignOutRef.current(accessRef.current, roleRestrictedRef.current);
+    discardScope({ kind: "sign_in" });
+  }, [discardScope]);
+  const signOutState = useWorkspaceSignOut(handleSignOut, sessionKey);
+  const toastSessionKeyRef = useRef(sessionKey);
+  useEffect(() => {
+    if (toastSessionKeyRef.current !== undefined && toastSessionKeyRef.current !== sessionKey) {
+      clearToasts();
+    }
+    toastSessionKeyRef.current = sessionKey;
+  }, [sessionKey]);
   useEffect(() => {
     if (refusalRef.current !== undefined && refusalRef.current.sessionKey !== sessionKey) clearRefusal();
   }, [clearRefusal, sessionKey]);
@@ -333,12 +363,13 @@ export function useWorkspaceSession() {
    * shows the one shared refusal, and the session is read again: a changed role or scope reads the workspace again
    * with what the member now holds, and an ended session goes to the sign-in.
    */
-  const refuseView = useCallback((confirmed: WorkspaceAccess) => {
+  const refuseView = useCallback((confirmed: WorkspaceAccess, options?: { skipSessionCheck?: boolean }) => {
     const next = { navRevision: navRevisionRef.current, sessionKey: JSON.stringify(sessionScopeKey(confirmed)) };
     const current = refusalRef.current;
     if (current?.navRevision === next.navRevision && current.sessionKey === next.sessionKey) return;
     refusalRef.current = next;
     setRefusal(next);
+    if (options?.skipSessionCheck) return;
     const revision = scopeRevision.current;
     void loadSession().then((session) => {
       if (revision !== scopeRevision.current || sameAccess(confirmed, session)) return;
@@ -358,12 +389,96 @@ export function useWorkspaceSession() {
   const onFailure = useCallback((error: unknown) => {
     const failure = accessFailure(error);
     if (failure.kind === "denied" && accessRef.current) {
-      refuseView(accessRef.current);
+      const confirmed = accessRef.current;
+      const startedNav = navRevisionRef.current;
+      const key = JSON.stringify(sessionScopeKey(confirmed));
+      const revision = scopeRevision.current;
+      const existing = deferredRefusalRef.current;
+      if (
+        existing
+        && existing.inFlight
+        && existing.revision === revision
+        && existing.navRevision === startedNav
+        && existing.sessionKey === key
+      ) {
+        if (deferFormAuthFailure(403, existing.deferred)) return;
+      }
+      let pendingAction: () => void = () => {
+        if (scopeRevision.current !== revision || navRevisionRef.current !== startedNav) return;
+        refuseView(confirmed, { skipSessionCheck: true });
+      };
+      let dismissed = false;
+      let cancelled = false;
+      const deferred: FormAuthDeferred = {
+        onDismiss: () => {
+          dismissed = true;
+          if (deferredRefusalRef.current?.deferred === deferred) {
+            deferredRefusalRef.current = undefined;
+          }
+          pendingAction();
+        },
+        onCancel: () => {
+          cancelled = true;
+          if (deferredRefusalRef.current?.deferred === deferred) {
+            deferredRefusalRef.current = undefined;
+          }
+        },
+      };
+      if (deferFormAuthFailure(403, deferred)) {
+        const entry = { navRevision: startedNav, sessionKey: key, revision, inFlight: true, deferred };
+        deferredRefusalRef.current = entry;
+        void loadSession().then((session) => {
+          entry.inFlight = false;
+          if (cancelled || revision !== scopeRevision.current || sameAccess(confirmed, session)) return;
+          const applySessionChange = () => {
+            if (scopeRevision.current !== revision) return;
+            clearArrival();
+            resetScopeWatermarks();
+            clearReviewScope();
+            setAccess(session);
+            setSessionResolved(true);
+            setState({ kind: "loading" });
+            setAttempt((value) => value + 1);
+          };
+          // Another member's session is applied at once: the drawer keeps input only while the same member recovers.
+          if (dismissed || !sameMember(confirmed, session)) applySessionChange();
+          else pendingAction = applySessionChange;
+        }, (sessionError: unknown) => {
+          entry.inFlight = false;
+          if (cancelled || revision !== scopeRevision.current) return;
+          if (sessionError instanceof ApiError && sessionError.status === 401) {
+            const applyExpiry = () => {
+              if (scopeRevision.current !== revision) return;
+              discardScope({ kind: "sign_in" });
+            };
+            if (dismissed) {
+              applyExpiry();
+            } else {
+              pendingAction = applyExpiry;
+              deferred.signInSince = authClock.current;
+              updateDeferredFormAuthFailure(401, deferred);
+            }
+          }
+        });
+        return;
+      }
+      refuseView(confirmed);
       return;
     }
     // A reviewer refused mid-use may have had their audit access end: the session answer says why.
     if (failure.kind === "sign_in" && accessRef.current?.role === "reviewer") void loadSession().catch(() => undefined);
-    if (failure.kind === "sign_in" || failure.kind === "denied") {
+    if (failure.kind === "sign_in") {
+      const revision = scopeRevision.current;
+      if (deferFormAuthFailure(401, {
+        onDismiss: () => {
+          if (scopeRevision.current === revision) discardScope({ kind: "sign_in" });
+        },
+        signInSince: authClock.current,
+      })) {
+        return;
+      }
+      discardScope(failure);
+    } else if (failure.kind === "denied") {
       discardScope(failure);
     } else {
       setSessionResolved(true);
@@ -371,7 +486,7 @@ export function useWorkspaceSession() {
         isReadyWorkspaceState(current) ? { ...current, stale: true } : failure,
       );
     }
-  }, [discardScope, refuseView]);
+  }, [clearArrival, clearReviewScope, discardScope, navRevisionRef, refuseView, resetScopeWatermarks]);
 
   const onAccessChange = useCallback((error?: ApiError) => {
     if (error) onFailure(error);
@@ -384,13 +499,14 @@ export function useWorkspaceSession() {
   const searchRef = useRef(search);
   searchRef.current = search;
 
-  const { signedIn, land: landAfterSignIn, consumeLanding } = useSignInLanding({
+  const { recordSignOut, signedIn, land: landAfterSignIn, consumeLanding } = useSignInLanding({
     access,
     searchRef,
     notFoundRef,
     onNavigateSearch,
     refresh,
   });
+  recordSignOutRef.current = recordSignOut;
   const dropInvalidEvidenceCursor = useCallback(
     () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
     [onNavigateSearch],
@@ -443,6 +559,7 @@ export function useWorkspaceSession() {
     latestSession200SeqRef,
     accessRef,
     verifiedNavRevisionRef,
+    landAfterSignIn,
     consumeLanding,
     onScopeVerified: recordVerifiedSessionScope,
     discardScope,
@@ -469,7 +586,18 @@ export function useWorkspaceSession() {
   }, [needsStartRedirect, startView, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
-  const { checks, nextCursor, requested, selected, selectedRetentionDueAt, openingId, unavailable } = selectWorkspaceChecks(
+  const {
+    checks,
+    nextCursor,
+    requested,
+    selected,
+    selectedRetentionDueAt,
+    selectedBlockers,
+    openingId,
+    unavailable,
+    detailFailed,
+    failedCheckId,
+  } = selectWorkspaceChecks(
     state,
     reviewedByCheckId,
     view,
@@ -497,6 +625,7 @@ export function useWorkspaceSession() {
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
   const roleRestricted = !notFound && (isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests, evidenceDocuments) || refused);
+  roleRestrictedRef.current = roleRestricted;
 
   return {
     search,
@@ -525,8 +654,11 @@ export function useWorkspaceSession() {
     requested,
     selected,
     selectedRetentionDueAt,
+    selectedBlockers,
     openingId,
     unavailable,
+    detailFailed,
+    failedCheckId,
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,

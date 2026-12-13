@@ -15,7 +15,7 @@ use super::answerable_request;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    control_register::revisions::require_control,
+    control_register::{retirement::require_not_retired, revisions::require_control},
     errors::{self, conflict, invalid, not_found},
     evidence_documents::{
         self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck, TITLE_LIMIT,
@@ -149,6 +149,7 @@ async fn scope(
         &input.member_id,
         &input.request_id,
     )?;
+    require_not_retired(&mut tx, &member, control_id).await?;
     if !request.awaiting_submission() {
         return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
     }

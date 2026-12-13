@@ -1,21 +1,23 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { parseInstant } from "../format";
 import { Actions } from "../layout/Actions";
+import { Notice } from "./Notice";
 
 export type PageFailureKind = "denied" | "refresh" | "load";
 
 export type PageFailureProps = {
   /**
-   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action).
+   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action). Being replaced by
+   *   `EmptyState variant="no-permission"`; the call sites that have not moved yet still use it.
    * - `"refresh"`: previous data remains visible below while reload failed (`status="warning"`, shows `loadedAt` + `Retry`).
    * - `"load"`: initial load failed and nothing is on screen (`status="error"`, shows `Retry`).
    */
   kind: PageFailureKind;
-  /** Short plain-language heading or banner title. */
+  /** Short plain-language heading or banner title (no trailing period; normalized by `PageFailure`). */
   title: string;
   /** Optional supporting copy; when omitted on `denied`, defaults to `Ask ${grantedBy} for access.` */
   description?: ReactNode;
@@ -30,15 +32,15 @@ export type PageFailureProps = {
   /** Optional custom end-content action (e.g. `Recheck access` button on `denied`). */
   action?: ReactNode;
   /**
-   * Optional visual heading level inside the banner (`2` for page-level failure/denied states that
-   * need an `<h2>`, `3` inside a region/drawer). When omitted, passes plain string `title` to
-   * `<Banner>` so compact refresh banners in `Page`'s `notice` slot stay at banner title size.
+   * Optional heading level of the notice's title in the page outline (`2` for page-level failure/denied states that
+   * need an `<h2>`, `3` inside a region/drawer). The title keeps the notice's own size either way. When omitted, the
+   * title is plain text, so compact refresh notices in `Page`'s `notice` slot carry no heading.
    */
   headingLevel?: 2 | 3;
   /** Optional semantic ARIA heading level when `headingLevel` is set inside a nested outline. */
   accessibilityLevel?: 2 | 3 | 4;
   /**
-   * Live-region announcement level mapped internally onto `<Banner role={...} />`.
+   * Live-region announcement level mapped internally onto the `Notice` it renders.
    * Named `announcement` (NOT `role`) so callers outside `src/ui/**` satisfy `eslint.config.js`
    * which restricts `role="alert"` strictly to `<Banner>`.
    * Defaults: `"alert"` for `"denied"` and `"load"`; `"status"` for `"refresh"`.
@@ -70,6 +72,19 @@ function normalizeLoadedAt(value: string | number | Date | undefined): string | 
 }
 
 /**
+ * PageFailure titles are short headings and omit a trailing period (matching the majority of call
+ * sites). Strip a single trailing period on single-sentence titles while leaving ellipses (`...`)
+ * and multi-sentence strings intact so callers never render a half-punctuated title.
+ */
+function normalizePageFailureTitle(title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed.endsWith(".") || trimmed.endsWith("..")) return trimmed;
+  const withoutTrailing = trimmed.slice(0, -1);
+  if (/[.!?]\s/.test(withoutTrailing)) return trimmed;
+  return withoutTrailing;
+}
+
+/**
  * Shared lasting-condition failure banner (DESIGN.md §4.5 & §5.1):
  * - `"denied"`: warning banner naming who grants access (replaces "unavailable" empty states).
  * - `"refresh"`: warning banner keeping visible data with its load time and `Retry`.
@@ -91,11 +106,17 @@ export function PageFailure({
 }: PageFailureProps) {
   const status = kind === "load" ? "error" : "warning";
   const role = announcement ?? (kind === "refresh" ? "status" : "alert");
-  const bannerTitle = headingLevel ? (
+  const normalizedTitle = normalizePageFailureTitle(title);
+  // The title keeps its place in the page outline (h2 for a page, h3 inside a region or drawer) and the notice's own
+  // title size and weight, so a failure reads as one sentence and not as a second page heading.
+  const outlineLevel = accessibilityLevel ?? headingLevel;
+  const bannerTitle = !headingLevel ? normalizedTitle : outlineLevel === 2 || outlineLevel === 3 ? (
+    <Text as={outlineLevel === 2 ? "h2" : "h3"} type="inherit" color="inherit">{normalizedTitle}</Text>
+  ) : (
     <Heading level={headingLevel} accessibilityLevel={accessibilityLevel}>
-      {title}
+      {normalizedTitle}
     </Heading>
-  ) : title;
+  );
 
   const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
   const loadedAtLine = loadedAtIso !== null ? (
@@ -137,13 +158,12 @@ export function PageFailure({
   );
 
   return (
-    <Banner
+    <Notice
       status={status}
-      role={role}
-      collapsible={false}
+      announcement={role}
       title={bannerTitle}
       description={bannerDescription}
-      endContent={endContent}
+      action={endContent}
     />
   );
 }

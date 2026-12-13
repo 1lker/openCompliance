@@ -17,7 +17,10 @@ import { NotSetUp } from "../NotSetUp";
 import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
 import { Region } from "../Region";
+import { EmptyState } from "../states/EmptyState";
+import { Notice } from "../states/Notice";
 import { PageFailure } from "../states/PageFailure";
+import { Pager } from "../states/Pager";
 import { PageSkeleton } from "../states/PageSkeleton";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
 import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText, type ConnectionHealthState } from "../status/ConnectorHealthText";
@@ -89,6 +92,7 @@ export default function Gallery() {
   const [date, setDate] = useState<DateInputProps["value"]>("2026-12-03");
   const [refreshRetries, setRefreshRetries] = useState(0);
   const [loadRetries, setLoadRetries] = useState(0);
+  const [pagerPage, setPagerPage] = useState(2);
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <main className="gallery">
@@ -249,6 +253,65 @@ export default function Gallery() {
               />
               <Text type="supporting" color="secondary">Load retry count: {loadRetries}</Text>
             </VStack>
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-empty-states" title="Empty states">
+          <Specimen id="empty-first-use" label="First use">
+            <EmptyState variant="first-use">Imports and their reports appear here.</EmptyState>
+          </Specimen>
+          <Specimen id="empty-first-use-hint" label="First use, two lines">
+            <EmptyState variant="first-use" hint="Each one keeps its report.">Imports appear here.</EmptyState>
+          </Specimen>
+          <Specimen id="empty-no-results" label="No results">
+            <EmptyState variant="no-results" />
+          </Specimen>
+          <Specimen id="empty-no-results-action" label="No results, with its one action">
+            <EmptyState variant="no-results" action={<Button label="Clear filters" variant="ghost" />}>No vendors match.</EmptyState>
+          </Specimen>
+          <Specimen id="empty-no-permission" label="No permission">
+            <EmptyState variant="no-permission" grantedBy="an operator of this workspace" />
+          </Specimen>
+          <Specimen id="empty-region" label="Inside a region">
+            <EmptyState variant="first-use" placement="region">No evidence yet.</EmptyState>
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-notices" title="Notices">
+          <Specimen id="notice-info" label="Info">
+            <Notice status="info" title="This control was retired on 3 Dec 2026." description="Its history stays." />
+          </Specimen>
+          <Specimen id="notice-warning" label="Warning, with its one action">
+            <Notice
+              status="warning"
+              title="Expected AWS account is not set."
+              description="Set a 12-digit account before importing a scan."
+              action={<Button label="Open settings" variant="secondary" />}
+            />
+          </Specimen>
+          <Specimen id="notice-error" label="Error, with Retry">
+            <Notice status="error" title="Could not save the change." action={<Button label="Retry" variant="secondary" />} />
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-pager" title="Pager">
+          <Specimen id="pager-total" label="With a total">
+            <Pager
+              label="Gallery pages"
+              page={pagerPage}
+              pageSize={25}
+              totalItems={143}
+              onChange={setPagerPage}
+            />
+          </Specimen>
+          <Specimen id="pager-first" label="First page (previous disabled)">
+            <Pager label="First page" page={1} pageSize={30} itemCount={30} hasMore onChange={() => undefined} />
+          </Specimen>
+          <Specimen id="pager-last" label="Last page (next disabled)">
+            <Pager label="Last page" page={6} pageSize={25} totalItems={143} onChange={() => undefined} />
+          </Specimen>
+          <Specimen id="pager-one-page" label="One page: nothing drawn">
+            <Pager label="One page" page={1} pageSize={25} totalItems={12} onChange={() => undefined} />
           </Specimen>
         </Group>
 

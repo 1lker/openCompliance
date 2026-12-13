@@ -1,13 +1,12 @@
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
-import { MemberPerson } from "../people/useMemberPeople";
-import { InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import type { ReactNode, Ref } from "react";
+import { useIsNarrow } from "../ui/breakpoints";
+import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref } from "./route";
-import { riskRatingCompact, riskRatingPair, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
+import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
 import type { Risk } from "./transport";
 
 function ownerFact(risk: Risk): string {
@@ -16,30 +15,21 @@ function ownerFact(risk: Risk): string {
   return status ? `${name} (${status})` : name;
 }
 
-/**
- * Below 640 px a register row stacks into three layers (DESIGN.md 4.3, DESIGN-GATE check 5):
- * title link straight to the full risk record page, one supporting line of separated facts, and status.
- */
-function NarrowRiskRow({ risk, isCurrent }: { risk: Risk; isCurrent: boolean }) {
-  const rating = riskRatingCompact(risk);
+/** The facts that sit under a risk's title: owner, likelihood and impact, treatment. */
+function riskMetaFacts(risk: Risk) {
   const treatment = riskTreatmentLabel(risk);
-  return (
-    <ItemLines
-      lead={(
-        <Link href={riskRecordHref(risk.id)} aria-current={isCurrent ? "true" : undefined}>
-          {risk.title}
-        </Link>
-      )}
-      supporting={<InlineFacts items={[ownerFact(risk), rating, treatment]} />}
-    >
-      <RiskStatusCell risk={risk} />
-    </ItemLines>
-  );
+  const activity = risk.treatment ? null : treatmentActivitySummary(risk);
+  return [
+    ownerFact(risk),
+    riskRatingCompact(risk) ?? "Not assessed",
+    activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
+  ];
 }
 
 /**
- * The Risk register as one row per risk (DESIGN.md 1.9, 4.3): title link, owner, likelihood and impact,
- * treatment, and status. Clicking a title opens the peek beside the list (or the full page below 640 px).
+ * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its one
+ * status in the title line's end slot, over one muted line of owner, likelihood and impact, and treatment. The
+ * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
  */
 export default function RiskRegisterTable({
   risks,
@@ -48,6 +38,10 @@ export default function RiskRegisterTable({
   pagination,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  plugins,
+  tableRef,
+  ariaBusy,
+  searchQuery,
 }: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
@@ -56,73 +50,54 @@ export default function RiskRegisterTable({
   pagination?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  plugins?: Record<string, TablePlugin<Risk>>;
+  tableRef?: Ref<HTMLTableElement>;
+  ariaBusy?: boolean;
+  searchQuery?: string;
 }) {
-  const narrowColumns: TableColumn<Risk>[] = [{
-    key: "risk",
+  const narrow = useIsNarrow();
+  const titleLink = (risk: Risk) => (narrow ? (
+    <Link href={riskRecordHref(risk.id, undefined, searchQuery)} aria-current={currentId === risk.id ? "true" : undefined}>
+      {risk.title}
+    </Link>
+  ) : (
+    <Link
+      href={riskPeekHref(risk.id, searchQuery)}
+      aria-current={currentId === risk.id ? "true" : undefined}
+      onClick={onOpenPeek ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpenPeek(risk.id);
+      } : undefined}
+    >
+      {risk.title}
+    </Link>
+  ));
+
+  const columns: TableColumn<Risk>[] = [{
+    key: "title",
     header: "Risk",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (risk) => <NarrowRiskRow risk={risk} isCurrent={currentId === risk.id} />,
+    renderCell: (risk) => (
+      <RowSummary
+        title={titleLink(risk)}
+        status={<RiskStatusCell risk={risk} isOneLine />}
+        meta={<InlineFacts items={riskMetaFacts(risk)} />}
+      />
+    ),
   }];
-
-  const columns: TableColumn<Risk>[] = [
-    {
-      key: "title",
-      header: "Risk",
-      width: proportional(3, { minWidth: 140 }),
-      renderCell: (risk) => (
-        <Link
-          href={riskPeekHref(risk.id)}
-          aria-current={currentId === risk.id ? "true" : undefined}
-          onClick={onOpenPeek ? (event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            onOpenPeek(risk.id);
-          } : undefined}
-        >
-          {risk.title}
-        </Link>
-      ),
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(2, { minWidth: 108 }),
-      renderCell: (risk) => <MemberPerson person={risk.owner} operator={risk.ownerActive} />,
-    },
-    {
-      key: "rating",
-      header: "Likelihood & impact",
-      width: proportional(2, { minWidth: 120 }),
-      renderCell: (risk) => {
-        const pair = riskRatingPair(risk);
-        return <Text color={pair ? "primary" : "secondary"}>{pair ?? "Not assessed"}</Text>;
-      },
-    },
-    {
-      key: "treatment",
-      header: "Treatment",
-      width: pixel(112),
-      renderCell: (risk) => {
-        const treatment = riskTreatmentLabel(risk);
-        return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
-      },
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(3, { minWidth: 168 }),
-      renderCell: (risk) => <RiskStatusCell risk={risk} />,
-    },
-  ];
 
   return (
     <RegisterTable
       kind="records"
+      tableRef={tableRef}
       aria-label="Recorded risks"
+      aria-busy={ariaBusy}
       data={risks}
       idKey="id"
       columns={columns}
-      narrowColumns={narrowColumns}
+      isOneColumnList
+      plugins={plugins}
       pagination={pagination}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={onRecentlySavedEnd}

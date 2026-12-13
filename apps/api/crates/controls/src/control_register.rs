@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    checks::CheckStatus,
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid_code},
     people::{PersonRef, person_json, person_sql},
@@ -30,8 +31,15 @@ pub const PAGE_SIZE: usize = 30;
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
+/// SQL predicate: framework pack `pack` is active in its workspace.
+pub(crate) const PACK_ACTIVE: &str =
+    "COALESCE((SELECT activation.active FROM framework_pack_activations activation
+    WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
+    ORDER BY activation.id DESC LIMIT 1),FALSE)";
+
 /// The columns of a control (`c`) at a revision (`snapshot`), with whether its owner may still
-/// own it, its live review state, and its evidence freshness on the current revision.
+/// own it, its live review state, and its evidence freshness, latest check, mapped frameworks and
+/// section counts on the current revision.
 fn control_fields(due_soon: &str) -> String {
     let review_state = date_state("review_schedule.due_on", due_soon);
     [
@@ -66,7 +74,14 @@ fn control_fields(due_soon: &str) -> String {
            CASE WHEN current_freshness.freshness IS NOT NULL
                 THEN jsonb_build_object('state', current_freshness.freshness, 'date', current_freshness.freshness_on)
                 ELSE NULL
-           END AS freshness, ",
+           END AS freshness,
+           control_health.health AS health,
+           current_latest_check.latest_check AS latest_check,
+           current_frameworks.frameworks AS frameworks,
+           current_frameworks.requirement_refs AS requirement_refs,
+           current_section_counts.section_counts AS section_counts, ",
+        retirement::retirement_sql!(),
+        " AS retirement, ",
         concat!(
             person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"),
             " AS owner, ",
@@ -82,8 +97,9 @@ fn control_fields(due_soon: &str) -> String {
     .concat()
 }
 
-/// SQL joins computing the current-revision review schedule and evidence freshness for `c` and
-/// `snapshot`. Older revisions skip freshness evaluation and return null.
+/// SQL joins computing the current-revision review schedule, evidence freshness, latest pinned
+/// check, mapped active frameworks and live section counts for `c` and `snapshot`. Older revisions
+/// skip current-state evaluation and return null/empty.
 fn control_derived_joins() -> String {
     let freshness = evidence_schedule::freshness_join(
         "c.workspace_id",
@@ -91,6 +107,16 @@ fn control_derived_joins() -> String {
         "snapshot.revision",
         "snapshot.definition",
     );
+    let health = health::health_join(
+        "c.workspace_id",
+        "c.id",
+        "snapshot.revision",
+        "snapshot.definition",
+        "c.retired_at",
+        "current_freshness.freshness",
+        "current_freshness.freshness_on",
+    );
+    let awaiting = evidence_requests::REQUEST_AWAITING_SUBMISSION;
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -110,7 +136,140 @@ fn control_derived_joins() -> String {
              FROM (SELECT TRUE) _only_current
              {freshness}
              WHERE rev_head.is_current
-         ) current_freshness ON TRUE"
+         ) current_freshness ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT current_health.health
+             FROM (SELECT TRUE) _only_current_health
+             {health}
+             WHERE rev_head.is_current
+         ) control_health ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT jsonb_build_object(
+                 'checkId', link.check_id,
+                 'checkTitle', link.check_title,
+                 'result', link.result,
+                 'checkedAt', link.checked_at
+             ) AS latest_check
+             FROM control_evidence_links link
+             WHERE rev_head.is_current
+               AND (link.workspace_id, link.control_id, link.control_revision)
+                   = (c.workspace_id, c.id, snapshot.revision)
+               AND NOT EXISTS (
+                   SELECT 1 FROM checks ch_t
+                   WHERE (ch_t.workspace_id, ch_t.id) = (link.workspace_id, link.check_id)
+                     AND ch_t.tombstoned_at IS NOT NULL
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM review_evidence_receipts r_t
+                   WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
+                       = (link.workspace_id, link.check_id, link.evidence_revision_digest)
+                     AND r_t.tombstoned_at IS NOT NULL
+               )
+             ORDER BY link.checked_at DESC, link.id DESC
+             LIMIT 1
+         ) current_latest_check ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT COALESCE((
+                 SELECT jsonb_agg(
+                     jsonb_build_object('id', mapped.id::text, 'name', mapped.name)
+                     ORDER BY mapped.name ASC, mapped.id ASC
+                 )
+                 FROM (
+                     SELECT DISTINCT pack.id, pack.name
+                     FROM framework_requirement_mappings mapping
+                     JOIN framework_pack_requirements requirement
+                       ON (requirement.workspace_id, requirement.id)
+                           = (mapping.workspace_id, mapping.requirement_id)
+                     JOIN framework_packs pack
+                       ON (pack.workspace_id, pack.id)
+                           = (requirement.workspace_id, requirement.pack_id)
+                     WHERE rev_head.is_current
+                       AND (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
+                       AND mapping.unmapped_at IS NULL
+                       AND {PACK_ACTIVE}
+                 ) mapped
+             ), '[]'::jsonb) AS frameworks,
+             COALESCE((
+                 SELECT jsonb_agg(
+                     requirement.identifier
+                     ORDER BY pack.name ASC, pack.id ASC, requirement.position ASC
+                 )
+                 FROM framework_requirement_mappings mapping
+                 JOIN framework_pack_requirements requirement
+                   ON (requirement.workspace_id, requirement.id)
+                       = (mapping.workspace_id, mapping.requirement_id)
+                 JOIN framework_packs pack
+                   ON (pack.workspace_id, pack.id)
+                       = (requirement.workspace_id, requirement.pack_id)
+                 WHERE rev_head.is_current
+                   AND (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
+                   AND mapping.unmapped_at IS NULL
+                   AND {PACK_ACTIVE}
+             ), '[]'::jsonb) AS requirement_refs
+         ) current_frameworks
+         LEFT JOIN LATERAL (
+             SELECT jsonb_build_object(
+                 'evidenceItems', (
+                     SELECT count(*)
+                     FROM control_evidence_items item
+                     JOIN LATERAL (
+                         SELECT rev.status
+                         FROM control_evidence_item_revisions rev
+                         WHERE (rev.workspace_id, rev.item_id) = (item.workspace_id, item.id)
+                         ORDER BY rev.revision DESC
+                         LIMIT 1
+                     ) latest_item ON TRUE
+                     WHERE (item.workspace_id, item.control_id) = (c.workspace_id, c.id)
+                       AND latest_item.status = 'active'
+                 ),
+                 'openEvidenceRequests', (
+                     SELECT count(*)
+                     FROM control_evidence_requests request
+                     WHERE (request.workspace_id, request.control_id) = (c.workspace_id, c.id)
+                       AND {awaiting}
+                 ),
+                 'frameworkRequirements', (
+                     SELECT count(*)
+                     FROM framework_requirement_mappings mapping
+                     JOIN framework_pack_requirements requirement
+                       ON (requirement.workspace_id, requirement.id)
+                           = (mapping.workspace_id, mapping.requirement_id)
+                     JOIN framework_packs pack
+                       ON (pack.workspace_id, pack.id)
+                           = (requirement.workspace_id, requirement.pack_id)
+                     WHERE (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
+                       AND mapping.unmapped_at IS NULL
+                       AND {PACK_ACTIVE}
+                 ),
+                 'policies', (
+                     SELECT count(*)
+                     FROM program_policy_control_links policy_link
+                     JOIN program_policies policy
+                       ON (policy.workspace_id, policy.id)
+                           = (policy_link.workspace_id, policy_link.policy_id)
+                     WHERE (policy_link.workspace_id, policy_link.control_id) = (c.workspace_id, c.id)
+                       AND policy_link.unlinked_at IS NULL
+                       AND policy.retired_at IS NULL
+                 ),
+                 'scopeEntries', (
+                     SELECT count(*)
+                     FROM control_scope_links scope_link
+                     WHERE (scope_link.workspace_id, scope_link.control_id, scope_link.control_revision)
+                           = (c.workspace_id, c.id, snapshot.revision)
+                 ),
+                 'reviews', (
+                     SELECT count(*)
+                     FROM program_control_reviews review
+                     WHERE (review.workspace_id, review.control_id) = (c.workspace_id, c.id)
+                 ),
+                 'activityEvents', (
+                     SELECT count(*)
+                     FROM access_events event
+                     WHERE (event.workspace_id, event.control_id) = (c.workspace_id, c.id)
+                 )
+             ) AS section_counts
+             WHERE rev_head.is_current
+         ) current_section_counts ON TRUE"
     )
 }
 
@@ -197,9 +356,22 @@ impl ReviewState {
     }
 }
 
-/// SQL: one row per control in the workspace (`$1`) with its current revision number and
-/// definition, falling back to the original definition before the first revision.
+/// SQL: one row per active (non-retired) control in the workspace (`$1`) with its current revision
+/// number and definition, falling back to the original definition before the first revision.
 pub fn current_control_definitions() -> String {
+    format!(
+        "SELECT c.id,COALESCE(latest.revision,1) AS revision,
+                COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         WHERE c.workspace_id=$1 AND c.retired_at IS NULL"
+    )
+}
+
+/// SQL: one row per control in the workspace (`$1`), including retired controls, with its current
+/// revision number and definition. Used for per-control ownership/reviewer lookups where retired
+/// records stay readable.
+pub(crate) fn current_control_definitions_including_retired() -> String {
     format!(
         "SELECT c.id,COALESCE(latest.revision,1) AS revision,
                 COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
@@ -272,6 +444,7 @@ pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
 pub mod framework_references;
+pub mod health;
 pub mod isms_objectives;
 pub mod iso27001_soa;
 pub mod manual_evidence;
@@ -281,6 +454,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod retirement;
 pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
@@ -395,7 +569,7 @@ impl ControlDefinition {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct CreateControl {
+struct ControlWriteInput {
     workspace_id: String,
     member_id: String,
     request_id: String,
@@ -403,7 +577,7 @@ pub struct CreateControl {
     definition: ControlDefinition,
 }
 
-impl CreateControl {
+impl ControlWriteInput {
     fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
@@ -416,6 +590,63 @@ impl CreateControl {
         }
         self.definition.normalize()
     }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateControl {
+    #[serde(flatten)]
+    input: ControlWriteInput,
+    /// Optional recurring review cadence in months for this control.
+    #[serde(default)]
+    review_interval_months: Option<i32>,
+}
+
+impl CreateControl {
+    fn validate(&mut self, member: &Member) -> Result<(), AppError> {
+        if self.review_interval_months.is_some_and(|months| months < 1) {
+            return Err(invalid());
+        }
+        self.input.validate(member)
+    }
+}
+
+/// An active framework pack mapped to a control or offered by the controls register filter.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlFramework {
+    pub id: String,
+    pub name: String,
+}
+
+/// The newest non-tombstoned check receipt pinned to a control's current revision.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlLatestCheck {
+    pub check_id: String,
+    pub check_title: String,
+    pub result: CheckStatus,
+    pub checked_at: DateTime<Utc>,
+}
+
+/// Live section counts for a control's current revision.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlSectionCounts {
+    /// Active evidence items defined for this control.
+    pub evidence_items: i64,
+    /// Open or returned evidence requests awaiting submission on this control.
+    pub open_evidence_requests: i64,
+    /// Active framework requirements mapped to this control.
+    pub framework_requirements: i64,
+    /// Current policies linked to this control.
+    pub policies: i64,
+    /// Scope entries linked to the current revision of this control.
+    pub scope_entries: i64,
+    /// Recorded control reviews for this control.
+    pub reviews: i64,
+    /// Activity events recorded for this control.
+    pub activity_events: i64,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -465,6 +696,30 @@ struct Control {
     /// older revision.
     #[sqlx(json(nullable))]
     freshness: Option<evidence_schedule::Freshness>,
+    /// Server-computed control health on the current revision combining freshness, linked check
+    /// outcomes, required evidence items, source connector status, and open review remediation;
+    /// null on an older revision.
+    #[sqlx(json(nullable))]
+    health: Option<health::ControlHealth>,
+    /// Retirement details once the control has been retired; null while active.
+    #[sqlx(json(nullable))]
+    retirement: Option<retirement::ControlRetirement>,
+    /// Newest non-tombstoned check receipt pinned to the current revision; null when none or on an
+    /// older revision.
+    #[sqlx(json(nullable))]
+    latest_check: Option<ControlLatestCheck>,
+    /// Active framework packs mapped to the current revision; empty on older revisions.
+    #[sqlx(json)]
+    #[schema(required = false)]
+    frameworks: Vec<ControlFramework>,
+    /// Identifiers of the active framework requirements mapped to the current revision, ordered by
+    /// framework then requirement position (`CC6.1`); empty on older revisions.
+    #[sqlx(json)]
+    #[schema(required = false)]
+    requirement_refs: Vec<String>,
+    /// Live section counts for the current revision; null on older revisions.
+    #[sqlx(json(nullable))]
+    section_counts: Option<ControlSectionCounts>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -485,10 +740,13 @@ pub struct ControlListQuery {
     q: Option<String>,
     applicability: Option<Applicability>,
     evidence_cadence: Option<evidence_schedule::CadenceFilter>,
+    freshness: Option<evidence_schedule::FreshnessState>,
+    framework: Option<String>,
     owner: Option<String>,
     review: Option<ReviewState>,
     sort: Option<ControlSort>,
     page: Option<String>,
+    include_retired: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -500,9 +758,13 @@ pub struct ControlPage {
     next_before: Option<String>,
     /// Whether another page follows under the active filters and sort.
     has_more: bool,
+    /// Total number of controls matching the active filters across all pages.
+    total_count: i64,
     /// Distinct owners of controls in this workspace, sorted by display name then ID, for the
     /// owner filter.
     owners: Vec<PersonRef>,
+    /// Active frameworks in this workspace, sorted by name then ID, for the framework filter.
+    frameworks: Vec<ControlFramework>,
 }
 
 #[utoipa::path(
@@ -512,14 +774,17 @@ pub struct ControlPage {
         ("q" = Option<String>, Query, description = "Text the control title, objective or scope contains, ignoring case; at most 160 characters"),
         ("applicability" = inline(Option<Applicability>), Query, description = "Only controls whose current definition has this applicability"),
         ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one"),
+        ("freshness" = inline(Option<evidence_schedule::FreshnessState>), Query, description = "Only controls whose evidence on the current revision is in this state, the one each control reports as freshness"),
+        ("framework" = Option<String>, Query, description = "Only controls mapped to a requirement in this active framework pack ID"),
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
         ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
-        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
+        ("includeRetired" = Option<bool>, Query, description = "Include retired controls; omitted or false returns active controls only")
     ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
-        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page", body = ApiError),
+        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -536,6 +801,7 @@ pub async fn list(
     let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let page = query.page.as_deref().map(positive_id).transpose()?;
+    let framework = query.framework.as_deref().map(positive_id).transpose()?;
     if before.is_some() && (page.is_some() || sort != ControlSort::Newest) {
         return Err(invalid());
     }
@@ -556,28 +822,77 @@ pub async fn list(
     if query.owner.as_deref().is_some_and(|owner| !valid_id(owner)) {
         return Err(invalid());
     }
+    let due_soon = due_soon_days(window);
+    let cadence_filter = query
+        .evidence_cadence
+        .map(evidence_schedule::CadenceFilter::as_str);
+    let review_filter = query.review.map(ReviewState::as_str);
+    let applicability_filter = query.applicability.map(Applicability::as_str);
+    let freshness_filter = query
+        .freshness
+        .map(evidence_schedule::FreshnessState::as_str);
     let cadence = evidence_schedule::cadence_of("current_def.definition");
+    let filter_from = format!(
+        "FROM program_controls c
+         LEFT JOIN LATERAL (
+             SELECT r.definition, r.revision FROM program_control_revisions r
+             WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+             ORDER BY r.revision DESC LIMIT 1
+         ) head ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) current_def
+         CROSS JOIN LATERAL (
+             SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
+         ) current_review"
+    );
+    let evidence_state_sql = |param: &str| {
+        if query.freshness.is_some() {
+            let freshness = evidence_schedule::freshness_join(
+                "c.workspace_id",
+                "c.id",
+                "COALESCE(head.revision, 1)",
+                "current_def.definition",
+            );
+            format!(
+                "{param}::text = (SELECT freshness.freshness FROM (SELECT TRUE) _only_filtered {freshness})"
+            )
+        } else {
+            format!("{param}::text IS NULL")
+        }
+    };
+    let framework_filter_sql = |param: &str| {
+        format!(
+            "({param}::bigint IS NULL OR EXISTS (
+                 SELECT 1
+                 FROM framework_requirement_mappings mapping
+                 JOIN framework_pack_requirements requirement
+                   ON (requirement.workspace_id, requirement.id)
+                       = (mapping.workspace_id, mapping.requirement_id)
+                 JOIN framework_packs pack
+                   ON (pack.workspace_id, pack.id)
+                       = (requirement.workspace_id, requirement.pack_id)
+                 WHERE (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
+                   AND mapping.unmapped_at IS NULL
+                   AND pack.id = {param}
+                   AND {PACK_ACTIVE}
+             ))"
+        )
+    };
     let review_state = date_state("current_review.due_on", "$7::int");
+    let evidence_state = evidence_state_sql("$11");
+    let framework_filter = framework_filter_sql("$12");
     let control_fields = control_fields("$7::int");
     let derived_joins = control_derived_joins();
     let inner_order = sort.inner_order_sql();
     let outer_order = sort.outer_order_sql();
+    let include_retired = query.include_retired.unwrap_or(false);
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{control_fields}
          FROM (
-             SELECT c.* FROM program_controls c
-             LEFT JOIN LATERAL (
-                 SELECT r.definition FROM program_control_revisions r
-                 WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
-                 ORDER BY r.revision DESC LIMIT 1
-             ) head ON TRUE
-             CROSS JOIN LATERAL (
-                 SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
-             ) current_def
-             CROSS JOIN LATERAL (
-                 SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
-             ) current_review
+             SELECT c.* {filter_from}
              WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
+               AND ($13::boolean OR c.retired_at IS NULL)
                AND ($4::text IS NULL OR {cadence} = $4)
                AND ($5::text IS NULL OR current_def.definition->>'ownerMemberId' = $5)
                AND ($6::text IS NULL OR (current_review.due_on IS NOT NULL AND {review_state} = $6))
@@ -586,6 +901,8 @@ pub async fn list(
                     OR strpos(lower(current_def.definition->>'title'), lower($9)) > 0
                     OR strpos(lower(current_def.definition->>'objective'), lower($9)) > 0
                     OR strpos(lower(current_def.definition->>'scope'), lower($9)) > 0)
+               AND {evidence_state}
+               AND {framework_filter}
              ORDER BY {inner_order}
              LIMIT $3 OFFSET $10
          ) c
@@ -602,17 +919,16 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .bind(
-        query
-            .evidence_cadence
-            .map(evidence_schedule::CadenceFilter::as_str),
-    )
+    .bind(cadence_filter)
     .bind(query.owner.as_deref())
-    .bind(query.review.map(ReviewState::as_str))
-    .bind(due_soon_days(window))
-    .bind(query.applicability.map(Applicability::as_str))
+    .bind(review_filter)
+    .bind(due_soon)
+    .bind(applicability_filter)
     .bind(search)
     .bind(offset)
+    .bind(freshness_filter)
+    .bind(framework)
+    .bind(include_retired)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -623,6 +939,37 @@ pub async fn list(
     let next_before = (has_more && sort == ControlSort::Newest)
         .then(|| controls.last().map(|control| control.id.clone()))
         .flatten();
+    let count_review_state = date_state("current_review.due_on", "$5::int");
+    let count_evidence_state = evidence_state_sql("$8");
+    let count_framework_filter = framework_filter_sql("$9");
+    let total_count: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) {filter_from}
+         WHERE c.workspace_id = $1
+           AND ($10::boolean OR c.retired_at IS NULL)
+           AND ($2::text IS NULL OR {cadence} = $2)
+           AND ($3::text IS NULL OR current_def.definition->>'ownerMemberId' = $3)
+           AND ($4::text IS NULL OR (current_review.due_on IS NOT NULL AND {count_review_state} = $4))
+           AND ($6::text IS NULL OR current_def.definition->>'applicability' = $6)
+           AND ($7::text IS NULL
+                OR strpos(lower(current_def.definition->>'title'), lower($7)) > 0
+                OR strpos(lower(current_def.definition->>'objective'), lower($7)) > 0
+                OR strpos(lower(current_def.definition->>'scope'), lower($7)) > 0)
+           AND {count_evidence_state}
+           AND {count_framework_filter}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(cadence_filter)
+    .bind(query.owner.as_deref())
+    .bind(review_filter)
+    .bind(due_soon)
+    .bind(applicability_filter)
+    .bind(search)
+    .bind(freshness_filter)
+    .bind(framework)
+    .bind(include_retired)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
         "SELECT person FROM (
              SELECT {owner} AS person
@@ -630,18 +977,32 @@ pub async fn list(
                  SELECT DISTINCT COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id
                  FROM program_controls c
                  {LATEST_CONTROL_REVISION}
-                 WHERE c.workspace_id = $1
+                 WHERE c.workspace_id = $1 AND ($2::boolean OR c.retired_at IS NULL)
              ) held
          ) named
          ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
         owner = person_json("$1", "held.owner_member_id"),
     ))
     .bind(&member.workspace_id)
+    .bind(include_retired)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|DbJson(person)| person)
+    .collect();
+    let frameworks = sqlx::query_as::<_, (String, String)>(&format!(
+        "SELECT pack.id::text, pack.name
+         FROM framework_packs pack
+         WHERE pack.workspace_id = $1 AND {PACK_ACTIVE}
+         ORDER BY pack.name ASC, pack.id ASC"
+    ))
+    .bind(&member.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(|(id, name)| ControlFramework { id, name })
     .collect();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlPage {
@@ -649,7 +1010,9 @@ pub async fn list(
         controls,
         next_before,
         has_more,
+        total_count,
         owners,
+        frameworks,
     }))
 }
 
@@ -675,9 +1038,22 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.validate(&member)?;
+    let Json(mut payload) = payload.map_err(|_| invalid())?;
+    payload.validate(&member)?;
+    if let Some(months) = payload.review_interval_months {
+        let max: i32 = sqlx::query_scalar("SELECT program_control_review_interval_max()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if months > max {
+            return Err(invalid_code(ErrorCode::ReviewIntervalTooLong));
+        }
+    }
+    let input = &payload.input;
     if let Some(control) = by_request(&mut tx, &member, &input.request_id, due_soon).await? {
+        if control.review_interval_months != payload.review_interval_months {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
         return finish_write(tx, member, control, &input.definition, StatusCode::OK).await;
     }
 
@@ -689,23 +1065,27 @@ pub async fn create(
         &CONTROL_OWNERS,
     )
     .await?;
-    let created = insert_control(&mut tx, &member, definition, &input.request_id, None).await?;
-    let control = by_request(&mut tx, &member, &input.request_id, due_soon)
-        .await?
-        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    let created = insert_control(
+        &mut tx,
+        &member,
+        definition,
+        &input.request_id,
+        payload.review_interval_months,
+    )
+    .await?;
     let status = if let Some(id) = created {
-        record_activity(
-            &mut tx,
-            &member,
-            id,
-            control.revision,
-            ControlActivity::Created,
-        )
-        .await?;
+        record_activity(&mut tx, &member, id, 1, ControlActivity::Created).await?;
         StatusCode::CREATED
     } else {
         StatusCode::OK
     };
+    let control = by_request(&mut tx, &member, &input.request_id, due_soon)
+        .await?
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    if status == StatusCode::OK && control.review_interval_months != payload.review_interval_months
+    {
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
     finish_write(tx, member, control, definition, status).await
 }
 
@@ -755,6 +1135,9 @@ async fn insert_control(
 pub(crate) enum ControlActivity {
     Created,
     Revised,
+    Retired,
+    ScopeUnlinked,
+    FrameworkRequirementUnmapped,
     EvidenceAttached,
     ManualEvidenceRecorded,
     EvidenceRequested,
@@ -786,6 +1169,9 @@ async fn record_activity_through(
     let kind = match activity {
         ControlActivity::Created => "control_created",
         ControlActivity::Revised => "control_revised",
+        ControlActivity::Retired => "control_retired",
+        ControlActivity::ScopeUnlinked => "control_scope_unlinked",
+        ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",

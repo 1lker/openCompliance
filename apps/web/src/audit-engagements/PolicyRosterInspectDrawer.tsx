@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -12,9 +11,9 @@ import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
+import { formatDate, formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, Facts, InlineFacts, InlineRow, ItemLines, MachineText, PageFailure, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, InlineRow, ItemLines, ListRow, MachineText, PageFailure, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -494,39 +493,36 @@ export default function PolicyRosterInspectDrawer({
 
             {followUps.length > 0 && (
               <Rows kind="log" aria-label="Roster follow-ups">
-                {followUps.map((item) => (
-                  <ListItem
-                    key={item.id}
-                    align="start"
-                    label={
-                      <LifecycleText
-                        kind="follow_up"
-                        state={item.resolved ? "resolved" : "open"}
-                      />
-                    }
-                    description={
-                      <TightStack>
+                {followUps.map((item) => {
+                  const replies = item.replyCount > 0
+                    ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
+                    : undefined;
+                  const metaTitle = [item.authorName, formatDateTime(item.recordedAt), replies].filter(Boolean).join(" · ");
+                  return (
+                    <ListRow
+                      key={item.id}
+                      title={(
+                        <LifecycleText
+                          kind="follow_up"
+                          state={item.resolved ? "resolved" : "open"}
+                        />
+                      )}
+                      meta={(
                         <InlineFacts
                           items={[
                             item.authorName ?? undefined,
                             <DateText value={item.recordedAt} withTime />,
-                            item.replyCount > 0
-                              ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
-                              : undefined,
+                            replies,
                           ]}
                         />
-                        {item.prompt && <WrittenText>{item.prompt}</WrittenText>}
-                      </TightStack>
-                    }
-                    endContent={
-                      <Button
-                        label={canRespond && !item.resolved ? "Respond" : "Open thread"}
-                        variant="ghost"
-                        onClick={() => onViewFollowUpThread(item.id)}
-                      />
-                    }
-                  />
-                ))}
+                      )}
+                      metaTitle={metaTitle}
+                      body={item.prompt ? <WrittenText>{item.prompt}</WrittenText> : undefined}
+                      onActivate={() => onViewFollowUpThread(item.id)}
+                      activateHint={canRespond && !item.resolved ? "Respond" : "Open thread"}
+                    />
+                  );
+                })}
               </Rows>
             )}
           </PeekBlock>

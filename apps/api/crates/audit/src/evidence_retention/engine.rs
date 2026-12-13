@@ -1655,7 +1655,11 @@ pub async fn delete_record_to_tombstone(
                          )
                          UPDATE remediation_tasks t
                          SET proof_check_id = l.proof_check_id,
-                             verified_at = l.proof_checked_at
+                             verified_at = l.proof_checked_at,
+                             fix_document_id = NULL,
+                             fix_document_version = NULL,
+                             fixed_by = NULL,
+                             fixed_at = NULL
                          FROM locked l
                          WHERE t.workspace_id = $1 AND t.id = l.id",
                     )
@@ -1954,6 +1958,15 @@ pub async fn delete_record_to_tombstone(
                          ON (e.workspace_id, e.id) = (s.workspace_id, s.engagement_id)
                        WHERE s.workspace_id = r.workspace_id
                          AND s.redaction_id = r.id
+                         AND e.completed_at IS NULL
+                         AND e.revoked_at IS NULL
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM audit_engagement_feedback f
+                       JOIN audit_engagements e
+                         ON (e.workspace_id, e.id) = (f.workspace_id, f.engagement_id)
+                       WHERE (f.workspace_id, f.attachment_document_id, f.attachment_document_version)
+                           = (r.workspace_id, r.document_id, r.document_version)
                          AND e.completed_at IS NULL
                          AND e.revoked_at IS NULL
                    )

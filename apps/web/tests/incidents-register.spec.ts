@@ -14,6 +14,7 @@ import type {
   IncidentSummary,
 } from "../src/incidents/types";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -409,7 +410,7 @@ test("separates exercises from real incident totals and persists mode and filter
   await expect(page.getByRole("link", { name: exerciseRecord.title })).toHaveCount(0);
 
   // Switch to Exercises mode and verify URL persistence across reload.
-  await page.getByRole("radio", { name: /Exercises/ }).click();
+  await page.getByRole("navigation", { name: "Incident lists" }).getByRole("link", { name: "Exercises", exact: true }).click();
   await expect(page).toHaveURL(/mode=exercises/);
   await expect(page.getByRole("link", { name: exerciseRecord.title })).toBeVisible();
   await expect(page.getByRole("link", { name: breachIncident.title })).toHaveCount(0);
@@ -436,19 +437,52 @@ test("separates exercises from real incident totals and persists mode and filter
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
 });
 
+test("names the breaches past the 72-hour deadline in the count line only while the list is unfiltered", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const filtered = new URL(route.request().url()).searchParams.has("severity");
+    return route.fulfill({ json: pagePayload(operator, filtered ? [securityIncident] : [breachIncident, securityIncident]) });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByText("2 incidents", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 past the 72-hour deadline")).toBeVisible();
+
+  await page.goto("/incidents?severity=high");
+  await expect(page.getByText("1 incident", { exact: true })).toBeVisible();
+  await expect(page.getByText("past the 72-hour deadline")).toHaveCount(0);
+});
+
+test("the narrow row says an owner who left the workspace left it", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({
+    json: pagePayload(operator, [{ ...securityIncident, owner: { ...omar, active: false }, ownerActive: false }]),
+  }));
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  await expect(page.getByText("Left the workspace")).toBeVisible();
+  await expect(page.getByText("No longer an operator")).toHaveCount(0);
+});
+
 test("pages server-side by cursor and keeps loaded rows under the error banner on Retry", async ({ page }) => {
   await mockSession(page, () => operator);
   let failSecondPage = true;
+  let secondPageMissing = false;
   let secondPageAttempts = 0;
+  let reads: Array<string | null> = [];
 
   await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     if (!before) {
       return route.fulfill({
         json: pagePayload(operator, [breachIncident], { total: 2, nextBefore: "cursor-page-2" }),
       });
     }
     secondPageAttempts += 1;
+    if (secondPageMissing) return route.fulfill({ status: 404, json: { error: "not_found" } });
     if (failSecondPage) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
@@ -463,16 +497,25 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   // Navigate to page 2 -> fails with 500 -> warning banner with Retry appears while page 1 row remains visible.
   await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
   await expect(page).toHaveURL(/before=cursor-page-2/);
-  const alert = page.getByRole("region", { name: "Recorded incidents" }).getByRole("alert");
+  const alert = page.getByRole("alert").filter({ hasText: /\S/ });
   await expect(alert).toBeVisible();
   await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
   expect(secondPageAttempts).toBe(1);
 
   // Retry succeeds and shows page 2 row.
   failSecondPage = false;
-  await page.getByRole("region", { name: "Recorded incidents" }).getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
   await expect(alert).toHaveCount(0);
+
+  // A later page out of the member's scope withdraws the register, and no page is read again.
+  secondPageMissing = true;
+  reads = [];
+  await page.goto("/incidents");
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
+  await expect(page.getByRole("heading", { name: "Incidents unavailable" })).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "cursor-page-2"]);
 });
 
 test("renders full incident record tabs, persists tab in URL, hides breach tab for security-only incidents, and handles 404 and legacy redirects", async ({ page }) => {
@@ -543,7 +586,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
 
   // Missing / cross-workspace incident renders not-found empty state with link back.
   await page.goto("/incidents/999");
-  await expect(page.getByRole("heading", { name: "Incident not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Incident not found", level: 2 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to incidents", exact: true })).toHaveAttribute("href", "/incidents");
 
   // Legacy ?view=incidents&incident=101&tab=breach link redirects cleanly to /incidents/101?tab=breach.
@@ -664,6 +707,11 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   ).toHaveCount(0);
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-9");
+  // Reopened incident keeps closing prose; redacted fields remain explicitly indicated for reviewers.
+  const closingRegion = detailsPanel.getByRole("region", { name: "Closing review and learning" });
+  await expect(closingRegion.getByRole("term").filter({ hasText: /^Corrective actions$/ })).toBeVisible();
+  await expect(closingRegion.getByRole("term").filter({ hasText: /^Root cause$/ })).toBeVisible();
+  await expect(closingRegion.getByRole("term").filter({ hasText: /^Lessons learned$/ })).toBeVisible();
 
   // Reviewer viewing redacted processor breach sees breach types while phasedUpdateRefs stay redacted.
   await page.goto("/incidents/104?tab=breach");
@@ -714,7 +762,7 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await expect(errorDrawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(errorDrawer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 
-  // Closing the failed drawer does not lock out opening side peek for another row; breach peek links to Breach assessment.
+  // Closing the failed drawer does not lock out opening side peek for another row; the breach peek shows its notification decision.
   await page.keyboard.press("Escape");
   await expect(errorDrawer).toHaveCount(0);
   await breachLink.click();
@@ -723,7 +771,7 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   const peekDialog = page.getByRole("dialog", { name: breachIncident.title });
   await expect(peekDialog).toBeVisible();
   await expect(peekDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/incidents/101");
-  await expect(peekDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveAttribute("href", "/incidents/101?tab=breach");
+  await expect(peekDialog.getByText("Notification decision", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peekDialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/incidents$/);
@@ -739,14 +787,14 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await page.keyboard.press("Escape");
   await expect(retryDrawer).toHaveCount(0);
 
-  // Desktop Peek J/K navigation hides Breach assessment link on security-only incidents.
+  // Desktop Peek J/K navigation hides the breach notification decision on security-only incidents.
   await breachLink.click();
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/peek=incident%3A102/);
   const secondDialog = page.getByRole("dialog", { name: securityIncident.title });
   await expect(secondDialog).toBeVisible();
-  await expect(secondDialog.getByRole("link", { name: "Breach assessment", exact: true })).toHaveCount(0);
+  await expect(secondDialog.getByText("Notification decision", { exact: true })).toHaveCount(0);
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/peek=incident%3A101/);
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toBeVisible();

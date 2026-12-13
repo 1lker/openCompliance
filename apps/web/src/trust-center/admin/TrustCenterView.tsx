@@ -6,22 +6,25 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { publicTrustCenterHref } from "../../routes/paths";
 import { useActionToast } from "../../ui/feedback";
+import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline } from "../../ui/Identifier";
 import { Facts, Page, PageFailure, ProseMeasure } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
-import { PageHeaderMenu } from "../../ui/PageHeader";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
-import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import type { PublishDocumentInput, TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
+import EditPublishedDocumentDialog, {
+  type EditPublishedDocumentInput,
+} from "./EditPublishedDocumentDialog";
 import EditTrustCenterSettingsDialog, {
   type EditTrustCenterSettingsInput,
 } from "./EditTrustCenterSettingsDialog";
 import PublishDocumentDrawer from "./PublishDocumentDrawer";
+import PublishNewerVersionDialog from "./PublishNewerVersionDialog";
 import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocumentPeek";
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { parseTrustCenterSearch, trustCenterSearch } from "./route";
@@ -29,16 +32,21 @@ import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
+export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
 
-type WithdrawSource = "table" | "peek";
+type ActionSource = "table" | "peek";
 
 type ConfirmTask =
-  | { kind: "withdraw"; document: TrustCenterDocument; source: WithdrawSource; error?: string }
+  | { kind: "withdraw"; document: TrustCenterDocument; source: ActionSource; error?: string }
   | { kind: "turn_off_subprocessors"; error?: string };
+
+type EditDocumentTask =
+  | { kind: "edit"; document: TrustCenterDocument; source: ActionSource }
+  | { kind: "newer_version"; document: TrustCenterDocument; source: ActionSource };
 
 type FocusTarget =
   | { kind: "publish" }
-  | { kind: "header-menu" }
+  | { kind: "edit-settings" }
   | { kind: "menu"; id: string }
   | { kind: "peek-menu"; id: string }
   | { kind: "peek-heading" }
@@ -74,10 +82,7 @@ function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {
 
 function focusElement(target: FocusTarget): HTMLElement | null {
   if (target.kind === "publish") return document.getElementById(PUBLISH_DOCUMENT_BUTTON_ID);
-  if (target.kind === "header-menu") {
-    const headerMenu = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
-    if (headerMenu) return headerMenu;
-  }
+  if (target.kind === "edit-settings") return document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
   if (target.kind === "peek-menu") {
     const dialog = openPeekDialog();
     if (dialog) {
@@ -126,15 +131,17 @@ export default function TrustCenterView({
   const [publishError, setPublishError] = useState("");
   const [editingSettings, setEditingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+  const [editDocTask, setEditDocTask] = useState<EditDocumentTask>();
+  const [editDocError, setEditDocError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
-  const headerMenuRef = useRef<HTMLElement | null>(null);
+  const editSettingsRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!focusTarget || publishing || editingSettings || task) return;
+    if (!focusTarget || publishing || editingSettings || editDocTask || task) return;
     focusElement(focusTarget)?.focus();
     setFocusTarget(undefined);
-  }, [focusTarget, publishing, editingSettings, task]);
+  }, [focusTarget, publishing, editingSettings, editDocTask, task]);
 
   function openPublish() {
     toast.clearFailures();
@@ -145,7 +152,7 @@ export default function TrustCenterView({
   function openSettings() {
     toast.clearFailures();
     setSettingsError("");
-    headerMenuRef.current = document.querySelector<HTMLElement>("button[data-trust-center-header-actions]");
+    editSettingsRef.current = document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
     setEditingSettings(true);
   }
 
@@ -174,7 +181,7 @@ export default function TrustCenterView({
     openPeek(result.id);
   }
 
-  async function handleWithdraw(doc: TrustCenterDocument, source: WithdrawSource) {
+  async function handleWithdraw(doc: TrustCenterDocument, source: ActionSource) {
     const nextFocus: FocusTarget = source === "peek" ? { kind: "peek-heading" } : { kind: "heading" };
     const result = await vm.withdraw(doc.id);
     if (isTrustCenterFailure(result)) {
@@ -191,6 +198,70 @@ export default function TrustCenterView({
     if (route.status === "all") markSaved(result.id);
     toast.done("Document withdrawn");
     setFocusTarget(nextFocus);
+  }
+
+  async function handleEditPublishedDocument(
+    doc: TrustCenterDocument,
+    source: ActionSource,
+    input: EditPublishedDocumentInput,
+  ) {
+    setEditDocError("");
+    const result = await vm.updateDocument({
+      id: doc.id,
+      publicTitle: input.publicTitle,
+      publicSummary: input.publicSummary,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.changed) {
+        setEditDocTask(undefined);
+        setEditDocError("");
+        if (result.message) toast.failed(result.message);
+        setFocusTarget(source === "peek" ? { kind: "peek-heading" } : { kind: "heading" });
+      } else if (result.message) {
+        setEditDocError(result.message);
+      } else {
+        setEditDocTask(undefined);
+      }
+      return;
+    }
+    setEditDocTask(undefined);
+    setEditDocError("");
+    markSaved(result.id);
+    toast.clearFailures();
+    toast.done("Published document updated");
+    setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
+  }
+
+  async function handlePublishNewerVersion(
+    doc: TrustCenterDocument,
+    source: ActionSource,
+    input: { version: number; confirmNonPublicDisclosure?: boolean },
+  ) {
+    setEditDocError("");
+    const result = await vm.updateDocument({
+      id: doc.id,
+      version: input.version,
+      confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.changed) {
+        setEditDocTask(undefined);
+        setEditDocError("");
+        if (result.message) toast.failed(result.message);
+        setFocusTarget(source === "peek" ? { kind: "peek-heading" } : { kind: "heading" });
+      } else if (result.message) {
+        setEditDocError(result.message);
+      } else {
+        setEditDocTask(undefined);
+      }
+      return;
+    }
+    setEditDocTask(undefined);
+    setEditDocError("");
+    markSaved(result.id);
+    toast.clearFailures();
+    toast.done("Document version updated");
+    setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
   }
 
   async function handleSaveSettings(input: EditTrustCenterSettingsInput) {
@@ -210,7 +281,7 @@ export default function TrustCenterView({
     setSettingsError("");
     toast.clearFailures();
     toast.done("Heading and summary saved");
-    setFocusTarget({ kind: "header-menu" });
+    setFocusTarget({ kind: "edit-settings" });
   }
 
   async function handleTurnOnSubprocessors() {
@@ -274,7 +345,6 @@ export default function TrustCenterView({
     ? publicUrl
     : new URL(publicUrl, window.location.origin).href;
   const publicSummary = overview.settings.summary?.trim() || null;
-  const hasVisibleSubprocessors = overview.settings.subprocessorsEnabled && overview.subprocessors.length > 0;
   const filteredDocuments = route.status === "all"
     ? overview.documents
     : overview.documents.filter((doc) => doc.status === route.status);
@@ -301,25 +371,6 @@ export default function TrustCenterView({
           onClick={openPublish}
         />
       ) : undefined}
-      secondaryActions={(
-        <PageHeaderMenu
-          data-trust-center-header-actions="true"
-          label="More Trust Center actions"
-          items={[
-            {
-              label: "Edit heading and summary",
-              isDisabled: vm.isUpdatingSettings,
-              onClick: openSettings,
-            },
-            {
-              label: "Open public page",
-              href: publicUrl,
-              target: "_blank",
-              rel: "noopener noreferrer",
-            },
-          ]}
-        />
-      )}
       notice={vm.status === "error" ? (
         <PageFailure
           kind="refresh"
@@ -339,21 +390,10 @@ export default function TrustCenterView({
               announce="Copied public Trust Center link"
               onCopyFailed={() => toast.failed("Could not copy the public link.")}
             >
-              <Link href={publicUrl} target="_blank" rel="noopener noreferrer" hasUnderline>{publicUrl}</Link>
+              <Link href={publicUrl} target="_blank" rel="noopener noreferrer">
+                <BreakAtSeparators value={fullPublicUrl} />
+              </Link>
             </CopyInline>
-          </MetadataListItem>
-          <MetadataListItem label="Published documents">
-            <Text hasTabularNumbers>{overview.publishedCount}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Subprocessor list">
-            <LifecycleText
-              kind="trust_center_subprocessors"
-              state={hasVisibleSubprocessors ? "shown" : "hidden"}
-              detail={overview.settings.subprocessorsEnabled && overview.subprocessors.length === 0 ? "Turned on" : undefined}
-            />
-          </MetadataListItem>
-          <MetadataListItem label="Active subprocessors">
-            <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
           </MetadataListItem>
         </Facts>
       )}
@@ -364,6 +404,7 @@ export default function TrustCenterView({
             isOpen={publishing}
             busy={vm.isPublishing}
             error={publishError}
+            onAccessChange={onAccessChange}
             onClose={() => {
               setPublishing(false);
               setPublishError("");
@@ -377,16 +418,72 @@ export default function TrustCenterView({
             documentId={publishing ? null : route.documentId}
             document={publishing ? undefined : openedDocument}
             notFound={!publishing && peekNotFound}
-            isBusy={vm.isWithdrawing}
+            isBusy={vm.isWithdrawing || vm.isUpdatingDocument}
             hasNavigation={Boolean(previousDocument || nextDocument)}
             onPrevious={previousDocument ? () => openPeek(previousDocument.id, true) : undefined}
             onNext={nextDocument ? () => openPeek(nextDocument.id, true) : undefined}
             onClose={closePeek}
+            onRequestEdit={(doc) => {
+              toast.clearFailures();
+              setEditDocError("");
+              setEditDocTask({ kind: "edit", document: doc, source: "peek" });
+            }}
+            onRequestNewerVersion={(doc) => {
+              toast.clearFailures();
+              setEditDocError("");
+              setEditDocTask({ kind: "newer_version", document: doc, source: "peek" });
+            }}
             onRequestWithdraw={(doc) => {
               toast.clearFailures();
               setTask({ kind: "withdraw", document: doc, source: "peek" });
             }}
           />
+
+          <OverlayPresence value={editDocTask?.kind === "edit" ? editDocTask : null}>
+            {(activeTask) => (
+              <EditPublishedDocumentDialog
+                document={activeTask.document}
+                busy={vm.isUpdatingDocument}
+                error={editDocError}
+                onClose={() => {
+                  if (!vm.isUpdatingDocument) {
+                    setEditDocTask(undefined);
+                    setEditDocError("");
+                    setFocusTarget(
+                      activeTask.source === "peek"
+                        ? { kind: "peek-menu", id: activeTask.document.id }
+                        : { kind: "menu", id: activeTask.document.id },
+                    );
+                  }
+                }}
+                onSubmit={(input) => void handleEditPublishedDocument(activeTask.document, activeTask.source, input)}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={editDocTask?.kind === "newer_version" ? editDocTask : null}>
+            {(activeTask) => (
+              <PublishNewerVersionDialog
+                access={access}
+                document={activeTask.document}
+                busy={vm.isUpdatingDocument}
+                error={editDocError}
+                onAccessChange={onAccessChange}
+                onClose={() => {
+                  if (!vm.isUpdatingDocument) {
+                    setEditDocTask(undefined);
+                    setEditDocError("");
+                    setFocusTarget(
+                      activeTask.source === "peek"
+                        ? { kind: "peek-menu", id: activeTask.document.id }
+                        : { kind: "menu", id: activeTask.document.id },
+                    );
+                  }
+                }}
+                onSubmit={(input) => void handlePublishNewerVersion(activeTask.document, activeTask.source, input)}
+              />
+            )}
+          </OverlayPresence>
 
           <OverlayPresence value={editingSettings ? overview.settings : null}>
             {(activeSettings) => (
@@ -394,12 +491,12 @@ export default function TrustCenterView({
                 settings={activeSettings}
                 busy={vm.isUpdatingSettings}
                 error={settingsError}
-                returnFocusFallbackRef={headerMenuRef}
+                returnFocusFallbackRef={editSettingsRef}
                 onClose={() => {
                   if (!vm.isUpdatingSettings) {
                     setEditingSettings(false);
                     setSettingsError("");
-                    setFocusTarget({ kind: "header-menu" });
+                    setFocusTarget({ kind: "edit-settings" });
                   }
                 }}
                 onSubmit={(input) => void handleSaveSettings(input)}
@@ -440,8 +537,11 @@ export default function TrustCenterView({
                 }}
                 title="Turn off public subprocessor list?"
                 error={activeTask.error}
-                description="Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged."
+                description={overview.subprocessors.length > 0
+                  ? "Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged."
+                  : "No subprocessors are currently shown on the public Trust Center. Turning this off stops future in-use subprocessors from appearing until you turn it back on."}
                 actionLabel={activeTask.error ? "Retry" : "Turn off"}
+                actionVariant={overview.subprocessors.length > 0 ? "destructive" : "primary"}
                 isBusy={vm.isUpdatingSettings}
                 onConfirm={() => void handleTurnOffSubprocessors()}
               />
@@ -454,13 +554,22 @@ export default function TrustCenterView({
         access={access}
         documentStorageAvailable={overview.documentStorageAvailable}
         documents={overview.documents}
-        withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
         recentlySavedRowId={recentlySavedRowId}
         onRecentlySavedEnd={clearSaved}
         onFilterChange={setStatusFilter}
         onOpenPeek={(documentId) => openPeek(documentId)}
+        onRequestEdit={(doc) => {
+          toast.clearFailures();
+          setEditDocError("");
+          setEditDocTask({ kind: "edit", document: doc, source: "table" });
+        }}
+        onRequestNewerVersion={(doc) => {
+          toast.clearFailures();
+          setEditDocError("");
+          setEditDocTask({ kind: "newer_version", document: doc, source: "table" });
+        }}
         onRequestWithdraw={(doc) => {
           toast.clearFailures();
           setTask({ kind: "withdraw", document: doc, source: "table" });
@@ -478,7 +587,18 @@ export default function TrustCenterView({
         }}
       />
 
-      <Region title="Public heading and summary">
+      <Region
+        title="Public heading and summary"
+        actions={(
+          <Button
+            id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
+            label="Edit"
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings}
+            onClick={openSettings}
+          />
+        )}
+      >
         <Facts placement="page">
           <MetadataListItem label="Heading">
             <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>

@@ -172,11 +172,10 @@ export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
 };
 
 export const EVIDENCE_CLASS_DESCRIPTIONS: Record<EvidenceRetentionClass, string> = {
-  connector_receipts: "Automated check observations, connector records, GitHub captures and review receipts.",
-  uploaded_documents: "Uploaded evidence document versions and stored file bytes.",
-  people_records:
-    "Deactivated workspace member profiles, Google Workspace admin accounts, HR rosters and code-host identities (Azure DevOps, Bitbucket and GitLab).",
-  activity_log: "Recorded workspace activity events.",
+  connector_receipts: "Automated check results, connector records, and review receipts.",
+  uploaded_documents: "Uploaded evidence documents and file versions.",
+  people_records: "Deactivated member profiles, directory accounts, HR rosters, and code-host identities.",
+  activity_log: "Workspace activity events.",
 };
 
 export const BLOCKER_KIND_LABELS: Record<string, string> = {
@@ -191,7 +190,7 @@ export const BLOCKER_KIND_LABELS: Record<string, string> = {
 export const DELETION_TRIGGER_LABELS: Record<DeletionTrigger, string> = {
   schedule: "Scheduled job",
   manual: "Manual run",
-  dsr_erasure: "DSR erasure",
+  dsr_erasure: "Erasure request",
 };
 
 export const LEGAL_HOLD_STATUS_OPTIONS: ReadonlyArray<{ value: LegalHoldStatusFilter; label: string }> = [
@@ -218,6 +217,9 @@ export function evidenceClassLabel(value: string): string {
 export function blockerKindLabel(kind: string): string {
   return Object.hasOwn(BLOCKER_KIND_LABELS, kind) ? BLOCKER_KIND_LABELS[kind]! : kind;
 }
+
+/** What a record or class with no retention period shows: it is kept until someone deletes it. */
+export const KEPT_INDEFINITELY = "Kept indefinitely";
 
 export function formatRetentionDays(days: number): string {
   return days === 1 ? "1 day" : `${days.toLocaleString()} days`;

@@ -8,6 +8,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import type { RecordNoun } from "./ownerBatch";
 import {
   ControlApiError,
   ControlScopeError,
@@ -17,39 +18,63 @@ import {
 
 type OwnerField = "owner";
 
-function failureMessage(failure: unknown): string {
+function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
   if (failure instanceof ControlApiError) {
     if (failure.status === 404) {
-      return "The selected owner or one of the controls is no longer available. Reload and try again.";
+      return `The selected owner or one of the ${many} is no longer available. Reload and try again.`;
     }
     if (failure.status === 409 && failure.code === "request_id_reused") {
       return "This request ID was already used for another reassignment. Close and try again.";
     }
     if (failure.status === 409 && failure.code === "revision_limit_reached") {
-      return "One of the selected controls has reached its revision limit.";
+      return `One of the selected ${many} has reached its revision limit.`;
     }
     if (failure.status === 400) {
-      return "Select up to 30 controls and an active owner.";
+      return `Select up to 30 ${many} and an active owner.`;
     }
   }
-  return "Could not reassign control owners. Nothing was changed; try again.";
+  return `Could not reassign ${one} owners. Nothing was changed; try again.`;
 }
 
-export type BulkReassignOwnerDialogProps = {
+export type BulkReassignOwnerDialogProps<Outcome> = {
   isOpen: boolean;
   access: WorkspaceAccess;
   selectedIds: readonly string[];
   onClose: () => void;
-  onSuccess: (outcome: BulkControlOwnerOutcome) => void;
+  onSuccess: (outcome: Outcome) => void;
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+};
+
+/** What differs between the registers that reassign owners in a batch. */
+export type OwnerBatchRegister<Outcome> = {
+  noun: RecordNoun;
+  /** Prefix of the request ID that makes a retried batch replay the first attempt's outcome. */
+  requestPrefix: string;
+  /** The dialog's explanation of what the batch changes, for this many selected records. */
+  describe: (count: number) => string;
+  reassign: (access: WorkspaceAccess, ids: readonly string[], ownerMemberId: string, requestId: string, signal: AbortSignal) => Promise<Outcome>;
+};
+
+const controlOwnerBatch: OwnerBatchRegister<BulkControlOwnerOutcome> = {
+  noun: { one: "control", many: "controls" },
+  requestPrefix: "ctrl-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected control."
+    : `Choose a new owner for ${count} selected controls.`,
+  reassign: reassignControlOwners,
 };
 
 /**
  * Reassigns the owner of one to 30 selected controls in one atomic batch.
  * Each changed control records a new revision; controls already owned by the chosen member stay unchanged.
  */
-export default function BulkReassignOwnerDialog({
+export default function BulkReassignOwnerDialog(props: BulkReassignOwnerDialogProps<BulkControlOwnerOutcome>) {
+  return <OwnerBatchDialog {...props} register={controlOwnerBatch} />;
+}
+
+/** Reassigns the owner of one to 30 selected records of one register in one atomic batch, replaying the outcome on retry. */
+export function OwnerBatchDialog<Outcome>({
   isOpen,
   access,
   selectedIds,
@@ -57,7 +82,9 @@ export default function BulkReassignOwnerDialog({
   onSuccess,
   onAccessChange,
   returnFocusFallbackRef,
-}: BulkReassignOwnerDialogProps) {
+  register,
+}: BulkReassignOwnerDialogProps<Outcome> & { register: OwnerBatchRegister<Outcome> }) {
+  const { noun } = register;
   const [ownerMemberId, setOwnerMemberId] = useState("");
   const [problem, setProblem] = useState<FieldProblem<OwnerField> | null>(null);
   const [error, setError] = useState("");
@@ -114,11 +141,11 @@ export default function BulkReassignOwnerDialog({
     pending.current = true;
     setBusy(true);
     try {
-      const result = await reassignControlOwners(
+      const result = await register.reassign(
         access,
         selectedIds,
         ownerMemberId,
-        getRequestId("ctrl-owner"),
+        getRequestId(register.requestPrefix),
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
@@ -134,7 +161,7 @@ export default function BulkReassignOwnerDialog({
         onAccessChange();
         return;
       }
-      setError(failureMessage(failure));
+      setError(failureMessage(failure, noun));
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -145,24 +172,24 @@ export default function BulkReassignOwnerDialog({
   }
 
   const count = selectedIds.length;
-  const description = count === 1
-    ? "Choose a new owner for 1 selected control. A new revision will be recorded; if this member already owns it, it will be left unchanged."
-    : `Choose a new owner for ${count} selected controls. Each updated control gets a new revision; controls already owned by this member are left unchanged.`;
+
+  const ownerPicked = isValidMemberId(ownerMemberId);
 
   return (
     <FormDialog
       isOpen={isOpen}
-      title="Reassign control owner"
+      title={`Reassign ${noun.one} owner`}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={count === 1 ? "Reassign 1 control" : `Reassign ${count} controls`}
+      submitLabel={count === 1 ? `Reassign 1 ${noun.one}` : `Reassign ${count} ${noun.many}`}
       isSubmitting={busy}
-      isSubmitDisabled={count === 0}
+      isSubmitDisabled={count === 0 || !ownerPicked}
+      disabledReason={count > 0 && !ownerPicked ? "Choose a new owner." : undefined}
       error={error || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">{description}</Text>
+      <Text color="secondary">{register.describe(count)}</Text>
       <PersonPicker
         access={access}
         role="operator"

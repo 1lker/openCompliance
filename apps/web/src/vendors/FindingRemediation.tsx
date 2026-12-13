@@ -14,7 +14,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
 import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, IndentedRow, InlineRow, RowWithAction, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -31,6 +31,8 @@ const VENDOR_COPY: DecisionCopy = {
   openTitle: "Open item",
   subtitle: "The owner resolves the vendor finding by the due date.",
   severityDescription: "Sets the default due date, counted from the review date.",
+  dueDescription: "Today or later. Fixed once this item is recorded.",
+  itemNoun: "item",
   closeSubtitle: "Record why this vendor finding can close.",
 };
 
@@ -65,9 +67,17 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
     ? riskRecordHref(finding.riskId)
     : undefined;
   return (
-    <DecisionRemediation label={finding.title} sourceKind="vendor_finding" sourceId={finding.id}
-      item={finding.remediation} copy={VENDOR_COPY} access={access} linked={linked} onSaved={onSaved}
-      onAccessChange={onAccessChange}>
+    <DecisionRemediation
+      label={finding.title}
+      sourceKind="vendor_finding"
+      sourceId={finding.id}
+      item={finding.remediation}
+      copy={{ ...VENDOR_COPY, subtitle: finding.title }}
+      access={access}
+      linked={linked}
+      onSaved={onSaved}
+      onAccessChange={onAccessChange}
+    >
       <Text>
         {finding.title}
         {finding.riskTitle && (
@@ -225,17 +235,23 @@ export function DecisionRemediation({
       )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
     </TightStack>
-  ) : manages ? (
-    <Actions>
-      <Button label="Open item" variant="secondary" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
-    </Actions>
+  ) : null;
+
+  const openAction = !item && manages ? (
+    <Button label="Open item" variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
   ) : null;
 
   return (
     <>
       <ContentStack role="group" aria-label={label}>
-        {children}
-        {itemBlock && (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock)}
+        {openAction && children ? (
+          <RowWithAction summary={children} action={openAction} />
+        ) : (
+          <>
+            {children}
+            {itemBlock ? (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock) : openAction && <Actions>{openAction}</Actions>}
+          </>
+        )}
       </ContentStack>
       <OverlayPresence value={manages && drawer === "assign" && (!item || open) ? { task: open ? item : null } : null}>
         {(active) => (
@@ -296,8 +312,7 @@ function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onC
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
       disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}>
-      <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
-        description="Kept with the item and shown with it." />
+      <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy} />
     </FormDialog>
   );
 }

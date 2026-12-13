@@ -24,6 +24,7 @@ use crate::{
             EvidenceDates, ManualEvidence, evidence_fields, require_dated_by_upload,
         },
         record_activity, record_activity_through,
+        retirement::require_not_retired,
         revisions::require_control,
     },
     errors::{self, conflict, invalid, not_found},
@@ -89,6 +90,7 @@ pub async fn submit(
             Json(EvidenceRequestResponse::seen_by(member, request)),
         ));
     }
+    require_not_retired(&mut tx, &member, control_id).await?;
     if !request.awaiting_submission() {
         return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
     }
@@ -178,7 +180,7 @@ pub async fn submit(
                 manual_evidence_id: None,
                 title,
                 document_reference: files::document_reference(document_id, version),
-                document_digest: format!("sha256:{content_digest}"),
+                document_digest: Some(format!("sha256:{content_digest}")),
                 evidence_on,
                 dates,
                 document: Some((document_id, version, content_digest)),
@@ -377,7 +379,7 @@ struct Proposal {
     manual_evidence_id: Option<i64>,
     title: String,
     document_reference: String,
-    document_digest: String,
+    document_digest: Option<String>,
     evidence_on: NaiveDate,
     dates: EvidenceDates,
     document: Option<(i64, i32, String)>,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type {
@@ -10,9 +10,11 @@ import type {
 } from "../src/data-subject-requests/types";
 import type { DocumentVersion, EvidenceDocument, RedactionRecord } from "../src/evidence-documents/transport";
 import type { components } from "../src/generated/schema";
+import { EVIDENCE_CLASS_DESCRIPTIONS } from "../src/evidence-retention/types";
 import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { mockActivityRecords } from "./support/activityMocks";
+import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
@@ -145,6 +147,23 @@ function unsetRules(): RetentionRuleSummary[] {
     updatedBy: null,
     updatedAt: null,
   }));
+}
+
+/** A retention tab by its label; a count after the label is part of the tab's name. */
+function retentionTab(page: Page, label: string) {
+  return page.getByRole("tab", { name: new RegExp(`^${label}(?:\\s*[\\d,]+)?$`) });
+}
+
+/** Every fact lies inside the row's right edge, so nothing is cut off at a narrow width. */
+async function expectFactsWithinRow(row: Locator, facts: Locator[]) {
+  for (const fact of facts) await expect(fact).toBeVisible();
+  const rowBox = await row.boundingBox();
+  expect(rowBox).not.toBeNull();
+  for (const fact of facts) {
+    const box = await fact.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
+  }
 }
 
 async function routeBaseSession(page: Page, access: WorkspaceAccess) {
@@ -355,18 +374,17 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
 
   await page.goto("/evidence-retention");
 
-  const rulesTable = page.getByRole("table", { name: "Retention rules by evidence class" });
-  await expect(rulesTable).toBeVisible();
+  const rulesList = page.getByRole("list", { name: "Retention rules by evidence class" });
+  await expect(rulesList).toBeVisible();
   for (const label of ["Connector receipts", "Uploaded documents", "People records", "Activity log"]) {
-    const row = rulesTable.getByRole("row").filter({ hasText: label });
-    await expect(row).toContainText("Not set");
+    const row = rulesList.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toContainText("Kept indefinitely");
   }
-  await expect(page.getByText("0 of 4")).toBeVisible();
 
   await page.getByRole("button", { name: "Configure Connector receipts" }).click();
   const configDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
   await expect(configDrawer).toBeVisible();
-  await configDrawer.getByRole("checkbox", { name: "No retention rule (keep indefinitely)" }).uncheck();
+  await configDrawer.getByRole("radio", { name: "Delete after a set number of days" }).click();
   await configDrawer.getByLabel("Retention period (days)").fill("30");
   await configDrawer.getByLabel("Reason").fill("GDPR storage limitation for connector receipts");
   await configDrawer.getByRole("button", { name: "Save retention rule" }).click();
@@ -383,10 +401,10 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
       },
     },
   ]);
-  await expect(rulesTable.getByRole("row").filter({ hasText: "Connector receipts" })).toContainText("30 days");
-  await expect(page.getByText("1 of 4")).toBeVisible();
+  await expect(rulesList.getByRole("listitem").filter({ hasText: "Connector receipts" })).toContainText("30 days");
+  await expect(rulesList.getByRole("listitem").filter({ hasText: "Kept indefinitely" })).toHaveCount(3);
 
-  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await retentionTab(page, "Deletion preview").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
 
   const eligibleTable = page.getByRole("table", { name: "Records eligible for deletion" });
@@ -394,7 +412,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(eligibleTable).toContainText("check-old-1");
   await expect(eligibleTable).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
 
-  const heldTable = page.getByRole("table", { name: "Held records skipped on next run" });
+  const heldTable = page.getByRole("table", { name: "Held records" });
   await expect(heldTable).toContainText("Access review register");
   await expect(heldTable).toContainText("Litigation hold 2026-Q4");
   await expect(heldTable).toContainText("Counsel preservation order");
@@ -418,9 +436,9 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   ]);
   await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await retentionTab(page, "Deletion log").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
-  const tombstonesTable = page.getByRole("table", { name: "Retention tombstones" });
+  const tombstonesTable = page.getByRole("table", { name: "Deletion log" });
   const tombstoneRow = tombstonesTable.getByRole("row").filter({ hasText: "check-old-1" });
   await expect(tombstoneRow).toContainText("Connector receipts");
   await expect(tombstoneRow).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
@@ -449,7 +467,180 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   expect(tombstoneQueries.some((url) => new URL(url).searchParams.get("evidenceClass") === "connector_receipts")).toBe(true);
 
   await page.goto("/evidence-retention?tab=holds");
-  await expect(page.getByRole("tab", { name: "Legal holds", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(retentionTab(page, "Legal holds")).toHaveAttribute("aria-selected", "true");
+});
+
+test(
+  "a retention rule row opens its drawer from a click anywhere on the row or from the keyboard, returns focus to the row on close, and gives a viewer who cannot configure nothing to open",
+  { tag: ["@narrow", "@webkit"] },
+  async ({ page }) => {
+    await routeBaseSession(page, complianceManager);
+    let canConfigureRetention = true;
+    await page.route("**/api/retention/overview", (route) =>
+      route.fulfill({
+        json: {
+          access: complianceManager,
+          canConfigureRetention,
+          canManageLegalHolds: false,
+          rules: unsetRules(),
+          activeHoldCount: 0,
+          tombstoneCount: 0,
+          lastRun: null,
+        } satisfies RetentionOverviewResponse,
+      }),
+    );
+
+    await page.goto("/evidence-retention");
+    const rules = page.getByRole("list", { name: "Retention rules by evidence class" });
+    await expect(rules.getByRole("listitem")).toHaveCount(4);
+    await expect(rules.getByText("Configure", { exact: true })).toHaveCount(0);
+
+    // A click on the row's title opens that class's drawer, and Escape returns focus to the row's trigger.
+    const receiptsTrigger = rules.getByRole("button", { name: "Configure Connector receipts" });
+    await receiptsTrigger.click();
+    const receiptsDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
+    await expect(receiptsDrawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(receiptsDrawer).toHaveCount(0);
+    await expect(receiptsTrigger).toBeFocused();
+
+    // A click on the row's facts, away from the title, opens that class's drawer and returns focus the same way.
+    await rules.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
+    const peopleDrawer = page.getByRole("dialog", { name: "Configure people records" });
+    await expect(peopleDrawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peopleDrawer).toHaveCount(0);
+    await expect(rules.getByRole("button", { name: "Configure People records" })).toBeFocused();
+
+    // The row is reachable and opens the drawer from the keyboard.
+    const activityRow = rules.getByRole("button", { name: "Configure Activity log" });
+    await activityRow.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Configure activity log" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Configure activity log" })).toHaveCount(0);
+
+    // A viewer who cannot configure still sees every rule and what it covers, with nothing to activate.
+    canConfigureRetention = false;
+    await page.reload();
+    await expect(rules.getByRole("listitem")).toHaveCount(4);
+    await expect(rules.getByRole("button")).toHaveCount(0);
+    for (const description of Object.values(EVIDENCE_CLASS_DESCRIPTIONS)) {
+      await expect(rules.getByText(description)).toBeVisible();
+    }
+    await rules.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test("the Legal holds and Deletion log tabs count what the server totals say, not the rows that loaded, and the rules list says how many classes have a rule", async ({ page }) => {
+  await routeBaseSession(page, fullOperator);
+  const rules = unsetRules().map((rule, index) => (index < 3 ? { ...rule, retentionDays: 365 } : rule));
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canConfigureRetention: true,
+        canManageLegalHolds: true,
+        rules,
+        activeHoldCount: 31,
+        tombstoneCount: 47,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+  await page.route(/\/api\/retention\/legal-holds(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        canManageLegalHolds: true,
+        holds: Array.from({ length: 25 }, (_, index): LegalHold => ({
+          id: `hold-${index + 1}`,
+          evidenceClass: "connector_receipts",
+          recordId: null,
+          title: `Inquiry ${index + 1}`,
+          reason: "Preserve receipts while the inquiry is open",
+          placedBy: ada,
+          placedAt: "2026-11-01T12:00:00Z",
+          releasedBy: null,
+          releasedAt: null,
+          releaseReason: null,
+        })),
+        nextBefore: "hold-1",
+      } satisfies LegalHoldPage,
+    }),
+  );
+  await page.route(/\/api\/retention\/tombstones(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: fullOperator,
+        tombstones: Array.from({ length: 25 }, (_, index): RetentionTombstone => ({
+          id: `tomb-${index + 1}`,
+          evidenceClass: "connector_receipts",
+          recordId: `check-old-${index + 1}`,
+          originalDigest: DIGEST_OLD_CHECK,
+          recordedAt: "2026-08-01T09:00:00Z",
+          retentionDueAt: "2026-08-31T09:00:00Z",
+          deletedAt: "2026-12-08T10:10:00Z",
+          deletedBy: priya,
+          deletionTrigger: "manual",
+          deletionReason: "Manual retention run",
+          dsrRequestId: null,
+        })),
+        nextBefore: "tomb-1",
+      } satisfies RetentionTombstonePage,
+    }),
+  );
+
+  // Three of the four classes have a period; the other 28 holds and 22 deletions are on pages not loaded yet.
+  await page.goto("/evidence-retention");
+  await expect(page.getByText("4 classes · 3 with a rule")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Rules", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Legal holds\s*31$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Deletion log\s*47$/ })).toBeVisible();
+
+  // The filter bar reports the page that loaded; the tab keeps the total.
+  await retentionTab(page, "Legal holds").click();
+  await expect(page.getByText("Showing 25 holds").first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Legal holds\s*31$/ })).toBeVisible();
+  await retentionTab(page, "Deletion log").click();
+  await expect(page.getByText("Showing 25 deletions").first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Deletion log\s*47$/ })).toBeVisible();
+});
+
+test("a rule row at a phone width keeps its next due date, last update and what the class covers in view", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await routeBaseSession(page, complianceManager);
+  const rules = unsetRules().map((rule) => (
+    rule.evidenceClass === "uploaded_documents"
+      ? { ...rule, retentionDays: 365, nextDueAt: "2027-03-01T00:00:00Z", updatedBy: ada, updatedAt: "2026-12-08T10:00:00Z" }
+      : rule
+  ));
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: complianceManager,
+        canConfigureRetention: false,
+        canManageLegalHolds: false,
+        rules,
+        activeHoldCount: 0,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+
+  await page.goto("/evidence-retention");
+  const row = page
+    .getByRole("list", { name: "Retention rules by evidence class" })
+    .getByRole("listitem")
+    .filter({ hasText: "Uploaded documents" });
+  await expect(row.getByText(EVIDENCE_CLASS_DESCRIPTIONS.uploaded_documents)).toBeVisible();
+  await expectFactsWithinRow(row, [
+    row.getByText(/^Next due /),
+    row.getByText(/^Updated /),
+    row.getByText("Ada Lin"),
+  ]);
 });
 
 test("legal hold capability separates ComplianceManager retention operators from Administrator legal hold managers", async ({ page }) => {
@@ -515,10 +706,10 @@ test("legal hold capability separates ComplianceManager retention operators from
   // ComplianceManager-only operator sees Configure and Run retention now, but NO legal hold actions.
   await page.goto("/evidence-retention");
   await expect(page.getByRole("button", { name: "Configure Connector receipts" })).toBeVisible();
-  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await retentionTab(page, "Deletion preview").click();
   await expect(page.getByRole("button", { name: "Run retention now" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await retentionTab(page, "Legal holds").click();
   const holdsTable = page.getByRole("table", { name: "Legal holds" });
   await expect(holdsTable).toContainText("Baseline compliance inquiry");
   await expect(page.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
@@ -802,10 +993,10 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await expect(page.getByRole("alert").filter({ hasText: "Could not load evidence retention" })).toBeVisible();
   overviewMode = "200";
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Retention rules by evidence class" })).toBeVisible();
 
   // 409 retention_run_in_progress inside Run retention dialog
-  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await retentionTab(page, "Deletion preview").click();
   await page.getByRole("button", { name: "Run retention now" }).click();
   const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
   await runDialog.getByRole("button", { name: "Run retention now" }).click();
@@ -813,7 +1004,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await runDialog.getByRole("button", { name: "Cancel" }).click();
 
   // Initial 500 on Legal holds suppresses false "No legal holds" empty state; Retry recovers cleanly.
-  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await retentionTab(page, "Legal holds").click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load legal holds" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No legal holds" })).toHaveCount(0);
   failHoldsLoad = false;
@@ -830,10 +1021,10 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   await releaseDialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
 
-  // Initial 500 on Tombstones suppresses false "No tombstones recorded yet" empty state.
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load tombstones" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No tombstones recorded yet" })).toHaveCount(0);
+  // Initial 500 on Deletion log suppresses false "No deletions recorded yet" empty state.
+  await retentionTab(page, "Deletion log").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load deletion log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No deletions recorded yet" })).toHaveCount(0);
   failTombstonesLoad = false;
 
   // 403 on overview routes through the workspace refusal path
@@ -846,7 +1037,7 @@ test("evidence retention refuses reviewer and participant with zero retention AP
   const readsBeforeMismatch = sessionReads;
   await page.goto("/evidence-retention");
   await expect(page.getByRole("heading", { name: "Sign in to manage evidence retention" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Retention rules by evidence class" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Retention rules by evidence class" })).toHaveCount(0);
   expect(sessionReads).toBeGreaterThanOrEqual(readsBeforeMismatch + 2);
 
   // useRecordRetentionStatus triggers session revalidation on RetentionScopeError in CheckDetail even without contribution:own_controls.
@@ -1189,7 +1380,7 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   const v2Item = versionsList.getByRole("listitem").filter({ hasText: "Version 2" });
   await expect(v2Item.locator('time[datetime="2027-03-01T00:00:00Z"]')).toBeVisible();
   await expect(v2Item).toContainText("Active hold");
-  await expect(v2Item).toContainText("Held by 2 active holders");
+  await expect(v2Item).toContainText("Held by Matter 2026-09 — Counsel hold, Quarterly access review — Pinned to control");
   await expect(v2Item.getByRole("link", { name: "Download version 2" })).toBeVisible();
 
   const v1Item = versionsList.getByRole("listitem").filter({ hasText: "Version 1" });
@@ -1198,9 +1389,27 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   await expect(v1Item).not.toContainText("[deleted]");
   await expect(v1Item.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
 
+  // At a phone width the upload time, the redacted copy's time and the holders stay in view.
+  const wideViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectFactsWithinRow(v2Item, [
+    v2Item.getByText("Uploaded by"),
+    v2Item.locator('time[datetime="2026-11-01T09:00:00Z"]'),
+    v2Item.getByText("Held by"),
+  ]);
+  await expectFactsWithinRow(v1Item, [
+    v1Item.getByText("Deleted under retention"),
+    v1Item.locator('time[datetime="2026-01-01T09:00:00Z"]'),
+  ]);
+  const redactionRow = peek.getByRole("list", { name: "Redacted derivatives for version 2" }).getByRole("listitem");
+  await expectFactsWithinRow(redactionRow, [
+    redactionRow.getByText("Redacted fields: email"),
+    redactionRow.locator('time[datetime="2026-11-10T10:00:00Z"]'),
+  ]);
+  await page.setViewportSize(wideViewport);
+
   const peekDetails = peek.getByRole("region", { name: "Details" });
-  await expect(peekDetails).toContainText("Matter 2026-09 — Counsel hold");
-  await expect(peekDetails).toContainText("Quarterly access review — Pinned to control");
+  await expect(peekDetails).not.toContainText("Counsel hold");
   await expect(peekDetails.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
 
   const redactionsList = peek.getByRole("list", { name: "Redacted derivatives for version 2" });
@@ -1338,18 +1547,19 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.locator('time[datetime="2027-04-01T00:00:00Z"]')).toBeVisible();
   await expect(detail).toContainText("Active hold");
-  await expect(detail).toContainText("2 active holders");
-  const checkDetails = detail.getByRole("region", { name: "Details" });
-  await expect(checkDetails).toContainText("Q4 SOC 2 Audit — Selected in open engagement");
-  await expect(checkDetails).toContainText("Audit preservation — Active legal hold");
-  await expect(checkDetails.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
+  await expect(detail).toContainText("Q4 SOC 2 Audit");
+  await expect(detail).toContainText("Selected in open engagement");
+  await expect(detail).toContainText("Audit preservation");
+  await expect(detail).toContainText("Active legal hold");
+  await detail.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(detail.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 
-  await detail.getByRole("button", { name: "Create redacted derivative" }).click();
-  const drawer = page.getByRole("dialog", { name: "Create redacted derivative" });
+  await detail.getByRole("button", { name: "Create redacted copy" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create redacted copy" });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("checkbox", { name: "Observation sources (observations.source)" }).check();
+  await drawer.getByRole("checkbox", { name: "Observation sources" }).check();
   await drawer.getByLabel("Reason").fill("Mask author emails in GitHub review observations");
-  await drawer.getByRole("button", { name: "Create redacted derivative" }).click();
+  await drawer.getByRole("button", { name: "Create redacted copy" }).click();
 
   await expect(drawer).toHaveCount(0);
   expect(redactionWrites).toEqual([
@@ -1362,12 +1572,18 @@ test("CheckDetail displays retention due date and active holders and creates a c
     },
   ]);
 
-  const checkRedactionsList = detail.getByRole("list", { name: "Check redacted derivatives" });
+  const checkRedactionsList = detail.getByRole("list", { name: "Check redacted copies" });
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(checkRedactionsList.getByRole("button", { name: /Copy/ })).toHaveCount(0);
-  await expect(checkRedactionsList).toContainText("Redacted fields: observations.detail, observations.source");
+  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(1);
+  await expect(checkRedactionsList.getByRole("button", { name: /View redacted copy red-chk-1/ })).toBeVisible();
+  await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toHaveCount(0);
+  await checkRedactionsList.getByRole("button", { name: "Actions for redacted copy red-chk-1", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "View redacted copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(checkRedactionsList).toContainText("Hidden: Observation details, Observation sources");
 });
 
 test("operator configures restricted exports, handles 409 redacted_derivative_required on handoff, and withdraws check and report while preserving export history", async ({ page }) => {
@@ -2487,7 +2703,7 @@ test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure
   await expect(runRow).toContainText("3 deleted to tombstones, 2 held");
   await expect(runRow).toContainText("Scheduled nightly retention run");
 
-  const redactedRow = table.getByRole("row").filter({ hasText: "Redacted derivative created" });
+  const redactedRow = table.getByRole("row").filter({ hasText: "Redacted copy created" });
   await expect(redactedRow).toContainText("Priya Shah");
   await expect(redactedRow).toContainText("Document version: 7:v2");
   await expect(redactedRow).toContainText("Redacted fields: email, employee_id");
@@ -2605,7 +2821,8 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await table.getByRole("link", { name: "Evidence retention run completed" }).click();
   const peek = page.getByRole("dialog", { name: "Evidence retention run completed" });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Filter by this actor" }).click();
+  await peek.getByRole("button", { name: "Filter the log", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Filter by this actor", exact: true }).click();
 
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
   await expect.poll(() => requestedActors.includes("system:retention-scheduler")).toBe(true);
@@ -2634,7 +2851,7 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   allEvents = [humanEvent];
   await page.goto("/activity");
   await expect(table).toContainText("Evidence retention rule updated");
-  await page.getByRole("button", { name: /Actor|All actors/i }).click();
+  await (await revealFilterButton(page, /Actor|All actors/i)).click();
   const schedulerOption = page.getByRole("option", { name: "Retention scheduler", exact: true });
   await expect(schedulerOption).toBeVisible();
   await schedulerOption.click();
@@ -2642,10 +2859,10 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
 
   // Record type = Member & sign-in excludes "Retention scheduler" (valid actor filter, not a member record).
-  await page.getByRole("combobox", { name: /^Record type/ }).click();
+  await (await revealFilterCombobox(page, /^Record type/)).click();
   await page.getByRole("option", { name: "Member & sign-in", exact: true }).click();
   await expect(page).toHaveURL(/recordType=member/);
-  const recordCombobox = page.getByRole("combobox", { name: /^Record(?! type)/ });
+  const recordCombobox = await revealFilterCombobox(page, /^Record(?! type)/);
   await expect(recordCombobox).toBeVisible();
   await recordCombobox.click();
   await expect(page.getByRole("option", { name: "System", exact: true })).toBeVisible();
@@ -3197,15 +3414,15 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
 
   await page.goto("/evidence?check=check-1");
   const checkDetail = page.locator("#check-detail");
-  const checkRedactionsError = checkDetail.getByRole("alert").filter({ hasText: "Could not load redacted derivatives" });
+  const checkRedactionsError = checkDetail.getByRole("alert").filter({ hasText: "Could not load redacted copies" });
   await expect(checkRedactionsError).toBeVisible();
   expect(checkRedactionGetAttempts).toBeGreaterThanOrEqual(2);
   failCheckRedactions = false;
   await checkDetail.getByRole("button", { name: "Retry" }).click();
   await expect(checkRedactionsError).toHaveCount(0);
-  const checkRedactionsList = checkDetail.getByRole("list", { name: "Check redacted derivatives" });
+  const checkRedactionsList = checkDetail.getByRole("list", { name: "Check redacted copies" });
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
-  await checkDetail.getByRole("button", { name: "Load more redacted derivatives" }).click();
+  await checkDetail.getByRole("button", { name: "Load more redacted copies" }).click();
   await expect(checkRedactionsList).toContainText("Older paged derivative");
   expect(checkRedactionCursors).toEqual([null, "red-chk-cursor-1"]);
 
@@ -3258,16 +3475,18 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await page.goto("/data-subject-requests?request=201");
   await page.getByRole("region", { name: "Evidence erasure and legal basis" }).getByRole("button", { name: "Execute erasure" }).click();
   const erasureDrawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
-  await erasureDrawer.getByLabel("Record ID").fill("8:v1");
+  await erasureDrawer.getByRole("checkbox", { name: /External access audit bundle/ }).check();
+  await erasureDrawer.getByRole("combobox", { name: "Version" }).click();
+  await page.getByRole("option", { name: /Version 1/ }).click();
   await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
   await expect(erasureDrawer.getByRole("alert")).toContainText("did not list the retained items");
 
   // Long held record IDs in DSR 409 warning banners are middle-truncated and open_remediation blockers decode cleanly.
   await erasureDrawer.getByRole("combobox", { name: "Evidence class" }).click();
   await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
-  await erasureDrawer.getByLabel("Record ID").fill(UNKNOWN_LONG_CHECK_ID);
+  await erasureDrawer.getByRole("checkbox", { name: /Production change approval/ }).check();
   await erasureDrawer.getByRole("button", { name: "Execute erasure" }).click();
-  const longHeldBanner = erasureDrawer.getByRole("status").filter({ hasText: /\S/ });
+  const longHeldBanner = erasureDrawer.getByRole("status").filter({ hasText: /Held record/ });
   await expect(longHeldBanner).toContainText(truncateMiddle(UNKNOWN_LONG_CHECK_ID));
   await expect(longHeldBanner).not.toContainText(UNKNOWN_LONG_CHECK_ID);
   await expect(longHeldBanner).toContainText("Remediation task #7");
@@ -3337,10 +3556,15 @@ test("demo workspace refuses evidence-retention and suppresses retention, hold, 
   const detail = page.locator("#check-detail");
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.getByText("Retention due")).toHaveCount(0);
-  await expect(detail.getByRole("button", { name: "More check actions" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
-  await expect(detail.getByRole("region", { name: "Redacted derivatives" })).toHaveCount(0);
-  await expect(detail.getByRole("button", { name: "Create redacted derivative" })).toHaveCount(0);
+  const demoMore = detail.getByRole("button", { name: "More check actions" });
+  if (await demoMore.count()) {
+    await demoMore.click();
+    await expect(page.getByRole("menuitem", { name: "Place legal hold" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  await expect(detail.getByRole("region", { name: "Redacted copies" })).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Create redacted copy" })).toHaveCount(0);
   expect(forbiddenCalls).toEqual([]);
 });
 
@@ -3405,9 +3629,9 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   });
   const sessionCallsAfterLoad = sessionCalls;
 
-  await page.getByRole("tab", { name: "Deletion preview", exact: true }).click();
+  await retentionTab(page, "Deletion preview").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=preview/);
-  await page.getByRole("tab", { name: "Legal holds", exact: true }).click();
+  await retentionTab(page, "Legal holds").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=holds/);
   await page.getByRole("combobox", { name: "Hold status" }).click();
   await page.getByRole("option", { name: "Released holds" }).click();
@@ -3415,9 +3639,9 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.getByRole("combobox", { name: "Evidence class" }).click();
   await page.getByRole("option", { name: "Uploaded documents" }).click();
   await expect(page).toHaveURL(/evidenceClass=uploaded_documents/);
-  await page.getByRole("tab", { name: "Tombstones", exact: true }).click();
+  await retentionTab(page, "Deletion log").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);
-  await page.getByRole("tab", { name: "Rules", exact: true }).click();
+  await retentionTab(page, "Rules").click();
 
   await expect(tablist).toHaveAttribute("data-mount-token", "persisted");
   expect(sessionCalls).toBe(sessionCallsAfterLoad);
@@ -3714,9 +3938,9 @@ test(
     await expect(page.getByRole("dialog", { name: "Configure connector receipts" })).toHaveCount(0);
     await expect(configureButton).toBeFocused();
 
-    const rulesTab = page.getByRole("tab", { name: "Rules", exact: true });
-    const previewTab = page.getByRole("tab", { name: "Deletion preview", exact: true });
-    const holdsTab = page.getByRole("tab", { name: "Legal holds", exact: true });
+    const rulesTab = retentionTab(page, "Rules");
+    const previewTab = retentionTab(page, "Deletion preview");
+    const holdsTab = retentionTab(page, "Legal holds");
     await rulesTab.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
@@ -3753,11 +3977,11 @@ test(
     await expect(page.getByRole("dialog", { name: "Place legal hold" })).toHaveCount(0);
     await expect(checkMoreButton).toBeFocused();
 
-    const checkRedactButton = checkDetail.getByRole("button", { name: "Create redacted derivative" });
+    const checkRedactButton = checkDetail.getByRole("button", { name: "Create redacted copy" });
     await checkRedactButton.click();
-    await expect(page.getByRole("dialog", { name: "Create redacted derivative" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "Create redacted derivative" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toHaveCount(0);
     await expect(checkRedactButton).toBeFocused();
 
     // 3. DocumentPeek: child-drawer handoffs restore focus to the peek controls AND closing DocumentPeek restores focus to the Documents table row link.

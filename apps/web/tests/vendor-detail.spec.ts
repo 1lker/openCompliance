@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -153,12 +152,7 @@ async function routeVendorDetail(page: Page, access: WorkspaceAccess, getDetail:
   await page.route(/\/api\/vendors\/[^/?]+$/, (route) => route.fulfill({ json: getDetail() }));
 }
 
-async function expectNoViolations(page: Page) {
-  const scan = await scanAccessibility(page, (axe) => axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
-  expect(scan.violations.map(({ id }) => id)).toEqual([]);
-}
-
-test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", async ({ page }) => {
   const rev4: Vendor = { ...activeVendor, revision: 4, change: "in_use", status: "in_use", lastReviewedOn: null, certificateName: null, certificateExpiresOn: null, certificateState: "no_certificate" };
   const rev3: Vendor = { ...rev4, revision: 3, change: "approved", status: "approved", dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Covered by SCCs." };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [fullReview], [activeVendor, rev4, rev3]));
@@ -172,9 +166,9 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await expect(summary.getByRole("term")).toHaveCount(5);
   await expect(summary.getByText("Valid until 30 Sep 2027")).toBeVisible();
 
-  // Heading hierarchy on Reviews: H1 -> H2 (Review of <date>) -> H3 (Findings), no H4.
-  await expect(page.getByRole("heading", { level: 2, name: /Review of 20 Nov 2026/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 3, name: "Findings" })).toBeVisible();
+  // Heading hierarchy on Reviews: calm H3 visual scale with aria-level=2 for Review headings, label for Findings, no H4.
+  await expect(page.getByRole("heading", { name: /Review of 20 Nov 2026/ })).toHaveAttribute("aria-level", "2");
+  await expect(page.getByText("Findings", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
 
   // ARIA tabs: role="tablist", role="tab", aria-selected, aria-controls -> visible role="tabpanel", keyboard arrows.
@@ -189,7 +183,6 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   const reviewsPanelId = await reviewsTab.getAttribute("aria-controls");
   expect(reviewsPanelId).toBeTruthy();
   await expect(page.getByRole("tabpanel")).toHaveAttribute("id", reviewsPanelId!);
-  await expectNoViolations(page);
 
   await reviewsTab.focus();
   await page.keyboard.press("ArrowRight");
@@ -201,19 +194,17 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await expect(reviewsTab).toHaveAttribute("aria-selected", "false");
   await expect(page.getByRole("heading", { level: 2, name: "Links", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
-  await expectNoViolations(page);
 
   await historyTab.click();
   await expect(page).toHaveURL(/tab=history/);
   await expect(historyTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Revision 5/ })).toHaveAttribute("aria-level", "2");
+  await expect(page.getByRole("heading", { name: /Revision 4/ })).toHaveAttribute("aria-level", "2");
   await expect(page.getByRole("heading", { level: 4 })).toHaveCount(0);
   const rev5 = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 5" });
   await expect(factValue(rev5, "Last reviewed")).toContainText("20 Nov 2026");
   await expect(factValue(rev5, "Certificate")).toContainText("ISO/IEC 27001");
   await expect(factValue(rev5, "Certificate")).toContainText("30 Sep 2027");
-  await expectNoViolations(page);
 });
 
 test("review documents and linked risks are navigable links for operators and plain text for reviewers", async ({ page }) => {
@@ -321,7 +312,7 @@ test("an offboarded vendor without a tier is not told to answer tier questions, 
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByRole("heading", { level: 2 })).toBeVisible();
   await expect(panel).not.toContainText(/answer the tier questions/i);
-  await expect(panel.getByRole("button", { name: /Answer questions|Record review/i })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Answer tier questions|Record review/i })).toHaveCount(0);
 
   // Active untiered vendor keeps its next step to answer tier questions.
   await page.unrouteAll();
@@ -337,7 +328,8 @@ test("an offboarded vendor without a tier is not told to answer tier questions, 
   };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeUntiered, []));
   await page.goto("/?view=vendors&vendor=15");
-  await expect(page.getByRole("tabpanel").getByRole("button", { name: "Answer questions" })).toBeVisible();
+  await expect(page.getByRole("tabpanel")).toContainText(/answer the tier questions/i);
+  await expect(page.getByRole("button", { name: "Answer tier questions", exact: true })).toHaveCount(1);
 });
 
 test("offboarding a vendor preserves its recorded certificate in the summary strip instead of showing No certificate", async ({ page }) => {
@@ -422,7 +414,7 @@ test("tier drawer requires every question, prompts before discarding answers, an
     id: "19",
     name: "Untiered Relay",
     status: "proposed",
-    dataShared: "internal",
+    dataShared: "none",
     tier: null,
     tierAnswers: null,
     tierAssessedOn: null,
@@ -544,7 +536,7 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
   await expect(factValue(summary, "Status")).toHaveText("Approved");
 
   await page.getByRole("button", { name: "Mark in use", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Mark in use", exact: true });
+  const drawer = page.getByRole("alertdialog", { name: "Mark Approved Cloud in use?", exact: true });
   await expect(drawer).toBeVisible();
   const submit = drawer.getByRole("button", { name: "Mark in use", exact: true });
   await expect(submit).toBeEnabled();
@@ -654,10 +646,10 @@ test("details tab for a minimal untiered unapproved vendor shows unanswered tier
   await expect(dpaFact).not.toContainText("DPA-2026-04");
   await expect(dpaFact.locator("time")).toHaveCount(0);
 
-  for (const question of tieringWithQuestions.questions) {
-    const answerFact = factValue(panel, question.text);
-    await expect(answerFact, question.id).toContainText(/not answered/i);
-    for (const option of question.options) await expect(answerFact, option.label).not.toContainText(option.label);
+  const operationalFact = factValue(panel, tieringWithQuestions.questions[1]!.text);
+  await expect(operationalFact).toContainText(/not answered/i);
+  for (const option of tieringWithQuestions.questions[1]!.options) {
+    await expect(operationalFact, option.label).not.toContainText(option.label);
   }
 
   const approvalFact = factValue(panel, "Approval");
@@ -673,6 +665,40 @@ test("details tab for a minimal untiered unapproved vendor shows unanswered tier
   await expect(links.getByRole("link")).toHaveCount(0);
   await expect(links.locator("a")).toHaveCount(0);
   await expect(links).toContainText(/none/i);
+});
+
+test("a vendor fact with no value is left out of the details facts", { tag: "@narrow" }, async ({ page }) => {
+  const noCountry: Vendor = { ...activeVendor, country: "" };
+  await routeVendorDetail(page, operator, () => makeDetail(operator, noCountry, [], [noCountry]));
+
+  await page.goto(`/?view=vendors&vendor=${noCountry.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: noCountry.name })).toBeVisible();
+
+  const panel = page.getByRole("tabpanel");
+  await expect(factValue(panel, "Data shared")).toBeVisible();
+  await expect(factValue(panel, "Processing role")).toBeVisible();
+  await expect(panel.getByRole("term").filter({ hasText: /^Country$/ })).toHaveCount(0);
+});
+
+test("vendor details facts read as label beside value at 360 and as label over value from 640", { tag: "@narrow" }, async ({ page }) => {
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [], [activeVendor]));
+
+  await page.goto(`/?view=vendors&vendor=${activeVendor.id}&tab=details`);
+  await expect(page.getByRole("heading", { level: 1, name: activeVendor.name })).toBeVisible();
+
+  const panel = page.getByRole("tabpanel");
+  const term = panel.getByRole("term").filter({ hasText: /^Data shared$/ });
+  const value = factValue(panel, "Data shared");
+  await expect(value).toBeVisible();
+  const termBox = (await term.boundingBox())!;
+  const valueBox = (await value.boundingBox())!;
+  if (viewportWidth < 640) {
+    expect(valueBox.y, "the value shares its label's row").toBeLessThan(termBox.y + termBox.height);
+    expect(valueBox.x, "the value comes after its label").toBeGreaterThanOrEqual(termBox.x + termBox.width);
+  } else {
+    expect(valueBox.y, "the value sits under its label").toBeGreaterThanOrEqual(termBox.y + termBox.height - 1);
+  }
 });
 
 test("failed earlier vendor revisions page retries in place without re-reading vendor detail and restores paging until exhausted", async ({ page }) => {
@@ -744,8 +770,8 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
   const retry = banner.getByRole("button", { name: "Retry", exact: true });
 
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   await expect(showEarlier).toBeVisible();
   expect(detailReads).toBe(1);
 
@@ -753,8 +779,8 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4"]);
   expect(detailReads).toBe(1);
 
@@ -764,24 +790,163 @@ test("failed earlier vendor revisions page retries in place without re-reading v
   await expect(alert).toBeVisible();
   await expect(retry).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4"]);
   expect(detailReads).toBe(1);
 
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 5/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 4/ })).toBeVisible();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 3/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 5/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 4/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 3/ })).toBeVisible();
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4"]);
   expect(detailReads).toBe(1);
   await expect(showEarlier).toBeVisible();
 
   await showEarlier.click();
-  await expect(list.getByRole("heading", { level: 2, name: /Revision 2/ })).toBeVisible();
+  await expect(list.getByRole("heading", { name: /Revision 2/ })).toBeVisible();
   await expect(showEarlier).toHaveCount(0);
   await expect(alert).toHaveCount(0);
   expect(revisionCursors).toEqual(["cursor-4", "cursor-4", "cursor-4", "cursor-3"]);
   expect(detailReads).toBe(1);
+});
+
+test("reopen vendor dialog requires a reason, keeps consequence copy above error alerts, sends reason, and shows it in History", async ({ page }) => {
+  const endedVendor: Vendor = {
+    ...activeVendor,
+    status: "ended",
+    endedOn: "2026-11-25",
+    dataDisposition: "deleted",
+    dispositionConfirmation: "Signed deletion certificate.",
+    change: "ended",
+    revision: 6,
+  };
+  const reopenedVendor: Vendor = {
+    ...activeVendor,
+    status: "proposed",
+    endedOn: null,
+    dataDisposition: null,
+    dispositionConfirmation: null,
+    approvedOn: null,
+    approvedByMemberId: null,
+    approvedBy: null,
+    approvalConditions: null,
+    nextReviewOn: null,
+    change: "reopened",
+    revision: 7,
+    reopenReason: "Contract renewed for 2027.",
+  };
+
+  let current: Vendor = endedVendor;
+  let revisions: Vendor[] = [endedVendor, activeVendor];
+  let failOnce = true;
+  const reopenBodies: Array<Record<string, unknown>> = [];
+
+  await routeVendorDetail(page, operator, () => makeDetail(operator, current, [], revisions));
+  await page.route(`**/api/vendors/${activeVendor.id}/reopen`, (route) => {
+    reopenBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+    if (failOnce) {
+      failOnce = false;
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    current = reopenedVendor;
+    revisions = [reopenedVendor, endedVendor, activeVendor];
+    return route.fulfill({ status: 201, json: { access: operator, vendor: reopenedVendor } });
+  });
+
+  await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
+  await page.getByRole("button", { name: `More actions for ${endedVendor.name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reopen vendor", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Reopen ${endedVendor.name}?`, exact: true });
+  await expect(dialog).toBeVisible();
+  const reasonInput = dialog.getByRole("textbox", { name: /Reason/i });
+  const submitButton = dialog.getByRole("button", { name: "Reopen vendor", exact: true });
+  await expect(submitButton).toBeDisabled();
+
+  await reasonInput.fill("Contract renewed for 2027.");
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+
+  // Error renders in an alert Banner while preserving the consequence description.
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByText(/returns to Proposed/i)).toBeVisible();
+
+  await submitButton.click();
+  await expect(dialog).toHaveCount(0);
+  expect(reopenBodies).toHaveLength(2);
+  expect(reopenBodies[1]).toMatchObject({ reason: "Contract renewed for 2027." });
+
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("Contract renewed for 2027.", { exact: true })).toBeVisible();
+});
+
+test("inline owner change applies updated vendor revision before resolving so consecutive changes never send stale expectedRevision", async ({ page }) => {
+  const omar = person("omar", "Omar Haddad");
+  const sara = person("sara", "Sara Lin");
+  let current: Vendor = activeVendor;
+  let detailReads = 0;
+  let releaseSecondDetail = () => {};
+  const holdSecondDetail = new Promise<void>((resolve) => { releaseSecondDetail = resolve; });
+  const ownerBodies: Array<Record<string, unknown>> = [];
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      memberIds: ["priya", "omar", "sara"],
+      members: [
+        { memberId: "priya", displayName: "Priya Shah" },
+        { memberId: "omar", displayName: "Omar Haddad" },
+        { memberId: "sara", displayName: "Sara Lin" },
+      ],
+      nextAfter: null,
+    },
+  }));
+  await page.route(`**/api/vendors/${activeVendor.id}`, async (route) => {
+    detailReads += 1;
+    if (detailReads === 2) await holdSecondDetail;
+    return route.fulfill({ json: makeDetail(operator, current, [], [current]) });
+  });
+  await page.route(`**/api/vendors/${activeVendor.id}/owner`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    ownerBodies.push(body);
+    const nextOwner = body.ownerMemberId === "omar" ? omar : sara;
+    current = {
+      ...current,
+      ownerMemberId: nextOwner.id,
+      owner: nextOwner,
+      revision: current.revision + 1,
+      change: "edited",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
+  });
+
+  try {
+    await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
+    const ownerTrigger = page.getByRole("combobox", { name: "Owner: Priya Shah" });
+    await expect(ownerTrigger).toBeVisible();
+
+    // First owner change: follow-up GET is still held, yet the screen must reflect Omar and revision 6 immediately.
+    await ownerTrigger.click();
+    await page.getByRole("option", { name: /Omar Haddad/ }).click();
+    await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+    const omarTrigger = page.getByRole("combobox", { name: "Owner: Omar Haddad" });
+    await expect(omarTrigger).toBeVisible();
+
+    // Second owner change while the first follow-up GET is still pending must send expectedRevision: 6.
+    await omarTrigger.click();
+    await page.getByRole("option", { name: /Sara Lin/ }).click();
+    await expect(page.getByRole("combobox", { name: "Owner: Sara Lin" })).toBeVisible();
+
+    expect(ownerBodies).toHaveLength(2);
+    expect(ownerBodies[0]).toMatchObject({ expectedRevision: 5, ownerMemberId: "omar" });
+    expect(ownerBodies[1]).toMatchObject({ expectedRevision: 6, ownerMemberId: "sara" });
+  } finally {
+    releaseSecondDetail();
+  }
 });

@@ -11,6 +11,12 @@
 .oc-inner-nav-body {
   padding-block: var(--spacing-4);
   padding-inline: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-inner-nav-item {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .oc-inner-nav-heading {
@@ -46,56 +52,54 @@
 
 .oc-area-nav-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: stretch;
-  column-gap: var(--spacing-1);
-  row-gap: var(--spacing-0-5);
+  column-gap: var(--spacing-0-5);
   margin: 0;
   margin-inline-start: calc(-1 * var(--spacing-3));
   padding: 0;
   list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .oc-area-nav-item {
   display: flex;
-  min-inline-size: 0;
+  flex: none;
 }
 
+/*
+ * Every tab sits in primary ink at one weight; the current one differs by a thin ink underline
+ * alone. The row scrolls sideways inside itself instead of wrapping.
+ */
 .oc-area-nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-block-size: var(--size-element-md);
+  min-block-size: var(--size-element-sm);
   padding-block: var(--spacing-1);
   padding-inline: var(--spacing-3);
   border-radius: var(--radius-element);
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
   font-weight: var(--font-weight-normal);
-  color: var(--color-text-secondary);
+  white-space: nowrap;
+  color: var(--color-text-primary);
   text-decoration: none;
-  transition: color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-area-nav-link:hover {
-  color: var(--color-text-primary);
   background-color: var(--color-overlay-hover);
 }
 
 .oc-area-nav-link:active {
-  color: var(--color-text-primary);
   background-color: var(--color-overlay-pressed);
 }
 
 .oc-area-nav-link:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: var(--focus-outline-offset);
-}
-
-.oc-area-nav-link[aria-current="page"] {
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
+  outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
 .oc-area-nav-link[aria-current="page"]::after {
@@ -105,11 +109,105 @@
   inset-block-end: 0;
   block-size: var(--spacing-0-5);
   border-radius: var(--radius-full);
-  background-color: var(--color-accent);
+  background-color: var(--color-text-primary);
 }
 
-@media (pointer: coarse), (width < 64rem) {
+/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+@media (forced-colors: active) {
+  .oc-area-nav-link[aria-current="page"]::after {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
   .oc-area-nav-link {
     min-block-size: var(--spacing-11);
+  }
+}
+
+/*
+ * ViewTabs: the tabs and the list's quiet filters on one row (tabs.md, toolbar.md). The tabs keep their width and
+ * scroll sideways inside it when the row is short; the end slot takes the rest of the row and starts its controls at
+ * its right end.
+ */
+.oc-view-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-view-tabs > .oc-area-nav {
+  inline-size: auto;
+  flex: 0 1 auto;
+}
+
+/* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
+ * settles instead of folding and unfolding in turn. */
+.oc-view-tabs-end {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+.oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
+  justify-content: flex-start;
+}
+
+.oc-view-tabs-end > .oc-filter-bar {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end .oc-filter-bar-controls {
+  justify-content: flex-end;
+}
+
+@media (width < 40rem) {
+  .oc-view-tabs {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .oc-view-tabs > .oc-area-nav {
+    inline-size: 100%;
+  }
+
+  .oc-view-tabs-end {
+    justify-content: flex-start;
+  }
+}
+
+/*
+ * Below 640 px a tabs row's quiet filters stay side by side on one line under the tabs (wrapping only when they do
+ * not fit), as on the wide row, instead of one full-width control per line. A filter bar that already folds its
+ * filters into a "Filters" disclosure keeps its own layout.
+ */
+@media (width < 40rem) {
+  .oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)),
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--spacing-1) var(--spacing-4);
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > *,
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-bar-item > * {
+    inline-size: auto;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-ghost-control {
+    width: auto;
+    inline-size: auto;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > :not(:first-child) .oc-filter-ghost-control {
+    margin-inline-start: 0;
   }
 }

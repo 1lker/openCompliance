@@ -296,7 +296,7 @@ test("renders fresher passing run, failure standings, and retrospectively approv
   await expect(accessRegion.locator("dl dt", { hasText: /^Organization$/ })).toHaveCount(0);
   await expect(accessRegion).toContainText("OAuth 2.0 bearer token");
   await expect(page.getByRole("main")).not.toContainText(FORBIDDEN_CONNECTED_SETUP_COPY);
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(accessRegion.locator('[data-status-form="done"]')).toHaveCount(1);
 
   // Failure standings: self-approved, unapproved, and approved-after-implementation.
   catalogEntries = [];

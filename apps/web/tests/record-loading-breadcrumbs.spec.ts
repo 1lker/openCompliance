@@ -221,7 +221,8 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
 
   try {
     await page.goto("/policies");
-    await page.getByRole("button", { name: policySummary.title }).click();
+    await page.getByRole("link", { name: policySummary.title }).click();
+    await page.getByRole("dialog", { name: policySummary.title }).getByRole("link", { name: "Open full record", exact: true }).click();
 
     await expect(page.getByRole("status", { name: "Loading policy" })).toBeVisible();
     const crumbs = page.getByRole("navigation", { name: "Policy navigation" });
@@ -230,7 +231,7 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
     await expect(backLink).toBeVisible();
 
     await backLink.click();
-    await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unexpectedApiUrls).toEqual([]);
   } finally {
@@ -252,9 +253,9 @@ test("StatementDetail keeps navigation breadcrumbs mounted while loading", async
     await expect(page.getByRole("status", { name: "Loading applicability statement" })).toBeVisible();
     const crumbs = page.getByRole("navigation", { name: "Statement navigation" });
     await expect(crumbs).toBeVisible();
-    await expect(crumbs.getByRole("link", { name: "Statement of Applicability" })).toHaveAttribute(
+    await expect(crumbs.getByRole("link", { name: "Applicability statements" })).toHaveAttribute(
       "href",
-      "/applicability-statements",
+      "/frameworks?tab=applicability",
     );
   } finally {
     releaseDetail();
@@ -315,7 +316,7 @@ test("RiskRecordPage keeps breadcrumbs mounted while loading and keeps an open R
   try {
     await page.goto("/risk-register?risk=29", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status", { name: "Loading risk" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks" })).toBeVisible();
 
     releaseInitialList();
     await expect(page.getByRole("heading", { level: 1, name: risk29.title })).toBeVisible();

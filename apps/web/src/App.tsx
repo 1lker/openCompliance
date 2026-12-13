@@ -7,7 +7,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
+import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
+import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -16,8 +18,6 @@ import { parseControlsRoute } from "./controls/FocusedControl";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { isEvidenceRequestsRoute } from "./evidence-register/route";
-import { EvidenceExportAction } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
@@ -33,7 +33,7 @@ import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
@@ -63,11 +63,11 @@ function WorkspaceApp({
   appearanceMenu: ReactNode;
 }) {
   const session = useWorkspaceRoute();
+  const narrow = useIsNarrow();
   const {
     search,
     view,
     notFound,
-    focusedException,
     evidenceDocuments,
     shellView,
     checkView,
@@ -83,11 +83,9 @@ function WorkspaceApp({
     signOutState,
     verifyingNavigation,
     hideProtectedContent,
-    selected,
     arrivalBack,
     refresh,
     signedIn,
-    endSession,
     navigate,
     onAccessChange,
   } = session;
@@ -174,7 +172,7 @@ function WorkspaceApp({
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
-    return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
+    return <WorkspaceEntryPending />;
   }
   if (protectedView && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} notFound={notFound} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
@@ -190,38 +188,44 @@ function WorkspaceApp({
     content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
-          description={(
-            <>
-              {checkView
-                ? "You do not have permission to view these checks."
-                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-            </>
-          )}
-        />
-      </Page>
+      <>
+        <NoInnerSidebar />
+        <Page type="register">
+          <PageFailure
+            kind="denied"
+            headingLevel={2}
+            title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+            description={(
+              <>
+                {checkView
+                  ? "You do not have permission to view these checks."
+                  : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+                {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+              </>
+            )}
+          />
+        </Page>
+      </>
     );
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
-      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-        <ContentStack as="section" aria-label={errorTitle}>
-          <PageFailure
-            kind="load"
-            headingLevel={2}
-            title={errorTitle}
-            description={checkView
-              ? "The checks could not be retrieved. Try again."
-              : "Your workspace session could not be verified. Try again."}
-            onRetry={refresh}
-          />
-        </ContentStack>
-      </Page>
+      <>
+        <NoInnerSidebar />
+        <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+          <ContentStack as="section" aria-label={errorTitle}>
+            <PageFailure
+              kind="load"
+              headingLevel={2}
+              title={errorTitle}
+              description={checkView
+                ? "The checks could not be retrieved. Try again."
+                : "Your workspace session could not be verified. Try again."}
+              onRetry={refresh}
+            />
+          </ContentStack>
+        </Page>
+      </>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
@@ -311,9 +315,6 @@ function WorkspaceApp({
         oktaHeaderAction
       ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
         ripplingHeaderAction
-      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-        && !lacksViewCapability(access, "overview") ? (
-        <Link href={views.overview.href} hasUnderline>Program overview</Link>
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
         <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
@@ -330,19 +331,11 @@ function WorkspaceApp({
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
-      ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
-        && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
-        <EvidenceExportAction
-          key={`${sessionKey}:${selected.id}`}
-          access={access}
-          checkId={selected.id}
-          bundleAvailable={selected.bundleAvailable === true}
-          onEnd={endSession}
-        />
       ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),
           onAddStarter: () => setStarterRequested(true),
+          narrow,
         })
         : undefined}
     >

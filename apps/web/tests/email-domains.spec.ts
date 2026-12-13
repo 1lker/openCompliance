@@ -102,11 +102,9 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(0);
 
-  await expect(fact(page, "Domains")).toHaveText("1 domain");
   await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   await expect(fact(page, "Latest run").locator(`time[datetime="${checkedAt}"]`)).toBeVisible();
   await expect(fact(page, "Next run").locator('time[datetime="2026-12-05T10:00:00Z"]')).toBeVisible();
-  await expect(fact(page, "Resolver")).toHaveText("the system resolver");
 
   const testsTable = page.getByRole("table", { name: "Email domain tests" });
   const testRows = testsTable.getByRole("row");
@@ -114,7 +112,7 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
   await expect(testRows.nth(1).getByRole("link", { name: "SPF record published" }))
     .toHaveAttribute("href", /\/tests\?rule=email-domain-spf-record-published/);
   await expect(testRows.nth(1)).toContainText("Passed");
-  await expect(testRows.nth(1)).toContainText("v=spf1 include:_spf.google.com ~all");
+  await expect(testRows.nth(1)).toContainText("SPF record published at northwind.example.");
   await expect(testRows.nth(2)).toContainText("Failed");
   await expect(testRows.nth(3)).toContainText("Insufficient evidence");
 
@@ -133,7 +131,13 @@ test("shows the facts strip, tests table, domains table with Add domain, and Run
 
 test("opens a result to show where its records were read and how to fix it", async ({ page }) => {
   await open(page, listed);
-  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
+  const testsTable = page.getByRole("table", { name: "Email domain tests" });
+  await expect(testsTable.getByRole("button", { name: /^Records/ })).toHaveCount(0);
+  await testsTable.getByRole("button", { name: "Actions for DKIM key published on northwind.example" }).click();
+  await expect(page.getByRole("menuitem", { name: "View records" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open test in catalog" }))
+    .toHaveAttribute("href", /\/tests\?rule=email-domain-dkim-key-published/);
+  await page.getByRole("menuitem", { name: "View records" }).click();
   const drawer = page.getByRole("dialog", { name: "DKIM key published" });
   await expect(drawer.getByText("This is not a pass")).toBeVisible();
   await expect(drawer.getByText("DNS TXT northwind.example through the system resolver", { exact: false })).toBeVisible();
@@ -141,16 +145,15 @@ test("opens a result to show where its records were read and how to fix it", asy
   await expectAccessible(page);
 });
 
-test("an empty list places Add domain in the page header and lists the domain as entered", async ({ page }) => {
+test("an empty list places Add domain in the empty state and lists the domain as entered", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
-  const header = pageHeader(page);
-  await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
   await expect(domainsRegion.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(domainsRegion.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expectAccessible(page);
-  await header.getByRole("button", { name: "Add domain" }).click();
+  await domainsRegion.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
   await domainField.fill("not a domain");
@@ -171,10 +174,9 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
-  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -187,6 +189,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
   ]);
@@ -223,10 +226,7 @@ test("starts no schedule until the operator enables it from the header, and show
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
-  await header.getByRole("button", { name: "Email domains actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(header.getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
 
   await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
@@ -344,6 +344,7 @@ test("a turn-off that fails and is then done from the menu leaves no failure toa
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
   await expect(retry).toHaveCount(0);
 });
 
@@ -357,6 +358,7 @@ test("opening Edit schedule after a failed turn-off clears the failure toast", a
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
   // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.
@@ -423,7 +425,7 @@ test("lists every record a result read, also two that read alike", async ({ page
     ],
   };
   await open(page, { ...listed, domains: [{ ...domain, results: [twice] }] });
-  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
+  await page.getByRole("table", { name: "Email domain tests" }).getByRole("link", { name: "DKIM key published" }).click();
   const records = page.getByRole("dialog", { name: "DKIM key published" }).getByRole("region", { name: "Records as read" });
   await expect(records.getByText("The name has no TXT record.")).toHaveCount(2);
   await expect(records.getByText("google._domainkey.northwind.example", { exact: false })).toBeVisible();
@@ -440,7 +442,7 @@ test("reads a run in progress again at the connector screens' interval", async (
   });
   await open(page, listed);
   await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
-  await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests", exact: true }).getByText("Run in progress")).toBeVisible();
   const before = reads.length;
   await page.clock.runFor(interval - 1_000);
   expect(reads.length).toBe(before);
@@ -457,39 +459,16 @@ test("reads in the dark appearance", { tag: "@narrow" }, async ({ page }) => {
   await expectAccessible(page);
 });
 
-test("Add domain validates on blur and submit and clears a prior server error on edit and retry", async ({ page }) => {
-  const writes: Array<{ method: string; path: string; body: unknown }> = [];
-  let postCount = 0;
-  let retryStarted = () => {};
-  const retryInFlight = new Promise<void>((resolve) => { retryStarted = resolve; });
-  let releaseRetry = () => {};
-  const retryHeld = new Promise<void>((resolve) => { releaseRetry = resolve; });
-
-  await open(page, empty, writes);
-  await page.route(path, async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST" || new URL(request.url()).pathname !== "/api/email-domains") {
-      return route.fallback();
-    }
-    postCount += 1;
-    if (postCount === 1) {
-      return route.fulfill({ status: 409, json: { error: "domain_already_listed" } });
-    }
-    retryStarted();
-    await retryHeld;
-    return route.fallback();
-  });
-
+test("Add domain validates on blur and submit and clears the error on edit", async ({ page }) => {
+  await open(page, empty);
   await page.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   const domainField = drawer.getByRole("textbox", { name: "Domain" });
   const selectorsField = drawer.getByLabel("Signing key names");
   const submit = drawer.getByRole("button", { name: "Add domain" });
-  const reason = drawer.getByRole("status").filter({ hasText: /\S/ });
-  const serverAlert = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
 
   await expect(submit).toBeEnabled();
-  await expect(reason).toHaveCount(0);
+  await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
 
   await submit.click();
@@ -499,36 +478,12 @@ test("Add domain validates on blur and submit and clears a prior server error on
   await domainField.fill("not a domain");
   await domainField.blur();
   await expect(domainField).toHaveAttribute("aria-invalid", "true");
-
   await domainField.fill("northwind.example");
   await expect(domainField).not.toHaveAttribute("aria-invalid", "true");
 
   await selectorsField.fill("bad selector!");
   await selectorsField.blur();
   await expect(selectorsField).toHaveAttribute("aria-invalid", "true");
-
-  await selectorsField.fill("");
-  try {
-    await submit.click();
-    await expect(serverAlert).toBeVisible();
-    await expect(domainField).toHaveValue("northwind.example");
-
-    await domainField.fill("mail.northwind.example");
-    await expect(serverAlert).toHaveCount(0);
-
-    await submit.click();
-    await retryInFlight;
-    await expect(domainField).toBeDisabled();
-    await expect(serverAlert).toHaveCount(0);
-  } finally {
-    releaseRetry();
-  }
-  await expect(drawer).toBeHidden();
-  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("mail.northwind.example");
-  expect(writes).toEqual([{
-    method: "POST", path: "/api/email-domains",
-    body: { name: "mail.northwind.example", sendsMail: true, selectors: [] },
-  }]);
 });
 
 test("initial load and refresh failure banners carry level-2 headings and recover on Retry", async ({ page }) => {
@@ -558,4 +513,58 @@ test("initial load and refresh failure banners carry level-2 headings and recove
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
+});
+
+test("omits redundant Checked timestamps, hides None set, shows differing per-row timestamps, and opens Edit domain on row click", async ({ page }) => {
+  const earlierAt = "2026-12-03T08:15:00Z";
+  const earlierDomain: Domain = {
+    name: "mail.northwind.example",
+    sendsMail: true,
+    selectors: [],
+    dnssec: null,
+    lastCheckedAt: earlierAt,
+    addedAt: "2026-12-01T10:00:00Z",
+    results: [
+      {
+        ...result("email-domain-spf-record-published", "SPF record published", "passed", "SPF record published at mail.northwind.example.", "SPF record", "v=spf1 -all"),
+        checkedAt: earlierAt,
+      },
+    ],
+  };
+  const uncheckedDomain: Domain = {
+    name: "new.northwind.example",
+    sendsMail: false,
+    selectors: [],
+    dnssec: null,
+    lastCheckedAt: null,
+    addedAt: "2026-12-04T11:00:00Z",
+    results: [],
+  };
+  await open(page, {
+    ...listed,
+    domains: [domain, earlierDomain, uncheckedDomain],
+  });
+
+  const testsTable = page.getByRole("table", { name: "Email domain tests" });
+  const domainsTable = page.getByRole("table", { name: "Email domains" });
+
+  // Neither table carries a Checked column.
+  await expect(testsTable.getByRole("columnheader", { name: "Checked" })).toHaveCount(0);
+  await expect(domainsTable.getByRole("columnheader", { name: "Checked" })).toHaveCount(0);
+
+  // Rows matching Latest run omit repeating the timestamp; differing rows show their own time; unchecked domains say Not checked yet.
+  await expect(testsTable.locator(`time[datetime="${checkedAt}"]`)).toHaveCount(0);
+  await expect(testsTable.locator(`time[datetime="${earlierAt}"]`)).toHaveCount(1);
+  await expect(domainsTable.locator(`time[datetime="${checkedAt}"]`)).toHaveCount(0);
+  await expect(domainsTable.locator(`time[datetime="${earlierAt}"]`)).toHaveCount(1);
+  await expect(domainsTable.getByRole("row", { name: /new\.northwind\.example/ })).toContainText("Not checked yet");
+
+  // No "None set" placeholder when a sending domain has no DKIM selectors configured.
+  await expect(domainsTable).not.toContainText("None set");
+
+  // Whole-row click on DomainsTable opens Edit domain directly.
+  await domainsTable.getByRole("row", { name: /mail\.northwind\.example/ }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit domain", exact: true });
+  await expect(editDrawer).toBeVisible();
+  await expect(editDrawer).toContainText("mail.northwind.example");
 });

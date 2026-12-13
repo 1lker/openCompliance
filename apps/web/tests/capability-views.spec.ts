@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
@@ -13,6 +14,7 @@ import {
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -347,7 +349,7 @@ async function signedInAs(page: Page, access: WorkspaceAccess) {
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation", exact: true });
   }
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -363,33 +365,67 @@ test("a control owner changes only their own controls and sees no workspace admi
       route.fulfill({ json: { access: controlOwner, revisions: [control], nextBefore: null } }));
     await page.route(`**/api/controls/${control.id}/reviews*`, (route) =>
       route.fulfill({ json: { access: controlOwner, schedule, reviews: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-items*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, items: [], nextAfter: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-items/library-changes*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, version: 1, changes: [] } }));
+    await page.route(`**/api/controls/${control.id}/evidence-links*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, links: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/manual-evidence*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, evidence: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/evidence-requests*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, requests: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/prowler-evidence*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, evidence: [], configuredAccountId: null, nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/document-pins*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, pins: [], nextBefore: null } }));
   }
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("link", { name: otherControl.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "New control", exact: true })).toHaveCount(0);
 
+  const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
   await page.getByRole("link", { name: otherControl.title }).click();
-  const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
-  await expect(otherPeek.getByRole("link", { name: "History", exact: true })).toBeVisible();
-  await expect(otherPeek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
-  // They read its reviews on the record page, and record none and set no interval.
-  await otherPeek.getByRole("link", { name: "Details", exact: true }).click();
+  if (isNarrow) {
+    await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
+    await expect(page.getByRole("button", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+  } else {
+    const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
+    await expect(otherPeek.getByRole("button", { name: `Actions for ${otherControl.title}`, exact: true })).toHaveCount(0);
+    // They read its reviews on the record page, and record none and set no interval.
+    await otherPeek.getByRole("link", { name: "Open full record", exact: true }).click();
+    await expect(page.getByRole("button", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reviews", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
 
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: ownControl.title }).click();
-  const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
-  await expect(ownPeek.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
-  await ownPeek.getByRole("link", { name: "Details", exact: true }).click();
+  if (isNarrow) {
+    await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+  } else {
+    const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
+    await ownPeek.getByRole("button", { name: `Actions for ${ownControl.title}`, exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await ownPeek.getByRole("link", { name: "Open full record", exact: true }).click();
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Set review interval", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Change review interval", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
@@ -540,7 +576,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
 
   await page.goto("/my-work");
   // The row opens the task in place; the drawer is where the full check is linked.
-  const openTask = page.getByRole("button", { name: "Open task", exact: true });
+  const openTask = page.getByRole("link", { name: task.title, exact: true });
   await expect(openTask).toBeVisible();
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
   await openTask.click();
@@ -556,7 +592,7 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix recorded.");
-  await expect(page.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: task.title, exact: true })).toHaveCount(0);
   expect(uploads.map((params) => [params.get("title"), params.get("fileName"), params.get("classification")])).toEqual([
     ["Branch protection settings", "branch-protection.pdf", "internal"],
   ]);
@@ -579,7 +615,7 @@ for (const access of [contributor, controlOwner]) {
     const called = await refuseAndRecord(page, [/\/api\/remediations\/44\/(?:verify|fix|documents)/]);
 
     await page.goto("/my-work");
-    await page.getByRole("button", { name: "Open task", exact: true }).click();
+    await page.getByRole("link", { name: item.title, exact: true }).click();
     const drawer = page.getByRole("dialog", { name: item.title });
     await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
     await expect(drawer.locator(`time[datetime="${fixedAt}"]`)).toBeVisible();
@@ -632,7 +668,7 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await page.route(/\/api\/remediations\/42\/documents\?/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert")).toBeVisible();
@@ -657,7 +693,7 @@ test("a task closed by someone else while its assignee records the fix can still
   });
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(drawer.getByText("Verified", { exact: true })).toBeVisible();
@@ -684,7 +720,7 @@ test("a control owner does an external finding's task in place, since they canno
 
   await page.goto("/my-work");
   await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: item.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
 });
@@ -710,20 +746,19 @@ test("a contributor who signs in with a code at the start page lands on their wo
   expect(called).toEqual([]);
 });
 
-test("My work offers Program overview only to a member who may open it", async ({ page }) => {
-  for (const [access, offered] of [[contributor, 0], [administrator, 0], [complianceManager, 1]] as const) {
+test("My work's header offers no Program overview link to any member, since Home is one rail item away", async ({ page }) => {
+  for (const access of [contributor, administrator, complianceManager]) {
     await page.unrouteAll();
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(0);
   }
 });
 
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
-  /\/api\/workspace\/readiness\/needs-attention(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];
@@ -768,7 +803,7 @@ test("Home names no GitHub connection to a control owner, who cannot open it", a
   } }));
   const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "No checks recorded yet", exact: true })).toBeVisible();
+  await expect(page.getByText("No checks recorded yet")).toBeVisible();
   await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
   expect(called).toEqual([]);
 });
@@ -802,27 +837,64 @@ const managerAndAdministrator: WorkspaceAccess = {
   capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
 };
 
-for (const [access, administers] of [[complianceManager, false], [managerAndAdministrator, true]] as const) {
-  test(`Home shows GitHub's schedule to a ${access.presets?.join(", ")} with ${administers ? "its" : "none of its"} administration`, async ({ page }) => {
-    await signedInAs(page, access);
-    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
-    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
-      access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
-      latestCheckedAt: null, recentChecks: [],
-    } }));
-    await githubConnected(page, access);
-    await page.goto("/");
-    const schedule = page.getByRole("region", { name: "GitHub schedule" });
-    await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
-    const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
-    await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
-    const shown = administers ? 1 : 0;
-    await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
-    await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+test("Home shows GitHub's schedule to a compliance_manager with none of its administration", async ({ page }) => {
+  const access = complianceManager;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await githubConnected(page, access);
+  await page.goto("/");
+  const schedule = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+});
+
+test("GitHub's schedule and coverage are on the GitHub page for a member who administers the workspace, not on Home", async ({ page }) => {
+  const access = managerAndAdministrator;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 1, passed: 1, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: "2026-12-03T09:00:00Z",
+    recentChecks: [{ id: "chk-1", title: "Change approval", repository: "northwind/payments", checkedAt: "2026-12-03T09:00:00Z", status: "passed" }],
+  } }));
+  await routeGitHubPage(page, () => ({ workspaceId: access.workspaceId, memberId: access.memberId }));
+  await githubConnected(page, access);
+  const homeReads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (githubReads.some((pattern) => pattern.test(pathname))) homeReads.push(pathname);
   });
-}
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Coverage", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded GitHub coverage" })).toHaveCount(0);
+  expect(homeReads).toEqual([]);
+
+  await page.goto("/github");
+  // The schedule is a fact with its actions beside it; its runs are their own region.
+  const facts = page.getByRole("region", { name: "Connection", exact: true });
+  const history = page.getByRole("region", { name: "Run history", exact: true });
+  await expect(history.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
+  await expect(facts.getByRole("button", { name: "Disable schedule" })).toHaveCount(1);
+  await expect(history.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  // The coverage region is on the GitHub page, so it names no link back to it.
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "Run history", exact: true })).toHaveCount(1);
+});
 
 test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {
   const insufficient = {
@@ -891,10 +963,11 @@ test("a control owner reads the test catalogue for their automated control", asy
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   await page.getByRole("link", { name: automated.title }).click();
   const peek = page.getByRole("dialog", { name: automated.title, exact: true });
-  await peek.getByRole("link", { name: "Details", exact: true }).click();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Edit control definition" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Edit control" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
   expect(new Set(reads)).toEqual(new Set(["GET"]));
 });
@@ -1240,7 +1313,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
-  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: "Review policy", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1269,13 +1342,16 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // Policies list stays read-only (no New policy / Start from template).
   await page.goto("/policies");
-  await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New policy" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
 
-  // 3. Check exception decision from My work -> Evidence -> decide without proposing or editing.
+  // 3. Check exception decision from My work -> CheckPeek -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
+  const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
+  await expect(checkPeek).toBeVisible();
+  await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence\?check=chk-exc-1/);
   await expect(page.getByRole("button", { name: "Record exception decision", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
@@ -1290,7 +1366,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
@@ -1303,7 +1379,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   await riskDrawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
   await expect(riskDrawer).toHaveCount(0);
   expect(riskDecisions).toHaveLength(1);
-  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risk register", exact: true }).click();
+  await page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register$/);
   await expect(page.getByRole("table", { name: "Recorded risks" }).getByText(riskRecord.title)).toBeVisible();
   await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
@@ -1444,39 +1520,53 @@ test("a control owner requests and reviews evidence only on controls they own, a
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: otherControl.title }).click();
   const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
-  await expect(otherPeek.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
-  await otherPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+  await expect(otherPeek.getByRole("button", { name: `Actions for ${otherControl.title}`, exact: true })).toHaveCount(0);
+  await otherPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   const otherPanel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await expect(otherPanel).toContainText(otherSubmitted.prompt);
   await expect(otherPanel.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await expect(otherPanel.getByRole("button", { name: "Review submission", exact: true })).toHaveCount(0);
   await expect(otherPanel.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+  await expect(otherPanel.getByRole("button", { name: "Change due date", exact: true })).toHaveCount(0);
+  await expect(otherPanel.getByRole("button", { name: `More actions for ${otherOpen.prompt}`, exact: true })).toHaveCount(0);
 
-  // Focused evidence request on another member's control offers neither Review submission nor Reassign.
+  // Focused evidence request (both submitted and open) on another member's control hides Review, Reassign, and Change due date.
   await page.goto(`/controls?control=${otherControl.id}&request=${otherSubmitted.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: otherSubmitted.prompt })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review submission", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
 
-  // Focused evidence request on own control offers Review submission and hides Reassign.
+  await page.goto(`/controls?control=${otherControl.id}&request=${otherOpen.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: otherOpen.prompt })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
+
+  // Focused evidence request on own control offers Review submission on submitted requests and hides Reassign / Change due date on open requests.
   await page.goto(`/controls?control=${ownControl.id}&request=${ownSubmitted.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Evidence request" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: ownSubmitted.prompt })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review submission", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
 
-  // Control peek + Evidence tab on own control: Request evidence and Review submission work; Reassign stays hidden.
+  await page.goto(`/controls?control=${ownControl.id}&request=${ownOpen.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: ownOpen.prompt })).toBeVisible();
+  await expect(page.getByRole("button", { name: "More evidence request actions", exact: true })).toHaveCount(0);
+
+  // Control peek + Evidence tab on own control: Request evidence and Review submission work; Reassign / Change due date stay hidden even on open requests.
   await page.goto("/?view=controls");
   await page.getByRole("link", { name: ownControl.title }).click();
   const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
-  await expect(ownPeek.getByRole("button", { name: "Request evidence", exact: true })).toBeVisible();
-  await ownPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+  await ownPeek.getByRole("button", { name: `Actions for ${ownControl.title}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Request evidence", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await ownPeek.getByRole("link", { name: "Open full record", exact: true }).click();
   const ownPanel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await expect(ownPanel).toContainText(ownSubmitted.prompt);
+  await expect(ownPanel).toContainText(ownOpen.prompt);
   await expect(ownPanel.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+  await expect(ownPanel.getByRole("button", { name: "Change due date", exact: true })).toHaveCount(0);
+  await expect(ownPanel.getByRole("button", { name: `More actions for ${ownOpen.prompt}`, exact: true })).toHaveCount(0);
 
   await ownPanel.getByRole("button", { name: "Request evidence", exact: true }).click();
   const requestDrawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
-  await requestDrawer.getByRole("radio", { name: "A participant" }).check();
   await requestDrawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
   await requestDrawer.getByLabel("Evidence requested").fill("Provide the Q1 access export.");
@@ -1487,8 +1577,10 @@ test("a control owner requests and reviews evidence only on controls they own, a
     { controlId: ownControl.id, assigneeMemberId: jonas.id, prompt: "Provide the Q1 access export.", dueOn: "2030-01-15" },
   ]);
 
-  await ownPanel.getByRole("button", { name: "Review submission", exact: true }).click();
+  await ownPanel.getByRole("button", { name: `More actions for ${ownSubmitted.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Review submission", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Accept evidence", exact: true }).check();
   await reviewDrawer.getByLabel("Review reason").fill("Complete and signed.");
   await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
   await expect(reviewDrawer).toHaveCount(0);

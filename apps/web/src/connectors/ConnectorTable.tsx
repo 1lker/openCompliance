@@ -1,18 +1,24 @@
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Fragment, type ReactNode } from "react";
+import { connectorPeekHref } from "../connector-coverage/display";
+import {
+  coverageSummaryLabel,
+  testCountLabel,
+  type ConnectorCoverageSummary,
+} from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
-import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import type { StatusTextSize } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
-import { connectionState } from "./connectionState";
-import { Mark } from "../ui/marks/Mark";
-import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { connectionState, connectorRowHealth } from "./connectionState";
+import { providerDisplay } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -20,13 +26,6 @@ import {
 import type { ConnectorRow, OwnRead } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
-
-/**
- * How the table is laid out, by the two breakpoints of DESIGN.md 4.8: below 640 px one stacked column
- * (name, status and what it reads, then the one line that matters); from 640 px columns for health and the
- * secret reference, with the last run under the name; from 1024 px a column for every run time too.
- */
-export type ConnectorLayout = "wide" | "medium" | "narrow";
 
 /**
  * One repository's own health, drawn as connection health: the kit decides the form, and the
@@ -47,12 +46,6 @@ export function HealthText({ health }: { health: ConnectorHealth }) {
       <ConnectorHealthText state={state} />
       {detail && <Text type="supporting">{detail}</Text>}
     </TightStack>
-  );
-}
-
-function RunTime({ label, value, empty }: { label: string; value: string | null; empty: string }) {
-  return (
-    <Text type="supporting">{label}: {value ? <DateText value={value} withTime /> : empty}</Text>
   );
 }
 
@@ -109,7 +102,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
   digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
   mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
-  // The organisation, workspace or instance comes first; selected repositories or projects follow.
+  // The organization, workspace or instance comes first; selected repositories or projects follow.
   azure_devops: ({ resources }) => (
     resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
       : resources[0] ?? providerDisplay.azure_devops.resources
@@ -127,14 +120,17 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   deel: () => providerDisplay.deel.resources,
 };
 
-/** The one line under a connector's name: what it reads. */
+/** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorRow): string {
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
-  if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) return row.read.connection.summary;
+  // A screen's own summary is a sentence; in the meta line it is one fact, without its full stop.
+  if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) {
+    return row.read.connection.summary.replace(/\.$/, "");
+  }
   return providerDisplay[row.provider].resources;
 }
 
-/** A cell whose own read has not answered keeps its height, so the row does not move when it does. */
+/** A status whose own read has not answered keeps its height, so the row does not move when it does. */
 function Pending() {
   return <CellPendingSkeleton />;
 }
@@ -142,30 +138,23 @@ function Pending() {
 const NOT_AVAILABLE = "Not available";
 const NO_SECRET_REFERENCE = "No secret reference";
 
-/** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
-function StatusMark({ row, reason, size }: { row: ConnectorRow; reason?: string; size?: StatusTextSize }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} size={size} />;
-  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} size={size} />;
-  if (row.read.status === "loading") {
-    return reason ? <InlineRow><Pending /><Text type="supporting">{reason}</Text></InlineRow> : <Pending />;
-  }
-  if (row.read.status === "failed") {
-    return (
-      <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
-        {reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}
-      </Text>
-    );
-  }
-  return <ConnectorHealthText state={row.read.connection.health} reason={reason} size={size} />;
+/**
+ * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
+ * not enabled, a quiet "Not enabled" (a badge only for a state that needs action).
+ */
+function RowStatus({ row }: { row: ConnectorRow }) {
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">Not enabled</Text>;
+  const health = connectorRowHealth(row);
+  if (health === "loading") return <Pending />;
+  if (health === "failed") return <Text type="supporting" color="secondary">{NOT_AVAILABLE}</Text>;
+  return <ConnectorHealthText state={health} size="supporting" />;
 }
 
 /**
- * The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled.
- * A stacked row leaves out `Verified` once a run completed: its line under the status is then the last complete run, which
- * says so with its time. A connection verified before any run completed keeps the word.
+ * The most pressing thing the inventory knows about a connector's state, or nothing when its last complete run says it
+ * all. A verified connection with a complete run leaves the word out: the run's time says so.
  */
-function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
-  if (row.kind === "not_enabled") return NOT_ENABLED;
+function statusDetail(row: ConnectorRow): ReactNode {
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
   if (connector.secretProblem) return connectionState(connector).detail;
@@ -176,64 +165,65 @@ function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
   const timed = state === "verified" && connector.lastRunCoverage !== "incomplete" && connector.lastCompleteRunAt !== null;
-  return stacked && timed ? undefined : detail;
+  return timed ? undefined : detail;
 }
 
-function StateCell({ row }: { row: ConnectorRow }) {
-  const detail = statusDetail(row);
+/** When the connector last ran completely, or last ran where its own screen does not say whether it was complete. */
+function lastRunFact(row: ConnectorRow): ReactNode {
+  if (row.kind === "inventory") {
+    return row.connector.lastCompleteRunAt
+      ? <>Last complete run <DateText value={row.connector.lastCompleteRunAt} /></>
+      : undefined;
+  }
+  if (row.kind !== "own") return undefined;
+  if (row.read.status === "failed") return `Last run: ${NOT_AVAILABLE}`;
+  if (row.read.status !== "ready" || row.read.connection.lastRunAt === null) return undefined;
+  return <>Last run <DateText value={row.read.connection.lastRunAt} /></>;
+}
+
+/** The test count, which opens the connector's tests peek. */
+function TestsFact({
+  provider,
+  summary,
+  hasFrameworks,
+  selected,
+  onInspect,
+}: {
+  provider: ConnectorProvider;
+  summary: ConnectorCoverageSummary;
+  hasFrameworks: boolean;
+  selected: boolean;
+  onInspect?: (provider: ConnectorProvider) => void;
+}) {
+  const testsLabel = testCountLabel(summary.testCount);
+  if (!onInspect) return <>{testsLabel}</>;
   return (
-    <TightStack>
-      <StatusMark row={row} />
-      {detail && <Text type="supporting">{detail}</Text>}
-    </TightStack>
+    <Link
+      href={connectorPeekHref(provider)}
+      type="inherit"
+      color="inherit"
+      label={`View tests for ${providerDisplay[provider].label}: ${coverageSummaryLabel(summary, hasFrameworks)}`}
+      aria-current={selected ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onInspect(provider);
+      }}
+    >
+      {testsLabel}
+    </Link>
   );
 }
 
-/** When the connector last ran completely, or last ran where its screen does not say whether it was complete. */
-function LastRun({ row }: { row: ConnectorRow }) {
-  if (row.kind === "inventory") return <RunTime label="Last complete run" value={row.connector.lastCompleteRunAt} empty="none yet" />;
-  if (row.kind !== "own") return null;
-  if (row.read.status === "loading") return <Pending />;
-  if (row.read.status === "failed") return <Text type="supporting">Last run: {NOT_AVAILABLE}</Text>;
-  return <RunTime label="Last run" value={row.read.connection.lastRunAt} empty="none yet" />;
-}
-
-/** The run times: the last complete run, the next one, and the last attempt only when it came after the last complete run. */
-function RunsCell({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">No runs</Text>;
-  if (row.kind !== "inventory") return <LastRun row={row} />;
-  const { connector } = row;
-  return (
-    <TightStack>
-      <LastRun row={row} />
-      <RunTime label="Next run" value={connector.nextRunAt}
-        empty={connector.collection === "disconnected" ? "stopped" : "not scheduled"} />
-      {connector.lastAttemptAt && connector.lastAttemptAt !== connector.lastCompleteRunAt && (
-        <RunTime label="Last attempt" value={connector.lastAttemptAt} empty="none yet" />
-      )}
-    </TightStack>
-  );
-}
-
-/** The connector's name opens its own page when it has one, where it is set up, scoped and run. */
-function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: ConnectorLayout }) {
+/** The connector's logo and name; the name opens its own page when it has one, where it is set up, scoped and run. */
+function ConnectorTitle({ row }: { row: ConnectorRow }) {
   const display = providerDisplay[row.provider];
-  const supporting = supportingText(row);
-  const detail = statusDetail(row, layout === "narrow");
-  // A stacked row whose own read failed says so once, in its status line, so it adds no last run line after it.
-  const unread = row.kind === "own" && row.read.status === "failed";
-  const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
   return (
-    <TightStack>
-      <Mark kind="connector" id={row.provider}>
-        {display.setup.href !== null
-          ? <Link href={display.setup.href} hasUnderline>{display.label}</Link>
-          : <Text>{display.label}</Text>}
-      </Mark>
-      {layout === "narrow" ? <StatusMark row={row} reason={supporting} size="supporting" /> : <Text type="supporting">{supporting}</Text>}
-      {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
-      {lastRun && <LastRun row={row} />}
-    </TightStack>
+    <Mark kind="connector" id={row.provider}>
+      {display.setup.href !== null
+        ? <Link href={display.setup.href} color="inherit">{display.label}</Link>
+        : <Text>{display.label}</Text>}
+    </Mark>
   );
 }
 
@@ -253,7 +243,7 @@ function shortenReference(reference: string) {
  * The secret reference of a connector read through its own page, from what that read says of its credential. DESIGN.md 2.4:
  * an unknown value reads `Not available`, so only a read that failed says it, and a missing one says so.
  */
-function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: OwnRead }) {
+function OwnSecretReference({ provider, read }: { provider: ConnectorProvider; read: OwnRead }) {
   if (read.status === "loading") return <Pending />;
   if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
   const { credential } = read.connection;
@@ -261,24 +251,23 @@ function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: 
   if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   const { label, setup } = providerDisplay[provider];
   if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
-  return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
+  return <Link href={setup.href} color="secondary">{`On the ${label} page`}</Link>;
 }
 
 /**
- * Whether the row's secret reference cell has something to say besides the empty value: the inventory's reference, what
- * an own read says of its credential, or that it could not be read. A read still answering does not, so a deployment with
- * nothing enabled does not show the column until a read answers with something to show.
+ * Whether a row has a secret reference to show besides the empty value: the inventory's reference, what an own read says
+ * of its credential, or that it could not be read.
  */
-function hasSecretReference(row: ConnectorRow) {
+export function hasSecretReference(row: ConnectorRow) {
   if (row.kind === "inventory") return true;
   if (row.kind === "not_enabled") return false;
   return row.read.status === "failed" || (row.read.status === "ready" && row.read.connection.credential.kind !== "none");
 }
 
-/** The secret reference: the inventory reports it, and a connector that is not enabled has none. */
-function SecretCell({ row }: { row: ConnectorRow }) {
+/** A connector's secret reference, as its peek shows it: the inventory reports it, and an own read says where it lives. */
+export function SecretReference({ row }: { row: ConnectorRow }) {
   if (row.kind === "not_enabled") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
-  if (row.kind === "own") return <OwnSecretCell provider={row.provider} read={row.read} />;
+  if (row.kind === "own") return <OwnSecretReference provider={row.provider} read={row.read} />;
   const { secretReference, previousSecretReference } = row.connector;
   return (
     <TightStack>
@@ -291,6 +280,22 @@ function SecretCell({ row }: { row: ConnectorRow }) {
       )}
       {previousSecretReference && (
         <Text type="supporting">Previous reference kept until the next complete run</Text>
+      )}
+    </TightStack>
+  );
+}
+
+/** The next scheduled run of an inventory connector, as its peek shows it, with the last attempt when it came after the last complete run. */
+export function NextRun({ connector }: { connector: Connector }) {
+  return (
+    <TightStack>
+      <Text>
+        {connector.nextRunAt
+          ? <DateText value={connector.nextRunAt} withTime />
+          : connector.collection === "disconnected" ? "Stopped" : "Not scheduled"}
+      </Text>
+      {connector.lastAttemptAt && connector.lastAttemptAt !== connector.lastCompleteRunAt && (
+        <Text type="supporting" color="secondary">Last attempt <DateText value={connector.lastAttemptAt} withTime /></Text>
       )}
     </TightStack>
   );
@@ -328,54 +333,66 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
-/** Every connector the release ships: its name opens its own page, and an enabled one carries its actions here. */
-export default function ConnectorTable({ rows, layout, onAction }: {
+/**
+ * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
+ * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
+ * or the state that needs attention; enabled rows carry their actions in the row's "⋯".
+ */
+export default function ConnectorTable({
+  rows,
+  coverageByProvider,
+  hasFrameworks = false,
+  inspectedProvider = null,
+  onInspectCoverage,
+  onAction,
+  emptyState,
+}: {
   rows: ConnectorRow[];
-  layout: ConnectorLayout;
+  coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
+  hasFrameworks?: boolean;
+  inspectedProvider?: ConnectorProvider | null;
+  onInspectCoverage?: (provider: ConnectorProvider) => void;
   onAction: (connector: Connector, action: ConnectorAction) => void;
+  emptyState?: ReactNode;
 }) {
-  const identity: TableColumn<ConnectorRow> = {
+  // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
+  const anyMenu = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
+  const column: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
-    width: proportional(1, { minWidth: layout === "narrow" ? 0 : 170 }),
-    renderCell: (row) => <ConnectorIdentity row={row} layout={layout} />,
-  };
-  const health: TableColumn<ConnectorRow> = {
-    key: "health", header: "Health", width: pixel(layout === "wide" ? 200 : 170), renderCell: (row) => <StateCell row={row} />,
-  };
-  const actions: TableColumn<ConnectorRow> = {
-    key: "actions",
-    header: "Actions",
-    width: pixel(96),
+    width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
-      if (row.kind !== "inventory") return false;
-      const items = actionsFor(row.connector, (action) => onAction(row.connector, action));
-      return items.length > 0 && (
-        <MoreMenu
-          label={`Actions for ${providerDisplay[row.provider].label}`}
-          alignment="end"
-          items={items}
+      const coverage = coverageByProvider?.get(row.provider);
+      const items = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+      return (
+        <RowSummary
+          title={<ConnectorTitle row={row} />}
+          status={<RowStatus row={row} />}
+          meta={(
+            <InlineFacts
+              items={[
+                supportingText(row),
+                coverage && (
+                  <TestsFact
+                    provider={row.provider}
+                    summary={coverage}
+                    hasFrameworks={hasFrameworks}
+                    selected={inspectedProvider === row.provider}
+                    onInspect={onInspectCoverage}
+                  />
+                ),
+                statusDetail(row) ?? lastRunFact(row),
+              ]}
+            />
+          )}
+          menu={items.length > 0 ? (
+            <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
+          ) : undefined}
+          keepsMenuSlot={anyMenu}
         />
       );
     },
   };
-  const secret: TableColumn<ConnectorRow> = {
-    key: "secret",
-    header: "Secret reference",
-    width: proportional(1, { minWidth: layout === "wide" ? 160 : 150 }),
-    renderCell: (row) => <SecretCell row={row} />,
-  };
-  const runs: TableColumn<ConnectorRow> = {
-    key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
-  };
-  // Only a connector the inventory reports has actions, and only one that is enabled has runs, so a column whose every
-  // cell would be the empty value is left out. The secret reference is left out the same way, until some row has one to show.
-  const hasActions = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
-  const ran = rows.some((row) => row.kind !== "not_enabled");
-  const referenced = rows.some(hasSecretReference);
-  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(hasActions ? [actions] : [])]
-    : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(hasActions ? [actions] : [])]
-      : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(hasActions ? [actions] : [])];
   return (
     <RegisterTable
       kind="records"
@@ -383,7 +400,9 @@ export default function ConnectorTable({ rows, layout, onAction }: {
       data={rows}
       idKey="provider"
       verticalAlign="top"
-      columns={columns}
+      columns={[column]}
+      isOneColumnList
+      emptyState={emptyState}
     />
   );
 }

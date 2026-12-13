@@ -1,6 +1,9 @@
 import { ApiError, loadCheckDetail, loadCheckPage, type Check, type CheckPage } from "../api";
-import { pageKey, type EvidenceRoute } from "../evidence/route";
+import { decodeBlocker } from "../evidence-retention/transport";
+import type { RetentionBlocker } from "../evidence-retention/types";
+import { hasActiveEvidenceFilters, pageKey, type EvidenceRoute } from "../evidence/route";
 import { sameAccess } from "../shared/access";
+import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import type { Evidence } from "./types";
 
 export type EvidenceRead =
@@ -36,21 +39,44 @@ export async function readEvidence(
       throw failure;
     }
   }
-  const openedId = route.checkId ?? page.checks[0]?.id ?? null;
+  const engagementScopedReviewer = page.access?.role === "reviewer"
+    && page.checks.length === 0
+    && route.cursor === null
+    && !hasActiveEvidenceFilters({
+      q: route.q,
+      result: route.result,
+      provider: route.provider,
+      repository: route.repository,
+    });
+  // Beside the list the newest check opens by itself; on a narrow screen the check replaces the list, so the list
+  // shows first and no check is read until one is chosen.
+  const opensFirstCheck = typeof window === "undefined" || !window.matchMedia(COMPACT_MEDIA_QUERY).matches;
+  const openedId = engagementScopedReviewer
+    ? null
+    : (route.checkId ?? (opensFirstCheck ? page.checks[0]?.id : undefined) ?? null);
   let selected: Check | undefined;
   let selectedRetentionDueAt: string | null | undefined;
+  let selectedBlockers: RetentionBlocker[] | undefined;
+  let detailFailed = false;
   let access = page.access;
   if (openedId !== null) {
+    let detail: Awaited<ReturnType<typeof loadCheckDetail>> | undefined;
     try {
-      const detail = await loadCheckDetail(openedId, signal);
+      detail = await loadCheckDetail(openedId, signal);
+    } catch (failure) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) throw failure;
+      if (!(failure instanceof ApiError && failure.status === 404)) {
+        detailFailed = true;
+      }
+    }
+    if (detail) {
       if (detail.access && page.access && !sameAccess(detail.access, page.access)) {
         throw new Error("The workspace session changed while a check was opening");
       }
       selected = detail.check;
       selectedRetentionDueAt = detail.retentionDueAt;
+      selectedBlockers = detail.blockers?.map(decodeBlocker);
       access = detail.access ?? access;
-    } catch (failure) {
-      if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
     }
   }
   return {
@@ -62,7 +88,9 @@ export async function readEvidence(
       pageKey: pageKey(route),
       openedId,
       selected,
+      ...(detailFailed ? { detailFailed: true } : {}),
       ...(selectedRetentionDueAt !== undefined ? { selectedRetentionDueAt } : {}),
+      ...(selectedBlockers ? { selectedBlockers } : {}),
       access,
     },
   };

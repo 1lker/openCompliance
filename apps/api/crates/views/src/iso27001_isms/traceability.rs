@@ -71,6 +71,7 @@ pub(super) async fn build_traceability(
          WHERE link.workspace_id = $1
            AND link.risk_id = ANY($2)
            AND link.unlinked_at IS NULL
+           AND c.retired_at IS NULL
          ORDER BY link.risk_id ASC, link.control_id ASC, link.id DESC"
     ))
     .bind(workspace_id)
@@ -170,6 +171,7 @@ pub(super) async fn build_traceability(
 
     let mut controls_by_risk: HashMap<i64, Vec<TraceControlNode>> = HashMap::new();
     let mut has_current_evidence_by_control: HashMap<i64, bool> = HashMap::new();
+    let mut has_check_not_passing_by_control: HashMap<i64, bool> = HashMap::new();
     for link in active_links {
         let required_items = evidence_maps
             .items_by_control
@@ -197,22 +199,26 @@ pub(super) async fn build_traceability(
                 EvidenceItemState::Missing | EvidenceItemState::Stale
             )
         });
-        let (evidence_defined, has_current_evidence) =
+        let (evidence_defined, has_current_evidence, has_check_not_passing) =
             match standing_by_control.get(&link.control_id) {
                 Some(state) => {
                     let defined = state.excluded
                         || state.active_item_count > 0
                         || state.non_na_check_count > 0
                         || state.freshness_state != "never_provided";
+                    // Match framework_packs/readiness.rs standing(control): evidence standing
+                    // depends on control freshness and required items, distinct from check status.
                     let current = !state.excluded
                         && matches!(state.freshness_state.as_str(), "current" | "due_soon")
-                        && !has_missing_or_stale_required_item
-                        && state.failing_or_not_reported_check_count == 0;
-                    (defined, current)
+                        && !has_missing_or_stale_required_item;
+                    let check_not_passing =
+                        !state.excluded && state.failing_or_not_reported_check_count > 0;
+                    (defined, current, check_not_passing)
                 }
-                None => (false, false),
+                None => (false, false, false),
             };
         has_current_evidence_by_control.insert(link.control_id, has_current_evidence);
+        has_check_not_passing_by_control.insert(link.control_id, has_check_not_passing);
         controls_by_risk
             .entry(link.risk_id)
             .or_default()
@@ -263,6 +269,16 @@ pub(super) async fn build_traceability(
             });
             if !has_evidence {
                 trace_gaps.push("missing_evidence".to_owned());
+            }
+            let has_check_not_passing = controls.iter().any(|c| {
+                c.control_id
+                    .parse::<i64>()
+                    .ok()
+                    .and_then(|cid| has_check_not_passing_by_control.get(&cid).copied())
+                    .unwrap_or(false)
+            });
+            if has_check_not_passing {
+                trace_gaps.push("check_not_passing".to_owned());
             }
         }
         rows.push(TraceabilityRow {

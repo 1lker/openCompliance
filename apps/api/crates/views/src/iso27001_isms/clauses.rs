@@ -14,11 +14,8 @@ pub(super) struct ClauseInputs<'a> {
     pub(super) soa_summary: &'a Iso27001SoaSummary,
     pub(super) objectives_summary: &'a IsmsObjectivesSummary,
     pub(super) required_policies_missing: i64,
-    pub(super) figure_controls_met: i64,
-    pub(super) figure_controls_applicable: i64,
     pub(super) treatment_items_open: i64,
     pub(super) treatment_items_in_progress: i64,
-    pub(super) treatment_items_completed: i64,
     pub(super) overdue_treatment_item_count: i64,
     pub(super) mitigate_risk_count: usize,
 }
@@ -31,11 +28,8 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
         soa_summary,
         objectives_summary,
         required_policies_missing,
-        figure_controls_met,
-        figure_controls_applicable,
         treatment_items_open,
         treatment_items_in_progress,
-        treatment_items_completed,
         overdue_treatment_item_count,
         mitigate_risk_count,
     } = input;
@@ -52,11 +46,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             key: "scope_entries_active".to_owned(),
                             label: "Active scope entries".to_owned(),
                             count: counts.scope_entries_active,
-                        },
-                        ClauseMetric {
-                            key: "scope_entries_total".to_owned(),
-                            label: "Total scope entries".to_owned(),
-                            count: counts.scope_entries_total,
                         },
                         ClauseMetric {
                             key: "active_scope_periods".to_owned(),
@@ -79,11 +68,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: counts.policies_in_force,
                         },
                         ClauseMetric {
-                            key: "policies_draft_or_review".to_owned(),
-                            label: "Policies not in force".to_owned(),
-                            count: counts.policies_draft_or_review,
-                        },
-                        ClauseMetric {
                             key: "required_policies_missing".to_owned(),
                             label: "Required ISO policies missing".to_owned(),
                             count: required_policies_missing,
@@ -94,24 +78,24 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: counts.active_members_total,
                         },
                         ClauseMetric {
-                            key: "compliance_managers".to_owned(),
-                            label: "Compliance managers".to_owned(),
-                            count: counts.compliance_managers,
+                            key: "role_operators".to_owned(),
+                            label: "Operators".to_owned(),
+                            count: counts.role_operators,
                         },
                         ClauseMetric {
-                            key: "administrators".to_owned(),
-                            label: "Administrators".to_owned(),
-                            count: counts.administrators,
+                            key: "role_reviewers".to_owned(),
+                            label: "Reviewers".to_owned(),
+                            count: counts.role_reviewers,
                         },
                         ClauseMetric {
-                            key: "control_owners".to_owned(),
-                            label: "Control owners".to_owned(),
-                            count: counts.control_owners,
+                            key: "role_testers".to_owned(),
+                            label: "Testers".to_owned(),
+                            count: counts.role_testers,
                         },
                         ClauseMetric {
-                            key: "contributors".to_owned(),
-                            label: "Contributors".to_owned(),
-                            count: counts.contributors,
+                            key: "role_participants".to_owned(),
+                            label: "Participants".to_owned(),
+                            count: counts.role_participants,
                         },
                     ],
                     vec![
@@ -137,29 +121,14 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: i64::from(risk_summary.method_documented),
                         },
                         ClauseMetric {
-                            key: "risks_total".to_owned(),
-                            label: "Assessed risks".to_owned(),
-                            count: risk_summary.total_risks,
-                        },
-                        ClauseMetric {
                             key: "soa_approved_count".to_owned(),
                             label: "Approved SoA versions".to_owned(),
                             count: soa_summary.approved_count,
                         },
                         ClauseMetric {
-                            key: "objectives_active".to_owned(),
-                            label: "Active ISMS objectives".to_owned(),
-                            count: objectives_summary.active,
-                        },
-                        ClauseMetric {
                             key: "objectives_met".to_owned(),
                             label: "Met ISMS objectives".to_owned(),
                             count: objectives_summary.met,
-                        },
-                        ClauseMetric {
-                            key: "objectives_total".to_owned(),
-                            label: "Total ISMS objectives".to_owned(),
-                            count: objectives_summary.total,
                         },
                     ],
                     vec![
@@ -190,11 +159,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: counts.policy_acks_completed,
                         },
                         ClauseMetric {
-                            key: "policy_acknowledgements_assigned".to_owned(),
-                            label: "Assigned policy acknowledgements".to_owned(),
-                            count: counts.policy_acks_assigned,
-                        },
-                        ClauseMetric {
                             key: "controls_with_owner".to_owned(),
                             label: "Controls with active owner".to_owned(),
                             count: counts.controls_with_owner,
@@ -223,11 +187,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: treatment_items_open + treatment_items_in_progress,
                         },
                         ClauseMetric {
-                            key: "treatment_items_completed".to_owned(),
-                            label: "Completed treatment plan items".to_owned(),
-                            count: treatment_items_completed,
-                        },
-                        ClauseMetric {
                             key: "treatment_items_overdue".to_owned(),
                             label: "Overdue treatment plan items".to_owned(),
                             count: overdue_treatment_item_count,
@@ -236,16 +195,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             key: "risk_snapshots_count".to_owned(),
                             label: "Frozen risk snapshots".to_owned(),
                             count: risk_summary.snapshot_count,
-                        },
-                        ClauseMetric {
-                            key: "requirements_met".to_owned(),
-                            label: "ISO requirements met".to_owned(),
-                            count: figure_controls_met,
-                        },
-                        ClauseMetric {
-                            key: "requirements_applicable".to_owned(),
-                            label: "Applicable ISO requirements".to_owned(),
-                            count: figure_controls_applicable,
                         },
                     ],
                     vec![
@@ -271,19 +220,9 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             count: counts.internal_audits_total,
                         },
                         ClauseMetric {
-                            key: "internal_audits_completed".to_owned(),
-                            label: "Completed internal audits".to_owned(),
-                            count: counts.internal_audits_completed,
-                        },
-                        ClauseMetric {
                             key: "management_reviews_total".to_owned(),
                             label: "Management reviews".to_owned(),
                             count: counts.management_reviews_total,
-                        },
-                        ClauseMetric {
-                            key: "management_reviews_completed".to_owned(),
-                            label: "Completed management reviews".to_owned(),
-                            count: counts.management_reviews_completed,
                         },
                     ],
                     vec![ClauseRegisterLink {
@@ -296,11 +235,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                 "10" => (
                     vec![
                         ClauseMetric {
-                            key: "nonconformities_total".to_owned(),
-                            label: "Nonconformities & CAPA".to_owned(),
-                            count: counts.nonconformities_total,
-                        },
-                        ClauseMetric {
                             key: "nonconformities_open".to_owned(),
                             label: "Open nonconformities".to_owned(),
                             count: counts.nonconformities_open,
@@ -309,11 +243,6 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                             key: "nonconformities_overdue".to_owned(),
                             label: "Overdue nonconformities".to_owned(),
                             count: counts.nonconformities_overdue,
-                        },
-                        ClauseMetric {
-                            key: "nonconformities_closed".to_owned(),
-                            label: "Closed nonconformities".to_owned(),
-                            count: counts.nonconformities_closed,
                         },
                     ],
                     vec![ClauseRegisterLink {

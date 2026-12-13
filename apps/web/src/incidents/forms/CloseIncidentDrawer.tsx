@@ -32,6 +32,7 @@ import {
 import {
   isoToDraft,
   isValidUtcDate,
+  nowUtcDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
   UtcDateTimeField,
@@ -105,8 +106,10 @@ export function CloseIncidentDrawer({
   const [rootCause, setRootCause] = useState(incident.rootCause ?? "");
   const [correctiveActions, setCorrectiveActions] = useState(incident.correctiveActions ?? "");
   const [lessonsLearned, setLessonsLearned] = useState(incident.lessonsLearned ?? "");
-  const [resolvedAt, setResolvedAt] = useState<UtcDateTimeDraft>(() => isoToDraft(incident.resolvedAt));
-  const [openedResolvedAt, setOpenedResolvedAt] = useState<UtcDateTimeDraft>(() => isoToDraft(incident.resolvedAt));
+  const [resolvedAt, setResolvedAt] = useState<UtcDateTimeDraft>(() =>
+    incident.resolvedAt ? isoToDraft(incident.resolvedAt) : nowUtcDraft(),
+  );
+  const [openedResolvedAt, setOpenedResolvedAt] = useState<UtcDateTimeDraft>(resolvedAt);
   const [followUps, setFollowUps] = useState<FollowUpDraft[]>([]);
   const [problem, setProblem] = useState<FieldProblem<CloseField> | null>(null);
   const [dateProblem, setDateProblem] = useState<{ part: "date" | "time"; message: string } | null>(null);
@@ -119,7 +122,7 @@ export function CloseIncidentDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    const initialResolved = isoToDraft(incident.resolvedAt);
+    const initialResolved = incident.resolvedAt ? isoToDraft(incident.resolvedAt) : nowUtcDraft();
     setRootCause(incident.rootCause ?? "");
     setCorrectiveActions(incident.correctiveActions ?? "");
     setLessonsLearned(incident.lessonsLearned ?? "");
@@ -280,7 +283,7 @@ export function CloseIncidentDrawer({
       title="Close incident"
       subtitle={
         blockedByBreach
-          ? `${incident.reference} · Complete breach notification decisions before closing.`
+          ? `${incident.reference} · ${incident.title}`
           : `${incident.reference} · Record root cause, corrective actions, and follow-up items.`
       }
       size="wide"
@@ -299,55 +302,53 @@ export function CloseIncidentDrawer({
       formRef={formRef}
     >
       {isBreach && (
-        <ContentStack>
-          <Facts
-            placement="stack"
-            items={[
-              {
-                label: "Authority notification",
-                value: (
-                  <NotificationDecisionText
-                    decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
-                  />
-                ),
-              },
-              {
-                label: "Data subject notification",
-                value: (
-                  <NotificationDecisionText
-                    decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
-                  />
-                ),
-              },
-              {
-                label: "72-hour clock",
-                value: <BreachClockText breach={incident.breachAssessment} />,
-              },
-            ]}
+        blockedByBreach ? (
+          <Banner
+            status="warning"
+            title="Complete breach notification decisions before closing"
+            description={missingBreach.join(" ")}
+            endContent={!onOpenBreachAssessment ? (
+              <Link href={incidentDetailHref(incident.id, { tab: "breach" })} color="inherit">
+                Open breach assessment
+              </Link>
+            ) : undefined}
           />
-
-          {blockedByBreach ? (
-            <Banner
-              status="warning"
-              title="Breach notification decisions required before closing"
-              description={missingBreach.join(" ")}
-              endContent={!onOpenBreachAssessment ? (
-                <Link href={incidentDetailHref(incident.id, { tab: "breach" })} hasUnderline>
-                  Open breach assessment
-                </Link>
-              ) : undefined}
+        ) : (
+          <ContentStack>
+            <Facts
+              placement="page"
+              items={[
+                {
+                  label: "Authority notification",
+                  value: (
+                    <NotificationDecisionText
+                      decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
+                    />
+                  ),
+                },
+                {
+                  label: "Data subject notification",
+                  value: (
+                    <NotificationDecisionText
+                      decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
+                    />
+                  ),
+                },
+                {
+                  label: "72-hour clock",
+                  value: <BreachClockText breach={incident.breachAssessment} />,
+                },
+              ]}
             />
-          ) : (
             <Divider />
-          )}
-        </ContentStack>
+          </ContentStack>
+        )
       )}
 
       {!blockedByBreach && (
         <>
           <TextArea
             label="Root cause"
-            description="Underlying technical, process, or control cause identified during review."
             value={rootCause}
             onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
             onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
@@ -360,7 +361,6 @@ export function CloseIncidentDrawer({
 
           <TextArea
             label="Corrective actions"
-            description="Summary of remediation completed or committed to prevent recurrence."
             value={correctiveActions}
             onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
             onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
@@ -372,7 +372,6 @@ export function CloseIncidentDrawer({
 
           <TextArea
             label="Lessons learned"
-            description="What worked well, detection or response gaps, and playbook improvements."
             value={lessonsLearned}
             onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
             onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
@@ -413,7 +412,7 @@ export function CloseIncidentDrawer({
               />
             </InlineRow>
             <Text color="secondary">
-              Add up to {MAX_LINKED_SELECTIONS} owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
+              Track corrective actions assigned after closure.
             </Text>
 
             {followUps.map((item, index) => {
@@ -421,21 +420,23 @@ export function CloseIncidentDrawer({
               const titleField: CloseField = `followUp:${item.key}:title`;
               const ownerField: CloseField = `followUp:${item.key}:owner`;
               const dueField: CloseField = `followUp:${item.key}:dueOn`;
+              const itemHeadingId = `${followUpsHeadingId}-${item.key}`;
               return (
-                <ContentStack key={item.key}>
+                <ContentStack key={item.key} role="group" aria-labelledby={itemHeadingId}>
                   {index > 0 && <Divider />}
                   <InlineRow justify="between">
-                    <Text type="label">Follow-up item {number}</Text>
+                    <Text id={itemHeadingId} type="label">Follow-up item {number}</Text>
                     <Button
                       type="button"
-                      label={`Remove follow-up item ${number}`}
+                      label="Remove"
+                      aria-label={`Remove follow-up item ${number}`}
                       variant="ghost"
                       isDisabled={write.busy}
                       onClick={() => removeFollowUp(item.key)}
                     />
                   </InlineRow>
                   <TextInput
-                    label={`Follow-up item ${number} title`}
+                    label="Title"
                     value={item.title}
                     onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
                     onBlur={() => {
@@ -450,7 +451,7 @@ export function CloseIncidentDrawer({
                   <PersonPicker
                     access={access}
                     role="operator"
-                    label={`Follow-up item ${number} owner`}
+                    label="Owner"
                     value={item.ownerMemberId}
                     onChange={(value) => { updateFollowUp(item.key, { ownerMemberId: value }); clearField(ownerField); }}
                     onAuthFailure={onAccessChange}
@@ -459,7 +460,7 @@ export function CloseIncidentDrawer({
                     status={fieldStatus(problem, ownerField)}
                   />
                   <DateField
-                    label={`Follow-up item ${number} due date (UTC)`}
+                    label="Due date (UTC)"
                     value={isValidUtcDate(item.dueOn) ? (item.dueOn as DateInputProps["value"]) : undefined}
                     onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
                     isOptional

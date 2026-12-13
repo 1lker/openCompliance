@@ -5,6 +5,7 @@ import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
 import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
+import ReviewerSharedEvidence from "../../evidence/ReviewerSharedEvidence";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
 import {
   evidencePageSearch,
@@ -46,6 +47,50 @@ export default function EvidenceScreen() {
         tabs={checksTabs} onAccessChange={onAccessChange} />
     );
   }
+  const evidenceRoute = parseEvidenceRoute(search);
+  const filters: EvidenceFilters = {
+    q: evidenceRoute.q,
+    result: evidenceRoute.result,
+    provider: evidenceRoute.provider,
+    repository: evidenceRoute.repository,
+  };
+  const currentPageKey = pageKey(evidenceRoute);
+  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
+  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
+  const hasLegacyChecksView = Boolean(
+    session.checks.length > 0
+    || session.selected
+    || session.openingId !== null
+    || session.detailFailed
+    || hasActiveEvidenceFilters(filters)
+    || evidenceRoute.cursor !== null
+    || waitingForClearedFilters,
+  );
+  const engagementScopedReviewer = access?.role === "reviewer"
+    && session.checks.length === 0
+    && !session.selected
+    && !session.detailFailed
+    && !hasActiveEvidenceFilters(filters)
+    && evidenceRoute.cursor === null
+    && !waitingForClearedFilters;
+
+  // Engagement-scoped reviewers read checks pinned to their open audit engagements without
+  // widening `/api/check-summaries` or bypassing pinned revisions and redaction boundaries.
+  // Legacy check-grant reviewers already have checks in `session.checks` and keep the legacy
+  // check workspace and Check unavailable flow.
+  const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
+  if (engagementScopedReviewer) {
+    return (
+      <ReviewerSharedEvidence
+        key={sessionKey}
+        access={access}
+        requestedCheckId={requestedCheckId}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
+    );
+  }
+
   if (session.unavailable) {
     return (
       <Page type="register" tabs={checksTabs}>
@@ -58,23 +103,7 @@ export default function EvidenceScreen() {
       </Page>
     );
   }
-  const evidenceRoute = parseEvidenceRoute(search);
-  const filters: EvidenceFilters = {
-    q: evidenceRoute.q,
-    result: evidenceRoute.result,
-    provider: evidenceRoute.provider,
-    repository: evidenceRoute.repository,
-  };
-  const currentPageKey = pageKey(evidenceRoute);
-  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
-  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
-  if (
-    session.selected
-    || session.openingId !== null
-    || hasActiveEvidenceFilters(filters)
-    || evidenceRoute.cursor !== null
-    || waitingForClearedFilters
-  ) {
+  if (hasLegacyChecksView) {
     return (
       <EvidenceWorkspace
         checks={session.checks}
@@ -83,13 +112,19 @@ export default function EvidenceScreen() {
         filters={filters}
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
+        retentionHolders={session.selectedBlockers}
         openingId={session.openingId ?? undefined}
+        detailFailed={session.detailFailed}
+        failedCheckId={session.failedCheckId ?? undefined}
+        onRetryDetail={session.refresh}
         followUpId={evidenceRoute.followUpId}
         access={access}
         confirmedReview404={session.confirmedReview404}
         openDetail={session.requested !== undefined}
         restoreSelectionFocus={session.restoreSelectionFocus}
-        tabs={checksTabs}
+        tabs={(checkFilters) => (documentsAvailable || checkFilters
+          ? <EvidenceSections current="checks" hasDivider={false} showSections={documentsAvailable} end={checkFilters} />
+          : undefined)}
         onFocusRestored={session.clearSelectionFocus}
         onEvidenceSynced={session.syncReviewedEvidence}
         onReviewNotFound={session.handleReviewNotFound}

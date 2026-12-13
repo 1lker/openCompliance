@@ -19,25 +19,36 @@ import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { riskRegisterKeys } from "./queries";
+import { adjustRiskTreatmentControlCount, riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
 import {
   attachTreatmentControl, listTreatmentControls, unlinkTreatmentControl, type TreatmentLink,
 } from "./treatmentControlTransport";
 import type { Risk } from "./transport";
 
-export default function TreatmentControls({ access, risk, needsReload, onAccessError, onStaleRisk, onReloadRisk }: {
+export default function TreatmentControls({
+  access,
+  risk,
+  needsReload,
+  onAccessError,
+  onStaleRisk,
+  onReloadRisk,
+  onPeekControl,
+}: {
   access: WorkspaceAccess;
   risk: Risk;
   needsReload: boolean;
   onAccessError: (failure: unknown) => void;
   onStaleRisk: () => void;
   onReloadRisk: (signal: AbortSignal) => Promise<unknown>;
+  onPeekControl?: (controlId: string, revision?: number) => void;
 }) {
   const id = risk.id;
   const queryClient = useQueryClient();
-  const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const isClosed = Boolean(risk.closure);
+  const canManage = meets(access, MANAGE_CONTROL_REQUIRES) && !isClosed;
   const canOpenControls = !lacksViewCapability(access, "controls");
   const queryKey = riskRegisterKeys.treatmentControls(access, id);
   const read = useCallback((before: string | null, signal: AbortSignal) => listTreatmentControls(access, id, before, signal), [access, id]);
@@ -48,12 +59,23 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   const attach = useMutation({
     mutationFn: ({ control, signal }: { control: Control; signal: AbortSignal }) =>
       attachTreatmentControl(access, risk, control, signal),
-    onSuccess: ({ link }) => links.remember(link),
+    onSuccess: ({ status, link }) => {
+      links.remember(link);
+      adjustRiskTreatmentControlCount(queryClient, access, id, status === 201 ? 1 : 0);
+    },
   });
   const unlink = useMutation({
     mutationFn: ({ link, requestId, signal }: { link: TreatmentLink; requestId: string; signal: AbortSignal }) =>
       unlinkTreatmentControl(access, id, link, requestId, signal),
-    onSuccess: ({ link }) => links.remember(link),
+    onSuccess: ({ link }, variables) => {
+      links.remember(link);
+      adjustRiskTreatmentControlCount(
+        queryClient,
+        access,
+        id,
+        variables.link.unlinkedAt === null && link.unlinkedAt !== null ? -1 : 0,
+      );
+    },
   });
   const [formOpen, setFormOpen] = useState(false);
   const [unlinking, setUnlinking] = useState<TreatmentLink>();
@@ -108,14 +130,22 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   function save(control: Control) {
     if (!formOpen || needsReload || !links.page) return;
     void act(async (signal) => {
-      const result = await attach.mutateAsync({ control, signal: withRequestTimeout(signal) });
-      if (signal.aborted) return;
+      // The session answers a refused link (through the mutation cache); the open form keeps its choice for a retry.
+      const result = await attach.mutateAsync({ control, signal: withRequestTimeout(signal) }).catch((failure: unknown) => {
+        if (isAuthError(failure)) return null;
+        throw failure;
+      });
+      if (signal.aborted || result === null) return;
       setFormOpen(false);
       toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleRisk();
         setFormOpen(false);
+      } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
+        setError("This risk is closed. Reopen it before linking a treatment control.");
+      } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "control_retired") {
+        setError("This control is retired and cannot be linked as a treatment control.");
       } else {
         setError("Could not link the treatment control. Try again.");
       }
@@ -145,6 +175,8 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
       } else if (code === "request_id_reused") {
         unlinkRequests.current.delete(link.id);
         setUnlinkError("This request conflicts with an earlier unlink. Try again.");
+      } else if (failure instanceof ApiError && failure.status === 409 && code === "risk_closed") {
+        setUnlinkError("This risk is closed. Reopen it before unlinking a treatment control.");
       } else {
         setUnlinkError("Could not unlink the treatment control. Try again.");
       }
@@ -160,7 +192,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
           <Button
             ref={addButton}
             label="Add treatment control"
-            variant="secondary"
+            variant="ghost"
             isDisabled={loading || busy || formOpen}
             onClick={() => { setError(""); setFormOpen(true); }}
           />
@@ -180,14 +212,21 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
               <ListItem
                 key={link.id}
                 label={canOpenControls ? (
-                  <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
+                  <Link
+                    href={controlHref(link.controlId, link.controlRevision)}
+                    onClick={onPeekControl ? (event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      onPeekControl(link.controlId, link.controlRevision);
+                    } : undefined}
+                  >
                     {link.controlTitle}
                   </Link>
                 ) : link.controlTitle}
                 description={(
                   <InlineFacts>
                     <InlineFact>Control revision {link.controlRevision}</InlineFact>
-                    <InlineFact>Risk revision {link.riskRevision}</InlineFact>
+                    <InlineFact>Linked at risk revision {link.riskRevision}</InlineFact>
                     <InlineFact>
                       Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
                       <DateText value={link.linkedAt} withTime />
@@ -255,7 +294,14 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
               <ListItem
                 key={link.id}
                 label={canOpenControls ? (
-                  <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
+                  <Link
+                    href={controlHref(link.controlId, link.controlRevision)}
+                    onClick={onPeekControl ? (event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      onPeekControl(link.controlId, link.controlRevision);
+                    } : undefined}
+                  >
                     {link.controlTitle}
                   </Link>
                 ) : link.controlTitle}

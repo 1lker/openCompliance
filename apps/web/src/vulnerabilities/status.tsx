@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
@@ -23,7 +24,7 @@ const STATUS_FORMS: Record<VulnerabilityStatus, Exclude<StatusForm, "badge">> = 
   open: "progress",
   in_progress: "progress",
   fixed: "done",
-  accepted: "done",
+  accepted: "plain",
   false_positive: "plain",
 };
 
@@ -49,9 +50,9 @@ export function VulnerabilityTimelinessText({
   const detail = everClosedLate && timeliness !== "late" ? "Previously closed late" : undefined;
   switch (timeliness) {
     case "within_deadline":
-      return <StatusMark form="plain" icon="clock" label={timelinessLabels.within_deadline} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.within_deadline} detail={detail} />;
     case "due_soon":
-      return <StatusMark form="plain" icon="clock" label={timelinessLabels.due_soon} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.due_soon} detail={detail} />;
     case "open_past_due":
       return <StatusMark form="attention" label={timelinessLabels.open_past_due} detail={detail} />;
     case "on_time":
@@ -59,7 +60,7 @@ export function VulnerabilityTimelinessText({
     case "late":
       return <StatusMark form="attention" label={timelinessLabels.late} />;
     case "accepted":
-      return <StatusMark form="done" label={timelinessLabels.accepted} detail={detail} />;
+      return <StatusMark form="plain" label={timelinessLabels.accepted} detail={detail} />;
     case "false_positive":
       return <StatusMark form="plain" label={timelinessLabels.false_positive} detail={detail} />;
   }
@@ -107,6 +108,44 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
       )}
     </TightStack>
   );
+}
+
+/**
+ * Severity in a register row's meta line, ranked by ink as Incidents' severity: only Critical keeps a status mark,
+ * High reads in primary ink, Medium and Low stay muted.
+ */
+export function VulnerabilitySeverityFact({ severity }: { severity: Vulnerability["severity"] }) {
+  const label = severityLabels[severity];
+  if (severity === "critical") return <StatusMark form="attention" label={label} />;
+  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
+  return <>{label}</>;
+}
+
+/**
+ * The policy deadline in a register row's date slot, in words ranked by ink instead of a second status mark: an open
+ * vulnerability past or near its deadline and a fix that came late read in primary ink; the rest stays muted. Reads
+ * the server-computed timeliness and never recomputes it (DESIGN.md pattern 8). The peek and the record keep the marks
+ * (`VulnerabilityDueCell`).
+ */
+export function VulnerabilityDeadlineFact({ vulnerability }: { vulnerability: Vulnerability }) {
+  const due = <DateText value={vulnerability.dueDate} />;
+  const urgent = (text: ReactNode) => <Text type="supporting" color="primary">{text}</Text>;
+  switch (vulnerability.status) {
+    case "fixed": {
+      const isLate = vulnerability.closedTimeliness === "late" || vulnerability.timeliness === "late" || vulnerability.everClosedLate;
+      return isLate ? urgent(<>Late, due {due}</>) : <>On time, due {due}</>;
+    }
+    case "accepted": {
+      const expiresOn = vulnerability.acceptance?.expiresOn ?? null;
+      return expiresOn ? <>Acceptance ends <DateText value={expiresOn} /></> : <>Due {due}</>;
+    }
+    case "false_positive":
+      return <>Due {due}</>;
+    default:
+      if (vulnerability.timeliness === "open_past_due") return urgent(<>Was due {due}</>);
+      if (vulnerability.timeliness === "due_soon") return urgent(<>Due {due}</>);
+      return <>Due {due}</>;
+  }
 }
 
 /**

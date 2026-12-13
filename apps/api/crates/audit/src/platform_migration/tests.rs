@@ -669,6 +669,48 @@ fn migration_upload_config_validates_optional_limits_and_directory() {
     );
 }
 
+#[test]
+fn default_staged_upload_survives_a_restart() {
+    use std::{
+        io::Read,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+    };
+
+    use super::uploads::{
+        MigrationUploadConfig, configure_from, create_staged_file, generate_upload_id,
+        open_staged_file_for_read, remove_staged_file, staged_file_path, write_chunk_at_offset,
+    };
+
+    let staged = b"chunk staged before the restart";
+    let upload_id = generate_upload_id().unwrap();
+    let first = configure_from(&|_| None).unwrap();
+    create_staged_file(&first, &upload_id).unwrap();
+    write_chunk_at_offset(&first, &upload_id, 0, staged).unwrap();
+    drop(first);
+
+    // A process started after the first one stopped stages into the same private directory.
+    let restarted = configure_from(&|_| None).unwrap();
+    assert_eq!(
+        MigrationUploadConfig::default().directory(),
+        restarted.directory()
+    );
+    let directory = std::fs::symlink_metadata(restarted.directory()).unwrap();
+    assert!(directory.is_dir() && !directory.file_type().is_symlink());
+    assert_eq!(directory.uid(), rustix::process::getuid().as_raw());
+    assert_eq!(directory.permissions().mode() & 0o777, 0o700);
+
+    let mut read_back = Vec::new();
+    open_staged_file_for_read(&restarted, &upload_id, staged.len() as u64)
+        .unwrap()
+        .read_to_end(&mut read_back)
+        .unwrap();
+    assert_eq!(read_back, staged);
+
+    // The restarted process unlinks the file the way its expiry sweep does for an expired session.
+    remove_staged_file(&restarted, &upload_id);
+    assert!(!staged_file_path(&restarted, &upload_id).exists());
+}
+
 fn compressible_csv_bytes(target_size: usize, label: &str) -> Vec<u8> {
     let header = b"account,role,reviewed_on,disposition,batch\n";
     let row = format!("member-001,operator,2026-08-15,approved,{label}\n");

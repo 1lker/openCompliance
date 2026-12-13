@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type PolicySummary = components["schemas"]["PolicySummary"];
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -232,10 +233,11 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   expect(olderAttempts).toBe(2);
 });
 
-test("OverviewRemediationSection renders PageFailure with Retry on scheduled-runs load failure and recovers on Retry", async ({ page }) => {
-  let failSchedule = true;
-  let scheduleReadsAfterFlip = 0;
+test("Home's framework counts use Home's shared PageFailure banner on load failure and recover on Retry", async ({ page }) => {
+  let failPacks = true;
+  let readsAfterFlip = 0;
 
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({
@@ -259,181 +261,45 @@ test("OverviewRemediationSection renders PageFailure with Retry on scheduled-run
       ],
     },
   }));
-  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => route.fulfill({
-    json: {
-      workspaceId: operator.workspaceId,
-      memberId: operator.memberId,
-      tasks: [],
-      nextBefore: null,
-    },
-  }));
-  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => {
-    if (failSchedule) {
+  await page.route("**/api/framework-packs", (route) => {
+    if (failPacks) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
-    scheduleReadsAfterFlip += 1;
+    readsAfterFlip += 1;
     return route.fulfill({
       json: {
-        configured: true,
-        requiresScopeRefresh: false,
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        nextBefore: null,
-        runs: [
-          {
-            id: "run-902",
-            dueAt: "2026-12-07T14:00:00Z",
-            observedAt: "2026-12-07T14:05:00Z",
-            windowFrom: "2026-12-06T14:00:00Z",
-            windowUntil: "2026-12-07T14:00:00Z",
-            ruleVersion: "github.change-approval@1",
-            complete: true,
-            result: "failed",
-            reason: null,
-            sourceScope: { installationId: "inst-1", repositoryId: "repo-1" },
-            checkIds: ["check-45"],
-            checks: [
-              {
-                id: "check-45",
-                title: "Service change approval",
-                repository: "northwind/billing-api",
-                checkedAt: "2026-12-07T14:05:00Z",
-                status: "failed",
-              },
-            ],
-          },
-        ],
+        access: operator,
+        packs: [{
+          origin: "shipped",
+          framework: "aicpa-soc2-security",
+          edition: "2017",
+          name: "SOC 2 Security",
+          requirementCount: 61,
+          mappedRequirementCount: 12,
+          active: true,
+          activation: null,
+          recorded: null,
+          licenceNote: "",
+          sourceNote: "",
+          readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 0, notMet: 48, notApplicable: 1 },
+        }],
       },
     });
   });
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
-  }));
 
   await page.goto("/");
-  const region = page.getByRole("region", { name: "GitHub remediations" });
-  await expect(region).toBeVisible();
-  await region.getByRole("button", { name: "Assign failed run" }).click();
-
-  const alert = region.getByRole("alert").filter({ hasText: /Could not load scheduled runs/i });
+  const alert = page.getByRole("alert").filter({ hasText: /framework counts/i });
   await expect(alert).toBeVisible();
-  const retry = region.getByRole("button", { name: "Retry" });
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
 
-  failSchedule = false;
+  failPacks = false;
   await retry.click();
 
   await expect(alert).toHaveCount(0);
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-  expect(scheduleReadsAfterFlip).toBeGreaterThanOrEqual(1);
-});
-
-test("OverviewAssignPanel shows one PageFailure refresh banner without stacking when refreshing cached runs fails, and Retry recovers", async ({ page }) => {
-  let failSchedule = false;
-  let remediationReads = 0;
-  let scheduleReads = 0;
-
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: {
-      access: operator,
-      total: 1,
-      passed: 0,
-      failed: 1,
-      insufficientEvidence: 0,
-      tenantCount: 0,
-      repositoryCount: 1,
-      latestCheckedAt: "2026-12-07T14:05:00Z",
-      recentChecks: [
-        {
-          id: "check-45",
-          title: "Service change approval",
-          repository: "northwind/billing-api",
-          checkedAt: "2026-12-07T14:05:00Z",
-          status: "failed",
-        },
-      ],
-    },
-  }));
-  await page.route(/\/api\/remediations\/github(?:\?|$)/, (route) => {
-    remediationReads += 1;
-    return route.fulfill({
-      json: {
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        tasks: [],
-        nextBefore: null,
-      },
-    });
-  });
-  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => {
-    scheduleReads += 1;
-    if (failSchedule) {
-      return route.fulfill({ status: 503, json: { error: "unavailable" } });
-    }
-    return route.fulfill({
-      json: {
-        configured: true,
-        requiresScopeRefresh: false,
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        nextBefore: null,
-        runs: [
-          {
-            id: "run-902",
-            dueAt: "2026-12-07T14:00:00Z",
-            observedAt: "2026-12-07T14:05:00Z",
-            windowFrom: "2026-12-06T14:00:00Z",
-            windowUntil: "2026-12-07T14:00:00Z",
-            ruleVersion: "github.change-approval@1",
-            complete: true,
-            result: "failed",
-            reason: null,
-            sourceScope: { installationId: "inst-1", repositoryId: "repo-1" },
-            checkIds: ["check-45"],
-            checks: [
-              {
-                id: "check-45",
-                title: "Service change approval",
-                repository: "northwind/billing-api",
-                checkedAt: "2026-12-07T14:05:00Z",
-                status: "failed",
-              },
-            ],
-          },
-        ],
-      },
-    });
-  });
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
-    json: memberPage(operator, [[operator.memberId, "Ilker Yoru"]]),
-  }));
-
-  await page.goto("/");
-  const region = page.getByRole("region", { name: "GitHub remediations" });
-  await region.getByRole("button", { name: "Assign failed run" }).click();
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-
-  // Fail a refresh while cached assignable failures exist: only ONE failure banner appears, with Retry.
-  failSchedule = true;
-  await region.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(region.getByRole("alert")).toHaveCount(1);
-  await expect(region.locator(".astryx-banner")).toHaveCount(1);
-  await expect(region.getByRole("alert")).toContainText(/Scheduled run list not refreshed/i);
-  await expect(region.getByRole("form", { name: "Assign failed scheduled run" })).toBeVisible();
-  const retry = region.getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toHaveCount(1);
-
-  const remediationReadsBeforeRetry = remediationReads;
-  const scheduleReadsBeforeRetry = scheduleReads;
-  failSchedule = false;
-  await retry.click();
-
-  await expect(region.getByRole("alert")).toHaveCount(0);
-  await expect(region.locator(".astryx-banner")).toHaveCount(0);
-  expect(scheduleReads).toBe(scheduleReadsBeforeRetry + 1);
-  expect(remediationReads).toBe(remediationReadsBeforeRetry);
+  const region = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(region.getByRole("link", { name: /^SOC 2 Security readiness/ })).toBeVisible();
+  expect(readsAfterFlip).toBeGreaterThanOrEqual(1);
 });
 
 test("ProcessingActivityLinksPicker renders PageFailure kind denied when linked register choices are out of scope", async ({ page }) => {
@@ -549,6 +415,7 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
     listReads += 1;
     return route.fulfill({ json: { access: operator, entries: [entry], nextBefore: null } });
   });
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) => {
     detailReads += 1;
     return route.fulfill({
@@ -651,6 +518,6 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
   expect(detailReads).toBe(detailReadsBefore);
   expect(revisionReads).toBe(revisionReadsBefore);
   expect(retireWrites).toBe(0);
-  await expect(dateField).toHaveValue("2027-01-15");
+  await expect(dateField).toHaveValue("15 Jan 2027");
   await expect(reasonField).toHaveValue("Decommissioned legacy EU region.");
 });

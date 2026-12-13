@@ -3276,6 +3276,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "zeroize",
 ]
 
 [[package]]
@@ -3500,6 +3501,7 @@ dependencies = [
  "tokio",
  "url",
  "utoipa",
+ "zeroize",
 ]
 
 [[package]]
@@ -3639,6 +3641,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "utoipa",
+ "zeroize",
 ]
 
 [[package]]

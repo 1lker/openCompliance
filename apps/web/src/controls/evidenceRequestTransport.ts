@@ -3,15 +3,17 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import type { components, paths } from "../generated/schema";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord, isTimestamp, isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import type { PersonRecord } from "../ui/Person";
-import { isManualEvidence, isStoredFile, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
+import { isManualEvidence, isStoredFile, isValidDocumentReference, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
+type BulkCreateRequest = paths["/api/controls/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type ReviewRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/review"]["post"]["requestBody"]["content"]["application/json"];
 type ReassignRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/reassign"]["post"]["requestBody"]["content"]["application/json"];
@@ -45,6 +47,13 @@ export type ReviewDraft = ReviewRequest["review"];
 type Keyed = { key: string; id: string };
 export type SubmissionIds = { submission: Keyed; upload: Keyed };
 export type RequestRelation = "parent" | "followUp";
+
+/** Query keys for individual evidence request details (e.g. `EvidenceRequestPeek`), scoped to the signed-in session. */
+export const evidenceRequestKeys = {
+  all: (access: WorkspaceAccess) => ["evidence-request", ...sessionScopeKey(access)] as const,
+  detail: (access: WorkspaceAccess, controlId: string, id: string) =>
+    [...evidenceRequestKeys.all(access), controlId, id] as const,
+};
 
 function requestsPath(controlId: string) {
   return `/api/controls/${encodeURIComponent(controlId)}/evidence-requests`;
@@ -82,7 +91,6 @@ function decodePeriod(value: unknown): EvidenceRequest["period"] {
 
 const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
 
-const reference = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
 const digest = /^sha256:[a-f0-9]{64}$/;
 
 /** What a submission proposes as evidence, on the request's control revision. */
@@ -91,8 +99,8 @@ function decodeSubmittedEvidence(value: unknown, controlRevision: number): Submi
   const { title, documentReference, documentDigest, evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   const optionalDate = (day: unknown) => day == null || isControlDate(day);
   if (evidence.controlRevision !== controlRevision || !isValidText(title, TITLE_MAX)
-    || typeof documentReference !== "string" || !reference.test(documentReference)
-    || typeof documentDigest !== "string" || !digest.test(documentDigest) || !isControlDate(evidenceOn)
+    || typeof documentReference !== "string" || !isValidDocumentReference(documentReference)
+    || !(documentDigest === null || (typeof documentDigest === "string" && digest.test(documentDigest))) || !isControlDate(evidenceOn)
     || !isTimestamp(recordedAt) || ![coversFrom, coversTo, validUntil].every(optionalDate)) throw new ControlScopeError();
   return evidence as SubmittedEvidence;
 }
@@ -243,9 +251,44 @@ export async function createEvidenceRequest(access: WorkspaceAccess, control: Co
   return result;
 }
 
+export async function bulkCreateEvidenceRequests(
+  access: WorkspaceAccess,
+  controlIds: readonly string[],
+  draft: RequestDraft,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<EvidenceRequest[]> {
+  const body: BulkCreateRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    controlIds: [...controlIds],
+    ...draft,
+  };
+  const { payload, status } = await requestAs("/api/controls/evidence-requests", access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if ((status !== 200 && status !== 201) || !Array.isArray(payload.requests) || payload.requests.length !== controlIds.length) {
+    throw new ControlScopeError();
+  }
+  return payload.requests.map((item, index) => {
+    const decoded = decodeEvidenceRequest(item, controlIds[index]!);
+    if (decoded.requestedByMemberId !== access.memberId
+      || decoded.assigneeMemberId !== draft.assigneeMemberId
+      || decoded.prompt !== draft.prompt
+      || decoded.dueOn !== draft.dueOn) {
+      throw new ControlScopeError();
+    }
+    return decoded;
+  });
+}
+
 function sameMetadata(left: EvidenceMetadata, right: EvidenceMetadata) {
   return left.title === right.title && left.documentReference === right.documentReference
-    && left.documentDigest === right.documentDigest && left.evidenceOn === right.evidenceOn;
+    && (left.documentDigest ?? null) === (right.documentDigest ?? null) && left.evidenceOn === right.evidenceOn;
 }
 
 function sameEvidence(left: SubmittedEvidence, right: SubmittedEvidence) {

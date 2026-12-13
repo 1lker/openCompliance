@@ -1,6 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
+    connector_contract::github,
     github_inventory,
     remediation_tasks::store::{TASK_OPEN, follows_check},
     route_guard::MANAGE_PROGRAM,
@@ -36,9 +37,24 @@ fn insufficient_evidence() -> String {
     items("insufficient_evidence")
 }
 
+/// SQL: the pull request number carried in a `github.change-approval` connector record's
+/// `run.requestedScope` (written by `connector_contract::github::collection` as
+/// `["<owner>/<repo>#<number>"]`), or NULL when the record does not name a single pull request.
+fn pull_request_number(alias: &str) -> String {
+    format!(
+        "(CASE WHEN jsonb_typeof({alias}.record->'run'->'requestedScope')='array' THEN
+              CASE WHEN jsonb_array_length({alias}.record->'run'->'requestedScope')=1
+                    AND jsonb_typeof({alias}.record->'run'->'requestedScope'->0)='string'
+                   THEN substring({alias}.record->'run'->'requestedScope'->>0 FROM '#([1-9][0-9]*)$')
+              END
+          END)"
+    )
+}
+
 /// Checks of the workspace with the result `status` that are the latest run of their subject (a
-/// connector check's provider, rule and target; a custom rule's result its rule and subject; any
-/// other check stands alone),
+/// connector check's provider, rule and target, plus the pull request number for
+/// `github.change-approval`; a custom rule's result its rule and subject; any other check stands
+/// alone),
 /// waiting since the day they were checked. Every member who manages the program is asked. A check
 /// is someone else's work, by the rules its own screen applies, while:
 /// - an open remediation task follows it: the task owner's;
@@ -65,6 +81,8 @@ fn items(status: &str) -> String {
                JOIN checks later ON (later.workspace_id,later.id)=(later_record.workspace_id,later_record.check_id)
                WHERE (later_record.workspace_id,later_record.provider,later_record.rule_id,later_record.target_id)
                      =(record.workspace_id,record.provider,record.rule_id,record.target_id)
+                 AND ((record.provider,record.rule_id)<>('{github_provider}','{github_rule}')
+                      OR {later_pr}={recorded_pr})
                  AND {current_later_record}
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
@@ -81,7 +99,7 @@ fn items(status: &str) -> String {
                SELECT 1 FROM remediation_tasks task
                WHERE task.workspace_id=$1
                  AND ({TASK_OPEN} OR (task.source_kind IN ('connector_check','github_scheduled_check')
-                      AND (task.closure_note IS NOT NULL OR task.proof_check_id IS NOT NULL)
+                      AND (task.closure_note IS NOT NULL OR task.proof_check_id IS NOT NULL OR task.fix_document_id IS NOT NULL)
                       AND task.verified_at IS NOT NULL
                       AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))
                  AND {follows}
@@ -105,6 +123,10 @@ fn items(status: &str) -> String {
                SELECT 1 FROM check_exception_coverage coverage
                WHERE (coverage.workspace_id,coverage.covered_check_id)=(recorded.workspace_id,recorded.id)
            )",
+        github_provider = github::RULE.provider.as_str(),
+        github_rule = github::RULE.id,
+        later_pr = pull_request_number("later_record"),
+        recorded_pr = pull_request_number("record"),
         follows = follows_check("recorded.id"),
         subject = of_subject("recorded.id"),
         current_record = github_inventory::current_organization_record("record", "$10", "$11"),

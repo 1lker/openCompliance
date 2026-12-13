@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { listAssignmentMembers } from "../assignment-members/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { sessionScopeKey } from "../shared/access";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
   ChangeApiError,
@@ -25,6 +27,9 @@ export const changeKeys = {
     [...changeKeys.all(access), "detail", changeId, beforeHistory] as const,
   settings: (access: WorkspaceAccess) => [...changeKeys.all(access), "settings"] as const,
   systems: (access: WorkspaceAccess) => [...changeKeys.all(access), "systems"] as const,
+  approversRoot: (access: WorkspaceAccess) => [...changeKeys.all(access), "approvers"] as const,
+  approvers: (access: WorkspaceAccess, requesterMemberId: string) =>
+    [...changeKeys.approversRoot(access), requesterMemberId] as const,
 };
 
 function isChangeScopeFailure(error: unknown): boolean {
@@ -122,6 +127,7 @@ export function useChangeRegisterQuery(
     status: records.status,
     busy: records.busy,
     retry: () => records.load(null),
+    reinstate: records.reinstate,
     remember: records.remember,
   };
 }
@@ -133,8 +139,6 @@ export function useChangeRecordQuery(
   onAccessChange: (error?: ApiError) => void,
   beforeHistory: string | null = null,
 ) {
-  const queryClient = useQueryClient();
-  const [unavailable, setUnavailable] = useState(false);
   const queryKey = useMemo(
     () => (
       changeId
@@ -143,33 +147,32 @@ export function useChangeRecordQuery(
     ),
     [access, beforeHistory, changeId],
   );
+  const { withdrawn, readByHand } = useScopeWithdrawal({
+    queryKey,
+    isOutOfScope: isChangeScopeFailure,
+    onWithdraw: (failure) => {
+      if (failure instanceof ChangeScopeError) onAccessChange();
+    },
+  });
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => getChangeRecord(access, changeId!, withRequestTimeout(signal), beforeHistory),
-    enabled: Boolean(changeId) && !unavailable,
+    enabled: Boolean(changeId) && !withdrawn,
     placeholderData: (previous) => (previous?.change.id === changeId ? previous : undefined),
   });
 
   const failure = query.error;
-  useLayoutEffect(() => {
-    if (!failure || unavailable || !isChangeScopeFailure(failure)) return;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey });
-    queryClient.removeQueries({ queryKey });
-    if (failure instanceof ChangeScopeError) onAccessChange();
-  }, [failure, onAccessChange, queryClient, queryKey, unavailable]);
-
   const notFound = failure instanceof ChangeApiError && (failure.status === 404 || failure.status === 400);
   const loadedAt = query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null;
 
   return {
-    detail: unavailable ? undefined : query.data,
+    detail: withdrawn ? undefined : query.data,
     loadedAt,
-    loading: !unavailable && query.isPending && Boolean(changeId),
+    loading: !withdrawn && query.isPending && Boolean(changeId),
     fetching: query.isFetching,
     notFound,
-    error: !unavailable && !notFound && query.isError ? failure : null,
-    retry: () => { if (!unavailable && changeId) void query.refetch(); },
+    error: !withdrawn && !notFound && query.isError ? failure : null,
+    retry: () => { if (changeId) readByHand(query.refetch); },
   };
 }
 
@@ -195,6 +198,58 @@ export function useChangeSystemsQuery(
   });
 }
 
+export type OtherChangeApproverStatus = "unknown" | "has_other" | "none";
+
+/**
+ * Checks whether the workspace has another active operator holding workspace approval rights
+ * besides `requesterMemberId`. Returns `"unknown"` while loading or when unavailable so
+ * multi-operator safety defaults are preserved unless a sole-operator state is confirmed.
+ */
+export function useHasOtherChangeApprover(
+  access: WorkspaceAccess,
+  requesterMemberId: string | null,
+  enabled: boolean,
+): OtherChangeApproverStatus {
+  const active = enabled
+    && Boolean(requesterMemberId)
+    && access.role === "operator"
+    && access.workspaceId !== "demo";
+  const queryKey = useMemo(
+    () => (
+      requesterMemberId
+        ? changeKeys.approvers(access, requesterMemberId)
+        : [...changeKeys.approversRoot(access), "none"] as const
+    ),
+    [access, requesterMemberId],
+  );
+  const query = useQuery<OtherChangeApproverStatus>({
+    queryKey,
+    enabled: active,
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<OtherChangeApproverStatus> => {
+      try {
+        const page = await listAssignmentMembers(
+          {
+            workspaceId: access.workspaceId,
+            memberId: access.memberId,
+            role: "operator",
+            capability: "approval",
+            reach: "workspace",
+          },
+          withRequestTimeout(signal),
+        );
+        if (!sameMemberScope(page.access, access)) return "unknown";
+        const hasOther = page.memberIds.some((id) => id !== requesterMemberId) || page.nextAfter !== null;
+        return hasOther ? "has_other" : "none";
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 401) throw failure;
+        return "unknown";
+      }
+    },
+  });
+  return active ? (query.data ?? "unknown") : "unknown";
+}
+
 /** Targeted cache invalidations after a change mutation or import. */
 export function useChangeMutationsSync(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
@@ -203,6 +258,11 @@ export function useChangeMutationsSync(access: WorkspaceAccess) {
     if (changeId) {
       void queryClient.invalidateQueries({ queryKey: changeKeys.details(access, changeId) });
     }
+    void queryClient.invalidateQueries({ queryKey: changeKeys.approversRoot(access) });
+  }, [access, queryClient]);
+
+  const invalidateApprovers = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: changeKeys.approversRoot(access) });
   }, [access, queryClient]);
 
   const invalidateSettings = useCallback(() => {
@@ -210,5 +270,5 @@ export function useChangeMutationsSync(access: WorkspaceAccess) {
     void queryClient.invalidateQueries({ queryKey: changeKeys.lists(access) });
   }, [access, queryClient]);
 
-  return { invalidateListAndRecord, invalidateSettings };
+  return { invalidateListAndRecord, invalidateApprovers, invalidateSettings };
 }

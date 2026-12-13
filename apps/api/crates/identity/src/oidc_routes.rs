@@ -452,6 +452,15 @@ pub async fn callback(
             .await
             .map_err(errors::database_unavailable)?;
     }
+    oidc_store::sync_sign_in_profile(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        identity.display_name.as_deref(),
+        identity.email.as_deref(),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,

@@ -181,6 +181,10 @@ pub(crate) async fn holders(
                        WHERE (aen.workspace_id, aen.engagement_id) = (e.workspace_id, e.id)
                          AND ner.nonconformity_revision <= aen.nonconformity_revision
                          AND (ner.evidence_document_id, ner.evidence_document_version) = ($2, $3)
+                   ) OR EXISTS (
+                       SELECT 1 FROM audit_engagement_feedback f
+                       WHERE (f.workspace_id, f.engagement_id, f.attachment_document_id, f.attachment_document_version)
+                           = (e.workspace_id, e.id, $2, $3)
                    )
                )
              UNION ALL

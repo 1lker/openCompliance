@@ -1,35 +1,39 @@
 import { Button } from "@astryxdesign/core/Button";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
+import type { EvidenceInterval } from "../controls/transport";
+import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { listControlPolicies, type PolicyControlLink } from "../policies/linksTransport";
+import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
-  DividerRows,
-  IndentedRow,
-  InlineRow,
+  InlineFacts,
+  ListRow,
   PageFailure,
   Region,
-  RowWithAction,
-  TightStack,
+  Rows,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
@@ -40,8 +44,6 @@ import {
   linkEvidenceItemCheck, linkEvidenceItemDocument, listEvidenceItems, reviseEvidenceItem,
   type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemCheckChoice, type ItemDocumentChoice,
 } from "./transport";
-import { useControlSectionLevel } from "../controls/outline";
-import { invalidateControlData } from "../controls/useControlRegister";
 
 const failureMessages: Record<string, string> = {
   revision_changed: "The item changed since you opened it. Close this and try again.",
@@ -91,101 +93,155 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
     : `The starter library has ${count} new or updated ${noun} for this control.`;
 }
 
-function ItemRow({ item, busy, canChange, onTask }: {
-  item: EvidenceItem; busy: boolean; canChange: boolean; onTask: (task: Task) => void;
+function ItemHealthState({ item }: { item: EvidenceItem }) {
+  if (item.status === "active" && item.latestCheck) {
+    const checkDate = item.latestCheck.checkedAt.slice(0, 10);
+    const docDate = item.latestDocument?.evidenceOn ?? null;
+    const checkIsLatest = !docDate || checkDate >= docDate;
+    const failedCount = item.failedCheckCount ?? 0;
+    const insufficientCount = item.insufficientCheckCount ?? 0;
+    if (failedCount > 0 || (checkIsLatest && item.latestCheck.result === "failed")) {
+      const failedAt = item.latestFailedCheckAt
+        ?? (item.latestCheck.result === "failed" ? item.latestCheck.checkedAt : null);
+      const detail = failedCount > 1
+        ? `${failedCount} checks`
+        : failedAt
+          ? <DateText value={failedAt} />
+          : undefined;
+      return <StatusMark form="failure" label="Check failed" detail={detail} />;
+    }
+    if (insufficientCount > 0 || (checkIsLatest && item.latestCheck.result === "insufficient_evidence")) {
+      const insufficientAt = item.latestCheck.result === "insufficient_evidence"
+        ? item.latestCheck.checkedAt
+        : null;
+      const detail = insufficientCount > 1
+        ? `${insufficientCount} checks`
+        : insufficientAt
+          ? <DateText value={insufficientAt} />
+          : undefined;
+      return <StatusMark form="attention" label="Check insufficient" detail={detail} />;
+    }
+  }
+  return (
+    <EvidenceItemStateText
+      state={item.state}
+      required={item.need === "required"}
+      evidenceOn={newestEvidenceOn(item)}
+      dueOn={item.dueOn}
+    />
+  );
+}
+
+const POLICY_ITEM_PATTERN = /\bpolic(?:y|ies)\b/i;
+
+function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
+  return item.status === "active"
+    && item.type === "document"
+    && POLICY_ITEM_PATTERN.test(`${item.name} ${item.libraryItemId ?? ""}`);
+}
+
+/** "1 check", "3 checks". */
+function countText(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * What already stands behind an item, as facts for its meta line: why it is not applicable, or how many checks
+ * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
+ * "Pinned documents" and the item's history.
+ */
+function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[]) {
+  if (item.status === "not_applicable") {
+    return [
+      item.notApplicableReason
+        ? <Text as="span" type="inherit" color="inherit" dir="auto">Reason: {item.notApplicableReason}</Text>
+        : false,
+      <Person person={item.revisedBy} inline />,
+      <DateText value={item.revisedAt} />,
+    ];
+  }
+  return [
+    item.checkCount > 0 && countText(item.checkCount, "check", "checks"),
+    item.latestDocument && (
+      <Text as="span" type="inherit" color="inherit" dir="auto">
+        {item.latestDocument.title}, version {item.latestDocument.version}
+      </Text>
+    ),
+    item.latestDocument?.uploadedThrough && <>Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
+    linkedPolicies.length === 1 && (
+      <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} in force</Text>
+    ),
+    linkedPolicies.length > 1 && `${linkedPolicies.length} policies in force`,
+  ];
+}
+
+function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPolicies, onTask }: {
+  item: EvidenceItem;
+  controlInterval?: EvidenceInterval | null;
+  busy: boolean;
+  canChange: boolean;
+  /** The control is retired: nothing can be added, so the row shows no state that asks for action. */
+  isRetired: boolean;
+  linkedPolicies: readonly PolicyControlLink[];
+  onTask: (task: Task) => void;
 }) {
   const applicable = item.status === "active";
   const captionId = `evidence-item-${item.id}`;
   const isAutomated = item.type === "automated";
+  const baseFacts = [
+    ITEM_TYPE_LABELS[item.type],
+    ...(applicable ? [
+      cadenceText(item, controlInterval),
+      item.providingRole,
+      item.need === "required" && ITEM_NEED_LABELS.required,
+    ] : []),
+  ];
+  const metaParts = [...baseFacts, ...proofFacts(item, linkedPolicies)];
+  const metaText = baseFacts.filter(Boolean).join(", ");
+
+  const primaryTask: Task = canChange && applicable
+    ? { kind: isAutomated ? "link_check" : "link", item }
+    : { kind: "history", item };
+  const primaryHint = canChange && applicable
+    ? (isAutomated ? "Link check" : "Link document")
+    : "View history";
+
+  const menuItems: NonNullable<MoreMenuProps["items"]> = canChange ? [
+    ...(applicable
+      ? (isAutomated
+        ? [
+          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
+          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
+        ]
+        : [
+          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
+          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
+        ])
+      : []),
+    { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
+    { label: "View history", onClick: () => onTask({ kind: "history", item }) },
+    applicable
+      ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
+      : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
+    { type: "divider" as const },
+    { label: "Retire", variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
+  ] : [];
+
   return (
-    <RowWithAction
-      summary={(
-        <TightStack>
-          <InlineRow>
-            <Text id={captionId} as="span" weight="semibold" dir="auto">{item.name}</Text>
-            <EvidenceItemStateText state={item.state} required={item.need === "required"}
-              evidenceOn={newestEvidenceOn(item)} dueOn={item.dueOn} />
-          </InlineRow>
-          <Text type="supporting">
-            {ITEM_TYPE_LABELS[item.type]} · {cadenceText(item)} · {item.providingRole} · {ITEM_NEED_LABELS[item.need]}
-          </Text>
-          <TightStack>
-            <Text dir="auto">{item.description}</Text>
-            {item.requiredWhen && <Text dir="auto">Required when {item.requiredWhen}</Text>}
-            {item.status === "not_applicable" && <Text dir="auto">Reason: {item.notApplicableReason}</Text>}
-          </TightStack>
-          {item.status === "not_applicable" && (
-            <IndentedRow>
-              <InlineRow>
-                <Person person={item.revisedBy} />
-                <Text type="supporting">Marked not applicable <DateText value={item.revisedAt} /></Text>
-              </InlineRow>
-            </IndentedRow>
-          )}
-          {item.latestCheck && (
-            <IndentedRow>
-              <InlineRow>
-                <Text type="supporting" dir="auto">{item.latestCheck.checkTitle}</Text>
-                <CheckResultBadge result={item.latestCheck.result} />
-                <Text type="supporting">
-                  Checked <DateText value={item.latestCheck.checkedAt} withTime />
-                  {item.latestCheck.selfReported ? ` · ${SELF_REPORTED}` : ""}
-                  {item.checkCount > 1 ? ` · ${item.checkCount - 1} earlier` : ""}
-                </Text>
-              </InlineRow>
-            </IndentedRow>
-          )}
-          {item.latestDocument && (
-            <IndentedRow>
-              <Text type="supporting" dir="auto">
-                {item.latestDocument.title}, version {item.latestDocument.version}
-                {item.latestDocument.uploadedThrough && (
-                  <> · Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>
-                )}
-                {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
-              </Text>
-            </IndentedRow>
-          )}
-        </TightStack>
-      )}
-      action={(
-        <>
-          {canChange && applicable && (
-            isAutomated ? (
-              <Button
-                label="Link check"
-                aria-describedby={captionId}
-                variant="ghost"
-                isDisabled={busy}
-                onClick={() => onTask({ kind: "link_check", item })}
-              />
-            ) : (
-              <Button
-                label="Link document"
-                aria-describedby={captionId}
-                variant="ghost"
-                isDisabled={busy}
-                onClick={() => onTask({ kind: "link", item })}
-              />
-            )
-          )}
-          <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={canChange ? [
-            ...(applicable && isAutomated
-              ? [{ label: "Link document", onClick: () => onTask({ kind: "link", item }) }]
-              : applicable
-                ? [{ label: "Link check", onClick: () => onTask({ kind: "link_check", item }) }]
-                : []),
-            { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
-            { label: "View history", onClick: () => onTask({ kind: "history", item }) },
-            applicable
-              ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
-              : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
-            { label: "Retire", variant: "destructive", onClick: () => onTask({ kind: "retire", item }) },
-          ] : [
-            { label: "View history", onClick: () => onTask({ kind: "history", item }) },
-          ]} />
-        </>
-      )}
+    <ListRow
+      title={<Text id={captionId} as="span" dir="auto">{item.name}</Text>}
+      status={isRetired ? undefined : <ItemHealthState item={item} />}
+      meta={<InlineFacts items={metaParts} />}
+      metaTitle={metaText}
+      onActivate={busy ? undefined : () => onTask(primaryTask)}
+      activateHint={primaryHint}
+      menu={menuItems.length > 0 ? (
+        <MoreMenu
+          label={`More actions for ${item.name}`}
+          isDisabled={busy}
+          items={menuItems}
+        />
+      ) : undefined}
     />
   );
 }
@@ -195,14 +251,31 @@ function ItemRow({ item, busy, canChange, onTask }: {
  * starter entry's items; the members who change the control add, edit, mark not applicable,
  * retire, and link documents or checks. Every member who reads the control reads its items and their history.
  */
-export default function ControlEvidenceItems({ access, controlId, canChange, onAccessError, onEvidenceChange }: {
+export default function ControlEvidenceItems({
+  access,
+  controlId,
+  controlInterval,
+  canChange,
+  isRetired = false,
+  hideAddMenu = false,
+  openAddItemSignal = 0,
+  extraAddActions,
+  onAccessError,
+  onEvidenceChange,
+}: {
   access: WorkspaceAccess;
   controlId: string;
+  controlInterval?: EvidenceInterval | null;
   canChange: boolean;
+  isRetired?: boolean;
+  hideAddMenu?: boolean;
+  openAddItemSignal?: number;
+  extraAddActions?: readonly { label: string; onClick: () => void }[];
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "check") => void;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = evidenceItemKeys.control(access, controlId);
@@ -220,6 +293,26 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
     queryKey: changesKey,
     queryFn: ({ signal }) => readLibraryChanges(access, controlId, withRequestTimeout(signal)),
   });
+  const onNonAuthScopeError = useCallback((failure: unknown) => {
+    if (!isAuthError(failure)) onAccessError(failure);
+  }, [onAccessError]);
+  const policyLinks = useLinkQuery(
+    policyLinkKeys.controlPolicies(access, controlId),
+    (signal) => listControlPolicies(access, controlId, signal),
+    onNonAuthScopeError,
+  );
+  const inForcePolicies = useMemo(
+    () => (policyLinks.data ?? []).filter((link) => link.current && link.policy.inForceRevision !== null),
+    [policyLinks.data],
+  );
+  const primaryPolicyItemId = useMemo(() => {
+    const named = items.filter(isNamedPolicyDocumentItem);
+    const chosen = named.find((item) => item.need === "required")
+      ?? named[0]
+      ?? items.find((item) => item.status === "active" && item.type === "document" && item.need === "required")
+      ?? items.find((item) => item.status === "active" && item.type === "document");
+    return chosen?.id ?? null;
+  }, [items]);
   const offerFailure = offered.error;
   const { rejectScope } = list;
   useEffect(() => { if (offerFailure) rejectScope(offerFailure); }, [offerFailure, rejectScope]);
@@ -229,6 +322,16 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   const { getRequestId, rotateRequestId } = useStableRequestId(payloadKey);
   const requestIds = useRef(getRequestId);
   requestIds.current = getRequestId;
+  const handledAddItemSignal = useRef(openAddItemSignal);
+
+  useEffect(() => {
+    if (openAddItemSignal > handledAddItemSignal.current && canChange) {
+      handledAddItemSignal.current = openAddItemSignal;
+      setError("");
+      toast.clearFailures();
+      setTask({ kind: "add" });
+    }
+  }, [openAddItemSignal, canChange, toast]);
 
   const mutation = useMutation({
     mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string } & Pick<Submission, "revises" | "changesOffer" | "evidenceSource">) => send(requestId),
@@ -313,17 +416,34 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
     });
   };
 
+  const hasLibraryOffer = Boolean(offered.data && offered.data.changes.length > 0);
+  const regionActions = canChange && (hasLibraryOffer || !hideAddMenu) ? (
+    <>
+      {hasLibraryOffer && (
+        <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
+      )}
+      {!hideAddMenu && (
+        extraAddActions && extraAddActions.length > 0 ? (
+          <DropdownMenu
+            button={{ label: "Add evidence", variant: "secondary", isDisabled: busy }}
+            alignment="end"
+          >
+            <DropdownMenuItem label="Add item" onClick={() => open({ kind: "add" })} />
+            {extraAddActions.map((action) => (
+              <DropdownMenuItem key={action.label} label={action.label} onClick={action.onClick} />
+            ))}
+          </DropdownMenu>
+        ) : (
+          <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
+        )
+      )}
+    </>
+  ) : undefined;
+
   return (
     <Region title="Evidence items" level={sectionLevel} headingId="control-evidence-items-heading"
-      description={canChange && offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
-      actions={canChange ? (
-        <>
-          {offered.data && offered.data.changes.length > 0 && (
-            <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
-          )}
-          <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
-        </>
-      ) : undefined}>
+      description={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
+      actions={regionActions}>
       {list.status === "loading" && !list.page && (
         <RegionSkeleton label="Loading evidence items" rows={3} />
       )}
@@ -335,14 +455,30 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         />
       )}
       {list.page && items.length === 0 && (
-        <Text as="p" color="secondary">
-          This control names no evidence items yet.{canChange && " Add the evidence an auditor should see."}
-        </Text>
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No evidence items yet"
+          description={canChange
+            ? "Add an item or attach a document, check, or manual record."
+            : "No evidence items are listed for this control."}
+        />
       )}
       {items.length > 0 && (
-        <DividerRows aria-label="Evidence items">
-          {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} canChange={canChange} onTask={open} />)}
-        </DividerRows>
+        <Rows aria-label="Evidence items">
+          {items.map((item) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              controlInterval={controlInterval}
+              busy={busy}
+              canChange={canChange}
+              isRetired={isRetired}
+              linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
+              onTask={open}
+            />
+          ))}
+        </Rows>
       )}
       {list.page?.nextBefore && (
         <Actions>
@@ -413,11 +549,14 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         {(activeItem) => (
           <DocumentPinDrawer
             isOpen
+            access={access}
+            onAccessError={onAccessError}
             busy={busy}
             error={error}
             label="Link document"
             subtitle={`The control keeps this exact version as evidence for ${activeItem.name}.`}
-            submitLabel="Link version"
+            submitLabel="Link document"
+            uploadSubmitLabel="Upload and link"
             onPin={(choice: ItemDocumentChoice) => {
               void run({
                 payload: { kind: "link", item: activeItem.id, choice },

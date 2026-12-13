@@ -127,7 +127,7 @@ function makeCatalog(access: WorkspaceAccess): ProwlerCatalogReply {
         matchedControls: [{ controlId: "12", title: "Root account MFA protection" }],
       },
     ],
-    services: ["cloudtrail", "iam", "s3"],
+    services: ["awslambda", "cloudtrail", "iam", "s3"],
   };
 }
 
@@ -416,7 +416,7 @@ test("displays a distinct plain refusal message for every API upload rejection",
       buffer: Buffer.from("[]", "utf8"),
     });
     await drawer.getByRole("button", { name: "Import scan" }).click();
-    const alert = drawer.getByRole("alert");
+    const alert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
     await expect(alert, refusal.name).toBeVisible();
     const message = (await alert.innerText()).trim();
     expect(message.length, refusal.name).toBeGreaterThan(0);
@@ -481,41 +481,48 @@ test("reads and updates Prowler import settings and respects account lock and 40
 
   // Import scan is disabled and points to a visible reason via aria-describedby until an AWS account is set.
   const importButton = page.getByRole("button", { name: "Import scan", exact: true });
+  // While the settings load it is disabled too, without that reason.
+  let describedIds: string[] = [];
+  await expect.poll(async () => {
+    describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
+    const reasons = await Promise.all(describedIds.map((id) =>
+      page.locator(`[id=${JSON.stringify(id)}]`).filter({ hasText: /\S/, visible: true }).count()));
+    return reasons.some((count) => count > 0);
+  }).toBe(true);
   await expect(importButton).toBeDisabled();
-  const describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "")
-    .split(/\s+/)
-    .filter(Boolean);
-  expect(describedIds.length).toBeGreaterThan(0);
-  let visibleReasons = 0;
-  for (const id of describedIds) {
-    const reason = page.locator(`[id=${JSON.stringify(id)}]`);
-    if (await reason.isVisible()) {
-      await expect(reason).not.toBeEmpty();
-      visibleReasons += 1;
-    }
-  }
-  expect(visibleReasons).toBeGreaterThan(0);
+  await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Not set", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Edit settings" }).first().click();
+  await page.getByRole("button", { name: "Set AWS account", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Import settings" });
   await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Save settings" })).toBeDisabled();
+
+  // Selecting an optional scope without setting the required AWS account ID blocks submission inline.
+  await drawer.getByRole("button", { name: /^Expected regions/ }).click();
+  await page.getByRole("option", { name: "eu-west-1", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("button", { name: "Save settings" })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Save settings" }).click();
+  await expect(drawer.getByLabel("AWS account ID")).toHaveAttribute("aria-invalid", "true");
+  await expect(drawer.locator('[data-type="error"]').filter({ hasText: "Enter a 12-digit AWS account ID." })).toBeVisible();
+  expect(sentPayloads).toHaveLength(0);
 
   await drawer.getByLabel("AWS account ID").fill("222233334444");
 
   await drawer.getByRole("button", { name: /^Expected checks/ }).click();
-  const unmappedOption = page.getByRole("option", { name: /s3_account_level_public_access_blocks/ });
+  const unmappedOption = page.getByRole("option", { name: /S3 account-level public access blocks/ });
+  await expect(unmappedOption).toContainText("s3_account_level_public_access_blocks");
   await expect(unmappedOption).not.toContainText("null");
-  await expect(page.getByRole("option", { name: /iam_root_hardware_mfa_enabled/ })).toContainText("1 control");
+  await expect(page.getByRole("option", { name: /IAM root hardware MFA enabled/ })).toContainText("1 control");
   await unmappedOption.click();
   await page.keyboard.press("Escape");
 
-  await drawer.getByRole("button", { name: /^Expected regions/ }).click();
-  await page.getByRole("option", { name: "eu-west-1", exact: true }).click();
-  await page.keyboard.press("Escape");
-
   await drawer.getByRole("button", { name: /^Expected services/ }).click();
-  await page.getByRole("option", { name: "s3", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Lambda", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "CloudTrail", exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "S3", exact: true }).click();
   await page.keyboard.press("Escape");
 
   await drawer.getByRole("button", { name: "Save settings" }).click();
@@ -527,8 +534,11 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedRegions: ["eu-west-1"],
     expectedServices: ["s3"],
   });
+  // With an account set the page has its two views; the saved scope reads on Import settings.
+  await page.getByRole("navigation", { name: "Prowler views" }).getByRole("link", { name: "Import settings" }).click();
+  await expect(page).toHaveURL(/tab=settings/);
   await expect(page.getByText("222233334444").first()).toBeVisible();
-  await expect(page.getByRole("list", { name: "Prowler import settings" }).getByText("eu-west-1")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Import settings" }).getByText("eu-west-1")).toBeVisible();
 
   // Saving an AWS account enables Import scan and clears the disabled reason.
   await expect(importButton).toBeEnabled();
@@ -558,14 +568,14 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedServices: ["s3"],
   });
   await drawer.getByRole("button", { name: "Save settings" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
   await expect(drawer.getByLabel("AWS account ID")).toBeDisabled();
 
   // Subsequent save while locked omits awsAccountId.
   nextPutStatus = 200;
   nextPutError = null;
   await drawer.getByRole("button", { name: /^Expected services/ }).click();
-  await page.getByRole("option", { name: "iam", exact: true }).click();
+  await page.getByRole("option", { name: "IAM", exact: true }).click();
   await page.keyboard.press("Escape");
   await drawer.getByRole("button", { name: "Save settings" }).click();
   await expect(drawer).toHaveCount(0);
@@ -641,7 +651,7 @@ test("offers write actions only to roles the API admits and restricts external o
     return route.fulfill({ json: { access: activeAccess, imports: [makeScan()], nextAfter: null } });
   });
 
-  await page.goto("/prowler-scans");
+  await page.goto("/prowler-scans?tab=settings");
   await expect(page.getByRole("button", { name: "Import scan" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit settings" })).toBeVisible();
 
@@ -650,7 +660,38 @@ test("offers write actions only to roles the API admits and restricts external o
   await page.goto("/prowler-scans");
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import scan" })).toHaveCount(0);
+  await page.goto("/prowler-scans?tab=settings");
+  await expect(page.getByRole("region", { name: "Import settings" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit settings" })).toHaveCount(0);
+
+  // Control Owner on an unconfigured workspace sees no setup actions or CLI export instructions.
+  await page.unroute(/\/api\/prowler-imports(?:\?|$)/);
+  await page.unroute(/\/api\/prowler-imports\/settings(?:\?|$)/);
+  await page.route(/\/api\/prowler-imports\/settings(?:\?|$)/, (route) => {
+    prowlerRequests.push(`GET settings:${activeAccess.memberId}`);
+    return route.fulfill({
+      json: makeSettings(activeAccess, {
+        expectedAccountId: null,
+        accountSource: "unconfigured",
+        declaredAccountId: null,
+        accountLocked: false,
+        expectedChecks: [],
+        expectedRegions: [],
+        expectedServices: [],
+      }),
+    });
+  });
+  await page.route(/\/api\/prowler-imports(?:\?|$)/, (route) => {
+    prowlerRequests.push(`GET imports:${activeAccess.memberId}`);
+    return route.fulfill({ json: { access: activeAccess, imports: [], nextAfter: null } });
+  });
+  await page.goto("/prowler-scans");
+  await expect(page.getByRole("region", { name: "Imported scans" }).getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Set up Prowler imports" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Set AWS account" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open AWS connector" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import scan" })).toHaveCount(0);
 
   // Roles not admitted by READ_PROWLER_IMPORTS (and demo workspace) are blocked without reading /api/prowler-imports.
   const deniedRoles: WorkspaceAccess[] = [CONTRIBUTOR, REVIEWER, TESTER, PARTICIPANT, DEMO_OPERATOR];
@@ -708,7 +749,8 @@ test("combines simultaneous scan and settings load failures into one page banner
 
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Prowler import settings" }).getByText("111122223333")).toBeVisible();
+  await page.getByRole("navigation", { name: "Prowler views" }).getByRole("link", { name: "Import settings" }).click();
+  await expect(page.getByRole("region", { name: "Import settings" }).getByText("111122223333")).toBeVisible();
   expect(scanRequests).toBeGreaterThan(scansBeforeRetry);
   expect(settingsRequests).toBeGreaterThan(settingsBeforeRetry);
 });
@@ -731,10 +773,10 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
     route.fulfill({ json: { access: OPERATOR, imports: [makeScan()], nextAfter: null } }),
   );
 
-  await page.goto("/prowler-scans");
+  await page.goto("/prowler-scans?tab=settings");
   const main = page.getByRole("main");
-  const settingsList = page.getByRole("list", { name: "Prowler import settings" });
-  await expect(settingsList.getByText("111122223333")).toBeVisible();
+  const settingsRegion = page.getByRole("region", { name: "Import settings" });
+  await expect(settingsRegion.getByText("111122223333")).toBeVisible();
   await expect(main.getByRole("alert")).toHaveCount(0);
 
   // Trigger a background refresh where only settings fails with 500.
@@ -750,7 +792,7 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
   await expect(alerts).toHaveCount(1);
   await expect(alerts.first()).toContainText(/import settings/i);
   // Last loaded settings stay visible during the refresh failure.
-  await expect(settingsList.getByText("111122223333")).toBeVisible();
+  await expect(settingsRegion.getByText("111122223333")).toBeVisible();
 
   // Retry refetches settings and clears the banner.
   const retryButtons = main.getByRole("button", { name: "Retry" });
@@ -760,7 +802,7 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
   await retryButtons.first().click();
 
   await expect(alerts).toHaveCount(0);
-  await expect(settingsList.getByText("eu-west-1")).toBeVisible();
+  await expect(settingsRegion.getByText("eu-west-1")).toBeVisible();
 });
 
 test("rejects malformed scopeAssessments entries returned by POST /api/prowler-imports", async ({ page }) => {
@@ -812,5 +854,5 @@ test("rejects malformed scopeAssessments entries returned by POST /api/prowler-i
   await drawer.getByRole("button", { name: "Import scan" }).click();
 
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toBeVisible();
 });

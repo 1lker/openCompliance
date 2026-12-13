@@ -146,17 +146,6 @@ async function routeBaseWorkspace(
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access, scope: "mine", asOf: "2026-12-09", totalOverdue: 0, requests: [], nextAfter: null },
   }));
-  await page.route("**/api/workspace/readiness/needs-attention*", (route) => route.fulfill({
-    json: {
-      access,
-      asOf: "2026-12-09T12:00:00Z",
-      limitPerGroup: 10,
-      groups: {
-        overduePolicyAcknowledgements: { total: 0, partial: false, rows: [] },
-        policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
-      },
-    },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
     json: { access, entries: [], nextBefore: null },
   }));

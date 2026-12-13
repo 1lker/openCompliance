@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
@@ -6,10 +7,12 @@ import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities
 import { scanAccessibility } from "./support/accessibility";
 import { waitForFiniteAnimations } from "./support/animations";
 import { releasedTeam } from "./support/auditTeam";
+import { apiDocument, documentVersion } from "./support/documents";
 import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
@@ -233,6 +236,7 @@ async function mockControlRoutes(page: Page) {
 async function mockScopeRoutes(page: Page) {
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {
@@ -340,11 +344,69 @@ function controlDomLabel(control: Locator): Promise<string> {
   return control.evaluate((el) => el.textContent?.trim() || (el.getAttribute("aria-label") ?? ""));
 }
 
+/**
+ * The page header's actions (page-header.md). From 640 px: the secondary, the "...", then the primary, in one row.
+ * Below 640 px: the title and the "..." share the first line, the primary fills the line under it, and each
+ * secondary button is an item of the "..." instead of a second bar.
+ */
+async function expectHeaderActions(
+  header: Locator,
+  expected: { primary: string; menu: string; secondary?: string },
+  viewportWidth: number,
+  label: string,
+) {
+  const page = header.page();
+  const primary = header.getByRole("button", { name: expected.primary, exact: true });
+  const menu = header.getByRole("button", { name: expected.menu, exact: true });
+  await expect(primary, `${label} primary`).toBeVisible();
+  await expect(menu, `${label} menu trigger`).toBeVisible();
+  const [headerBox, titleBox, primaryBox, menuBox] = await Promise.all([
+    header.boundingBox(),
+    header.getByRole("heading", { level: 1 }).boundingBox(),
+    primary.boundingBox(),
+    menu.boundingBox(),
+  ]);
+  expect(headerBox && titleBox && primaryBox && menuBox, `${label} boxes`).toBeTruthy();
+  expect(menuBox!.width, `${label} menu trigger stays compact at ${viewportWidth} px`).toBeLessThanOrEqual(56);
+  const secondary = expected.secondary
+    ? header.locator("a[href], button").filter({ hasText: expected.secondary }).first()
+    : undefined;
+  if (viewportWidth >= 640) {
+    expect(await actionDomLabels(header.locator(".oc-header-actions")), `${label} DOM order at ${viewportWidth} px`)
+      .toEqual([...(expected.secondary ? [expected.secondary] : []), expected.menu, expected.primary]);
+    expect(Math.abs((primaryBox!.y + primaryBox!.height / 2) - (titleBox!.y + titleBox!.height / 2)), `${label} primary level with the title`)
+      .toBeLessThanOrEqual(titleBox!.height);
+    expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+  } else {
+    // The "..." and a lone primary share one line: the title's, or, when the title leaves no room, the line under it,
+    // ending at the header's end.
+    expect(menuBox!.y, `${label} menu shares the primary's line`).toBeLessThan(primaryBox!.y + primaryBox!.height);
+    expect(menuBox!.y + menuBox!.height, `${label} menu shares the primary's line`).toBeGreaterThan(primaryBox!.y);
+    expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+    const besideTitle = primaryBox!.y < titleBox!.y + titleBox!.height && primaryBox!.y + primaryBox!.height > titleBox!.y;
+    if (!besideTitle) {
+      expect(primaryBox!.y, `${label} wrapped actions sit under the title`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+      expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), `${label} wrapped primary ends at the header's end`)
+        .toBeLessThanOrEqual(2);
+    }
+    expect(primaryBox!.width, `${label} primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+      .toBeLessThan(headerBox!.width - 40);
+    if (expected.secondary) {
+      await expect(secondary!, `${label} secondary is inside the menu, not a second bar`).toBeHidden();
+      await menu.click();
+      await expect(page.getByRole("menuitem", { name: expected.secondary, exact: true }), `${label} secondary menu item`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeFocused();
+    }
+  }
+}
+
 async function expectActionsResponsive(
   container: Locator,
   buttons: Locator[],
   viewportWidth: number,
   label: string,
+  layout: "stacked" | "row" = viewportWidth < 640 ? "stacked" : "row",
 ) {
   const containerBox = await container.boundingBox();
   expect(containerBox, `${label} actions container box`).not.toBeNull();
@@ -353,7 +415,7 @@ async function expectActionsResponsive(
     expect(box, `${label} button[${index}] box`).not.toBeNull();
   }
 
-  if (viewportWidth < 640) {
+  if (layout === "stacked") {
     for (const [index, box] of boxes.entries()) {
       expect(
         box!.width,
@@ -388,6 +450,82 @@ async function expectActionsResponsive(
       `${label} last button aligns to end edge at ${viewportWidth} px`,
     ).toBeGreaterThanOrEqual(containerBox!.x + containerBox!.width - 2);
   }
+}
+
+/** A region's actions are reachable at every width: inside the viewport and receiving clicks. */
+async function expectRegionActionsReachable(
+  buttons: Locator[],
+  viewportWidth: number,
+  label: string,
+) {
+  for (const [index, button] of buttons.entries()) {
+    const box = await button.boundingBox();
+    expect(box, `${label} button[${index}] box`).not.toBeNull();
+    expect(box!.x, `${label} button[${index}] starts inside the viewport`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} button[${index}] ends inside the viewport`).toBeLessThanOrEqual(viewportWidth);
+    await button.click({ trial: true });
+  }
+}
+
+/**
+ * Below 640 px a region's actions sit at the end of the title's row when they fit there, and otherwise on their own
+ * line under the title, start-aligned. The title keeps one line and no action label is cut.
+ */
+async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[], label: string) {
+  const heading = region.getByRole("heading").first();
+  const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  const titleBox = (await heading.boundingBox())!;
+  const regionBox = (await region.boundingBox())!;
+  expect(titleBox.height, `${label} title stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
+
+  const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
+  for (const [index, box] of boxes.entries()) expect(box, `${label} button[${index}] box`).not.toBeNull();
+  const first = boxes[0]!;
+  const last = boxes[boxes.length - 1]!;
+  if (first.y >= titleBox.y + titleBox.height - 1) {
+    expect(first.x, `${label} actions under the title start at the region's start edge`).toBeLessThanOrEqual(regionBox.x + 1);
+  } else {
+    expect(first.x, `${label} actions beside the title come after it`).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(last.x + last.width, `${label} actions beside the title end at the region's end edge`).toBeGreaterThanOrEqual(regionBox.x + regionBox.width - 2);
+  }
+
+  for (const [index, button] of buttons.entries()) {
+    const cut = await button.evaluate((node) =>
+      Math.max(0, ...[node, ...Array.from(node.querySelectorAll("*"))].map((part) => part.scrollWidth - part.clientWidth)));
+    expect(cut, `${label} button[${index}] label is not cut short`).toBe(0);
+  }
+}
+
+async function expectRegionActions(
+  region: Locator,
+  buttons: Locator[],
+  viewportWidth: number,
+  label: string,
+) {
+  await expectRegionActionsReachable(buttons, viewportWidth, label);
+  if (viewportWidth < 640) {
+    await expectRegionActionsFitOrWrap(region, buttons, label);
+  } else {
+    await expectActionsResponsive(region, buttons, viewportWidth, label, "row");
+  }
+}
+
+/** A peek's facts keep each label on one line and the values on one left edge, so the label column fits its labels. */
+async function expectPeekFactsAligned(peek: Locator, label: string) {
+  const terms = peek.locator(".oc-facts").first().getByRole("term");
+  expect(await terms.count(), `${label} lists several facts`).toBeGreaterThan(1);
+  const valueEdges: number[] = [];
+  for (const term of await terms.all()) {
+    const name = (await term.textContent()) ?? "";
+    const lines = await term.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines, `${label} fact label "${name}" stays on one line`).toBe(1);
+    valueEdges.push((await term.locator("+ dd").boundingBox())!.x);
+  }
+  expect(Math.max(...valueEdges) - Math.min(...valueEdges), `${label} values share one left edge`).toBeLessThanOrEqual(1);
 }
 
 async function expectOverlayFooterOrdered(
@@ -503,7 +641,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(navDrawer).toBeVisible();
   return navDrawer;
@@ -518,7 +656,9 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 640) {
-    await expect.poll(async () => dialog.evaluate((root) => {
+    // A scrolling region is reachable by keyboard through its own tabindex=0 or through a focusable control inside it.
+    const focusableInside = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+    await expect.poll(async () => dialog.evaluate((root, selector) => {
       const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
         const cs = getComputedStyle(el);
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
@@ -526,11 +666,11 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       if (!scrollable) return null;
       return {
         overflows: scrollable.scrollHeight > scrollable.clientHeight,
-        tabindex: scrollable.getAttribute("tabindex"),
+        reachableByKeyboard: scrollable.getAttribute("tabindex") === "0" || scrollable.querySelector(selector) !== null,
       };
-    }), { message: `${label} scrollable region must carry tabindex=0` }).toEqual({
+    }, focusableInside), { message: `${label} scrollable region must be reachable by keyboard` }).toEqual({
       overflows: true,
-      tabindex: "0",
+      reachableByKeyboard: true,
     });
 
     // Reach the scrollable body using Tab from inside the drawer and scroll it with the keyboard.
@@ -541,7 +681,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
           const cs = getComputedStyle(el);
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
         });
-        return scrollable !== undefined && document.activeElement === scrollable;
+        return scrollable !== undefined && scrollable.contains(document.activeElement);
       });
       if (isFocused) {
         reached = true;
@@ -557,13 +697,21 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       });
       return scrollable?.scrollTop ?? 0;
     });
+    // Focusing a control inside the region may already have scrolled it to show that control.
+    await dialog.evaluate((root) => {
+      const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
+        const cs = getComputedStyle(el);
+        return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
+      });
+      if (scrollable) scrollable.scrollTop = 0;
+    });
     expect(await readScrollTop()).toBe(0);
     await page.keyboard.press("PageDown");
     await expect.poll(readScrollTop, { message: `${label} scrollTop moves after PageDown` }).toBeGreaterThan(0);
   }
 }
 
-test("region, form drawer, peek panel, info drawer, and dialog actions stack primary-first at full width below 640 px and stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
+test("region actions fit beside their title or wrap under it, form drawer, info drawer and dialog actions stack primary-first at full width below 640 px, a three-action peek footer keeps its primary beside a More menu, and all stay natural width from 640 px up", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockSession(page);
   await mockControlRoutes(page);
@@ -573,43 +721,45 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
   await page.goto("/controls/12");
   const evidenceRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const reviewButton = evidenceRegion.getByRole("button", { name: "Review items", exact: true });
-  const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
+  const addEvidenceButton = evidenceRegion.getByRole("button", { name: "Add evidence", exact: true });
   await expect(reviewButton).toBeVisible();
-  await expect(addItemButton).toBeVisible();
-  await expectActionsResponsive(
+  await expect(addEvidenceButton).toBeVisible();
+  await expectRegionActions(
     evidenceRegion,
-    [reviewButton, addItemButton],
+    [reviewButton, addEvidenceButton],
     viewportWidth,
-    "Two-button Region",
+    "Button and menu Region",
   );
 
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
-  await expect(pinButton).toBeVisible();
-  await expectActionsResponsive(
-    pinnedRegion,
-    [pinButton],
+  const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const requestButton = requestsRegion.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(requestButton).toBeVisible();
+  await expectRegionActions(
+    requestsRegion,
+    [requestButton],
     viewportWidth,
     "Single-button Region",
   );
 
-  // 2. PeekPanel footer (ControlPeek: primary on top, secondary actions below at < 640 px).
+  // 2. PeekPanel footer (ControlPeek: single "Open full record" footer link, Edit/Request in header ⋯ menu).
   await page.goto("/controls?peek=control%3A12");
   const controlPeek = page.getByRole("dialog", { name: control.title, exact: true });
   await expect(controlPeek).toBeVisible();
   await waitForFiniteAnimations(page);
   const controlOpenFull = controlPeek.getByRole("link", { name: "Open full record", exact: true });
-  const controlRequestEvidence = controlPeek.getByRole("button", { name: "Request evidence", exact: true });
-  const controlEdit = controlPeek.getByRole("button", { name: "Edit control", exact: true });
+  const controlFooter = controlPeek.locator(".oc-actions").last();
   await expectOverlayFooterOrdered(
-    controlPeek.locator(".oc-actions").last(),
-    [controlOpenFull, controlRequestEvidence, controlEdit],
-    ["Open full record", "Request evidence", "Edit control"],
-    [controlEdit, controlOpenFull, controlRequestEvidence],
-    ["Edit control", "Open full record", "Request evidence"],
+    controlFooter,
+    [controlOpenFull],
+    ["Open full record"],
+    [controlOpenFull],
+    ["Open full record"],
     viewportWidth,
     "ControlPeek",
   );
+  await controlPeek.getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
+  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Edit control", "Request evidence"]);
+  await page.keyboard.press("Escape");
 
   // 3. FormDrawer footer (Add scope entry: Save scope entry on top, Cancel last at < 640 px).
   await page.goto("/program-scope");
@@ -737,7 +887,7 @@ test("region, form drawer, peek panel, info drawer, and dialog actions stack pri
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("VendorPeek NavigationRoot footer link stretches full width below 640 px in stacked primary-first order", { tag: "@matrix" }, async ({ page }) => {
+test("VendorPeek keeps its NavigationRoot footer link and primary action on one row at every width", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page);
@@ -775,22 +925,16 @@ test("VendorPeek NavigationRoot footer link stretches full width below 640 px in
   const recordReview = peek.getByRole("button", { name: "Record review", exact: true });
   await expect(openFullRecord).toBeVisible();
   await expect(recordReview).toBeVisible();
-
-  await expectOverlayFooterOrdered(
-    peek.locator(".oc-actions"),
-    [openFullRecord, recordReview],
-    ["Open full record", "Record review"],
-    [recordReview, openFullRecord],
-    ["Record review", "Open full record"],
-    viewportWidth,
-    "VendorPeek",
-  );
+  const footer = peek.locator(".oc-actions");
+  await expectActionsResponsive(footer, [openFullRecord, recordReview], viewportWidth, "VendorPeek", "row");
+  expect(await actionDomLabels(footer), `VendorPeek DOM order at ${viewportWidth} px`).toEqual(["Open full record", "Record review"]);
+  await expectPeekFactsAligned(peek, "VendorPeek");
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("Home peek footers wrapped in OriginScope stretch full width and stack primary-first below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("Home peek footers wrapped in OriginScope keep their origin, two actions on one row and one action full width below 640 px", { tag: "@matrix" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);
   await mockControlRoutes(page);
@@ -886,15 +1030,10 @@ test("Home peek footers wrapped in OriginScope stretch full width and stack prim
   await expect(requestOpen).toBeVisible();
   await expect(requestUpload).toBeVisible();
   expect(await requestOpen.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin"))).toBe("Home · Needs attention");
-  await expectOverlayFooterOrdered(
-    requestPeek.locator(".oc-actions").last(),
-    [requestOpen, requestUpload],
-    ["Open full record", "Upload evidence"],
-    [requestUpload, requestOpen],
-    ["Upload evidence", "Open full record"],
-    viewportWidth,
-    "EvidenceRequestPeek with OriginScope",
-  );
+  const requestFooter = requestPeek.locator(".oc-actions").last();
+  await expectActionsResponsive(requestFooter, [requestOpen, requestUpload], viewportWidth, "EvidenceRequestPeek with OriginScope", "row");
+  expect(await actionDomLabels(requestFooter), `EvidenceRequestPeek DOM order at ${viewportWidth} px`)
+    .toEqual(["Open full record", "Upload evidence"]);
   await page.keyboard.press("Escape");
   await expect(requestPeek).toBeHidden();
 
@@ -1020,7 +1159,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1052,7 +1191,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
   fixerMayVerify = false;
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
   const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });
@@ -1069,39 +1208,25 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
   await closeFooterBtn.click();
   await expect(drawer).toBeHidden();
 
-  // 2. PageHeader with two buttons + MoreMenu (Changes) stacks Import CSV full width and pairs New change beside the compact menu.
+  // 2. PageHeader with a secondary, a primary and a MoreMenu (Changes): the secondary joins the menu below 640 px.
   await mockOperatorWorkspace(page);
   await page.goto("/changes");
   const changesHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Changes" }) });
-  const importCsvBtn = changesHeader.getByRole("button", { name: "Import CSV", exact: true });
-  const newChangeBtn = changesHeader.getByRole("button", { name: "New change", exact: true });
-  const changesMoreBtn = changesHeader.getByRole("button", { name: "More change register actions", exact: true });
-  await expect(importCsvBtn).toBeVisible();
-  await expect(newChangeBtn).toBeVisible();
-  await expect(changesMoreBtn).toBeVisible();
-  await expectRowWithMoreMenu(
-    changesHeader.locator(".oc-actions"),
-    [importCsvBtn, newChangeBtn],
-    changesMoreBtn,
-    ["Import CSV", "New change", "More change register actions"],
+  await expectHeaderActions(
+    changesHeader,
+    { primary: "New change", menu: "More change register actions", secondary: "Import CSV" },
     viewportWidth,
-    "Changes PageHeader (2 buttons + MoreMenu)",
+    "Changes PageHeader (secondary + primary + MoreMenu)",
   );
 
-  // 3. PageHeader with one button + MoreMenu (Incidents) stays on one row with menu compact.
+  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title, the menu and the primary share a line.
   await page.goto("/incidents");
   const incidentsHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Incidents" }) });
-  const recordIncidentBtn = incidentsHeader.getByRole("button", { name: "Record incident", exact: true });
-  const incidentsMoreBtn = incidentsHeader.getByRole("button", { name: "More incident actions", exact: true });
-  await expect(recordIncidentBtn).toBeVisible();
-  await expect(incidentsMoreBtn).toBeVisible();
-  await expectRowWithMoreMenu(
-    incidentsHeader.locator(".oc-actions"),
-    [recordIncidentBtn],
-    incidentsMoreBtn,
-    ["Record incident", "More incident actions"],
+  await expectHeaderActions(
+    incidentsHeader,
+    { primary: "Record incident", menu: "More incident actions" },
     viewportWidth,
-    "Incidents PageHeader (1 button + MoreMenu)",
+    "Incidents PageHeader (primary + MoreMenu)",
   );
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -1117,11 +1242,34 @@ test("Pin document shows every long version option in full at 360 px without cut
 
   await mockSession(page);
   await mockControlRoutes(page);
+  const versions = [
+    documentVersion({
+      version: 2,
+      digest: `sha256:${"a7".repeat(32)}`,
+      sizeBytes: 50211,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v2.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-11-02T08:00:00Z",
+      uploadedThrough: tokenPrimary,
+    }),
+    documentVersion({
+      version: 1,
+      digest: `sha256:${"4e".repeat(32)}`,
+      sizeBytes: 48213,
+      contentType: "application/pdf",
+      fileName: "access-review-q4-v1.pdf",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: "2026-10-02T08:15:00Z",
+      uploadedThrough: tokenSecondary,
+    }),
+  ] as const;
+  const reviewRegister = apiDocument("7", longTitle, versions[0]);
   await page.route((url) => url.pathname === "/api/documents", (route) =>
     route.fulfill({
       json: {
         access: operator,
-        documents: [{ id: "7", title: longTitle }],
+        documents: [reviewRegister],
         total: 1,
         nextBefore: null,
         limits,
@@ -1131,36 +1279,16 @@ test("Pin document shows every long version option in full at 360 px without cut
     route.fulfill({
       json: {
         access: operator,
-        document: { id: "7", title: longTitle },
+        document: reviewRegister,
         limits,
         nextBefore: null,
-        versions: [
-          {
-            version: 2,
-            digest: `sha256:${"a7".repeat(32)}`,
-            sizeBytes: 50211,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v2.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-11-02T08:00:00Z",
-            uploadedThrough: tokenPrimary,
-          },
-          {
-            version: 1,
-            digest: `sha256:${"4e".repeat(32)}`,
-            sizeBytes: 48213,
-            contentType: "application/pdf",
-            fileName: "access-review-q4-v1.pdf",
-            uploadedByMemberId: operator.memberId,
-            uploadedAt: "2026-10-02T08:15:00Z",
-            uploadedThrough: tokenSecondary,
-          },
-        ],
+        versions,
       },
     }));
 
   await page.goto("/controls/12");
-  await page.getByRole("button", { name: "Pin document", exact: true }).click();
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1169,14 +1297,14 @@ test("Pin document shows every long version option in full at 360 px without cut
     drawer.locator(".oc-actions"),
     [
       drawer.getByRole("button", { name: "Cancel", exact: true }),
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
     ],
-    ["Cancel", "Pin version"],
+    ["Cancel", "Pin document"],
     [
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
       drawer.getByRole("button", { name: "Cancel", exact: true }),
     ],
-    ["Pin version", "Cancel"],
+    ["Pin document", "Cancel"],
     viewportWidth,
     "Pin document FormDrawer",
   );
@@ -1289,7 +1417,7 @@ test("scrolling InfoDrawer content is reachable and scrollable by keyboard at 36
   await mockSession(page);
   await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) => route.fulfill({ json: state }));
   await page.goto("/email-domains");
-  await page.getByRole("button", { name: "Records for SPF record published on northwind.example" }).click();
+  await page.getByRole("table", { name: "Email domain tests" }).getByRole("link", { name: "SPF record published" }).click();
 
   const drawer = page.getByRole("dialog", { name: "SPF record published" });
   await expectScrollableDrawerKeyboardAccessible(page, drawer, "Email domain ResultDrawer InfoDrawer");
@@ -1373,7 +1501,7 @@ test("StatementPeek Export statement dialog, running export, and ready file surv
 
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(() => actionDomLabels(exportFooter)).toEqual(["Download JSON", "Cancel"]);
-  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Export statement", "Open full record"]);
+  await expect.poll(() => actionDomLabels(peekFooter)).toEqual(["Open full record", "Export statement"]);
   await expect(exportDialog).toBeVisible();
 
   await page.setViewportSize({ width: 768, height: 800 });
@@ -1504,7 +1632,7 @@ test("RetireScopeDialog and FormDrawer keep focus and button identity on Cancel 
   await expect(formDrawer).toBeHidden();
 });
 
-test("VendorRecord nested Review questionnaire and More actions group stays on one row at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
+test("VendorRecord header keeps Review questionnaire reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const tieringWithQuestions: Tiering = {
     ...vendorTiering,
@@ -1535,6 +1663,7 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
     id: "19",
     name: "Untiered Relay",
     status: "proposed",
+    dataShared: "none",
     tier: null,
     tierAnswers: null,
     tierAssessedOn: null,
@@ -1601,57 +1730,25 @@ test("VendorRecord nested Review questionnaire and More actions group stays on o
   await expect(tierDrawer).toBeHidden();
   await waitForFiniteAnimations(page);
 
-  const outerVendorActions = vendorHeader.locator(".oc-actions-stretched");
-  if (viewportWidth < 640) {
-    await outerVendorActions.evaluate((outerEl) => {
-      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
-      holder.__ocNestedWipes = 0;
-      const obs = new MutationObserver((records) => {
-        for (const record of records) {
-          if (
-            record.target !== outerEl
-            && record.target instanceof Element
-            && record.target.classList.contains("oc-actions")
-            && record.oldValue === "true"
-          ) {
-            holder.__ocNestedWipes = (holder.__ocNestedWipes ?? 0) + 1;
-          }
-        }
-      });
-      obs.observe(outerEl, {
-        subtree: true,
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ["data-oc-inline-with-compact"],
-      });
-      holder.__ocWipeObs = obs;
-    });
-  }
   releaseReload();
 
   const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
-  await expect(reviewQuestionnaireBtn).toBeVisible();
   await expect(vendorMoreBtn).toBeVisible();
-
-  const nestedVendorActions = vendorHeader.locator(".oc-actions .oc-actions");
-  await expect(nestedVendorActions).toHaveCount(1);
   if (viewportWidth < 640) {
-    await expect(nestedVendorActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    const nestedWipes = await outerVendorActions.evaluate((outerEl) => {
-      const holder = outerEl as HTMLElement & { __ocNestedWipes?: number; __ocWipeObs?: MutationObserver };
-      holder.__ocWipeObs?.disconnect();
-      return holder.__ocNestedWipes ?? 0;
-    });
-    expect(nestedWipes, "nested unstretched Actions must never wipe parent-owned data-oc-inline-with-compact").toBe(0);
-    await expectRowWithMoreMenu(
-      nestedVendorActions,
-      [reviewQuestionnaireBtn],
-      vendorMoreBtn,
-      ["Review questionnaire", `More actions for ${currentVendor.name}`],
-      viewportWidth,
-      "VendorRecord nested header group after setting tier",
-    );
+    // Below 640 px the link is an item of the menu, and the menu shares the title's line.
+    await expect(reviewQuestionnaireBtn).toHaveCount(0);
+    const [titleBox, menuBox] = await Promise.all([
+      vendorHeader.getByRole("heading", { level: 1 }).boundingBox(),
+      vendorMoreBtn.boundingBox(),
+    ]);
+    expect(menuBox!.y, "More actions shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
+    expect(menuBox!.y + menuBox!.height, "More actions shares the title line").toBeGreaterThan(titleBox!.y);
+    await vendorMoreBtn.click();
+    await expect(page.getByRole("menuitem", { name: "Review questionnaire", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else {
+    await expect(reviewQuestionnaireBtn).toBeVisible();
   }
 });
 
@@ -1736,7 +1833,7 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
     });
   });
 
-  // 1. Vulnerabilities header recovers from list.unavailable and keeps [Add vulnerability][More actions] on one row.
+  // 1. Vulnerabilities header recovers from list.unavailable and keeps its actions in the shape page-header.md gives.
   await page.goto("/vulnerabilities");
   const vulnHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Vulnerabilities" }) });
   const addVulnBtn = vulnHeader.getByRole("button", { name: "Add vulnerability", exact: true });
@@ -1746,54 +1843,36 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
   expect(vulnCalls).toBeGreaterThanOrEqual(2);
 
   if (viewportWidth < 640) {
-    const nestedVulnActions = vulnHeader.locator(".oc-actions .oc-actions").filter({
-      has: page.getByRole("button", { name: "Add vulnerability", exact: true }),
-    });
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    await expectRowWithMoreMenu(
-      nestedVulnActions,
-      [addVulnBtn],
-      vulnMoreBtn,
-      ["Add vulnerability", "More vulnerability register actions"],
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions", secondary: "Import CSV" },
       viewportWidth,
       "Vulnerabilities header after list.unavailable recovery",
     );
 
-    // Also prove dynamically mounting nested <Actions> inside a stretched header across 768 -> 360.
+    // The header keeps its shape across 768 -> 360.
     await page.setViewportSize({ width: 768, height: 800 });
-    await expect(vulnHeader.locator(".oc-actions .oc-actions")).toHaveCount(0);
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions" },
+      768,
+      "Vulnerabilities header at 768",
+    );
     await page.setViewportSize({ width: 360, height: 800 });
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
-    await expectRowWithMoreMenu(
-      nestedVulnActions,
-      [addVulnBtn],
-      vulnMoreBtn,
-      ["Add vulnerability", "More vulnerability register actions"],
+    await expectHeaderActions(
+      vulnHeader,
+      { primary: "Add vulnerability", menu: "More vulnerability register actions", secondary: "Import CSV" },
       360,
       "Vulnerabilities header after dynamic narrow mount",
     );
 
-    // Typing in the register search re-renders the header without churning data-oc-inline-with-compact.
-    await nestedVulnActions.evaluate((el) => {
-      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
-      target.__ocAttrMutations = 0;
-      const obs = new MutationObserver((records) => {
-        target.__ocAttrMutations = (target.__ocAttrMutations ?? 0) + records.length;
-      });
-      obs.observe(el, { attributes: true, attributeFilter: ["data-oc-inline-with-compact"] });
-      target.__ocAttrObserver = obs;
-    });
+    // Typing in the register search re-renders the header without moving its actions.
+    const menuBeforeTyping = await vulnMoreBtn.boundingBox();
     const searchInput = page.getByRole("searchbox", { name: "Search", exact: true });
     await searchInput.click();
     await searchInput.pressSequentially("tls");
     await expect(searchInput).toHaveValue("tls");
-    const vulnAttrMutations = await nestedVulnActions.evaluate((el) => {
-      const target = el as HTMLElement & { __ocAttrMutations?: number; __ocAttrObserver?: MutationObserver };
-      target.__ocAttrObserver?.disconnect();
-      return target.__ocAttrMutations ?? 0;
-    });
-    expect(vulnAttrMutations, "parent re-renders must not churn data-oc-inline-with-compact").toBe(0);
-    await expect(nestedVulnActions).toHaveAttribute("data-oc-inline-with-compact", "true");
+    expect(await vulnMoreBtn.boundingBox(), "typing in the search leaves the header actions in place").toEqual(menuBeforeTyping);
 
     // 2. Typing in a FormDrawer leaves the footer Actions observer and attribute stable.
     await page.goto("/program-scope");

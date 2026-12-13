@@ -12,33 +12,33 @@ const statusPath = "**/api/connectors/google-workspace/status";
 
 type Facts = Pick<Connector, "health" | "healthReason" | "lastCompleteRunAt" | "lastRunCoverage">;
 
-/** Every connection state the inventory can report for an enabled connector, with the form its mark takes. */
-const states: { name: string; facts: Facts; form: string }[] = [
+/** Every connection state the inventory can report for an enabled connector, with the mark it takes. */
+const states: { name: string; facts: Facts; mark: string }[] = [
   {
     name: "configured and never checked",
     facts: { health: "unchecked", healthReason: null, lastCompleteRunAt: null, lastRunCoverage: null },
-    form: "on",
+    mark: '[data-status-form="done"]',
   },
-  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, form: "on" },
+  { name: "verified", facts: { health: "healthy", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "complete" }, mark: '[data-status-form="done"]' },
   {
     name: "refused, as after the installation or the grant was removed",
     facts: { health: "failing", healthReason: "missing_permission", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "unreachable",
     facts: { health: "failing", healthReason: "source_unavailable", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "refused credentials",
     facts: { health: "failing", healthReason: null, lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "failure",
+    mark: '[data-status-tone="error"]',
   },
   {
     name: "rate limited",
     facts: { health: "degraded", healthReason: "rate_limit", lastCompleteRunAt: lastCompleteRun, lastRunCoverage: "incomplete" },
-    form: "attention",
+    mark: '[data-status-tone="warning"]',
   },
 ];
 
@@ -157,11 +157,11 @@ test("GitHub shows each connection state distinctly, with its mark and the reaso
   let item = connector("github", states[0]!.facts);
   await openGitHub(page, () => item);
   const shown = new Set<string>();
-  for (const { facts, form } of states) {
+  for (const { facts, mark } of states) {
     item = connector("github", facts);
     await page.reload();
     const connection = fact(page, "Connection");
-    await expect(connection.locator(`[data-status-form="${form}"]`)).toHaveCount(1);
+    await expect(connection.locator(mark)).toHaveCount(1);
     shown.add(await words(page, "Connection"));
     // A complete run is the time the connection was last verified; one that never ran says so.
     await expect(fact(page, "Last complete run").locator("time")).toHaveCount(facts.lastCompleteRunAt ? 1 : 0);
@@ -176,7 +176,7 @@ test("GitHub that is not configured reads as not connected and offers to create 
     json: { workspaceId: githubAccess.workspaceId, memberId: githubAccess.memberId, configured: false },
   }));
   await page.goto("/?view=github");
-  await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
   await expect(page.locator("dt", { hasText: /^Connection$/ })).toHaveCount(0);
 });
@@ -190,6 +190,8 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openGitHub(page, () => github);
     const onGitHub = await words(page, "Connection");
+    // A badge's reason is its own fact, joined by a "·" the page draws, not by text.
+    const githubParts = (await fact(page, "Connection").innerText()).split(/·|\n/).map((text) => text.trim()).filter(Boolean);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openGoogle(page, () => google);
     expect(await headerStatusWords(page), name).toBe(onGitHub);
@@ -200,7 +202,8 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await routeInventory(page, githubAccess, () => [github]);
     await page.goto("/connectors");
     const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
-    for (const part of onGitHub.split("·").map((text) => text.trim())) await expect(row, name).toContainText(part);
+    // A verified connection's row shows its last complete run in place of the word.
+    for (const part of githubParts.filter((text) => text !== "Verified")) await expect(row, name).toContainText(part);
   }
 });
 
@@ -208,14 +211,14 @@ test("the GitHub page moves to needs attention on the next read after access is 
   let item = connector("github", states[1]!.facts);
   const reads = await openGitHub(page, () => item);
   const connection = fact(page, "Connection");
-  await expect(connection.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-form="done"]')).toHaveCount(1);
   const lastRun = await words(page, "Last complete run");
 
   item = connector("github", states[2]!.facts);
   const before = reads();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(reads).toBeGreaterThan(before);
-  await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-tone="error"]')).toHaveCount(1);
   expect(await words(page, "Last complete run")).toBe(lastRun);
 });
 
@@ -233,7 +236,7 @@ test("the GitHub page reads a new secret problem, and its end, on the next refre
   let item = connector("github", { ...failing, secretProblem: "unreadable" });
   const reads = await openGitHub(page, () => item);
   const connection = fact(page, "Connection");
-  await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
+  await expect(connection.locator('[data-status-tone="error"]')).toHaveCount(1);
   const shown = [await words(page, "Connection")];
   // The health and its reason stay the same while the secret file changes.
   for (const secretProblem of ["invalid_key", null] as const) {
@@ -263,7 +266,7 @@ test("disconnecting Google Workspace stops collection on the screen at once, bef
   const reads = await openGoogle(page, () => item, () => status);
   const run = page.getByRole("button", { name: "Run now", exact: true });
   await expect(run).toBeEnabled();
-  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "on");
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "done");
   const before = reads();
   // A refresh reads the latest run first; none may run before the screen has changed.
   let refreshes = 0;
@@ -381,20 +384,4 @@ test("Google Workspace that the server has no settings for reads as not connecte
   await page.goto("/google-workspace");
   await expectNotSetUp(page.getByRole("group", { name: "Google Workspace", exact: true }), { isOperator: true });
   await expect(headerStatus(page)).toHaveCount(0);
-});
-
-test("each connection page leaves for Connectors from its page menu", async ({ page }) => {
-  const opened: string[] = [];
-  for (const open of [
-    () => openGitHub(page, () => connector("github")),
-    () => openGoogle(page, () => connector("google_workspace")),
-  ]) {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open();
-    await page.getByRole("button", { name: /^More .* actions$/ }).click();
-    await page.getByRole("menuitem", { name: "Manage connectors" }).click();
-    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
-    opened.push(new URL(page.url()).pathname);
-  }
-  expect(opened).toEqual(["/connectors", "/connectors"]);
 });

@@ -15,12 +15,11 @@ import type {
 type MarkEntry = {
   label: string;
   form: Exclude<StatusForm, "badge">;
-  icon?: "clock";
 };
 
 const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
   on_track: { form: "progress", label: "On track" },
-  due_soon: { form: "plain", icon: "clock", label: "Due soon" },
+  due_soon: { form: "plain", label: "Due soon" },
   overdue: { form: "attention", label: "Overdue" },
   closed_on_time: { form: "done", label: "Closed on time" },
   closed_late: { form: "attention", label: "Closed late" },
@@ -28,15 +27,15 @@ const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
   not_needed: { form: "plain", label: "Not needed" },
-  pending: { form: "plain", icon: "clock", label: "Pending" },
-  requested: { form: "plain", icon: "clock", label: "Requested" },
+  pending: { form: "plain", label: "Pending" },
+  requested: { form: "plain", label: "Requested" },
   verified: { form: "done", label: "Verified" },
   unable_to_verify: { form: "attention", label: "Unable to verify" },
 };
 
 const OUTCOME_MARKS: Record<DsrOutcome, MarkEntry> = {
   fulfilled: { form: "done", label: "Fulfilled" },
-  partially_fulfilled: { form: "done", label: "Partially fulfilled" },
+  partially_fulfilled: { form: "plain", label: "Partially fulfilled" },
   refused: { form: "plain", label: "Refused" },
   withdrawn: { form: "plain", label: "Withdrawn" },
 };
@@ -56,7 +55,7 @@ const SYSTEM_EXECUTION_MARKS: Record<DsrSystemExecutionStatus, MarkEntry> = {
 
 function renderMark(entry: MarkEntry, detail?: ReactNode) {
   return entry.form === "plain"
-    ? <StatusMark form="plain" icon={entry.icon} label={entry.label} detail={detail} />
+    ? <StatusMark form="plain" label={entry.label} detail={detail} />
     : <StatusMark form={entry.form} label={entry.label} detail={detail} />;
 }
 
@@ -146,4 +145,40 @@ export function DsrArt19Text({ status, detail }: { status: DsrArt19Status; detai
 export function DsrSystemExecutionText({ status, detail }: { status: DsrSystemExecutionStatus; detail?: ReactNode }) {
   const entry = formOf<MarkEntry, MarkEntry>(SYSTEM_EXECUTION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
+}
+
+const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
+  pending: "Verification pending",
+  requested: "Verification requested",
+  unable_to_verify: "Unable to verify",
+};
+
+/**
+ * Identity verification as a row fact in primary ink, only while it still blocks acceptance; a verified request or
+ * one that needs no verification shows nothing. The peek and the record keep `DsrVerificationText`.
+ */
+export function DsrVerificationFact({ status }: { status: DsrVerificationStatus }) {
+  const label = VERIFICATION_FACTS[status];
+  return label ? <Text type="supporting" color="primary">{label}</Text> : null;
+}
+
+/**
+ * The statutory deadline as a row's date fact, always shown: in primary ink only while the server's queue state says
+ * the request is due soon (the workspace's due-soon window) or overdue, muted otherwise, as `ReviewFact` does.
+ */
+export function DsrDeadlineFact({
+  request,
+}: {
+  request: Pick<DataSubjectRequestSummary, "effectiveDueOn" | "queueState" | "extensionApplied">;
+}) {
+  const date = <DateText value={request.effectiveDueOn} />;
+  const open = request.queueState !== "closed_on_time" && request.queueState !== "closed_late";
+  const text = request.queueState === "overdue"
+    ? <>Was due {date}</>
+    : open && request.extensionApplied
+      ? <>Extended to {date}</>
+      : <>Due {date}</>;
+  return request.queueState === "overdue" || request.queueState === "due_soon"
+    ? <Text type="supporting" color="primary">{text}</Text>
+    : text;
 }

@@ -84,7 +84,9 @@ async function routeParticipant(page: Page) {
 
 async function openSubmitPanel(page: Page) {
   await page.goto("/?view=my-work");
-  await page.getByRole("button", { name: "Upload evidence", exact: true }).click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: control.title });
+  await peek.getByRole("button", { name: "Upload evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
   await expect(drawer).toContainText(open.prompt);
   return drawer;
@@ -196,7 +198,8 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await page.goto(`/controls/${control.id}`);
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await expect(panel.getByRole("region", { name: "History" })).toContainText(returnedReview.reason);
-  await panel.getByRole("button", { name: "Review submission", exact: true }).click();
+  await panel.getByRole("button", { name: `More actions for ${open.prompt}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Review submission", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await expect(drawer).toContainText("access-review.pdf");
   await expect(drawer.getByRole("link", { name: "Download access-review.pdf, version 1" }).first())
@@ -205,6 +208,7 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await expect(history).toContainText(first.title);
   await expect(history).toContainText(returnedReview.reason);
   await expect(history.locator('[data-status-form="progress"]')).toBeVisible();
+  await drawer.getByRole("radio", { name: "Accept evidence", exact: true }).check();
   await drawer.getByLabel("Review reason").fill("Signed and dated.");
   await drawer.getByRole("button", { name: "Record review", exact: true }).click();
   await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
@@ -263,7 +267,7 @@ test("an operator asks a participant for evidence", async ({ page }) => {
   const panel = page.getByRole("region", { name: "Evidence requests", exact: true });
   await panel.getByRole("button", { name: "Request evidence", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Request evidence", exact: true });
-  await drawer.getByRole("radio", { name: "A participant" }).check();
+  await expect(drawer.getByRole("radiogroup", { name: "Ask" })).toHaveCount(0);
   await drawer.getByRole("combobox", { name: /^Assignee\b/ }).click();
   await page.getByRole("option", { name: /^Jonas Weber/ }).click();
   await drawer.getByLabel("Evidence requested").fill(open.prompt);

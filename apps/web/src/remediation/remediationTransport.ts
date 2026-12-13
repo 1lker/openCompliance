@@ -10,6 +10,11 @@ import type { PersonRecord } from "../ui/Person";
 export { ApiError as RemediationApiError } from "../shared/apiError";
 export type { VendorSource };
 export type DataSubjectRequestSource = components["schemas"]["DataSubjectRequestSource"];
+export type ControlReviewSource = {
+  controlId: string;
+  controlRevision: number;
+  reviewId: string;
+};
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -40,6 +45,7 @@ export type RemediationTaskRecord = {
   checkId: string | null;
   title: string;
   provider?: string | null;
+  ruleId?: string | null;
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
@@ -50,6 +56,8 @@ export type RemediationTaskRecord = {
   overdue: boolean;
   status: "open" | "fixed" | "verified" | "closed_without_proof";
   closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  proofCheckId?: string | null;
+  proofCheckedAt?: string | null;
   closureNote?: string | null;
   connectorDisconnected?: boolean;
   connectorDisconnectedAt?: string | null;
@@ -63,6 +71,7 @@ export type RemediationTaskRecord = {
   verifiedBy: PersonRecord | null;
   vendor?: VendorSource | null;
   dataSubjectRequest?: DataSubjectRequestSource | null;
+  controlReview?: ControlReviewSource | null;
   checkDetail: {
     result: TaskCheckResult;
     description: string;
@@ -79,12 +88,23 @@ const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returne
 const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The sources a recorded fix document closes; automated sources close by a passing run, control reviews by decision. */
-export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind">): boolean {
+/**
+ * True for a PR-scoped `github.change-approval` connector check task, which closes by a verified
+ * fix document, a recorded decision with a note, or a later passing capture of the same PR.
+ */
+export function isRetrospectiveConnectorTask(
+  task: Pick<RemediationTaskRecord, "sourceKind" | "ruleId">,
+): boolean {
+  return task.sourceKind === "connector_check" && task.ruleId === "github.change-approval";
+}
+
+/** The sources a recorded fix document closes; other automated sources close by a passing run, control reviews by decision. */
+export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind" | "ruleId">): boolean {
   return task.sourceKind === "review_disposition"
     || task.sourceKind === "external_finding"
     || task.sourceKind === "vendor_finding"
-    || task.sourceKind === "data_subject_request";
+    || task.sourceKind === "data_subject_request"
+    || isRetrospectiveConnectorTask(task);
 }
 
 function isSeverity(value: unknown): value is Severity {
@@ -275,6 +295,9 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
   ) {
     throw new ApiError(500);
   }
+  const ruleId = task.ruleId !== undefined ? optionalText(task.ruleId) : undefined;
+  const proofCheckId = task.proofCheckId !== undefined ? optionalText(task.proofCheckId) : undefined;
+  const proofCheckedAt = task.proofCheckedAt !== undefined ? optionalText(task.proofCheckedAt) : undefined;
   const closureNote = task.closureNote !== undefined ? optionalText(task.closureNote) : undefined;
   const connectorDisconnectedAt = task.connectorDisconnectedAt !== undefined
     ? optionalText(task.connectorDisconnectedAt)
@@ -289,6 +312,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     checkId: optionalText(task.checkId),
     title: requireText(task.title),
     provider: decodeProvider(task.provider),
+    ...(ruleId !== undefined ? { ruleId } : {}),
     failedAt: optionalText(task.failedAt) ?? "",
     owner: decodePerson(task.owner),
     unowned: task.unowned === true,
@@ -299,6 +323,8 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     overdue: task.overdue === true,
     status: task.status,
     closedBy: CLOSURES.find((closure) => closure === task.closedBy) ?? null,
+    ...(proofCheckId !== undefined ? { proofCheckId } : {}),
+    ...(proofCheckedAt !== undefined ? { proofCheckedAt } : {}),
     ...(closureNote !== undefined ? { closureNote } : {}),
     ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
     ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
@@ -313,6 +339,9 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     vendor: decodeVendorSource(task.vendor),
     ...(task.dataSubjectRequest !== undefined
       ? { dataSubjectRequest: decodeDataSubjectRequestSource(task.dataSubjectRequest) }
+      : {}),
+    ...(task.controlReview !== undefined
+      ? { controlReview: decodeControlReviewSource(task.controlReview) }
       : {}),
     checkDetail: decodeCheck(task.checkDetail),
     history: decodeHistory(task.history),
@@ -339,6 +368,27 @@ export async function readRemediationTask(id: string, signal?: AbortSignal): Pro
     signal,
   });
   return decodeRemediationTask(await parseJson(response), id);
+}
+
+function decodeControlReviewSource(value: unknown): ControlReviewSource | null {
+  if (value === null || value === undefined) return null;
+  const source = requireRecord(value);
+  if (
+    typeof source.controlId !== "string"
+    || !isProgramRecordId(source.controlId)
+    || typeof source.controlRevision !== "number"
+    || !Number.isInteger(source.controlRevision)
+    || source.controlRevision < 1
+    || typeof source.reviewId !== "string"
+    || !isProgramRecordId(source.reviewId)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    controlId: source.controlId,
+    controlRevision: source.controlRevision,
+    reviewId: source.reviewId,
+  };
 }
 
 /**
@@ -429,6 +479,25 @@ export async function sendBackRemediationFix(
   return decodeRemediationTask(payload, taskId);
 }
 
+/** Closes a task that supports decision closure with the operator's written note. */
+export async function closeRemediationTask(
+  access: WorkspaceAccess,
+  taskId: string,
+  note: string,
+  signal?: AbortSignal,
+): Promise<RemediationTaskRecord> {
+  const payload = await parseJson(await fetch(taskPath(taskId, "close"), {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, note }),
+    signal,
+  }));
+  return decodeRemediationTask(payload, taskId);
+}
+
 /** Loads remediation tasks linked to an external finding. Returns null when unavailable (404 / non-JSON). */
 export async function loadFindingRemediationTasks(
   findingId: string,
@@ -488,7 +557,7 @@ export async function assignFindingRemediation(
     requestId: string;
     findingId: string;
     ownerMemberId: string;
-    severity: Severity;
+    severity?: Severity;
     dueOn?: string;
     dueReason?: string;
   },

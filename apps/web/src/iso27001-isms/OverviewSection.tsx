@@ -1,12 +1,13 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { readinessWords } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   Facts,
   InlineFact,
   InlineFacts,
@@ -30,28 +31,38 @@ export default function OverviewSection({
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
+  const hasSoa = Boolean(soaSummary.latestApproved || soaSummary.activeDraft);
+  const gapsNeedSoaSetup = !hasSoa && gaps.length === 0;
 
-  const readinessValue = !packActivated || !readiness
+  const readinessFigure = packActivated && readiness ? readiness.figure : undefined;
+  const readinessLead = !readinessFigure
     ? "Pack not active"
-    : readinessWords(readiness.figure, "long");
+    : readinessFigure.percent === null || readinessFigure.percent === undefined
+      ? "No requirement applies"
+      : `${readinessFigure.percent}% ready`;
+  const readinessCountLine = readinessFigure && readinessFigure.percent !== null && readinessFigure.percent !== undefined
+    ? `${readinessFigure.met} of ${readinessFigure.applicable} requirements met`
+    : undefined;
+  const readinessDueSoonLine = readinessFigure && readinessFigure.dueSoon > 0
+    ? `${readinessFigure.dueSoon} due soon`
+    : undefined;
 
-  const evidenceNotDefinedValue = !packActivated || !readiness
-    ? "Pack not active"
-    : String(readiness.evidenceNotDefinedCount);
+  const clausesApplicable = readiness ? readiness.clausesSummary.total - readiness.clausesSummary.notApplicable : 0;
+  const annexAApplicable = readiness ? readiness.annexASummary.total - readiness.annexASummary.notApplicable : 0;
 
   const soaFactValue = soaSummary.latestApproved ? (
     <TightStack>
-      <Text hasTabularNumbers>Version {soaSummary.latestApproved.versionNumber}</Text>
+      <Text hasTabularNumbers>Approved v{soaSummary.latestApproved.versionNumber}</Text>
       {soaSummary.latestApproved.approvedAt && (
         <Text type="supporting" color="secondary">
-          Approved <DateText value={soaSummary.latestApproved.approvedAt} />
+          <DateText value={soaSummary.latestApproved.approvedAt} />
         </Text>
       )}
     </TightStack>
   ) : soaSummary.activeDraft ? (
     <Text color="secondary">Draft v{soaSummary.activeDraft.versionNumber} in progress</Text>
   ) : (
-    <Text color="secondary">No approved version yet</Text>
+    <Text color="secondary">Not started</Text>
   );
 
   const dispositionColumns: TableColumn<IsmsReviewerDisposition>[] = [
@@ -87,7 +98,7 @@ export default function OverviewSection({
       renderCell: (row) => (
         <ItemLines
           lead={(
-            <Link href={workspaceHref("engagements", { engagement: row.engagementId })} hasUnderline>
+            <Link href={workspaceHref("engagements", { engagement: row.engagementId })} color="inherit">
               {row.engagementTitle}
             </Link>
           )}
@@ -110,7 +121,7 @@ export default function OverviewSection({
                 <DispositionText disposition={row.disposition} reviewer={personName(row.reviewer)} />
               </InlineFact>
               <InlineFact>
-                <Link href={workspaceHref("engagements", { engagement: row.engagementId })} hasUnderline>
+                <Link href={workspaceHref("engagements", { engagement: row.engagementId })} color="inherit">
                   {row.engagementTitle}
                 </Link>
               </InlineFact>
@@ -126,132 +137,81 @@ export default function OverviewSection({
     <>
       <Facts placement="page" aria-label="ISO 27001 ISMS summary">
         <MetadataListItem label="ISO 27001 readiness">
-          <Text hasTabularNumbers>{readinessValue}</Text>
+          <TightStack>
+            <Text hasTabularNumbers>{readinessLead}</Text>
+            {readinessCountLine && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>{readinessCountLine}</Text>
+            )}
+            {readinessDueSoonLine && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>{readinessDueSoonLine}</Text>
+            )}
+            {packActivated && readiness && (
+              <>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  Clauses 4–10: {readiness.clausesSummary.met} of {clausesApplicable} met
+                </Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  Annex A: {readiness.annexASummary.met} of {annexAApplicable} met
+                </Text>
+              </>
+            )}
+          </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Evidence not defined">
-          <Text hasTabularNumbers>{evidenceNotDefinedValue}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Latest approved SoA">
+        {packActivated && readiness && readiness.evidenceNotDefinedCount > 0 && (
+          <MetadataListItem label="Evidence not defined">
+            <Text hasTabularNumbers>{readiness.evidenceNotDefinedCount}</Text>
+          </MetadataListItem>
+        )}
+        <MetadataListItem label="Statement of Applicability">
           {soaFactValue}
         </MetadataListItem>
-        <MetadataListItem label="Frozen risk snapshots">
-          <Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>
+        <MetadataListItem label="Risk snapshots">
+          <TightStack>
+            <Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {riskSummary.totalRisks} {riskSummary.totalRisks === 1 ? "live risk" : "live risks"}
+            </Text>
+          </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Open gaps">
-          <Text hasTabularNumbers>{gaps.length}</Text>
+        <MetadataListItem label="Open ISMS gaps">
+          {gapsNeedSoaSetup ? (
+            <Text color="secondary">Setup needed</Text>
+          ) : (
+            <TightStack>
+              <Text hasTabularNumbers>{gaps.length}</Text>
+              <Text type="supporting" color="secondary">Annex A, policies and risks</Text>
+            </TightStack>
+          )}
         </MetadataListItem>
       </Facts>
 
-      {!packActivated ? (
-        <Region
-          title="Activate ISO/IEC 27001:2022 framework pack"
-          description="Activating the shipped framework pack turns on Clauses 4–10 and Annex A readiness counts across the workspace."
-        >
+      {!packActivated && (
+        <Region title="Activate ISO/IEC 27001:2022 framework pack">
           <EmptyState
             headingLevel={3}
             title="ISO/IEC 27001:2022 is not active yet"
-            description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to all 93 Annex A controls."
+            description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to Annex A."
             actions={(
-              <InlineFacts tone="body">
-                <InlineFact>
-                  <Link href={workspaceHref("frameworks")} hasUnderline>
-                    Open Frameworks
-                  </Link>
-                </InlineFact>
-                <InlineFact>
-                  <Link
-                    href={iso27001Href({ section: "soa" })}
-                    hasUnderline
-                    onClick={(event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onNavigate({ section: "soa" });
-                    }}
-                  >
-                    Open Statement of Applicability
-                  </Link>
-                </InlineFact>
-              </InlineFacts>
+              <Actions>
+                <Button label="Open Frameworks" variant="primary" href={workspaceHref("frameworks")} />
+                <Button
+                  label="Open Statement of Applicability"
+                  variant="secondary"
+                  href={iso27001Href({ section: "soa" })}
+                  onClick={(event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    onNavigate({ section: "soa" });
+                  }}
+                />
+              </Actions>
             )}
           />
-        </Region>
-      ) : (
-        <Region
-          title="ISMS workspace status"
-          description="Readiness counts reflect the same server calculation shown on Frameworks and Home; independent auditors make formal audit conclusions."
-        >
-          {readiness && (
-            <Facts placement="page" aria-label="ISO 27001 breakdown">
-              <MetadataListItem label="Clauses 4–10">
-                <Text hasTabularNumbers>
-                  {readiness.clausesSummary.met} of {readiness.clausesSummary.total - readiness.clausesSummary.notApplicable} met
-                </Text>
-              </MetadataListItem>
-              <MetadataListItem label="Annex A controls">
-                <Text hasTabularNumbers>
-                  {readiness.annexASummary.met} of {readiness.annexASummary.total - readiness.annexASummary.notApplicable} met
-                </Text>
-              </MetadataListItem>
-              <MetadataListItem label="Due soon">
-                <Text hasTabularNumbers>{readiness.figure.dueSoon}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Not met">
-                <Text hasTabularNumbers>{readiness.figure.notMet}</Text>
-              </MetadataListItem>
-              <MetadataListItem label="Not applicable">
-                <Text hasTabularNumbers>{readiness.figure.notApplicable}</Text>
-              </MetadataListItem>
-            </Facts>
-          )}
-          <InlineFacts tone="body">
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "soa" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "soa" });
-                }}
-              >
-                Statement of Applicability ({soaSummary.approvedCount} approved)
-              </Link>
-            </InlineFact>
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "risks" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "risks" });
-                }}
-              >
-                Risk assessment ({riskSummary.totalRisks} live risks)
-              </Link>
-            </InlineFact>
-            <InlineFact>
-              <Link
-                href={iso27001Href({ section: "gaps" })}
-                hasUnderline
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: "gaps" });
-                }}
-              >
-                Review {gaps.length} open {gaps.length === 1 ? "gap" : "gaps"}
-              </Link>
-            </InlineFact>
-          </InlineFacts>
         </Region>
       )}
 
       {reviewerDispositions.length > 0 && (
-        <Region
-          title="External reviewer dispositions"
-          description="External auditor judgements recorded in audit engagements are tracked separately from the organisation's own readiness and approval statuses."
-        >
+        <Region title="External reviewer dispositions">
           <RegisterTable<IsmsReviewerDisposition>
             kind="records"
             aria-label="External reviewer dispositions"

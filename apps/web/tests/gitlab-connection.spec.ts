@@ -602,7 +602,12 @@ test("shows unset emergency-change settings as 'Not set yet' (never a default) a
 test("records retrospective approval without client approvedAt and shows 400 self-approval refusal", async ({ page }) => {
   await mockSession(page, adminWithSettings);
   await mockCatalogAndRules(page, adminWithSettings);
-  await page.route(gitlabPath, (route) => route.fulfill({ json: statusPayload(adminWithSettings) }));
+  // A realistic GitLab project path, 50 characters: a group, three subgroups and a repository.
+  const groupedProjectPath = "northwind/platform/payments/ledger/billing-service";
+  const status = statusPayload(adminWithSettings);
+  await page.route(gitlabPath, (route) => route.fulfill({
+    json: { ...status, projects: [project({ pathWithNamespace: groupedProjectPath }), ...status.projects.slice(1)] },
+  }));
 
   const retroPayloads: Record<string, unknown>[] = [];
   await page.route(`${gitlabPath}/retrospective-approvals`, async (route) => {
@@ -620,7 +625,7 @@ test("records retrospective approval without client approvedAt and shows 400 sel
     }
     const receipt: GitlabRetrospectiveApprovalReceipt = {
       approvedAt: "2026-12-07T16:45:00Z",
-      approverEmail: "bob@northwind.example",
+      approverEmail: "alexandra.konstantinopoulou@northwindindustries.example",
       approverGitlabUsername: String(body.approverGitlabUsername),
       approverMemberId: "priya-shah",
       reason: String(body.reason),
@@ -661,6 +666,11 @@ test("records retrospective approval without client approvedAt and shows 400 sel
   await expect(receiptsTable).toContainText("!42");
   await expect(receiptsTable).toContainText("@bob-reviewer");
   await expect(receiptsTable.locator("time[datetime='2026-12-07T16:45:00Z']")).toBeVisible();
+  // A long project path and approver address break at their separators, so the table keeps its columns at desktop width.
+  await expect(receiptsTable).toContainText(`${groupedProjectPath} !42`);
+  await expect(receiptsTable).toContainText("alexandra.konstantinopoulou@northwindindustries.example");
+  await expect(receiptsTable.getByRole("columnheader", { name: "Merge request", exact: true })).toBeVisible();
+  await expect(receiptsTable.getByRole("columnheader", { name: "Approver", exact: true })).toBeVisible();
 });
 
 test("runs collection, updates schedule and token expiry warning, shows expiry warning banner, and disconnects via confirm dialog", async ({ page }) => {
@@ -812,8 +822,10 @@ test("handles 401 session expiry, 403 refusal, 404 load failure with Retry, and 
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
-for (const denied of [reviewer, participant, tester, controlOwner, complianceManager]) {
-  test(`member without workspace administration (${denied.role}${denied.presets ? `:${denied.presets.join(",")}` : ""}) sees View unavailable and fires zero GitLab requests`, async ({ page }) => {
+// Folded all 5 roles lacking workspace administration (reviewer, participant, tester, control_owner, compliance_manager).
+test("member without workspace administration (reviewer) sees View unavailable and fires zero GitLab requests", async ({ page }) => {
+  for (const denied of [reviewer, participant, tester, controlOwner, complianceManager]) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, denied);
     let requests = 0;
     await page.route(`${gitlabPath}**`, (route) => {
@@ -825,8 +837,8 @@ for (const denied of [reviewer, participant, tester, controlOwner, complianceMan
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Connect GitLab|Run now|Run again|Record retrospective approval/ })).toHaveCount(0);
     expect(requests).toBe(0);
-  });
-}
+  }
+});
 
 test("administrator without test-catalog capability administers GitLab without calling /api/test-catalog and sees no settings edit controls", async ({ page }) => {
   await mockSession(page, adminOnly);

@@ -1,17 +1,20 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Actions, InlineFacts, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
-import { Mark } from "../ui/marks/Mark";
+import { useRef } from "react";
+import { InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import {
-  requirementGroups, type LinkedRequirement, type PolicyNeed, type RequiredPolicy, type RequiredPolicyList,
-  type RequiredPolicyNeed, type UnadoptedRequiredPolicy,
+  requirementGroups, type LinkedRequirement, type PolicyNeed, type PolicyStanding, type RequiredPolicy,
+  type RequiredPolicyList, type RequiredPolicyNeed, type UnadoptedRequiredPolicy,
 } from "./linksTransport";
+import { policyRecordHref } from "./policyRoute";
+import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 
 /** A control created from a row's starter entry: once the list shows it, its row is the row that was opened. */
 export type CreatedFromRow = { controlId: string; entryId: string };
@@ -21,7 +24,7 @@ export type RequiredPoliciesState =
   | { status: "error" }
   | ({ status: "ready" } & RequiredPolicyList);
 
-/** A table row: a listed policy on its adopted starter control, or one whose starter control is not adopted. */
+/** A row: a listed policy on its adopted starter control, or one whose starter control is not adopted. */
 type ListedRow =
   | { id: string; kind: "adopted"; row: RequiredPolicy }
   | { id: string; kind: "not_adopted"; policy: UnadoptedRequiredPolicy };
@@ -44,55 +47,39 @@ const needLabels: Record<PolicyNeed, string> = {
   required_when_proportionate: "Required when proportionate",
 };
 
-type FrameworkLine = {
-  key: string;
-  framework: string;
-  packName: string;
-  need?: PolicyNeed;
-  identifiers: string[];
-};
-
-/** One entry per active framework that asks for the policy, combining why it asks and its requirement codes. */
-function frameworkLines(needs: RequiredPolicyNeed[], requirements: LinkedRequirement[]): FrameworkLine[] {
-  const groups = new Map<string, FrameworkLine>();
-  for (const item of needs) {
-    const key = `${item.framework}/${item.edition}`;
-    groups.set(key, { key, framework: item.framework, packName: item.packName, need: item.need, identifiers: [] });
-  }
-  for (const requirement of requirements) {
-    const key = `${requirement.framework}/${requirement.edition}`;
-    const group = groups.get(key) ?? {
-      key, framework: requirement.framework, packName: requirement.packName, identifiers: [],
-    };
-    group.identifiers.push(requirement.identifier);
-    groups.set(key, group);
-  }
-  return [...groups.values()];
+function moreLinkedText(count: number): string {
+  return `and ${count} more linked ${count === 1 ? "policy" : "policies"}`;
 }
 
-/** The policy name and one line per active framework requirement, with its mark. */
-function RequiredFor({ title, needs, requirements }: {
-  title: string;
-  needs: RequiredPolicyNeed[];
-  requirements: LinkedRequirement[];
-}) {
-  const lines = frameworkLines(needs, requirements);
-  return (
-    <TightStack>
-      <Text as="span" weight="semibold" dir="auto">{title}</Text>
-      {lines.map((line) => (
-        <Mark key={line.key} kind="framework" id={line.framework}>
-          <InlineFacts
-            items={[
-              <Text key="pack" as="span" type="supporting" color="primary">{line.packName}</Text>,
-              line.need ? needLabels[line.need] : false,
-              line.identifiers.length > 0 ? line.identifiers.join(", ") : false,
-            ]}
-          />
-        </Mark>
-      ))}
-    </TightStack>
-  );
+/** How many policies the frameworks list and how many of them are missing, for the view's count. */
+export function requiredCounts(state: RequiredPoliciesState): { listed: number; missing: number } | undefined {
+  if (state.status !== "ready") return undefined;
+  const missing = state.rows.filter((row) => row.status === "missing").length + state.notAdopted.length;
+  return { listed: state.rows.length + state.notAdopted.length, missing };
+}
+
+/**
+ * The requirement codes of one row. The framework's name leads its codes only when more than one framework lists
+ * policies, so a single framework's long name is not repeated on every row.
+ */
+function codesText(requirements: LinkedRequirement[], namesFramework: boolean): string | false {
+  if (requirements.length === 0) return false;
+  return requirementGroups(requirements)
+    .map((group) => (namesFramework ? `${group.packName} ${group.identifiers.join(", ")}` : group.identifiers.join(", ")))
+    .join(", ");
+}
+
+/** Why the frameworks list the policy, each reason once. */
+function needText(needs: RequiredPolicyNeed[]): string {
+  return [...new Set(needs.map((item) => needLabels[item.need]))].join(", ");
+}
+
+/** The linked policy's next review while a revision of it is in force; its state while none is. */
+function LinkedPolicyFact({ policy }: { policy: PolicyStanding }) {
+  if (policy.inForceRevision === null) {
+    return <PolicyStatus state={policy.state} revision={policy.currentRevision} size="supporting" />;
+  }
+  return <PolicyNextReview policy={policy} prefix="Next review" size="supporting" />;
 }
 
 function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
@@ -102,48 +89,67 @@ function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
   return <LifecycleText kind="required_policy" state={row.status} detail={revision} />;
 }
 
-function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
-  const [first, ...others] = row?.policies ?? [];
-  if (!first) return <Text as="span" color="secondary">No policy linked</Text>;
-  const { acknowledgements, policy } = first;
+function rowTitleOf(item: ListedRow): string {
+  return item.kind === "adopted" ? item.row.title : item.policy.title;
+}
+
+/** A missing row's one main action, always visible after its status: link or create the policy, or add its control. */
+function rowAction(item: ListedRow, { actionLabel, canAct, onAct, onAddStarter }: {
+  actionLabel: "Link policy" | "New policy";
+  canAct: boolean;
+  onAct: (row: RequiredPolicy) => void;
+  onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
+}) {
+  if (item.kind === "adopted" && item.row.status !== "missing") return undefined;
+  const label = item.kind === "not_adopted" ? "Add control" : actionLabel;
   return (
-    <TightStack>
-      <Text as="span" weight="semibold" dir="auto">{policy.title}</Text>
-      {policy.state !== "in_force" && <PolicyStatus state={policy.state} revision={policy.currentRevision} />}
-      {acknowledgements && (
-        <Text as="span" type="supporting" color="secondary">
-          {acknowledgements.assigned === 0 ? "No acknowledgements assigned"
-            : `${acknowledgements.acknowledged} of ${acknowledgements.assigned} acknowledged`}
-        </Text>
-      )}
-      {others.length > 0 && (
-        <Text as="span" type="supporting" color="secondary">and {others.length} more linked {others.length === 1 ? "policy" : "policies"}</Text>
-      )}
-    </TightStack>
+    <Button
+      label={label}
+      aria-label={`${label}: ${rowTitleOf(item)}`}
+      variant="ghost"
+      isDisabled={!canAct}
+      onClick={(event) => {
+        if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
+        else onAct(item.row);
+      }}
+    />
   );
 }
 
-function NextReview({ row, prefix }: { row: RequiredPolicy | undefined; prefix?: string }) {
-  const source = row?.policies[0]?.policy;
-  if (!source) return <DueText date={null} state="none" noDateText="No review date" />;
-  return <PolicyNextReview policy={source} prefix={prefix} />;
+/** The row's "⋯": start the policy from the starter template made for it, while none is linked. */
+function RowMenu({ item, canAct, templateId, onUseTemplate }: {
+  item: ListedRow;
+  canAct: boolean;
+  templateId: string;
+  onUseTemplate: (templateId: string, opener?: HTMLButtonElement | null) => void;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <MoreMenu
+      ref={triggerRef}
+      label={`More actions for ${rowTitleOf(item)}`}
+      alignment="end"
+      isDisabled={!canAct}
+      items={[{ label: "Use template", onClick: () => onUseTemplate(templateId, triggerRef.current) }]}
+    />
+  );
 }
 
 /**
- * The policies the active frameworks' packs list: one row per policy, on the adopted starter control that carries it,
- * with why each framework lists it, the policy linked to it and whether a revision of that policy is in force. A
- * listed policy whose starter control is not adopted is missing, and its action adds that starter control.
+ * The policies the active frameworks' packs list, as the Required view of the policy register: one row per policy, on
+ * the adopted starter control that carries it. A row reads its requirement codes, then why the frameworks ask for it
+ * or the policy linked to it, with whether a revision is in force at the end of the title line. A missing row shows
+ * its one action; a linked row opens the linked policy. A listed policy whose starter control is not adopted is
+ * missing, and its action adds that starter control.
  */
-export default function RequiredPolicies({ state, actionLabel, hasPolicies, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
+export default function RequiredPolicies({ state, actionLabel, canAct, createdFromRow, templateOf, onAct, onAddStarter, onUseTemplate, onRetry }: {
   state: RequiredPoliciesState;
   /** `Link policy` when the library has policies, `New policy` when it has none. */
   actionLabel: "Link policy" | "New policy";
-  /** False while the library is empty: then its one empty state stands for the page, and nothing required adds another. */
-  hasPolicies: boolean;
   canAct: boolean;
   /**
    * The control a row's flow just created. Its row keeps the identity of the row the flow was opened from, so the row
-   * stays on the page, the opener stays the same button, and the drawer's focus return lands on its new action.
+   * stays on the page and the drawer's focus return lands on it.
    */
   createdFromRow?: CreatedFromRow;
   /**
@@ -155,7 +161,7 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   /** Opens the starter controls flow on the entry; `opener` takes focus back when it closes. */
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
   /** Opens the template drawer on the template; `opener` takes focus back when it closes. */
-  onUseTemplate: (templateId: string, opener: HTMLButtonElement) => void;
+  onUseTemplate: (templateId: string, opener?: HTMLButtonElement | null) => void;
   onRetry: () => void;
 }) {
   const listed: ListedRow[] = state.status === "ready" ? [
@@ -164,88 +170,87 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
     })),
     ...state.notAdopted.map((policy): ListedRow => ({ id: `entry:${policy.starterEntryId}`, kind: "not_adopted", policy })),
   ] : [];
-  const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
-  const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
-  const action = (item: ListedRow) => {
-    const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
-      : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
-    const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="ghost" isDisabled={!canAct}
-        onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
-      : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" isDisabled={!canAct} onClick={() => onAct(item.row)} />
-        : null;
-    if (main === null) return null;
+  const frameworks = new Set(listed.flatMap((item) => {
+    const listedFor = item.kind === "adopted" ? item.row : item.policy;
+    return [...listedFor.needs, ...listedFor.requirements].map((entry) => `${entry.framework}/${entry.edition}`);
+  }));
+  const namesFramework = frameworks.size > 1;
+
+  const templateIdOf = (item: ListedRow) => (item.kind === "not_adopted"
+    ? templateOf({ starterEntryId: item.policy.starterEntryId })
+    : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined);
+
+  const title = (item: ListedRow) => {
+    const first = item.kind === "adopted" ? item.row.policies[0] : undefined;
+    if (!first) return <Text as="span" dir="auto">{rowTitleOf(item)}</Text>;
+    return <Link href={policyRecordHref(first.policy.policyId)}>{rowTitleOf(item)}</Link>;
+  };
+
+  const meta = (item: ListedRow) => {
+    const listedFor = item.kind === "adopted" ? item.row : item.policy;
+    const [first, ...others] = item.kind === "adopted" ? item.row.policies : [];
+    const codes = codesText(listedFor.requirements, namesFramework);
+    if (!first) {
+      return (
+        <InlineFacts
+          items={[
+            codes,
+            needText(listedFor.needs),
+            <DueText key="review" date={null} state="none" noDateText="No review date" size="supporting" />,
+          ]}
+        />
+      );
+    }
     return (
-      <Actions>
-        {main}
-        {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" isDisabled={!canAct}
-            onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
-        )}
-      </Actions>
+      <InlineFacts
+        items={[
+          codes,
+          <bdi key="policy">{others.length > 0 ? `${first.policy.title} ${moreLinkedText(others.length)}` : first.policy.title}</bdi>,
+          <LinkedPolicyFact key="state" policy={first.policy} />,
+        ]}
+      />
     );
   };
-  const control = (item: ListedRow) => (item.kind === "adopted"
-    ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
-    : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Next review keeps a fixed 152 px (matching PolicyRegister) so an overdue date never clips inside balanced cell
-  // padding from 640 px up; the other columns share what remains with minWidth 0 so all five fit without sideways
-  // scroll and both row actions stay on one line on desktop.
-  const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(2.55, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.65, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.45, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: pixel(152), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: proportional(2.75, { minWidth: 0 }), renderCell: action },
-  ];
-  const stacked: TableColumn<ListedRow>[] = [{
-    key: "control", header: "Required policy", width: proportional(1),
-    renderCell: (item) => (
-      <TightStack>
-        {control(item)}
-        <LinkedPolicy row={adopted(item)} />
-        <RowStatus row={adopted(item)} />
-        {adopted(item)?.policies[0]?.policy.inForceRevision != null && (
-          <NextReview row={adopted(item)} prefix="Next review" />
-        )}
-        {action(item)}
-      </TightStack>
-    ),
+
+  const columns: TableColumn<ListedRow>[] = [{
+    key: "policy",
+    header: "Required policy",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (item) => {
+      const templateId = templateIdOf(item);
+      return (
+        <RowSummary
+          title={title(item)}
+          status={<RowStatus row={item.kind === "adopted" ? item.row : undefined} />}
+          meta={meta(item)}
+          action={rowAction(item, { actionLabel, canAct, onAct, onAddStarter })}
+          menu={templateId !== undefined
+            ? <RowMenu item={item} canAct={canAct} templateId={templateId} onUseTemplate={onUseTemplate} />
+            : undefined}
+        />
+      );
+    },
   }];
 
-  if (state.status === "ready" && listed.length === 0 && !hasPolicies) return null;
-
+  if (state.status === "loading") return <RegionSkeleton label="Loading required policies" rows={2} />;
+  if (state.status === "error") {
+    return <PageFailure kind="load" headingLevel={2} title="Could not load the required policies." onRetry={onRetry} />;
+  }
+  if (listed.length === 0) {
+    return (
+      <EmptyState title="No required policies yet" headingLevel={2} isCompact
+        description="Policies appear here once a framework that lists policies is active." />
+    );
+  }
   return (
-    <Region title="Required policies" headingId="required-policies-heading"
-      meta={listed.length > 0 ? `${listed.length} listed · ${missing} missing` : undefined}
-      description="Policies the active frameworks ask for. A policy counts once a revision is in force and it is linked to the control.">
-      {state.status === "loading" && (
-        <RegionSkeleton label="Loading required policies" rows={2} />
-      )}
-      {state.status === "error" && (
-        <PageFailure
-          kind="load"
-          headingLevel={3}
-          title="Could not load the required policies."
-          onRetry={onRetry}
-        />
-      )}
-      {state.status === "ready" && listed.length === 0 && (
-        <EmptyState title="No required policies yet" headingLevel={3} isCompact
-          description="Policies appear here once a framework that lists policies is active." />
-      )}
-      {listed.length > 0 && (
-        <RegisterTable
-          kind="records"
-          aria-label="Required by the active frameworks"
-          data={listed}
-          idKey="id"
-          emptyState={false}
-          columns={wide}
-          narrowColumns={stacked}
-        />
-      )}
-    </Region>
+    <RegisterTable
+      kind="records"
+      aria-label="Required by the active frameworks"
+      data={listed}
+      idKey="id"
+      emptyState={false}
+      columns={columns}
+      isOneColumnList
+    />
   );
 }

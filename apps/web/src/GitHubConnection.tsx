@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,7 +6,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
+import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, notifyInventoryNotLoaded, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
 import { isRecord } from "./shared/decoders";
@@ -24,33 +25,37 @@ import {
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
 import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
+import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
+import {
+  EnableGitHubSchedule,
+  GitHubRunHistory,
+  GitHubScheduleDialog,
+  GitHubScheduleFact,
+  scheduleNextRun,
+  showsGitHubSchedule,
+  useGitHubSchedule,
+} from "./GitHubSchedule";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
+import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
-import { viewDescription, views } from "./workspace-nav";
+import { viewDescription } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 const GITHUB_MARK = { kind: "connector", id: "github" } as const;
-const GITHUB_BREADCRUMBS = (
-  <Breadcrumbs label="Connector navigation">
-    <BreadcrumbItem href={views.connectors.href}>Connectors</BreadcrumbItem>
-    <BreadcrumbItem isCurrent>GitHub connection</BreadcrumbItem>
-  </Breadcrumbs>
-);
 const GITHUB_HEADER = {
-  title: "GitHub connection",
+  title: providerDisplay.github.label,
   mark: GITHUB_MARK,
   description: viewDescription("github"),
-  breadcrumbs: GITHUB_BREADCRUMBS,
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };
@@ -71,6 +76,10 @@ type State =
 /** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
 function accessFailure(error: unknown): ApiError | undefined {
   if (isAuthError(error)) return error;
+}
+
+function refuse(controller: AbortController | null, refused: ApiError, onAccessChange: (error: ApiError) => void) {
+  refuseUnlessDeferred(onAccessChange, refused, () => controller?.abort());
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -223,6 +232,7 @@ function selectedCountText(count: number): string {
 }
 
 function ConfiguredView({
+  access,
   connection,
   connector,
   signal,
@@ -231,6 +241,8 @@ function ConfiguredView({
   onHealthChanged,
   onConnectorChange,
 }: {
+  /** The verified session, presets included: the schedule compares its reads with it. */
+  access: WorkspaceAccess;
   connection: ConfiguredConnection;
   connector: Connector | undefined;
   signal: AbortSignal;
@@ -239,6 +251,8 @@ function ConfiguredView({
   onHealthChanged: () => void;
   onConnectorChange: (next: Connector) => void;
 }) {
+  const { onAccessChange } = useWorkspaceRoute();
+  const schedule = useGitHubSchedule(access, onAccessChange);
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
   const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
   const toast = useActionToast();
@@ -264,8 +278,8 @@ function ConfiguredView({
     setDisconnecting(true);
     setDisconnectError("");
     try {
-      const access: WorkspaceAccess = { ...connection, role: "operator" };
-      const updated = await setConnected(access, "github", false);
+      const operatorAccess: WorkspaceAccess = { ...connection, role: "operator" };
+      const updated = await setConnected(operatorAccess, "github", false);
       if (signal.aborted) return;
       onConnectorChange(updated);
       setConfirmingDisconnect(false);
@@ -280,6 +294,7 @@ function ConfiguredView({
 
   const headerActions = (
     <>
+      <EnableGitHubSchedule state={schedule} />
       <Button
         label={hasRan ? "Run again" : "Run now"}
         variant="secondary"
@@ -290,8 +305,7 @@ function ConfiguredView({
       <PageHeaderMenu
         label="More GitHub connection actions"
         items={[
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           ...(connector && connector.collection !== "disconnected"
             ? [
               { type: "divider" as const },
@@ -311,10 +325,14 @@ function ConfiguredView({
     </>
   );
 
-  const facts = showFacts ? (
+  const connected = Boolean(connector && connector.collection !== "disconnected");
+  const scheduleShown = showsGitHubSchedule(schedule);
+  const fromSchedule = scheduleNextRun(schedule);
+  const nextRunAt = fromSchedule !== undefined ? fromSchedule : connector?.nextRunAt ?? null;
+  const facts = showFacts || scheduleShown ? (
     <ContentStack as="section" aria-label="Connection">
       <Facts placement="page">
-        {connector && connector.collection !== "disconnected" && (
+        {connected && connector && (
           <>
             <MetadataListItem label="Connection">
               <ConnectionStateText connector={connector} />
@@ -324,13 +342,22 @@ function ConfiguredView({
                 {selectedCountText(repositories.state.report.rollUp.selected)}
               </MetadataListItem>
             )}
-            <MetadataListItem label="Last complete run">
-              {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
-            </MetadataListItem>
-            <MetadataListItem label="Next run">
-              {connector.nextRunAt ? <DateText value={connector.nextRunAt} withTime /> : "Not scheduled"}
-            </MetadataListItem>
           </>
+        )}
+        {scheduleShown && (
+          <MetadataListItem label="Schedule">
+            <GitHubScheduleFact state={schedule} />
+          </MetadataListItem>
+        )}
+        {connected && connector && (
+          <MetadataListItem label="Last complete run">
+            {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+          </MetadataListItem>
+        )}
+        {(connected || nextRunAt) && (
+          <MetadataListItem label="Next run">
+            {nextRunAt ? <DateText value={nextRunAt} withTime /> : "Not scheduled"}
+          </MetadataListItem>
         )}
         {connection.repository && bootstrapRead && (
           <MetadataListItem label="Repository">
@@ -363,6 +390,7 @@ function ConfiguredView({
         onClose={() => setDecidingRepositoryId(undefined)}
       />
       <SettingsTestsDrawer tests={settingsTests} />
+      <GitHubScheduleDialog state={schedule} />
     </>
   );
 
@@ -390,6 +418,8 @@ function ConfiguredView({
         onSelectRepository={setDecidingRepositoryId}
       />
       <SettingsTests tests={settingsTests} blocked={blocked} />
+      <GitHubRunHistory state={schedule} />
+      <RecordedGitHubCoverage access={access} onAccessChange={onAccessChange} placement="connector" />
       <ConnectionVerification
         scope={connection}
         signal={signal}
@@ -454,7 +484,7 @@ function NotConfiguredView({
 }
 
 export default function GitHubConnection() {
-  const { onAccessChange } = useWorkspaceRoute();
+  const { access, onAccessChange } = useWorkspaceRoute();
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -484,8 +514,7 @@ export default function GitHubConnection() {
   const handleAccessFailure = useCallback((error: unknown) => {
     const refused = accessFailure(error);
     if (!refused) return false;
-    lifetime.current?.abort();
-    onAccessChangeRef.current(refused);
+    refuse(lifetime.current, refused, onAccessChangeRef.current);
     return true;
   }, []);
 
@@ -520,10 +549,7 @@ export default function GitHubConnection() {
       } catch (error) {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
-        if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
-        }
+        if (refused) refuse(controller, refused, onAccessChangeRef.current);
       }
     }
 
@@ -587,8 +613,7 @@ export default function GitHubConnection() {
         if (controller.signal.aborted) return;
         const refused = accessFailure(error);
         if (refused) {
-          controller.abort();
-          onAccessChangeRef.current(refused);
+          refuse(controller, refused, onAccessChangeRef.current);
           return;
         }
         if (current !== undefined) {
@@ -654,9 +679,11 @@ export default function GitHubConnection() {
           onRetry={handleRetryRefresh}
         />
       ) : undefined;
-      return state.connection.configured
+      if (state.connection.configured && !access) return null;
+      return state.connection.configured && access
         ? (
           <ConfiguredView
+            access={access}
             key={JSON.stringify([state.connection.workspaceId, state.connection.memberId, state.connection.repository ?? null])}
             connection={state.connection}
             connector={state.connector}

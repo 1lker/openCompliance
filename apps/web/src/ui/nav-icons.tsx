@@ -1,4 +1,5 @@
-import type { SVGProps } from "react";
+import { Icon } from "@astryxdesign/core/Icon";
+import type { ComponentProps, SVGProps } from "react";
 
 function NavIcon({ children, ...props }: SVGProps<SVGSVGElement>) {
   return (
@@ -17,6 +18,20 @@ function NavIcon({ children, ...props }: SVGProps<SVGSVGElement>) {
       {children}
     </svg>
   );
+}
+
+/**
+ * A rail item's icon at the Astryx default size (20). `SideNavItem` draws a bare icon prop at `sm`
+ * (16); passing it as an element keeps the item's own colour rule (muted at rest, inherited when current).
+ */
+export function RailItemIcon({
+  icon,
+  isSelected,
+}: {
+  icon: ComponentProps<typeof Icon>["icon"];
+  isSelected: boolean;
+}) {
+  return <Icon icon={icon} size="md" color={isSelected ? "inherit" : "secondary"} />;
 }
 
 /** Stacked layers: a framework is a set of requirement levels. */

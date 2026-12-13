@@ -2,7 +2,9 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import ApplicabilityStatements, {
+  WORKSPACE_APPLICABILITY_DESCRIPTION,
   type ApplicabilityStatementsHost,
+  type ApplicabilityStatementsRoutes,
 } from "../applicability-statements/ApplicabilityStatements";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
@@ -10,54 +12,29 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
 const PEEK_PREFIX = "statement:";
+const APPLICABILITY_EMPTY_DESCRIPTION =
+  "Document which controls apply to your program and why others are excluded.";
 
-export function frameworkApplicabilityHref(pack: PackKey): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-  });
+/** Applicability statements routes: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
+function applicabilityRoutes(pack?: PackKey): ApplicabilityStatementsRoutes {
+  const params = (extra: Record<string, string> = {}): Record<string, string> => (
+    pack ? { pack: packKey(pack), tab: "applicability", ...extra } : { tab: "applicability", ...extra }
+  );
+  const href = (extra?: Record<string, string>) => workspaceHref("frameworks", params(extra));
+  const search = (extra?: Record<string, string>) => `?${new URLSearchParams({ view: "frameworks", ...params(extra) })}`;
+  return {
+    listHref: () => href(),
+    listSearch: () => search(),
+    peekHref: (id) => href({ peek: `${PEEK_PREFIX}${id}` }),
+    peekSearch: (id) => search({ peek: `${PEEK_PREFIX}${id}` }),
+    pageHref: (id) => href({ statement: id }),
+    pageSearch: (id) => search({ statement: id }),
+  };
 }
 
-function frameworkApplicabilitySearch(pack: PackKey): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-  })}`;
-}
-
-function frameworkStatementPeekHref(pack: PackKey, id: string): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-    peek: `${PEEK_PREFIX}${id}`,
-  });
-}
-
-function frameworkStatementPeekSearch(pack: PackKey, id: string): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-    peek: `${PEEK_PREFIX}${id}`,
-  })}`;
-}
-
-function frameworkStatementPageHref(pack: PackKey, id: string): string {
-  return workspaceHref("frameworks", {
-    pack: packKey(pack),
-    tab: "applicability",
-    statement: id,
-  });
-}
-
-function frameworkStatementPageSearch(pack: PackKey, id: string): string {
-  return `?${new URLSearchParams({
-    view: "frameworks",
-    pack: packKey(pack),
-    tab: "applicability",
-    statement: id,
-  })}`;
+/** Link to the applicability statements list: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
+export function frameworkApplicabilityHref(pack?: PackKey): string {
+  return applicabilityRoutes(pack).listHref();
 }
 
 /**
@@ -67,12 +44,15 @@ function frameworkStatementPageSearch(pack: PackKey, id: string): string {
 export default function FrameworkApplicabilitySection({
   access,
   pack,
+  tabs,
   search,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   pack: PackSummary;
+  /** The framework page's tabs, drawn in one row with the list's search. */
+  tabs: ApplicabilityStatementsHost["tabs"];
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -81,26 +61,62 @@ export default function FrameworkApplicabilitySection({
     () => ({
       title: pack.name,
       mark: { kind: "framework", id: pack.framework },
-      description: "Applicability statements cover the whole workspace and are shared across non-ISO frameworks.",
-      emptyDescription: "Create a workspace-wide applicability statement to document which controls apply and why others are excluded.",
+      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
+      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
         <Breadcrumbs label="Framework navigation">
           <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
           <BreadcrumbItem isCurrent>{pack.name}</BreadcrumbItem>
         </Breadcrumbs>
       ),
-      listDocumentTitle: `Applicability · ${pack.name}`,
-      detailListLabel: "Applicability",
-      routes: {
-        listHref: () => frameworkApplicabilityHref(pack),
-        listSearch: () => frameworkApplicabilitySearch(pack),
-        peekHref: (id) => frameworkStatementPeekHref(pack, id),
-        peekSearch: (id) => frameworkStatementPeekSearch(pack, id),
-        pageHref: (id) => frameworkStatementPageHref(pack, id),
-        pageSearch: (id) => frameworkStatementPageSearch(pack, id),
-      },
+      listDocumentTitle: `Applicability statements · ${pack.name}`,
+      detailListLabel: "Applicability statements",
+      routes: applicabilityRoutes(pack),
+      tabs,
     }),
-    [pack],
+    [pack, tabs],
+  );
+
+  return (
+    <ApplicabilityStatements
+      access={access}
+      search={search}
+      onNavigateSearch={onNavigateSearch}
+      onAccessChange={onAccessChange}
+      host={host}
+    />
+  );
+}
+
+/**
+ * Top-level Frameworks tab for workspace-wide Applicability statements (`/frameworks?tab=applicability`).
+ * Always reachable regardless of which frameworks are active (UX audit 2 Decision 8).
+ */
+export function WorkspaceApplicabilitySection({
+  access,
+  tabs,
+  search,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  /** The Frameworks page's tabs, drawn in one row with the list's search. */
+  tabs: ApplicabilityStatementsHost["tabs"];
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const host = useMemo<ApplicabilityStatementsHost>(
+    () => ({
+      title: "Frameworks",
+      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
+      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
+      listDocumentTitle: "Applicability statements · Frameworks",
+      detailListLabel: "Applicability statements",
+      routes: applicabilityRoutes(),
+      tabs,
+    }),
+    [tabs],
   );
 
   return (

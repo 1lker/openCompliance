@@ -3,20 +3,25 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import ControlPeekById from "../controls/ControlPeekById";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
+import { formatDateTime } from "../ui/format";
+import {
+  ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs, type ViewTab,
+} from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
 import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -29,11 +34,15 @@ import {
   statementPageSearch,
   statementPeekHref,
   statementPeekSearch,
+  withStatementPeek,
 } from "./route";
 import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
-import { createStatement, type Statement, type StatementInput } from "./transport";
+import { createStatement, type Statement, type StatementEntry, type StatementInput } from "./transport";
+
+export const WORKSPACE_APPLICABILITY_DESCRIPTION =
+  "Workspace-wide applicability statements shared across your active frameworks.";
 
 export type ApplicabilityStatementsRoutes = {
   listHref: () => string;
@@ -46,13 +55,17 @@ export type ApplicabilityStatementsRoutes = {
 
 export type ApplicabilityStatementsHost = {
   title: string;
-  mark: MarkRef;
+  /** The framework the list sits under; the Frameworks tab names none. */
+  mark?: MarkRef;
   description: string;
   emptyDescription: string;
-  breadcrumbs: ReactNode;
+  /** The screen's own trail; without one the host's area breadcrumbs stand alone. */
+  breadcrumbs?: ReactNode;
   listDocumentTitle: string;
   detailListLabel: string;
   routes: ApplicabilityStatementsRoutes;
+  /** The page's tabs; the list draws them in one row with its search and count at the right end. */
+  tabs?: { label: string; items: readonly ViewTab[]; currentId: string };
 };
 
 const STANDALONE_ROUTES: ApplicabilityStatementsRoutes = {
@@ -68,6 +81,34 @@ function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
+function sanitizeStatementSearch(value: string): string {
+  return value.replace(/\0/g, "").slice(0, TITLE_MAX);
+}
+
+function parseStatementSearch(search: string): string {
+  return sanitizeStatementSearch(new URLSearchParams(search).get("q") ?? "").trim();
+}
+
+function withSearchParam(raw: string, query: string): string {
+  if (!query) return raw;
+  const queryStart = raw.indexOf("?");
+  const base = queryStart >= 0 ? raw.slice(0, queryStart) : raw;
+  const existing = queryStart >= 0 ? raw.slice(queryStart + 1) : "";
+  const params = new URLSearchParams(existing);
+  params.set("q", query);
+  return `${base}?${params}`;
+}
+
+function statementMatchesSearch(statement: Statement, needle: string): boolean {
+  if (!needle) return true;
+  return [
+    statement.title,
+    formatDateTime(statement.createdAt),
+    statement.createdAt.slice(0, 10),
+    statement.createdBy?.displayName,
+  ].some((field) => field !== undefined && field.toLowerCase().includes(needle));
+}
+
 export default function ApplicabilityStatements({
   access, search, onNavigateSearch, onAccessChange, host,
 }: {
@@ -78,16 +119,64 @@ export default function ApplicabilityStatements({
   host?: ApplicabilityStatementsHost;
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
+  const urlQuery = useMemo(() => parseStatementSearch(search), [search]);
   const register = useStatementRegister(access, onAccessChange, route.kind === "list");
   const routes = host?.routes ?? STANDALONE_ROUTES;
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [searchDraft, setSearchDraft] = useState(urlQuery);
+  const [controlPeekContext, setControlPeekContext] = useState<{
+    controlId: string;
+    revision: number;
+    statementId: string;
+    statementTitle: string;
+  } | null>(null);
   const toast = useActionToast();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
+  const lastCommittedQueryRef = useRef(urlQuery);
+  const activeControlPeekId =
+    route.kind === "list" && !formOpen && route.peek?.kind === "control" ? route.peek.id : null;
+  const prevControlPeekIdRef = useRef<string | null>(activeControlPeekId);
+
+  const searchInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (input) input.maxLength = TITLE_MAX;
+  }, []);
+
+  useEffect(() => {
+    const previous = prevControlPeekIdRef.current;
+    prevControlPeekIdRef.current = activeControlPeekId;
+    if (previous !== null && previous !== activeControlPeekId) {
+      setControlPeekContext((current) =>
+        current && current.controlId !== activeControlPeekId ? null : current,
+      );
+    }
+  }, [activeControlPeekId]);
+
+  useEffect(() => {
+    if (urlQuery !== lastCommittedQueryRef.current) {
+      lastCommittedQueryRef.current = urlQuery;
+      setSearchDraft(urlQuery);
+    }
+  }, [urlQuery]);
 
   useRecordTitle(route.kind === "list" ? host?.listDocumentTitle : undefined);
+
+  /** The tabs row (tabs.md, toolbar.md): the host's tabs with the list's search and count at its right end. */
+  function withTabsRow(page: ReactNode, end?: ReactNode) {
+    if (!host?.tabs && !end) return page;
+    return (
+      <PageHostProvider
+        areaTabs={(
+          <ViewTabs label={host?.tabs?.label ?? "Applicability statements"} tabs={host?.tabs?.items ?? []}
+            currentId={host?.tabs?.currentId ?? ""} end={end} />
+        )}
+      >
+        {page}
+      </PageHostProvider>
+    );
+  }
 
   if (route.kind === "record") {
     const cached = route.statementId ? register.findCached(route.statementId) : undefined;
@@ -99,6 +188,9 @@ export default function ApplicabilityStatements({
         initialStatement={cached}
         listHref={host ? routes.listHref() : undefined}
         listLabel={host?.detailListLabel}
+        search={search}
+        controlPeekId={route.controlPeekId}
+        onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
     );
@@ -140,25 +232,76 @@ export default function ApplicabilityStatements({
     }
   }
 
-  const routePeekId = route.peekId;
+  const routePeek = route.peek;
+  const committedQuery = searchDraft.trim();
+  const needle = committedQuery.toLowerCase();
+  const syncQueryToUrl = Boolean(host);
+  const resolvedTitle = host?.title ?? "Applicability statements";
+  const resolvedDescription = host?.description ?? WORKSPACE_APPLICABILITY_DESCRIPTION;
+
+  function listSearchWithQuery(query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.listSearch(), query) : routes.listSearch();
+  }
+
+  function peekSearchWithQuery(id: string, query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.peekSearch(id), query) : routes.peekSearch(id);
+  }
+
+  function controlPeekSearchWithQuery(controlId: string, query: string): string {
+    return withStatementPeek(listSearchWithQuery(query), `control:${controlId}`);
+  }
+
+  function peekHrefWithQuery(id: string, query: string): string {
+    return syncQueryToUrl ? withSearchParam(routes.peekHref(id), query) : routes.peekHref(id);
+  }
+
+  function handleSearchChange(value: string) {
+    const next = sanitizeStatementSearch(value);
+    setSearchDraft(next);
+    const trimmed = next.trim();
+    if (!syncQueryToUrl) return;
+    lastCommittedQueryRef.current = trimmed;
+    const hasQueryParam = new URLSearchParams(search).has("q");
+    if (trimmed === urlQuery && (trimmed !== "" || !hasQueryParam)) return;
+    const nextSearch = routePeek?.kind === "statement"
+      ? peekSearchWithQuery(routePeek.id, trimmed)
+      : routePeek?.kind === "control"
+        ? controlPeekSearchWithQuery(routePeek.id, trimmed)
+        : listSearchWithQuery(trimmed);
+    onNavigateSearch(nextSearch, { replace: true, settled: true });
+  }
+
+  function clearSearch() {
+    handleSearchChange("");
+  }
 
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (routePeekId) onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
+    if (routePeek) onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
     setFormOpen(true);
   }
 
   function openPeek(id: string) {
-    onNavigateSearch(routes.peekSearch(id), { replace: Boolean(routePeekId), settled: true });
+    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: Boolean(routePeek), settled: true });
+  }
+
+  function openControlFromPeek(entry: StatementEntry, statement: Statement) {
+    setControlPeekContext({
+      controlId: entry.controlId,
+      revision: entry.controlRevision,
+      statementId: statement.id,
+      statementTitle: statement.title,
+    });
+    onNavigateSearch(controlPeekSearchWithQuery(entry.controlId, committedQuery), { replace: true, settled: true });
   }
 
   function stepPeek(id: string) {
-    onNavigateSearch(routes.peekSearch(id), { replace: true, settled: true });
+    onNavigateSearch(peekSearchWithQuery(id, committedQuery), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(routes.listSearch(), { unwindPeek: true, settled: true });
+    onNavigateSearch(listSearchWithQuery(committedQuery), { unwindPeek: true, settled: true });
   }
 
   function openRecord(id: string) {
@@ -166,11 +309,12 @@ export default function ApplicabilityStatements({
   }
 
   if (register.unavailable) {
-    return (
+    return withTabsRow(
       <Page
         type="register"
-        title={host?.title}
+        title={resolvedTitle}
         mark={host?.mark}
+        description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
         <EmptyState
@@ -179,129 +323,133 @@ export default function ApplicabilityStatements({
           headingLevel={2}
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      </Page>
+      </Page>,
     );
   }
 
   if (register.loading && !register.data) {
     if (host) {
-      return (
+      return withTabsRow(
         <Page
           type="register"
-          title={host.title}
+          title={resolvedTitle}
           mark={host.mark}
+          description={resolvedDescription}
           breadcrumbs={host.breadcrumbs}
+          primaryAction={<Button label="New statement" variant="primary" isDisabled />}
         >
           <PageSkeleton kind="register" label="Loading applicability statements" rows={5} />
-        </Page>
+        </Page>,
       );
     }
     return <WorkspacePending view="applicability-statements" />;
   }
 
   const items = register.data?.items ?? [];
-  const peekId = !formOpen ? route.peekId : null;
+  const visibleItems = needle ? items.filter((item) => statementMatchesSearch(item, needle)) : items;
+  const isPaged = register.page > 1 || register.hasMore;
+  const countText = needle
+    ? isPaged
+      ? `${visibleItems.length} of ${items.length} on this page`
+      : `${visibleItems.length} of ${items.length} ${items.length === 1 ? "statement" : "statements"}`
+    : isPaged
+      ? `Showing ${items.length} ${items.length === 1 ? "statement" : "statements"}`
+      : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
+  const activePeek = !formOpen ? routePeek : null;
+  const activeControlContext = activePeek?.kind === "control" && controlPeekContext?.controlId === activePeek.id
+    ? controlPeekContext
+    : null;
+  const peekId = activePeek?.kind === "statement" ? activePeek.id : null;
+  const currentStatementId = peekId ?? activeControlContext?.statementId ?? null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
-  const peekIndex = peekId ? items.findIndex((item) => item.id === peekId) : -1;
-  const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
-  const nextId = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1]?.id : undefined;
+  const peekIndex = peekId ? visibleItems.findIndex((item) => item.id === peekId) : -1;
+  const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < visibleItems.length - 1 ? visibleItems[peekIndex + 1]?.id : undefined;
 
-  const narrowColumns: TableColumn<Statement>[] = [{
-    key: "statement",
-    header: "Statement",
-    width: proportional(1),
-    renderCell: (statement) => (
-      <ItemLines
-        lead={(
-          <Link
-            href={routes.pageHref(statement.id)}
-            hasUnderline
-            aria-current={peekId === statement.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLeftClick(event)) return;
-              event.preventDefault();
-              openRecord(statement.id);
-            }}
-          >
-            {statement.title}
-          </Link>
-        )}
-        supporting={(
-          <InlineFacts>
-            <InlineFact>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</InlineFact>
-            <InlineFact>{personInSentence(statement.createdBy ?? statement.createdByMemberId)}</InlineFact>
-            <InlineFact><DateText value={statement.createdAt} withTime /></InlineFact>
-          </InlineFacts>
-        )}
-      />
-    ),
-  }];
-
-  const columns: TableColumn<Statement>[] = [
-    {
-      key: "statement",
-      header: "Statement",
-      width: proportional(2),
-      renderCell: (statement) => (
+  /** Title over how many controls and who recorded it; when, at the end of the meta line. */
+  const summary = (statement: Statement, opensPage: boolean) => (
+    <RowSummary
+      title={(
         <Link
-          href={routes.peekHref(statement.id)}
-          hasUnderline
-          aria-current={peekId === statement.id ? "true" : undefined}
+          href={opensPage ? routes.pageHref(statement.id) : peekHrefWithQuery(statement.id, committedQuery)}
+          aria-current={currentStatementId === statement.id ? "true" : undefined}
           onClick={(event) => {
             if (!isPlainLeftClick(event)) return;
             event.preventDefault();
-            openPeek(statement.id);
+            if (opensPage) openRecord(statement.id);
+            else openPeek(statement.id);
           }}
         >
           {statement.title}
         </Link>
-      ),
-    },
-    {
-      key: "controls",
-      header: "Controls",
-      width: proportional(1),
-      renderCell: (statement) => (
-        <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-      ),
-    },
-    {
-      key: "author",
-      header: "Recorded by",
-      width: proportional(1),
-      renderCell: (statement) => (
-        statement.createdBy
-          ? <Person person={statement.createdBy} />
-          : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>
-      ),
-    },
-    {
-      key: "recorded",
-      header: "Recorded",
-      width: proportional(1),
-      renderCell: (statement) => (
-        <Text><DateText value={statement.createdAt} withTime /></Text>
-      ),
-    },
-  ];
+      )}
+      meta={(
+        <InlineFacts
+          items={[
+            `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`,
+            personInSentence(statement.createdBy ?? statement.createdByMemberId),
+          ]}
+        />
+      )}
+      date={<DateText value={statement.createdAt} withTime />}
+    />
+  );
+
+  // On a phone the row opens the statement's page; wider, its peek.
+  const narrowColumns: TableColumn<Statement>[] = [{
+    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, true),
+  }];
+  const columns: TableColumn<Statement>[] = [{
+    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, false),
+  }];
 
   const overlays = (
     <>
-      <OverlayPresence value={peekId ? { peekId, peekInitial, previousId, nextId, hasNavigation: peekIndex >= 0 && items.length > 1 } : null}>
+      <OverlayPresence
+        value={activePeek?.kind === "statement"
+          ? {
+            kind: "statement" as const,
+            peekId: activePeek.id,
+            peekInitial,
+            previousId,
+            nextId,
+            hasNavigation: peekIndex >= 0 && visibleItems.length > 1,
+          }
+          : activePeek?.kind === "control"
+            ? {
+              kind: "control" as const,
+              controlId: activePeek.id,
+              revision: activeControlContext?.revision,
+              originLabel: activeControlContext?.statementTitle ?? resolvedTitle,
+            }
+            : null}
+      >
         {(active) => (
-          <StatementPeek
-            access={access}
-            statementId={active.peekId}
-            initialStatement={active.peekInitial}
-            recordHref={routes.pageHref}
-            onClose={closePeek}
-            onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
-            onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
-            hasNavigation={active.hasNavigation}
-            onOpenRecord={openRecord}
-            onAccessChange={onAccessChange}
-            onScopeError={register.rejectScope}
-          />
+          active.kind === "statement" ? (
+            <StatementPeek
+              access={access}
+              statementId={active.peekId}
+              initialStatement={active.peekInitial}
+              recordHref={routes.pageHref}
+              onClose={closePeek}
+              onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
+              onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
+              hasNavigation={active.hasNavigation}
+              onOpenRecord={openRecord}
+              onOpenControl={openControlFromPeek}
+              onAccessChange={onAccessChange}
+              onScopeError={register.rejectScope}
+            />
+          ) : (
+            <ControlPeekById
+              access={access}
+              controlId={active.controlId}
+              revision={active.revision}
+              originLabel={active.originLabel}
+              focusKey={`control:${active.controlId}`}
+              onClose={closePeek}
+            />
+          )
         )}
       </OverlayPresence>
       <OverlayPresence value={formOpen}>
@@ -317,12 +465,41 @@ export default function ApplicabilityStatements({
     </>
   );
 
-  return (
+  const pagination = isPaged ? (
+    <Pagination
+      variant="none"
+      label="Applicability statement pages"
+      page={register.page}
+      hasMore={register.hasMore}
+      isDisabled={!register.settled}
+      onChange={register.goTo}
+    />
+  ) : undefined;
+
+  const hasList = Boolean(register.data) && (items.length > 0 || register.page > 1);
+  const filters = hasList ? (
+    <FilterBar label="Filter applicability statements" count={countText}>
+      <TextInput
+        ref={searchInputRef}
+        label="Search applicability statements"
+        isLabelHidden
+        placeholder="Search statements"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        hasClear
+        value={searchDraft}
+        onChange={handleSearchChange}
+      />
+    </FilterBar>
+  ) : undefined;
+
+  return withTabsRow(
     <Page
       type="register"
-      title={host?.title}
+      title={resolvedTitle}
       mark={host?.mark}
-      description={host?.description}
+      description={resolvedDescription}
       breadcrumbs={host?.breadcrumbs}
       primaryAction={register.data ? (
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
@@ -343,24 +520,33 @@ export default function ApplicabilityStatements({
     >
       {register.data && (
         items.length > 0 || register.page > 1 ? (
-          <RegisterTable
-            kind="records"
-            aria-label="Applicability statements"
-            data={items}
-            columns={columns}
-            narrowColumns={narrowColumns}
-            idKey="id"
-            pagination={(register.page > 1 || register.hasMore) ? (
-              <Pagination
-                variant="none"
-                label="Applicability statement pages"
-                page={register.page}
-                hasMore={register.hasMore}
-                isDisabled={!register.settled}
-                onChange={register.goTo}
+          <ContentStack>
+            {visibleItems.length > 0 || !needle ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Applicability statements"
+                data={visibleItems}
+                columns={columns}
+                narrowColumns={narrowColumns}
+                isOneColumnList
+                idKey="id"
+                pagination={pagination}
               />
-            ) : undefined}
-          />
+            ) : (
+              <>
+                <EmptyState
+                  isCompact
+                  headingLevel={2}
+                  title="No applicability statements match"
+                  description={isPaged
+                    ? "No statements on this page match your search. Change or clear the search, or check another page."
+                    : "Change or clear the search to see more statements."}
+                  actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+                />
+                {pagination}
+              </>
+            )}
+          </ContentStack>
         ) : (
           <EmptyState
             title="No applicability statements yet"
@@ -369,6 +555,7 @@ export default function ApplicabilityStatements({
           />
         )
       )}
-    </Page>
+    </Page>,
+    filters,
   );
 }

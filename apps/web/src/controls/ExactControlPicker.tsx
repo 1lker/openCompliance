@@ -1,14 +1,9 @@
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts } from "../ui/layout";
+import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { WrittenText } from "../ui/WrittenText";
-import { listControlChoices } from "./controlChoices";
 import OlderControlRevisions from "./OlderControlRevisions";
 import type { Control } from "./transport";
 
@@ -18,57 +13,55 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
   onAccessError: (failure: unknown) => void;
   actions: (selection: Control | undefined, locked: boolean, describedBy?: string) => ReactNode;
 }) {
-  const read = useCallback((before: string | null, signal: AbortSignal) => listControlChoices(access, before, signal), [access]);
-  const controls = useScopeRecords(read, onAccessError);
-  const [controlId, setControlId] = useState<string>();
+  const [current, setCurrent] = useState<Control>();
   const [historical, setHistorical] = useState<Control>();
-  const [showOlder, setShowOlder] = useState(false);
-  const titleId = useId();
-  const revisionId = useId();
+  const previewId = useId();
   const olderId = useId();
-  const current = controls.page?.items.find(({ id }) => id === controlId);
   const selected = current && (historical ?? current);
-  const cursor = controls.page?.nextBefore ?? null;
-  const locked = disabled || controls.status === "loading";
+  const viewingOlder = Boolean(current && selected && selected.revision < current.revision);
 
   return (
     <ContentStack>
-      {!!controls.page?.items.length && (
-        <Selector label="Control" options={controls.page.items.map(({ id, title }) => ({
-          value: id, label: title, description: `Control ${id}`,
-        }))} value={controlId} onChange={(value) => {
-          setControlId(value);
+      <ControlPicker
+        access={access}
+        label="Control"
+        value={current ?? null}
+        onChange={(control) => {
+          setCurrent(control ?? undefined);
           setHistorical(undefined);
-          setShowOlder(false);
-        }} isRequired isDisabled={locked} />
-      )}
-      {controls.page?.items.length === 0 && <Text as="p" color="secondary">No controls available to link.</Text>}
-      <ScopePageActions label="controls" status={controls.status} hasOlder={cursor !== null}
-        disabled={disabled} load={() => void controls.load(cursor)} />
-      {current && current.revision > 1 && (
-        <Actions>
-          <Button type="button" label={showOlder ? "Hide older control revisions" : "View older control revisions"}
-            variant="ghost" aria-expanded={showOlder} aria-controls={showOlder ? olderId : undefined}
-            isDisabled={locked} onClick={() => setShowOlder((open) => !open)} />
-        </Actions>
-      )}
-      {current && selected && showOlder && (
-        <OlderControlRevisions key={current.id} id={olderId} access={access} control={current} selected={selected}
-          onSelect={setHistorical} onAccessError={onAccessError} disabled={locked} />
+        }}
+        isRequired
+        isDisabled={disabled}
+        onAccessError={onAccessError}
+      />
+      {current && selected && current.revision > 1 && (
+        <OlderControlRevisions
+          key={`${current.id}:${current.revision}`}
+          id={olderId}
+          access={access}
+          control={current}
+          selected={selected}
+          onSelect={(choice) => setHistorical(choice.revision === current.revision ? undefined : choice)}
+          onAccessError={onAccessError}
+          disabled={disabled}
+        />
       )}
       {selected && (
-        <ContentStack as="section" aria-label="Control preview">
-          <TightStack>
-            <Text type="label" id={titleId}>{selected.title}</Text>
-            <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
-          </TightStack>
+        <ContentStack as="section" id={previewId} aria-label="Control preview">
+          {viewingOlder && (
+            <InlineFacts
+              items={selected.title !== current?.title
+                ? [selected.title, `Revision ${selected.revision} of ${current?.revision}`]
+                : [`Earlier revision (Revision ${selected.revision} of ${current?.revision})`]}
+            />
+          )}
           <Facts placement="stack">
             <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
             <MetadataListItem label="Scope"><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
           </Facts>
         </ContentStack>
       )}
-      {actions(selected, locked, selected ? `${titleId} ${revisionId}` : undefined)}
+      {actions(selected, disabled, selected ? previewId : undefined)}
     </ContentStack>
   );
 }

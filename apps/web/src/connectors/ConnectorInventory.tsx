@@ -1,28 +1,110 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
-import { useState } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import ConnectorPeek from "../connector-coverage/ConnectorPeek";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
+import { workspaceHref } from "../routes/paths";
+import { summarizeConnectorCoverage, type ConnectorCoverageSummary } from "../connector-coverage/summary";
+import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector } from "../connector-coverage/transport";
 import type { ApiError } from "../shared/apiError";
-import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, InlineRow, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, DividerRows, FilterBar, FilterSelector, InlineRow, Page, PageFailure, Region, ViewTabs } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { views } from "../workspace-nav";
+import { StatusMark } from "../ui/status/StatusMark";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { connectorRowHealth } from "./connectionState";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
-import ConnectorTable, { type ConnectorAction, type ConnectorLayout } from "./ConnectorTable";
-import { providerDisplay } from "./providerDisplay";
+import ConnectorTable, { hasSecretReference, NextRun, SecretReference, type ConnectorAction } from "./ConnectorTable";
+import {
+  CONNECTOR_CATEGORY_LABELS,
+  CONNECTOR_CATEGORY_ORDER,
+  providerDisplay,
+  type ConnectorCategory,
+} from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
-import { useConnectorRows } from "./useConnectorRows";
+import { useConnectorRows, type ConnectorRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
+
+type StatusFilter = "all" | "connected" | "attention" | "not_connected";
+type CategoryFilter = "all" | ConnectorCategory;
+
+/** The list's views, as tabs: every connector, then by connection state. */
+const STATUS_TABS: { id: StatusFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "connected", label: "Connected" },
+  { id: "attention", label: "Needs attention" },
+  { id: "not_connected", label: "Not connected" },
+];
+
+function parseStatus(value: string | null): StatusFilter {
+  return STATUS_TABS.some((tab) => tab.id === value) ? (value as StatusFilter) : "all";
+}
+
+/** The Connectors parameters for a search and a status; `all` and an empty search leave their parameter out. */
+function connectorsSearchParams(query: string, status: StatusFilter): Record<string, string> {
+  return { ...(query ? { q: query } : {}), ...(status !== "all" ? { status } : {}) };
+}
+
+function connectorsSearch(query: string, status: StatusFilter): string {
+  return `?${new URLSearchParams({ view: "connectors", ...connectorsSearchParams(query, status) }).toString()}`;
+}
+
+const CATEGORY_OPTIONS: { value: CategoryFilter; label: string }[] = [
+  { value: "all", label: "All categories" },
+  ...CONNECTOR_CATEGORY_ORDER.map((category) => ({
+    value: category,
+    label: CONNECTOR_CATEGORY_LABELS[category],
+  })),
+];
+
+type RowBucket = "attention" | "connected" | "ready" | "not_enabled";
+
+const BUCKET_RANK: Record<RowBucket, number> = {
+  attention: 0,
+  connected: 1,
+  ready: 2,
+  not_enabled: 3,
+};
+
+function rowBucket(row: ConnectorRow): RowBucket {
+  if (row.kind === "not_enabled") return "not_enabled";
+  const health = connectorRowHealth(row);
+  if (health === "failing" || health === "degraded" || health === "revoked" || health === "failed") {
+    return "attention";
+  }
+  if (health === "verified" || health === "configured") return "connected";
+  return "ready";
+}
+
+function matchesStatusFilter(row: ConnectorRow, filter: StatusFilter): boolean {
+  if (filter === "all") return true;
+  const health = connectorRowHealth(row);
+  const needsAttention = health === "failing" || health === "degraded" || health === "revoked";
+  if (filter === "attention") return needsAttention || health === "failed";
+  if (filter === "connected") return health === "verified" || health === "configured" || needsAttention;
+  return health === "not_configured" || health === "loading";
+}
+
+function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
+  return [...rows].sort((left, right) => {
+    const rankDiff = BUCKET_RANK[rowBucket(left)] - BUCKET_RANK[rowBucket(right)];
+    if (rankDiff !== 0) return rankDiff;
+    return providerDisplay[left.provider].label.localeCompare(providerDisplay[right.provider].label, "en");
+  });
+}
 
 const problemLabels: Record<ResourceProblem, string> = {
   missing_permission: "Not reachable: permission missing",
@@ -68,12 +150,13 @@ function ValidationResult({ result }: { result: Result }) {
         <DividerRows kind="log">
           {result.resources.map((check) => (
             <InlineRow key={check.resource}>
-              <Icon icon={check.reachable ? "check" : "warning"} size="sm" color={check.reachable ? "secondary" : "warning"} />
               <Text><Code size="inherit">{check.resource}</Code></Text>
-              <Text type="supporting">{check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}</Text>
-              {check.missingPermissions.length > 0 && (
-                <Text type="supporting">Needs {check.missingPermissions.join(", ")}</Text>
-              )}
+              <StatusMark
+                form={check.reachable ? "done" : "attention"}
+                label={check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}
+                detail={check.missingPermissions.length > 0 ? `Needs ${check.missingPermissions.join(", ")}` : undefined}
+                size="supporting"
+              />
             </InlineRow>
           ))}
         </DividerRows>
@@ -82,19 +165,86 @@ function ValidationResult({ result }: { result: Result }) {
   );
 }
 
-export default function ConnectorInventory({ access, onAccessChange }: {
+export default function ConnectorInventory({ access, search = "", onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
+  search?: string;
+  onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useConnectorInventory(access, onAccessChange);
   const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors);
+  const canReadCoverage = access.workspaceId !== "demo" && !lacksViewCapability(access, "connector-coverage");
+  const coverageQuery = useQuery<ConnectorCoverage>({
+    queryKey: connectorCoverageKeys.view(access),
+    queryFn: ({ signal }) => readConnectorCoverage(access, signal),
+    enabled: canReadCoverage,
+    retry: false,
+    meta: { shellBackground: true },
+  });
   const toast = useActionToast();
-  const isStacked = useIsNarrow();
-  const isCompact = useIsCompact();
-  const layout: ConnectorLayout = isStacked ? "narrow" : isCompact ? "medium" : "wide";
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const [inspectedProvider, setInspectedProvider] = useState<ConnectorProvider | null>(null);
+
+  const searchParams = new URLSearchParams(search);
+  const query = searchParams.get("q") ?? "";
+  const statusFilter = parseStatus(searchParams.get("status"));
+  const needle = query.trim().toLowerCase();
+
+  const sortedRows = useMemo(() => sortConnectorRows(rows), [rows]);
+  const filteredRows = useMemo(() => sortedRows.filter((row) => {
+    if (!matchesStatusFilter(row, statusFilter)) return false;
+    const display = providerDisplay[row.provider];
+    if (categoryFilter !== "all" && display.category !== categoryFilter) return false;
+    if (!needle) return true;
+    const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
+    return `${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")}`
+      .toLowerCase()
+      .includes(needle);
+  }), [sortedRows, statusFilter, categoryFilter, needle]);
+
+  const coverageConnectorByProvider = useMemo(() => {
+    const map = new Map<ConnectorProvider, CoverageConnector>();
+    for (const connector of coverageQuery.data?.connectors ?? []) {
+      map.set(connector.provider, connector);
+    }
+    return map;
+  }, [coverageQuery.data]);
+
+  const coverageSummaryByProvider = useMemo(() => {
+    const map = new Map<ConnectorProvider, ConnectorCoverageSummary>();
+    for (const [provider, connector] of coverageConnectorByProvider) {
+      map.set(provider, summarizeConnectorCoverage(connector));
+    }
+    return map;
+  }, [coverageConnectorByProvider]);
+
+  const inspectableProviders = useMemo(
+    () => filteredRows.map((row) => row.provider).filter((provider) => coverageConnectorByProvider.has(provider)),
+    [filteredRows, coverageConnectorByProvider],
+  );
+
+  const hasFilters = Boolean(needle) || statusFilter !== "all" || categoryFilter !== "all";
+  const onlySearchActive = Boolean(needle) && statusFilter === "all" && categoryFilter === "all";
+  const countText = hasFilters
+    ? `${filteredRows.length} of ${rows.length} ${rows.length === 1 ? "connector" : "connectors"}`
+    : (rows.length === 1 ? "1 connector" : `${rows.length} connectors`);
+
+  function updateSearch(next: string) {
+    onNavigateSearch?.(connectorsSearch(next, statusFilter), { replace: true, settled: true });
+  }
+
+  function selectStatus(next: StatusFilter) {
+    onNavigateSearch?.(connectorsSearch(query, next), { settled: true });
+  }
+
+  function clearFilters() {
+    setCategoryFilter("all");
+    if (query || statusFilter !== "all") onNavigateSearch?.(connectorsSearch("", "all"), { replace: true, settled: true });
+  }
+
   // The page's one header action validates the first connector the inventory lets an operator validate.
   const validatable = vm.connectors?.find((connector) => connector.actions.validate);
 
@@ -158,6 +308,7 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   const retry = () => {
     if (vm.status === "error") void vm.reload();
     retryOwn();
+    if (canReadCoverage && coverageQuery.isError) void coverageQuery.refetch();
   };
   if (!vm.connectors) {
     return (
@@ -187,8 +338,42 @@ export default function ConnectorInventory({ access, onAccessChange }: {
     </ContentStack>
   ) : undefined;
 
+  const activeCoverage = inspectedProvider ? (coverageConnectorByProvider.get(inspectedProvider) ?? null) : null;
+  const hasFrameworks = (coverageQuery.data?.frameworks.length ?? 0) > 0;
+
   const overlays = (
     <>
+      <OverlayPresence value={activeCoverage}>
+        {(active) => {
+          const activeIndex = inspectableProviders.indexOf(active.provider);
+          const activeRow = rows.find((row) => row.provider === active.provider);
+          const previousProvider = activeIndex > 0 ? inspectableProviders[activeIndex - 1] : undefined;
+          const nextProvider = activeIndex >= 0 && activeIndex < inspectableProviders.length - 1
+            ? inspectableProviders[activeIndex + 1]
+            : undefined;
+          return (
+            <ConnectorPeek
+              access={access}
+              connector={active}
+              hasFrameworks={hasFrameworks}
+              onClose={() => setInspectedProvider(null)}
+              onPrevious={previousProvider ? () => setInspectedProvider(previousProvider) : undefined}
+              onNext={nextProvider ? () => setInspectedProvider(nextProvider) : undefined}
+              hasNavigation={inspectableProviders.length > 1}
+              runFacts={activeRow && (
+                <>
+                  {activeRow.kind === "inventory" && (
+                    <MetadataListItem label="Next run"><NextRun connector={activeRow.connector} /></MetadataListItem>
+                  )}
+                  {hasSecretReference(activeRow) && (
+                    <MetadataListItem label="Secret reference"><SecretReference row={activeRow} /></MetadataListItem>
+                  )}
+                </>
+              )}
+            />
+          );
+        }}
+      </OverlayPresence>
       <OverlayPresence value={task && (task.kind === "scope" || task.kind === "rotate") ? task : null}>
         {(activeTask) => (
           <ConnectorDrawer task={activeTask.kind} connector={activeTask.connector} busy={vm.busy} error={activeTask.error}
@@ -215,6 +400,36 @@ export default function ConnectorInventory({ access, onAccessChange }: {
     </>
   );
 
+  const toolbar = (
+    <ViewTabs
+      label="Connector status"
+      tabs={STATUS_TABS.map((tab) => ({ ...tab, href: workspaceHref("connectors", connectorsSearchParams(query, tab.id)) }))}
+      currentId={statusFilter}
+      onSelect={(id) => selectStatus(parseStatus(id))}
+      end={(
+        <FilterBar label="Filter connectors" count={countText}>
+          <TextInput
+            label="Search connectors"
+            isLabelHidden
+            placeholder="Search connectors"
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={updateSearch}
+          />
+          <FilterSelector
+            label="Category"
+            isLabelHidden
+            value={categoryFilter}
+            defaultValue="all"
+            options={CATEGORY_OPTIONS}
+            onChange={(value) => setCategoryFilter((value as CategoryFilter | undefined) ?? "all")}
+          />
+        </FilterBar>
+      )}
+    />
+  );
+
   return (
     <Page
       type="register"
@@ -222,17 +437,36 @@ export default function ConnectorInventory({ access, onAccessChange }: {
         <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="primary"
           onClick={() => void validate(validatable)} />
       ) : undefined}
+      toolbar={toolbar}
       notice={notice}
       overlays={overlays}
     >
       <ContentStack>
-        <InlineRow justify="between">
-          <Text type="supporting" hasTabularNumbers>{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
-          {access.workspaceId !== "demo" && (
-            <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
+        <ConnectorTable
+          rows={filteredRows}
+          coverageByProvider={coverageSummaryByProvider.size > 0 ? coverageSummaryByProvider : undefined}
+          hasFrameworks={hasFrameworks}
+          inspectedProvider={inspectedProvider}
+          onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}
+          onAction={act}
+          emptyState={(
+            <EmptyState
+              title="No connectors match"
+              headingLevel={2}
+              isCompact
+              description={onlySearchActive
+                ? "Change or clear the search to see more connectors."
+                : "Change or clear the filters to see more connectors."}
+              actions={(
+                <Button
+                  label={onlySearchActive ? "Clear search" : "Clear filters"}
+                  variant="secondary"
+                  onClick={clearFilters}
+                />
+              )}
+            />
           )}
-        </InlineRow>
-        <ConnectorTable rows={rows} layout={layout} onAction={act} />
+        />
       </ContentStack>
       {result && <ValidationResult result={result} />}
     </Page>

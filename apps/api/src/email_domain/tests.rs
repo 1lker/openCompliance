@@ -1049,10 +1049,7 @@ async fn fixture(resolver: Recorded) -> Fixture {
 
 /// A fixture whose lookups wait for the returned gate, so a run stays in progress while the test acts.
 async fn held_fixture(inner: Recorded) -> (Fixture, Arc<Gated>) {
-    let gate = Arc::new(Gated {
-        inner,
-        open: tokio::sync::Semaphore::new(0),
-    });
+    let gate = Arc::new(Gated::new(inner));
     (fixture_with(gate.clone()).await, gate)
 }
 
@@ -1725,11 +1722,24 @@ async fn the_public_demo_has_no_email_domains() {
 struct Gated {
     inner: Recorded,
     open: tokio::sync::Semaphore,
+    entered: tokio::sync::watch::Sender<bool>,
+}
+
+impl Gated {
+    fn new(inner: Recorded) -> Self {
+        let (entered, _rx) = tokio::sync::watch::channel(false);
+        Self {
+            inner,
+            open: tokio::sync::Semaphore::new(0),
+            entered,
+        }
+    }
 }
 
 impl DnsResolver for Gated {
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
         Box::pin(async move {
+            self.entered.send_replace(true);
             let _permit = self.open.acquire().await.unwrap();
             self.inner.txt(name).await
         })
@@ -1755,10 +1765,7 @@ struct GatedFixture {
 async fn gated_fixture(inner: Recorded) -> GatedFixture {
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
-    let gate = Arc::new(Gated {
-        inner,
-        open: tokio::sync::Semaphore::new(0),
-    });
+    let gate = Arc::new(Gated::new(inner));
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -1807,6 +1814,21 @@ impl GatedFixture {
             .fetch_one(&self.pool)
             .await
             .unwrap()
+    }
+
+    async fn wait_until_reading(&self) {
+        let mut rx = self.gate.entered.subscribe();
+        rx.wait_for(|&seen| seen).await.unwrap();
+    }
+
+    async fn wait_for_runs(&self, runs: i64) {
+        for _ in 0..1000 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            if self.count(RUNS).await >= runs {
+                return;
+            }
+        }
+        panic!("expected {runs} runs to finish");
     }
 
     /// Opens the gate and waits, at most ten seconds, until `runs` runs are recorded; then
@@ -1902,6 +1924,107 @@ async fn removing_a_domain_during_a_run_records_nothing_for_it() {
     assert_eq!(
         health,
         crate::connector_contract::health::HealthState::NotConfigured
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn updating_a_domain_during_a_run_records_nothing_for_it() {
+    let test = gated_fixture(
+        recorded_with(&[
+            ("example.com", Some("v=spf1 ip4:192.0.2.1 -all")),
+            ("_dmarc.example.com", Some("v=DMARC1; p=reject")),
+            (
+                "selector2._domainkey.example.com",
+                Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
+            ),
+            ("steady.example", Some("v=spf1 ip4:192.0.2.1 -all")),
+            ("_dmarc.steady.example", Some("v=DMARC1; p=reject")),
+            (
+                "selector2._domainkey.steady.example",
+                Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
+            ),
+        ])
+        .signed(Dnssec::Validated),
+    )
+    .await;
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains",
+        Some(json!({"name": "steady.example", "sendsMail": true, "selectors": ["selector2"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    assert_eq!(test.run_now().await, StatusCode::ACCEPTED);
+    test.wait_until_reading().await;
+
+    // While the run is reading example.com with selector "google", update it to "selector2".
+    let (status, updated) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": true, "selectors": ["selector2"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+
+    test.release_and_settle(1).await;
+    assert_eq!(test.count(RUNS).await, 1);
+    assert_eq!(test.count(CHECK_RECORDS).await, 0);
+
+    let (status, after_first) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let domains = after_first["domains"].as_array().unwrap();
+    let edited = domains.iter().find(|d| d["name"] == "example.com").unwrap();
+    let steady = domains
+        .iter()
+        .find(|d| d["name"] == "steady.example")
+        .unwrap();
+    assert_eq!(edited["selectors"], json!(["selector2"]));
+    assert_eq!(edited["lastCheckedAt"], Value::Null);
+    assert_eq!(edited["dnssec"], Value::Null);
+    assert_eq!(edited["results"], json!([]));
+    assert_ne!(steady["lastCheckedAt"], Value::Null);
+    assert_eq!(steady["results"].as_array().unwrap().len(), 11);
+    assert_eq!(result(steady, Rule::DkimKeyPublished)["outcome"], "passed");
+
+    // The next run reads example.com with the updated selector and records its results.
+    assert_eq!(test.run_now().await, StatusCode::ACCEPTED);
+    test.wait_for_runs(2).await;
+    assert_eq!(test.count(RUNS).await, 2);
+    assert_eq!(test.count(CHECK_RECORDS).await, 11);
+
+    let (status, after_second) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let edited_after = after_second["domains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["name"] == "example.com")
+        .unwrap();
+    assert_ne!(edited_after["lastCheckedAt"], Value::Null);
+    assert_eq!(edited_after["results"].as_array().unwrap().len(), 11);
+    assert_eq!(
+        result(edited_after, Rule::DkimKeyPublished)["outcome"],
+        "passed"
     );
 }
 
@@ -2712,4 +2835,430 @@ async fn sending_domain_without_dkim_selectors_keeps_run_complete_and_exposes_un
             json!(["DKIM selectors"])
         );
     }
+}
+
+async fn finished_run(test: &Fixture, expected_runs: i64) -> Value {
+    for _ in 0..1000 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let runs: i64 = sqlx::query_scalar(RUNS)
+            .bind(&test.workspace)
+            .fetch_one(&test.pool)
+            .await
+            .unwrap();
+        if runs >= expected_runs {
+            let (_, state) = call(
+                &test.router,
+                &test.operator,
+                Method::GET,
+                "/api/email-domains",
+                None,
+            )
+            .await;
+            if state["running"] == json!(false) {
+                return state;
+            }
+        }
+    }
+    panic!("run {expected_runs} did not end");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn updating_a_domain_changes_selectors_and_parked_status_in_place() {
+    let test = fixture(
+        recorded_with(&[
+            ("example.com", Some("v=spf1 ip4:192.0.2.1 -all")),
+            ("_dmarc.example.com", Some("v=DMARC1; p=reject")),
+            (
+                "selector2._domainkey.example.com",
+                Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
+            ),
+        ])
+        .signed(Dnssec::Validated),
+    )
+    .await;
+    assert_eq!(
+        add(&test, "example.com", &["google"]).await.0,
+        StatusCode::OK
+    );
+
+    // Update selectors with whitespace, mixed case and duplicates: normalized in place.
+    let (status, updated) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": true, "selectors": [" Selector2 ", "selector2", ""]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["domains"][0]["name"], "example.com");
+    assert_eq!(updated["domains"][0]["sendsMail"], true);
+    assert_eq!(updated["domains"][0]["selectors"], json!(["selector2"]));
+
+    // A no-op update succeeds without recording another email_domain_updated event.
+    let (status, noop) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": true, "selectors": [" SELECTOR2 ", "selector2", ""]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{noop}");
+    assert_eq!(noop["domains"][0]["selectors"], json!(["selector2"]));
+
+    // Run 1 evaluates the 11 sending rules with the updated DKIM selector.
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::ACCEPTED
+    );
+    let after_first_run = finished_run(&test, 1).await;
+    assert_eq!(
+        after_first_run["domains"][0]["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
+    assert_eq!(
+        result(&after_first_run["domains"][0], Rule::DkimKeyPublished)["outcome"],
+        "passed"
+    );
+
+    // Mark the domain as parked: sending rules no longer apply in routes::read, while historical
+    // check records stay intact in connector_check_records.
+    let (status, parked) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": false, "selectors": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{parked}");
+    assert_eq!(parked["domains"][0]["sendsMail"], false);
+    assert_eq!(parked["domains"][0]["selectors"], json!([]));
+    assert_eq!(parked["domains"][0]["results"], json!([]));
+    let stored_after_toggle: i64 = sqlx::query_scalar(CHECK_RECORDS)
+        .bind(&test.workspace)
+        .fetch_one(&test.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored_after_toggle, 11);
+
+    // Run 2 evaluates the single parked-domain rule (failing because SPF lists a sender);
+    // routes::read returns only that 1 rule and drops the 11 prior sending results.
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::ACCEPTED
+    );
+    let after_parked_run = finished_run(&test, 2).await;
+    let parked_results = after_parked_run["domains"][0]["results"]
+        .as_array()
+        .unwrap();
+    assert_eq!(parked_results.len(), 1);
+    assert_eq!(
+        parked_results[0]["ruleId"],
+        Rule::ParkedDomain.identity().id
+    );
+    assert_eq!(parked_results[0]["outcome"], "failed");
+
+    // Toggle back to sending mail and run again: the obsolete parked-domain failure is dropped
+    // from routes::read while historical check records stay preserved.
+    let (status, sending_again) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": true, "selectors": ["selector2"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sending_again}");
+    let sending_before_run = sending_again["domains"][0]["results"].as_array().unwrap();
+    assert_eq!(sending_before_run.len(), 11);
+    assert!(
+        sending_before_run
+            .iter()
+            .all(|entry| entry["ruleId"] != Rule::ParkedDomain.identity().id)
+    );
+
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::ACCEPTED
+    );
+    let after_sending_run = finished_run(&test, 3).await;
+    let sending_results = after_sending_run["domains"][0]["results"]
+        .as_array()
+        .unwrap();
+    assert_eq!(sending_results.len(), 11);
+    assert!(
+        sending_results
+            .iter()
+            .all(|entry| entry["ruleId"] != Rule::ParkedDomain.identity().id)
+    );
+    assert_eq!(
+        result(&after_sending_run["domains"][0], Rule::DkimKeyPublished)["outcome"],
+        "passed"
+    );
+    let total_historical_records: i64 = sqlx::query_scalar(CHECK_RECORDS)
+        .bind(&test.workspace)
+        .fetch_one(&test.pool)
+        .await
+        .unwrap();
+    assert_eq!(total_historical_records, 23);
+
+    // Only the three real changes recorded email_domain_updated; never connector_scope_changed.
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('email_domain_updated', 'connector_scope_changed')
+         ORDER BY id",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            "email_domain_updated",
+            "email_domain_updated",
+            "email_domain_updated",
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn updating_a_domain_validates_input_and_isolates_workspaces() {
+    let test = fixture(Recorded::new(&[])).await;
+    assert_eq!(
+        add(&test, "example.com", &["google"]).await.0,
+        StatusCode::OK
+    );
+
+    let long_selector = "a".repeat(250);
+    for body in [
+        json!({"sendsMail": false, "selectors": ["google"]}),
+        json!({"sendsMail": true, "selectors": ["bad selector!"]}),
+        json!({"sendsMail": true, "selectors": [long_selector]}),
+    ] {
+        let (status, reply) = call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            "/api/email-domains/example.com",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+        assert_eq!(reply["error"], "invalid_domain");
+    }
+
+    // Stored domain remains unchanged after rejected updates.
+    let (_, current) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(current["domains"][0]["sendsMail"], true);
+    assert_eq!(current["domains"][0]["selectors"], json!(["google"]));
+
+    // Non-operator role is refused with 403.
+    let reviewer = session(
+        &test.pool,
+        &test.router,
+        &test.workspace,
+        "sam",
+        Role::Reviewer,
+    )
+    .await;
+    let (status, _) = call(
+        &test.router,
+        &reviewer,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        Some(json!({"sendsMail": false, "selectors": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Another workspace's domain answers byte-identically to a missing domain (404).
+    let other_workspace = access::random_token().unwrap();
+    let other_operator = session(
+        &test.pool,
+        &test.router,
+        &other_workspace,
+        "alex",
+        Role::Operator,
+    )
+    .await;
+    let body = Some(json!({"sendsMail": false, "selectors": []}));
+    let missing_resp = send(
+        &test.router,
+        &other_operator,
+        Method::PUT,
+        "/api/email-domains/missing.example",
+        body.clone(),
+    )
+    .await;
+    let other_resp = send(
+        &test.router,
+        &other_operator,
+        Method::PUT,
+        "/api/email-domains/example.com",
+        body,
+    )
+    .await;
+    assert_eq!(missing_resp.status(), StatusCode::NOT_FOUND);
+    assert_eq!(other_resp.status(), StatusCode::NOT_FOUND);
+    let missing_bytes = to_bytes(missing_resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let other_bytes = to_bytes(other_resp.into_body(), 1024 * 1024).await.unwrap();
+    assert_eq!(missing_bytes, other_bytes);
+}
+
+#[tokio::test]
+async fn failed_spf_inherited_dmarc_and_dnssec_source_report_plain_reasons() {
+    let mut resolver =
+        Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject; sp=reject;"])])
+            .signed(Dnssec::NotSigned);
+    resolver.answers.insert(
+        "sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    resolver.answers.insert(
+        "_dmarc.sub.example.com".to_owned(),
+        Ok(Answer {
+            texts: Vec::new(),
+            nonexistent: true,
+            alias: None,
+        }),
+    );
+    let domain = Domain {
+        name: "sub.example.com".to_owned(),
+        sends_mail: true,
+        selectors: Vec::new(),
+    };
+    let report = run_domain(&resolver, domain, deadline()).await;
+
+    let find = |rule: Rule| {
+        report
+            .results
+            .iter()
+            .find(|result| result.collection().rule.id == rule.identity().id)
+            .expect("rule result present")
+    };
+
+    // Failed SPF must state why it failed, never a passing claim.
+    let spf = find(Rule::SpfPublished);
+    assert_eq!(spf.outcome(), Outcome::Failed);
+    assert!(
+        spf.description()
+            .contains("No SPF record is published at sub.example.com"),
+        "unexpected SPF failure description: {}",
+        spf.description()
+    );
+    assert!(
+        !spf.description().starts_with("SPF record published"),
+        "failed SPF printed passing claim: {}",
+        spf.description()
+    );
+    let dnssec = spf
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DNSSEC")
+        .expect("DNSSEC observation");
+    assert_ne!(
+        dnssec.source, "Open Compliance domain settings",
+        "DNSSEC must be attributed to the DNS resolver"
+    );
+    assert!(
+        dnssec.source.contains("recorded answers"),
+        "unexpected DNSSEC source: {}",
+        dnssec.source
+    );
+
+    // Inherited DMARC passes with an explicit parent-domain explanation, not NXDOMAIN.
+    let dmarc = find(Rule::DmarcPublished);
+    assert_eq!(dmarc.outcome(), Outcome::Passed);
+    assert!(
+        dmarc
+            .description()
+            .contains("Inherited DMARC record from example.com"),
+        "unexpected inherited DMARC description: {}",
+        dmarc.description()
+    );
+    assert!(
+        !dmarc.description().contains("NXDOMAIN"),
+        "passed DMARC description must not print NXDOMAIN: {}",
+        dmarc.description()
+    );
+
+    // Missing rua on inherited DMARC states the exact failing reason and attributes the parsed
+    // DMARC report address note to the governing DNS TXT record, not domain settings.
+    let rua = find(Rule::DmarcAggregateAddress);
+    assert_eq!(rua.outcome(), Outcome::Failed);
+    assert!(
+        rua.description()
+            .contains("Inherited DMARC record from example.com")
+            && rua.description().contains("no aggregate report (rua)"),
+        "unexpected rua failure description: {}",
+        rua.description()
+    );
+    let report_obs = rua
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DMARC report address")
+        .expect("DMARC report address observation");
+    assert_ne!(
+        report_obs.source, "Open Compliance domain settings",
+        "parsed DNS notes must attribute to the DNS record, not domain settings"
+    );
+    assert!(
+        report_obs.source.contains("DNS TXT _dmarc.example.com"),
+        "expected governing DMARC TXT record source, got: {}",
+        report_obs.source
+    );
+
+    // DKIM selector note still attributes to Open Compliance domain settings.
+    let dkim = find(Rule::DkimKeyPublished);
+    let selector_obs = dkim
+        .observations()
+        .iter()
+        .find(|obs| obs.label == "DKIM selectors")
+        .expect("DKIM selectors observation");
+    assert_eq!(selector_obs.source, "Open Compliance domain settings");
 }

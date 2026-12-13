@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Actions, PageFailure } from "../ui/layout";
@@ -20,26 +21,30 @@ export function ScopeRecordTime({ member, timestamp, label }: {
   member: PersonRecord | string; timestamp: string; label: string;
 }) {
   return (
-    <Text type="supporting">
+    <Text type="supporting" color="secondary">
       {label} <bdi>{personInSentence(member)}</bdi> on <CheckTimestamp value={timestamp} />
     </Text>
   );
 }
 
 export function ScopePageActions({
-  label, status, hasOlder, disabled, load,
+  label, status, hasOlder, disabled, load, headingLevel, description,
 }: {
   label: string;
   status: "loading" | "ready" | "error" | "unavailable";
   hasOlder: boolean;
   disabled?: boolean;
   load: () => void;
+  headingLevel?: 2 | 3;
+  description?: ReactNode;
 }) {
   if (status === "error") {
     return (
       <PageFailure
         kind="load"
+        headingLevel={headingLevel}
         title={`Could not load ${hasOlder ? "older " : ""}${label}.`}
+        description={description}
         action={<Button type="button" label="Retry" variant="secondary" isDisabled={disabled} onClick={load} />}
       />
     );

@@ -4,6 +4,7 @@ import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
@@ -23,7 +24,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import {
   AuditingPolicyDialog,
   ConnectDrawer,
@@ -357,16 +357,13 @@ export default function AzureDevOpsConnection({ access }: {
 
   // Configured on the server, not yet connected to an Azure DevOps organisation.
   if (!details) {
-    const testRows = buildAzureDevOpsTestRows(null);
+    const testRows = buildAzureDevOpsTestRows(view.tests, null);
     const unconnectedActions = (
       <>
         <Button label="Connect Azure DevOps" variant="primary" onClick={openConnect} />
         <PageHeaderMenu
           label="Azure DevOps connection actions"
-          items={[
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-          ]}
+          items={connectionHeaderLinks}
         />
       </>
     );
@@ -408,7 +405,7 @@ export default function AzureDevOpsConnection({ access }: {
       >
         <Region
           title="Tests"
-          description="Connect an Azure DevOps organisation to run these 11 compliance checks."
+          description="Connect an Azure DevOps organisation to run these compliance checks."
         >
           <TestsTable rows={testRows} running={false} />
         </Region>
@@ -422,7 +419,7 @@ export default function AzureDevOpsConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = view.latestRun ? "Run again" : "Run now";
-  const testRows = buildAzureDevOpsTestRows(view.latestRun);
+  const testRows = buildAzureDevOpsTestRows(view.tests, view.latestRun);
   const emergencyPrs = filterEmergencyPullRequests(view.latestRun);
   const emergencySettings = pickEmergencySettings(emergencyRuleQuery.data?.settings ?? []);
   const settingsState: "loading" | "error" | "ready" = emergencyRuleQuery.data
@@ -469,8 +466,7 @@ export default function AzureDevOpsConnection({ access }: {
             { label: "Auditing policy confirmation", onClick: openAuditing },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
             ? [{ label: "Reconnect", onClick: openConnect }]

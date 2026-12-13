@@ -129,17 +129,6 @@ pub fn check_scope() -> String {
     )
 }
 
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckDetail {
-    pub check: Check,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub access: Option<Member>,
-    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub retention_due_at: Option<DateTime<Utc>>,
-}
-
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
@@ -410,6 +399,29 @@ pub fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
             .map(|reader| (member.workspace_id.as_str(), Some(reader))),
         None => Some((DEMO_WORKSPACE, None)),
     }
+}
+
+/// Whether `check_id` is currently readable by `member` under [`check_scope`].
+pub async fn in_scope(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(Some(member)) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(&format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM checks
+             WHERE {check_scope} AND checks.id = $3
+         )",
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_one(connection)
+    .await
 }
 
 /// Reads one authorized check with all its observations; empty when the check is not in scope.

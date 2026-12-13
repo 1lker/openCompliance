@@ -487,7 +487,7 @@ test(
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
       sessionGate = null;
       betaPolicyGate.release.resolve();
-      await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
     }
 
@@ -602,7 +602,7 @@ test(
       await page.goto("/audits/internal");
       await expect(page.getByRole("link", { name: sampleAuditSummary.title })).toBeVisible();
       await page.getByRole("link", { name: sampleAuditSummary.title }).click();
-      await page.getByRole("link", { name: /^Overview/ }).click();
+      await page.getByRole("dialog", { name: sampleAuditSummary.title }).getByRole("link", { name: "Open full record" }).click();
       await expect(page).toHaveURL("/audits/internal?audit=11");
       await expect(page.getByText(sampleAuditDetail.scope)).toBeVisible();
 
@@ -785,9 +785,10 @@ test(
 
     // 1. Browser Back from /policies/49 to /policies stays gated until verified and restores focus to row 49.
     await page.goto("/policies");
-    const policy49Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: samplePolicy.title, exact: true });
-    await expect(policy49Button).toBeVisible();
-    await policy49Button.click();
+    const policy49Link = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: samplePolicy.title, exact: true });
+    await expect(policy49Link).toBeVisible();
+    await policy49Link.click();
+    await page.getByRole("dialog", { name: samplePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL("/policies/49");
     await expect(page.getByRole("heading", { name: samplePolicy.title, level: 1 })).toBeFocused();
 
@@ -795,10 +796,10 @@ test(
     sessionGate = backGate;
     await page.goBack();
     await backGate.requested.promise;
-    await expect(policy49Button).toHaveCount(0);
+    await expect(policy49Link).toHaveCount(0);
     sessionGate = null;
     backGate.release.resolve();
-    await expect(policy49Button).toBeFocused();
+    await expect(policy49Link).toBeFocused();
 
     // 2. Creating a policy invalidates the cached list so returning via breadcrumb shows and focuses row 77.
     await page.getByRole("button", { name: "New policy", exact: true }).click();
@@ -811,8 +812,8 @@ test(
 
     await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
     await expect(page).toHaveURL("/policies");
-    const policy77Button = page.getByRole("table", { name: "Policies" }).getByRole("button", { name: newPolicy.title, exact: true });
-    await expect(policy77Button).toBeFocused();
+    const policy77Link = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: newPolicy.title, exact: true });
+    await expect(policy77Link).toBeFocused();
 
     // 3. Editing a control on /controls/12 invalidates cached Controls rows, and 503 revisit uses cached load time.
     await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();
@@ -838,9 +839,9 @@ test(
     await page.getByRole("dialog", { name: sampleControl.title }).getByRole("link", { name: "Open full record" }).click();
     await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
     await page.getByRole("button", { name: "Edit control", exact: true }).click();
-    const editDrawer = page.getByRole("dialog", { name: "Edit control definition" });
+    const editDrawer = page.getByRole("dialog", { name: "Edit control" });
     await editDrawer.getByLabel("Title").fill("Approve all production releases");
-    await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+    await editDrawer.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Approve all production releases", level: 1 })).toBeVisible();
 
     // Hold GET /api/controls across the return so the test fails if the stale cached title renders.
@@ -1071,8 +1072,9 @@ test(
     await page.getByRole("dialog", { name: currentControl.title }).getByRole("link", { name: "Open full record" }).click();
     await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
 
-    const manualRegion = page.getByRole("region", { name: "Manual evidence", exact: true });
-    await manualRegion.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    await page.getByRole("region", { name: "Evidence items", exact: true })
+      .getByRole("button", { name: "Add evidence", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
     const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
     await manualDrawer.getByLabel("Evidence title").fill("December backup drill receipt");
     await manualDrawer.getByLabel("Evidence date").fill("2026-12-11");
@@ -1091,13 +1093,13 @@ test(
     await expect(page.getByRole("link", { name: currentControl.title, exact: true })).toHaveCount(0);
     controlsGate = null;
     evidenceReturnGate.release.resolve();
-    await expect(registerTable.locator('time[datetime="2026-12-11"]')).toBeVisible();
+    await expect(registerTable.getByText("Current", { exact: true })).toBeVisible();
     await expect(registerTable.getByText("Never provided")).toHaveCount(0);
 
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
     await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
     await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
-    await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+    await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
     await expect(page).toHaveURL(/scope=everyone/);
     const dueSoon = page.getByRole("region", { name: "Due soon" });
     await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();
@@ -1146,7 +1148,7 @@ test(
     const relistGate = { requested: deferred(), release: deferred() };
     controlsGate = relistGate;
     await page.getByRole("button", { name: "New control", exact: true }).click();
-    const createDrawer = page.getByRole("dialog", { name: "New control definition" });
+    const createDrawer = page.getByRole("dialog", { name: "New control" });
     await createDrawer.getByLabel("Title").fill("Access reviews");
     await createDrawer.getByLabel("Objective").fill("Review production access quarterly.");
     await createDrawer.getByLabel("Scope").fill("Production IAM accounts");
@@ -1158,7 +1160,7 @@ test(
     const newPeek = page.getByRole("dialog", { name: "Access reviews" });
     await expect(newPeek).toBeVisible();
     await relistGate.requested.promise;
-    await newPeek.getByRole("link", { name: "Evidence", exact: true }).click();
+    await newPeek.getByRole("link", { name: "Open full record", exact: true }).click();
     await expect(page).toHaveURL(/\/controls\/13\?/);
 
     // Release the aborted/superseded relist gate, then hold the return read to /controls?q=backup.

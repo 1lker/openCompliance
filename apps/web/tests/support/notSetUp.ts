@@ -22,7 +22,7 @@ export async function expectNotSetUp(
   await expect(group.locator('[data-status-form="attention"], [data-status-form="failure"], [data-status-form="badge"]')).toHaveCount(0);
   await expect(group.getByRole("alert")).toHaveCount(0);
   await expect(group.getByRole("button")).toHaveCount(0);
-  const setupCheck = group.getByRole("link", { name: "Open Setup check" });
+  const setupCheck = group.getByRole("link", { name: "Open Workspace settings" });
   if (isDemo) {
     await expect(setupCheck).toHaveCount(0);
     await expect(group).not.toContainText(/ask an operator/i);
@@ -33,7 +33,7 @@ export async function expectNotSetUp(
     if (!isOperator) {
       await expect(group).toContainText(/operator/i);
     } else if (!probedInSetupCheck && !onSetupCheck) {
-      await expect(group).not.toContainText(/Setup check/i);
+      await expect(group).not.toContainText(/Workspace settings|Setup check/i);
     }
   }
   expect(await group.innerText()).not.toMatch(/deployment|model provider|\b(HTTP|[45]\d\d)\b/i);

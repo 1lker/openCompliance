@@ -7,6 +7,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,13 +17,11 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
+  Page,
   PageFailure,
   RegisterTable,
-  TightStack,
+  RowSummary,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -32,9 +31,11 @@ import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { MANAGEMENT_REVIEW_INPUTS, REVIEW_STATUS_LABELS } from "./constants";
 import { governanceKeys, managementReviewDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, managementReviewHref, type GovernanceRoute } from "./route";
+import { reviewDateFact } from "./rowFacts";
 import { ReviewStatusText } from "./StatusBadges";
 import { listManagementReviews } from "./transport";
 import type { ManagementReview, ManagementReviewStatus } from "./types";
@@ -119,13 +120,17 @@ function ReviewPeek({
           <ContentStack>
             <ReviewStatusText status={review.status} />
             <Facts placement="peek">
-              <MetadataListItem label="Review date">
-                <DueText
-                  date={review.reviewDate}
-                  state={review.status === "draft" && review.overdue ? "overdue" : "none"}
-                />
+              <MetadataListItem label="Meeting date">
+                {review.status === "completed" ? (
+                  <DateText value={review.reviewDate} />
+                ) : (
+                  <DueText
+                    date={review.reviewDate}
+                    state={review.overdue ? "overdue" : "none"}
+                  />
+                )}
               </MetadataListItem>
-              <MetadataListItem label="Inputs covered">
+              <MetadataListItem label="Topics covered">
                 <Text hasTabularNumbers>{completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
               </MetadataListItem>
               <MetadataListItem label="Attendees">
@@ -144,26 +149,6 @@ function ReviewPeek({
               <WrittenText as="p">{review.summary}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock>
-            <TightStack>
-              <Link
-                href={managementReviewHref(review.id, "inputs")}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onOpenFull(review.id);
-                }}
-              >
-                Inputs checklist · {completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length} covered
-              </Link>
-              <Link href={managementReviewHref(review.id, "decisions")}>
-                Decisions and actions · {review.decisions.length + detail.actions.length}
-              </Link>
-              <Link href={managementReviewHref(review.id, "history")}>
-                History · {detail.revisionCount} {detail.revisionCount === 1 ? "revision" : "revisions"}
-              </Link>
-            </TightStack>
-          </PeekBlock>
         </>
       ) : null}
     </PeekPanel>
@@ -175,6 +160,7 @@ export default function ManagementReviewsSection({
   access,
   route,
   operator,
+  shell,
   hasOpenDrawer,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -185,6 +171,7 @@ export default function ManagementReviewsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
+  shell: GovernanceRegisterShellProps;
   hasOpenDrawer: boolean;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
@@ -193,15 +180,24 @@ export default function ManagementReviewsSection({
   onEditReview: (id: string) => void;
 }) {
   const narrow = useIsNarrow();
-  const queryKey = useMemo(() => governanceKeys.reviewList(access, route.status), [access, route.status]);
+  const serverStatus = route.status.length === 1 ? (route.status[0] ?? "") : "";
+  const statusFilterSet = useMemo(() => new Set(route.status), [route.status]);
+  const filterByStatus = useCallback(
+    (review: ManagementReview) => statusFilterSet.has(review.status),
+    [statusFilterSet],
+  );
+  const queryKey = useMemo(
+    () => governanceKeys.reviewList(access, serverStatus ? [serverStatus] : []),
+    [access, serverStatus],
+  );
   const readPage = useCallback(
     (before: string | null, signal: AbortSignal) =>
-      listManagementReviews(access, { status: route.status, before }, signal).then((page) => ({
+      listManagementReviews(access, { status: serverStatus, before }, signal).then((page) => ({
         items: page.reviews,
         nextBefore: page.nextBefore,
         total: page.total,
       })),
-    [access, route.status],
+    [access, serverStatus],
   );
   const list = useGovernancePagedList({
     queryKey,
@@ -209,6 +205,8 @@ export default function ManagementReviewsSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesReview,
+    isClientFiltered: route.status.length > 1,
+    filterItem: filterByStatus,
   });
 
   const peekId = route.peek?.kind === "review" ? route.peek.id : null;
@@ -235,145 +233,94 @@ export default function ManagementReviewsSection({
     }
   }
 
-  const columns: TableColumn<ManagementReview>[] = [
-    {
-      key: "title",
-      header: "Review",
-      width: proportional(2.5, { minWidth: 0 }),
-      renderCell: (review) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={governanceHref({
-                ...route,
-                section: "reviews",
-                auditId: null,
-                reviewId: null,
-                nonconformityId: null,
-                peek: { kind: "review", id: review.id },
-              })}
-              aria-current={peekId === review.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(review);
-              }}
-            >
-              {review.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>MR-{review.id}</InlineFact>
-              <InlineFact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</InlineFact>
-              <InlineFact>{review.decisions.length} {review.decisions.length === 1 ? "decision" : "decisions"}</InlineFact>
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (review) => <ReviewStatusText status={review.status} />,
-    },
-    {
-      key: "inputs",
-      header: "Inputs covered",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (review) => (
-        <Text hasTabularNumbers>
-          {review.addressedCount + review.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length}
-        </Text>
-      ),
-    },
-    {
-      key: "date",
-      header: "Meeting date",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (review) => (
-        review.status === "completed"
-          ? <DateText value={review.reviewDate} />
-          : <DueText date={review.reviewDate} state={review.overdue ? "overdue" : "none"} />
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (review: ManagementReview) => (
+    <Link
+      href={narrow ? managementReviewHref(review.id) : governanceHref({
+        ...route,
+        section: "reviews",
+        auditId: null,
+        reviewId: null,
+        nonconformityId: null,
+        peek: { kind: "review", id: review.id },
+      })}
+      aria-current={peekId === review.id ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openRow(review);
+      }}
+    >
+      {review.title}
+    </Link>
+  );
 
-  const narrowColumns: TableColumn<ManagementReview>[] = [
-    {
-      key: "review",
-      header: "Management review",
-      width: proportional(1),
-      renderCell: (review) => {
-        const covered = review.addressedCount + review.notApplicableCount;
-        return (
-          <ItemLines
-            lead={(
-              <Link
-                href={managementReviewHref(review.id)}
-                aria-current={peekId === review.id ? "true" : undefined}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  openRow(review);
-                }}
-              >
-                {review.title}
-              </Link>
-            )}
-            supporting={(
-              <InlineFacts>
-                <InlineFact>MR-{review.id}</InlineFact>
-                <InlineFact>{covered} of {MANAGEMENT_REVIEW_INPUTS.length} inputs</InlineFact>
-                <InlineFact>{review.attendees.length} {review.attendees.length === 1 ? "attendee" : "attendees"}</InlineFact>
-              </InlineFacts>
-            )}
-            body={(
-              <InlineRow>
-                <ReviewStatusText status={review.status} />
-                <DueText
-                  date={review.reviewDate}
-                  state={review.status === "draft" && review.overdue ? "overdue" : "none"}
-                />
-              </InlineRow>
-            )}
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, topics covered and attendees, with the meeting date at the end of that line, under the status.
+  const columns: TableColumn<ManagementReview>[] = [{
+    key: "review",
+    header: "Management review",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (review) => (
+      <RowSummary
+        title={titleLink(review)}
+        status={<ReviewStatusText status={review.status} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `MR-${review.id}`,
+              `${review.addressedCount + review.notApplicableCount} of ${MANAGEMENT_REVIEW_INPUTS.length} topics`,
+              `${review.attendees.length} ${review.attendees.length === 1 ? "attendee" : "attendees"}`,
+            ]}
           />
-        );
-      },
-    },
-  ];
+        )}
+        date={reviewDateFact(review)}
+      />
+    ),
+  }];
 
-  const hasFilters = Boolean(route.status || route.q.trim());
+  const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? "Loading management reviews"
     : list.isDraining
       ? (list.isSearching ? "Searching management reviews" : "Loading management review page")
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} reviews · newest first`
-        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "review" : "reviews"} · newest first`;
+        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} reviews`
+        : `${list.totalCount} ${list.totalCount === 1 ? "review" : "reviews"}`;
+
+  const filterBar = (
+    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
+      <TextInput
+        label="Search management reviews"
+        isLabelHidden
+        placeholder="Search reviews"
+        type="search"
+        value={route.q}
+        onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Status"
+        hasClear
+        options={STATUS_OPTIONS}
+        value={route.status}
+        onChange={(values) => onNavigate({ status: values, page: 1, before: null }, true)}
+      />
+    </FilterBar>
+  );
 
   return (
-    <ContentStack>
-      <FilterBar count={statusSummary}>
-        <TextInput
-          label="Search management reviews"
-          isLabelHidden
-          placeholder="Search reviews"
-          type="search"
-          value={route.q}
-          onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
-        />
-        <MultiSelector
-          label="Status"
-          isLabelHidden
-          placeholder="Any status"
-          hasClear
-          options={STATUS_OPTIONS}
-          value={route.status ? [route.status] : []}
-          onChange={(values) => onNavigate({ status: values[values.length - 1] ?? "", page: 1, before: null }, true)}
-        />
-      </FilterBar>
+    <Page
+      type="register"
+      title={shell.title}
+      primaryAction={shell.primaryAction}
+      secondaryActions={shell.secondaryActions}
+      toolbar={filterBar}
+      facts={shell.facts}
+      overlays={shell.overlays}
+    >
+      <ContentStack>
 
       {list.status === "unavailable" ? (
         <PageFailure
@@ -402,8 +349,7 @@ export default function ManagementReviewsSection({
               data={list.items}
               idKey="id"
               columns={columns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
+              isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (
@@ -433,7 +379,7 @@ export default function ManagementReviewsSection({
                 <Button
                   label="Clear filters"
                   variant="secondary"
-                  onClick={() => onNavigate({ status: "", q: "", page: 1, before: null }, true)}
+                  onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                 />
               }
             />
@@ -442,7 +388,7 @@ export default function ManagementReviewsSection({
               headingLevel={2}
               title="No management reviews recorded"
               description={operator
-                ? "Record a management review with attendees, the 8 clause 9.3.2 inputs, decisions, and assigned actions."
+                ? "Record a management review with attendees, required review topics, decisions, and assigned actions."
                 : "Management reviews selected in your audit engagements appear here."}
               actions={operator ? <Button label="New management review" variant="secondary" onClick={onCreateReview} /> : undefined}
             />
@@ -475,6 +421,7 @@ export default function ManagementReviewsSection({
           );
         }}
       </OverlayPresence>
-    </ContentStack>
+      </ContentStack>
+    </Page>
   );
 }

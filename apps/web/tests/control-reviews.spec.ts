@@ -45,9 +45,10 @@ const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
 
-/** "Set review interval" is a direct secondary action beside "Record review". */
-async function openIntervalDialog(page: Page, reviews: Locator) {
-  await reviews.getByRole("button", { name: "Set review interval", exact: true }).click();
+/** "Change review interval" lives in the control header More control actions menu. */
+async function openIntervalDialog(page: Page, _reviews: Locator) {
+  await page.getByRole("button", { name: "More control actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change review interval", exact: true }).click();
   return page.getByRole("dialog", { name: "Set review interval" });
 }
 
@@ -95,7 +96,6 @@ test("records a review that confirms the control and clears the overdue state", 
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   const detail = page.getByRole("region", { name: control.title, exact: true });
   await expect(detail.locator('time[datetime="2026-11-20"]')).toBeVisible();
-  await expect(reviews.getByText("Every year")).toBeVisible();
   await expect(reviews.getByText("Tomás Reyes")).toBeVisible();
 
   await reviews.getByRole("button", { name: "Record review" }).click();
@@ -234,7 +234,7 @@ test("My work opens a control review's remediation item on its control", async (
 
   await page.goto("/my-work");
   const upcoming = page.getByRole("region", { name: "Upcoming" });
-  await expect(upcoming.getByRole("link", { name: "Open item", exact: true })).toHaveAttribute("href", "/controls?control=12&revision=2");
+  await expect(upcoming.getByRole("link", { name: remediation.title, exact: true })).toHaveAttribute("href", "/controls/12?revision=2");
   await expect(upcoming.getByRole("link", { name: "Open check", exact: true })).toHaveCount(0);
 });
 
@@ -265,9 +265,9 @@ test("a changed review saves the edited control through the control form", async
   await drawer.getByRole("radio", { name: /Changed/ }).check();
   await drawer.getByLabel("Note").fill("Releases now need two approvers from different teams.");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
   await expect(notifications(page).getByText("Review recorded with the changed control.")).toBeVisible();
   expect(posted).toHaveLength(1);
@@ -301,14 +301,16 @@ test("a changed review recovers from a newer revision and refuses an unchanged d
   await drawer.getByRole("radio", { name: /Changed/ }).check();
   await drawer.getByLabel("Note").fill("Releases now need two approvers.");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control" });
   await form.getByLabel("Title").fill("Approve production releases twice");
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await form.getByRole("button", { name: "Save changes" }).click();
 
-  // Another operator saved revision 3 first: the form loads it and the review continues on it.
+  // Another operator saved revision 3 first: the form loads it and disables saving until changed.
   await form.getByRole("button", { name: "Load latest revision" }).click();
   await expect(form.getByLabel("Title")).toHaveValue(newer.title);
-  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await form.getByLabel("Title").fill("Approve production releases with two reviewers");
+  await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form.getByRole("alert").filter({ hasText: /same as the current revision/ })).toBeVisible();
   await expect(form).toBeVisible();
   expect(posted.map((body) => body.expectedRevision)).toEqual([2, 3]);
@@ -344,7 +346,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
 
   await expect(await openIntervalDialog(page, reviews)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
 test("the interval dialog keeps the next review within the date range", async ({ page }) => {
@@ -388,7 +390,7 @@ test("a malformed review is refused at the transport, not rendered", async ({ pa
   await mockControl(page, () => reviewsPage([malformed]));
 
   await page.goto("/controls?control=12&revision=2&tab=details");
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -447,7 +449,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
+  await drawer.getByRole("radio", { name: /Exclude control/ }).check();
   await drawer.getByLabel("Reason").fill("Releases moved to the vendor's platform, which approves them.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -460,8 +462,8 @@ test("not applicable any more excludes the control with the note as its reason, 
   await interval.getByRole("button", { name: "Save interval" }).click();
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
-  await expect(reviews.getByText("Every 6 months")).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "Set review interval", exact: true })).toBeFocused();
+  await expect(page.getByLabel("Control facts")).toContainText("Every 6 months");
+  await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
 test("the Reviews section holds its layout while it loads", async ({ page }) => {
@@ -644,9 +646,9 @@ const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: 
   { name: "403", reply: { status: 403, json: { error: "role_not_allowed" } },
     ends: (page) => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
   { name: "404", reply: { status: 404, json: { error: "not_found" } },
-    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable" }) },
   { name: "a history that is not valid", reply: { json: { access: operator, revisions: [{ id: "12" }], nextBefore: null } },
-    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable" }) },
 ];
 
 test("a changed review whose latest revision cannot be loaded (401, 403, 404, or invalid history) ends in the access path, not the form", async ({ page }) => {
@@ -673,9 +675,9 @@ test("a changed review whose latest revision cannot be loaded (401, 403, 404, or
     await drawer.getByRole("radio", { name: /Changed/ }).check();
     await drawer.getByLabel("Note").fill("Releases now need two approvers.");
     await drawer.getByRole("button", { name: "Continue" }).click();
-    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control" });
     await form.getByLabel("Title").fill(newer.title);
-    await form.getByRole("button", { name: "Save revision" }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
     await form.getByRole("button", { name: "Load latest revision" }).click();
 
     // The session, the access or the control is gone: the page says so, and the form does not claim a retry will help.
@@ -753,7 +755,7 @@ test("a review's remediation item holds its place while it loads, and says when 
   await drawer.getByLabel("Note").fill("A second approver is now required on the release job.");
   await drawer.getByRole("button", { name: "Close item" }).click();
   await expect(notifications(page).getByText("Remediation item closed.")).toBeVisible();
-  const refresh = reviews.getByRole("alert").filter({ hasText: "Could not refresh the remediation item." });
+  const refresh = reviews.getByRole("alert").filter({ hasText: "Could not refresh the remediation item" });
   await expect(refresh).toBeVisible({ timeout: 20_000 });
   await expect(item.getByText("Tomás Reyes")).toBeVisible();
   fail = false;

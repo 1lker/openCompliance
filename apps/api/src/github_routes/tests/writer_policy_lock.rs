@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 149] {
+fn writers() -> [Writer; 157] {
     [
         Writer {
             name: "record a remediation fix",
@@ -150,6 +150,80 @@ fn writers() -> [Writer; 149] {
                 })
             },
             event: Some("control_revised"),
+        },
+        Writer {
+            name: "request evidence for controls in bulk",
+            method: Method::POST,
+            path: "/api/controls/evidence-requests",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "control-evidence-lock-1",
+                    "controlIds": ["1"],
+                    "assigneeMemberId": member,
+                    "prompt": "Provide current review evidence.",
+                    "dueOn": "2999-12-31",
+                })
+            },
+            event: Some("control_evidence_requested"),
+        },
+        Writer {
+            name: "reassign policy owners in bulk",
+            method: Method::POST,
+            path: "/api/program/policies/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-owner-lock-1",
+                    "policyIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "change a policy owner",
+            method: Method::POST,
+            path: "/api/program/policies/1/owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-single-owner-lock-1",
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "restore an unlinked policy control",
+            method: Method::POST,
+            path: "/api/program/policies/1/controls/1/restore",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "unlinkRequestId": "unlink-lock-1",
+                })
+            },
+            event: Some("policy_control_linked"),
+        },
+        Writer {
+            name: "reassign risk owners in bulk",
+            method: Method::POST,
+            path: "/api/program/risks/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "risk-owner-lock-1",
+                    "riskIds": ["1"],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("risk_revised"),
         },
         Writer {
             name: "add a member",
@@ -647,6 +721,18 @@ fn writers() -> [Writer; 149] {
             event: Some("vulnerability_created"),
         },
         Writer {
+            name: "change a vulnerability owner",
+            method: Method::POST,
+            path: "/api/vulnerabilities/1/owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-owner-lock-1", "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
+        },
+        Writer {
             name: "update vulnerability policy",
             method: Method::POST,
             path: "/api/vulnerabilities/policy",
@@ -699,6 +785,18 @@ fn writers() -> [Writer; 149] {
                 })
             },
             event: None,
+        },
+        Writer {
+            name: "withdraw a pending risk acceptance proposal",
+            method: Method::POST,
+            path: "/api/program/risks/1/acceptances/1/withdraw",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "withdraw-acceptance-1",
+                })
+            },
+            event: Some("risk_acceptance_withdrawn"),
         },
         Writer {
             name: "unlink a treatment control",
@@ -1398,6 +1496,19 @@ fn writers() -> [Writer; 149] {
             path: "/api/people-joins/runs",
             body: |_, _| json!({}),
             event: Some(crate::people_joins::COLLECTED),
+        },
+        Writer {
+            name: "update a published Trust Center document",
+            method: Method::PUT,
+            path: "/api/trust-center/documents/missing-doc",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "publicTitle": "Policy lock update",
+                })
+            },
+            event: Some("trust_center_document_updated"),
         },
     ]
 }

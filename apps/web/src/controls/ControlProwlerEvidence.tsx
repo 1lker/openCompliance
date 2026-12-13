@@ -7,7 +7,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,6 +22,7 @@ import {
   DividerRows,
   Facts,
   FilterBar,
+  FilterSelector,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -96,7 +96,7 @@ function ProwlerVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="done" label="Excepted" />;
+      return <StatusMark form="plain" label="Excepted" />;
   }
 }
 
@@ -179,7 +179,7 @@ export default function ControlProwlerEvidence({
     && access.workspaceId !== "demo"
     && !lacksViewCapability(access, "prowler-scans");
   const canImportScans = canReadScans && reachesSection(access, "manageProwlerImports");
-  const canAttachLegacy = vm.attachAvailability?.kind === "allowed" && changesControl(access, control);
+  const canAttachLegacy = !control.retirement && vm.attachAvailability?.kind === "allowed" && changesControl(access, control);
 
   const legacyBusy =
     vm.listState.kind === "loading"
@@ -415,13 +415,14 @@ export default function ControlProwlerEvidence({
                       : undefined
                   }
                 >
-                  <Selector
+                  <FilterSelector
                     label="Finding history"
                     options={[
                       { value: "current", label: "Current findings" },
                       { value: "all", label: "Include superseded scans" },
                     ]}
                     value={vm.includeSuperseded ? "all" : "current"}
+                    defaultValue="current"
                     onChange={(value) => vm.changeIncludeSuperseded(value === "all")}
                     isDisabled={findingsBusy}
                   />
@@ -463,7 +464,7 @@ export default function ControlProwlerEvidence({
                                     </bdi>
                                   </MachineText>,
                                   <>Observed <DateText value={finding.observedAt} withTime /></>,
-                                  <Link href={prowlerScanRecordHref(finding.scanId)} hasUnderline>
+                                  <Link href={prowlerScanRecordHref(finding.scanId)} color="inherit">
                                     Scan #{finding.scanId}
                                   </Link>,
                                 ]}
@@ -616,7 +617,7 @@ export default function ControlProwlerEvidence({
             />
           )}
 
-          {vm.attachAvailability?.kind === "allowed" && (
+          {!control.retirement && vm.attachAvailability?.kind === "allowed" && (
             <Text as="p" color="secondary">
               Configured import scope: AWS account{" "}
               <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> · Attaching to
@@ -624,7 +625,7 @@ export default function ControlProwlerEvidence({
             </Text>
           )}
 
-          {vm.uploadState.kind === "open" && vm.attachAvailability?.kind === "allowed" && (
+          {!control.retirement && vm.uploadState.kind === "open" && vm.attachAvailability?.kind === "allowed" && (
             <ProwlerEvidenceForm
               revision={control.revision}
               configuredAccountId={vm.attachAvailability.configuredAccountId}
@@ -644,10 +645,11 @@ export default function ControlProwlerEvidence({
 
           {showRevisionFilter && (
             <FilterBar>
-              <Selector
+              <FilterSelector
                 label="Filter retained revisions"
                 options={filterOptions}
                 value={serializeFilter(vm.revisionFilter)}
+                defaultValue="all"
                 onChange={(value) => vm.changeRevisionFilter(parseFilter(value))}
                 isDisabled={legacyBusy || (vm.uploadState.kind === "open" && vm.uploadState.submitting)}
               />

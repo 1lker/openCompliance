@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
-import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 
 const access: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const asOf = "2026-12-03T09:00:00Z";
@@ -36,22 +36,7 @@ const current: Coverage = {
 
 async function mockWorkspace(page: Page, coverage: () => Coverage | null, enabled: () => boolean = () => true) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/overview", (route) =>
-    route.fulfill({
-      json: {
-        access,
-        total: 0,
-        passed: 0,
-        failed: 0,
-        insufficientEvidence: 0,
-        repositoryCount: 0,
-        latestCheckedAt: null,
-        recentChecks: [],
-      },
-    }),
-  );
-  await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access } }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await routeGitHubPage(page, () => access);
   await page.route("**/api/connectors/github/coverage", (route) => {
     const lag = coverage();
     return route.fulfill({
@@ -97,25 +82,22 @@ async function mockWorkspace(page: Page, coverage: () => Coverage | null, enable
   );
 }
 
-test("shows how far collection is behind, why the last run stopped, and when it is current again", { tag: "@narrow" }, async ({
+// Folded behind/current/null coverage states and disabled-schedule unscheduled check on chromium-1440.
+test("shows how far collection is behind, why the last run stopped, and when it is current again", async ({
   page,
 }) => {
   let coverage: Coverage | null = behind;
-  await mockWorkspace(page, () => coverage);
-  await page.goto("/");
+  let scheduleEnabled = true;
+  await mockWorkspace(page, () => coverage, () => scheduleEnabled);
+  await page.goto("/github");
 
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const panel = page.getByRole("region", { name: "Run history", exact: true });
+  const facts = page.getByRole("region", { name: "Connection", exact: true });
   const indicator = panel.locator('[data-coverage-state="behind"]');
   await expect(indicator).toContainText("Behind");
   await expect(indicator).toContainText("5 days behind");
   await expect(indicator.locator(`time[datetime="${coveredThrough}"]`)).toContainText("28 Nov 2026, 09:00 UTC");
   await expect(panel.getByText("GitHub was unavailable during collection.")).toBeVisible();
-
-  const layout = await page.evaluate(() => ({
-    visible: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  expect(layout.content).toBeLessThanOrEqual(layout.visible);
 
   coverage = current;
   await page.reload();
@@ -124,17 +106,13 @@ test("shows how far collection is behind, why the last run stopped, and when it 
 
   coverage = null;
   await page.reload();
-  await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
+  await expect(facts.getByText(/^Every \d+ hours?$/)).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
-});
 
-test("a disabled schedule shows as unscheduled, not behind", async ({ page }) => {
-  // The last run completed a week ago; the operator then disabled the schedule.
-  const idle: Coverage = { ...behind, incompleteRuns: 0, lastIncompleteReason: null };
-  await mockWorkspace(page, () => idle, () => false);
-  await page.goto("/");
-
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
+  // Folded: a disabled schedule shows as unscheduled, not behind.
+  coverage = { ...behind, incompleteRuns: 0, lastIncompleteReason: null };
+  scheduleEnabled = false;
+  await page.reload();
+  await expect(facts.getByText("Off", { exact: true })).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
 });

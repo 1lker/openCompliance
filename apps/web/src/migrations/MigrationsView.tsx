@@ -1,9 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -20,9 +21,9 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
-import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   formatObservationPeriod,
   importDisplayTitle,
@@ -39,9 +40,13 @@ import { useMigrationList } from "./useMigrations";
 
 function ImportHistoryTable({
   imports,
+  isBusy,
+  pagination,
   onOpen,
 }: {
   imports: readonly MigrationImportSummary[];
+  isBusy?: boolean;
+  pagination?: ReactNode;
   onOpen: (importId: string) => void;
 }) {
   const wide = !useIsCompact();
@@ -150,11 +155,13 @@ function ImportHistoryTable({
     <RegisterTable
       kind="records"
       aria-label="Past imports"
+      aria-busy={isBusy || undefined}
       data={imports}
       idKey="id"
       verticalAlign="middle"
       columns={columns}
       narrowColumns={narrowColumns}
+      pagination={pagination}
     />
   );
 }
@@ -232,7 +239,7 @@ export default function MigrationsView({
   if (!list.imports && list.status === "loading") {
     return (
       <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
-        <WorkspacePending view="migrations" />
+        <RegionSkeleton label="Loading imports" rows={5} />
       </Page>
     );
   }
@@ -261,6 +268,18 @@ export default function MigrationsView({
     />
   ) : undefined;
 
+  const isPaged = list.page > 1 || list.hasMore;
+  const pagination = isPaged ? (
+    <Pagination
+      variant="none"
+      label="Import pages"
+      page={list.page}
+      hasMore={list.hasMore}
+      isDisabled={!list.settled}
+      onChange={list.goTo}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="settings"
@@ -273,33 +292,41 @@ export default function MigrationsView({
         <ContentStack as="section" aria-label="Document storage">
           <NotSetUp
             capability="Document storage"
-            consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still rehearse exports and import controls and policies."
+            consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview exports and import controls and policies."
             access={access}
             headingLevel={2}
           />
         </ContentStack>
       )}
 
-      {count > 0 ? (
+      {count > 0 || list.page > 1 ? (
         <Region
           title="Past imports"
-          meta={`${count === 1 ? "1 import" : `${count} imports`}${list.nextBefore ? " shown" : ""} · newest first`}
-          actions={list.nextBefore && !list.pagingError ? (
-            <Button
-              label="Load older imports"
-              variant="secondary"
-              isLoading={list.loadingMore}
-              isDisabled={list.busy}
-              onClick={list.loadMore}
-            />
-          ) : undefined}
+          meta={`${count === 1 ? "1 import" : `${count} imports`}${isPaged ? " shown" : ""} · newest first`}
         >
-          <ImportHistoryTable imports={imports} onOpen={openReport} />
+          {count > 0 ? (
+            <ImportHistoryTable
+              imports={imports}
+              isBusy={list.busy}
+              pagination={pagination}
+              onOpen={openReport}
+            />
+          ) : (
+            <>
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No imports on this page"
+                description="Return to the previous page to see past imports."
+              />
+              {pagination}
+            </>
+          )}
           {list.pagingError && (
             <PageFailure
               kind="load"
               title="Could not load older imports."
-              onRetry={list.loadMore}
+              onRetry={list.retry}
             />
           )}
         </Region>
@@ -308,7 +335,7 @@ export default function MigrationsView({
           <EmptyState
             headingLevel={3}
             title="No imports yet"
-            description="Use New import to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
+            description="Past imports and their reports appear here."
           />
         </Region>
       ) : null}

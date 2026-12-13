@@ -187,6 +187,36 @@ impl Setup {
         .await
     }
 
+    async fn restore(&self, policy: &str, link: &str, unlink_request: &str) -> (StatusCode, Value) {
+        self.restore_as(
+            (&self.operator, &self.workspace, "operator"),
+            policy,
+            link,
+            unlink_request,
+        )
+        .await
+    }
+
+    async fn restore_as(
+        &self,
+        (cookie, workspace, member): (&str, &str, &str),
+        policy: &str,
+        link: &str,
+        unlink_request: &str,
+    ) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{POLICIES}/{policy}/controls/{link}/restore"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": member,
+                "unlinkRequestId": unlink_request,
+            })),
+        )
+        .await
+    }
+
     async fn activity(&self, kind: &str) -> Vec<Value> {
         let (status, activity) = call(
             &self.app,
@@ -650,6 +680,158 @@ async fn a_retired_policys_links_stop_counting_and_can_be_ended() {
         setup.link(&policy, "link-again", &[&rules]).await,
         (StatusCode::CONFLICT, json!({"error":"policy_retired"}))
     );
+    assert_eq!(
+        setup.restore(&policy, &link, "unlink").await,
+        (StatusCode::CONFLICT, json!({"error":"policy_retired"}))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_changed() {
+    let setup = setup().await;
+    setup.set_active(SOC2, true).await;
+    setup.adopt(&[SOC2]).await;
+    let rules = setup.control("Access control rules").await;
+    let policy = setup.policy("policy", "Access policy").await;
+    let (status, linked) = setup.link(&policy, "link", &[&rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    let original = linked["links"][0].clone();
+    let link = original["id"].as_str().unwrap().to_owned();
+
+    let (status, ended) = setup.unlink(&policy, &link, "unlink-1").await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    let (status, restored) = setup.restore(&policy, &link, "unlink-1").await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    for field in [
+        "id",
+        "controlId",
+        "policyRevision",
+        "controlRevision",
+        "linkedAt",
+        "linkedByMemberId",
+        "linkedBy",
+    ] {
+        assert_eq!(restored["link"][field], original[field], "{field}");
+    }
+    assert!(restored["link"]["unlinkedAt"].is_null(), "{restored}");
+    assert!(
+        restored["link"]["unlinkedByMemberId"].is_null(),
+        "{restored}"
+    );
+    assert_eq!(restored["link"]["current"], true);
+
+    // The policy still has one link, current, and no ended copy of it.
+    let (status, page) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/controls"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["links"].as_array().unwrap().len(), 1, "{page}");
+    assert_eq!(page["links"][0], restored["link"]);
+
+    // Activity keeps the unlink and the restore, each naming the control.
+    assert_eq!(setup.events("policy_control_unlinked").await, 1);
+    let linked_events = setup.activity("policy_control_linked").await;
+    assert_eq!(linked_events.len(), 2, "{linked_events:?}");
+    assert!(
+        linked_events
+            .iter()
+            .all(|event| event["controlId"] == rules.as_str()
+                && event["policyId"] == policy.as_str())
+    );
+
+    // A retry of the same undo answers the current link and records nothing more.
+    let (status, again) = setup.restore(&policy, &link, "unlink-1").await;
+    assert_eq!(
+        (status, &again["link"]),
+        (StatusCode::OK, &restored["link"])
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 2);
+
+    // Ended again by a later unlink, the first undo no longer applies.
+    let (status, ended) = setup.unlink(&policy, &link, "unlink-2").await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(
+        setup.restore(&policy, &link, "unlink-1").await,
+        (StatusCode::CONFLICT, json!({"error":"link_changed"}))
+    );
+    // Only the member who unlinked can undo it.
+    assert_eq!(
+        setup
+            .restore_as(
+                (&setup.approver, &setup.workspace, "approver"),
+                &policy,
+                &link,
+                "unlink-2"
+            )
+            .await,
+        (StatusCode::CONFLICT, json!({"error":"link_changed"}))
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 2);
+
+    // Once the control is linked again, the old link is not brought back beside it.
+    let (status, relinked) = setup.link(&policy, "link-2", &[&rules]).await;
+    assert_eq!(status, StatusCode::CREATED, "{relinked}");
+    assert_eq!(
+        setup.restore(&policy, &link, "unlink-2").await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"control_already_linked"})
+        )
+    );
+    assert_eq!(setup.events("policy_control_linked").await, 3);
+
+    // Another workspace's link answers exactly like a missing one and changes nothing.
+    let elsewhere = access::random_token().unwrap();
+    let foreign = sign_in(
+        &setup.pool,
+        &setup.app,
+        &elsewhere,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let foreign_answer = setup
+        .restore_as(
+            (&foreign, &elsewhere, "operator"),
+            &policy,
+            &link,
+            "unlink-2",
+        )
+        .await;
+    let missing_answer = setup
+        .restore_as(
+            (&foreign, &elsewhere, "operator"),
+            "999999999",
+            "999999999",
+            "unlink-2",
+        )
+        .await;
+    assert_eq!(
+        foreign_answer,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    assert_eq!(foreign_answer, missing_answer);
+    let (status, page) = call(
+        &setup.app,
+        &format!("{POLICIES}/{policy}/controls"),
+        Some(&setup.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let ended: Vec<&Value> = page["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["id"] == link.as_str())
+        .collect();
+    assert_eq!(ended.len(), 1);
+    assert!(ended[0]["unlinkedAt"].is_string(), "{page}");
 }
 
 #[tokio::test]
@@ -664,6 +846,7 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
     assert_eq!(status, StatusCode::CREATED, "{linked}");
     let draft = row(&setup.required().await, "Access control rules")["policies"][0].clone();
     assert!(draft["acknowledgements"].is_null(), "{draft}");
+    assert_eq!(listed_acknowledgements(&setup, &policy).await, Value::Null);
 
     setup.approve(&policy, 1, "approve").await;
     let mut sessions = Vec::new();
@@ -713,6 +896,11 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
         json!({"assigned":2,"acknowledged":1}),
         "{in_force}"
     );
+    assert_eq!(
+        listed_acknowledgements(&setup, &policy).await,
+        json!({"policyId":policy,"revision":1,"assigned":2,"acknowledged":1}),
+        "the register's list carries the same counts as the required row"
+    );
 
     let mut body = setup.actor("operator", "revise");
     body["expectedRevision"] = json!(1);
@@ -753,6 +941,23 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
         json!({"assigned":1,"acknowledged":0}),
         "{in_force}"
     );
+    assert_eq!(
+        listed_acknowledgements(&setup, &policy).await,
+        json!({"policyId":policy,"revision":2,"assigned":1,"acknowledged":0}),
+    );
+}
+
+/// The policy's entry in the register list's `acknowledgements`, or null when it has none.
+async fn listed_acknowledgements(setup: &Setup, policy: &str) -> Value {
+    let (status, page) = call(&setup.app, POLICIES, Some(&setup.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page["acknowledgements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["policyId"] == policy)
+        .cloned()
+        .unwrap_or(Value::Null)
 }
 
 #[tokio::test]

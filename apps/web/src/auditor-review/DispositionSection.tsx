@@ -1,20 +1,27 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Link } from "@astryxdesign/core/Link";
+import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
+import { engagementHref } from "../audit-engagements/helpers";
+import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, ListRow, Rows, TightStack } from "../ui/layout";
+import { formatDateTime } from "../ui/format";
+import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
-import type { RecordedDisposition, RequestTracker, ReviewResponse, WriteOutcome } from "./types";
+import type { EngagementCheckReview, RecordedDisposition, RequestTracker, ReviewResponse, WriteOutcome } from "./types";
 
 export function DispositionSection({
   viewer,
@@ -78,6 +85,7 @@ export function DispositionSection({
 
   const isReviewer = role === "reviewer";
   const hasCurrentRevisionDisposition = review.disposition !== "pending_review";
+  const engagementReviews: readonly EngagementCheckReview[] = review.engagementReviews ?? [];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,8 +152,81 @@ export function DispositionSection({
             {review.currentDisposition.rationale}
           </WrittenText>
         </TightStack>
-      ) : !isReviewer && (
+      ) : !isReviewer && engagementReviews.length === 0 && (
         <Text as="p" color="secondary">Awaiting review by an external auditor.</Text>
+      )}
+
+      {!isReviewer && engagementReviews.length > 0 && (
+        <Rows aria-label="Audit engagement reviews">
+          {engagementReviews.map((entry) => (
+            <ListItem
+              key={`${entry.engagementId}:${entry.evidenceRevisionDigest}`}
+              align="start"
+              label={
+                <InlineRow>
+                  <Link
+                    href={pinnedCheckEngagementHref(entry.engagementId, review.checkId, entry.evidenceRevisionDigest)}
+                    hasUnderline
+                  >
+                    {entry.engagementTitle}
+                  </Link>
+                  {entry.disposition && <DispositionText disposition={entry.disposition.disposition} />}
+                </InlineRow>
+              }
+              description={
+                <TightStack>
+                  {entry.disposition && (
+                    <>
+                      <InlineFacts
+                        items={[
+                          people(entry.disposition.reviewer),
+                          <CheckTimestamp value={entry.disposition.recordedAt} />,
+                          !entry.matchesCurrentRevision && "Recorded on an earlier revision",
+                        ]}
+                      />
+                      {entry.disposition.rationale && <WrittenText>{entry.disposition.rationale}</WrittenText>}
+                    </>
+                  )}
+                  {!entry.disposition && !entry.matchesCurrentRevision && (
+                    <Text type="supporting" color="secondary">Recorded on an earlier revision</Text>
+                  )}
+                  {entry.followUps.length > 0 && (
+                    <IndentedRow>
+                      <Rows kind="log" aria-label={`Follow-ups in ${entry.engagementTitle}`}>
+                        {entry.followUps.map((followUp) => {
+                          const author = people(followUp.author);
+                          const metaTitle = [author, formatDateTime(followUp.recordedAt)].filter(Boolean).join(" · ");
+                          return (
+                            <ListRow
+                              key={followUp.id}
+                              title={<FollowUpTurnStateText state={followUp.turnState} />}
+                              href={engagementHref({
+                                engagementId: entry.engagementId,
+                                section: "feedback",
+                                followUpId: followUp.id,
+                              })}
+                              activateHint={followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
+                              meta={(
+                                <InlineFacts
+                                  items={[
+                                    author,
+                                    <CheckTimestamp value={followUp.recordedAt} />,
+                                  ]}
+                                />
+                              )}
+                              metaTitle={metaTitle}
+                              body={followUp.prompt ? <WrittenText>{followUp.prompt}</WrittenText> : undefined}
+                            />
+                          );
+                        })}
+                      </Rows>
+                    </IndentedRow>
+                  )}
+                </TightStack>
+              }
+            />
+          ))}
+        </Rows>
       )}
 
       {isReviewer ? (
@@ -201,9 +282,9 @@ export function DispositionSection({
             </ContentStack>
           </form>
         ) : null
-      ) : (
+      ) : engagementReviews.length === 0 ? (
         <Text as="p" color="secondary">Read-only for operators.</Text>
-      )}
+      ) : null}
     </>
   );
 }

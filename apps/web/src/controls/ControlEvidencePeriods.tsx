@@ -1,19 +1,36 @@
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Actions, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
+import { Actions, InlineFacts, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
+import { changesControl } from "../workspace-session/capabilities";
+import { DocumentPinDrawer } from "./DocumentPinDrawer";
+import { canUploadDocuments } from "./DocumentVersionPicker";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
-import { evidenceLabel, evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import RequestSubmissionDrawer from "./RequestSubmissionDrawer";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
+import { invalidateControlData } from "./useControlRegister";
+import { useDocumentPinAction } from "./useDocumentPinAction";
+
+type PeriodTask =
+  | { kind: "submit"; period: EvidencePeriod; requestId: string }
+  | { kind: "upload"; period: EvidencePeriod };
 
 /** A record count kept on one line when the text wraps. */
 function records(count: number) {
@@ -68,31 +85,25 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
   );
 }
 
-function PeriodDates({ period }: { period: EvidencePeriod }) {
-  return <Text><DateText value={period.start} /> – <DateText value={period.end} /></Text>;
+function PeriodDates({ period, id }: { period: EvidencePeriod; id?: string }) {
+  return <Text id={id}><DateText value={period.start} /> – <DateText value={period.end} /></Text>;
+}
+
+function openRequestForUser(period: EvidencePeriod, memberId: string): string | null {
+  const request = period.request;
+  if ((period.state !== "open" && period.state !== "gap") || !request || request.submitted || !request.assigneeActive) {
+    return null;
+  }
+  return request.assignee.id === memberId ? request.id : null;
+}
+
+function canUploadForPeriod(period: EvidencePeriod, canUpload: boolean, memberId: string): boolean {
+  return (period.state === "open" || period.state === "gap")
+    && openRequestForUser(period, memberId) === null
+    && canUpload;
 }
 
 type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
-
-const WIDE_COLUMNS: TableColumn<PeriodRow>[] = [
-  { key: "period", header: "Period", width: proportional(1), renderCell: (period) => <PeriodDates period={period} /> },
-  { key: "coverage", header: "Evidence", width: proportional(1), renderCell: (period) => <Coverage period={period} revision={period.currentRevision} /> },
-  { key: "request", header: "Requested from", width: proportional(1), renderCell: (period) => <PeriodRequest period={period} /> },
-];
-
-/** Below 40rem each period is one stacked cell: dates, coverage, then the request. */
-const STACKED_COLUMNS: TableColumn<PeriodRow>[] = [
-  {
-    key: "period", header: "Period", width: proportional(1),
-    renderCell: (period) => (
-      <TightStack>
-        <PeriodDates period={period} />
-        <Coverage period={period} revision={period.currentRevision} />
-        <PeriodRequest period={period} />
-      </TightStack>
-    ),
-  },
-];
 
 /** Each calendar period of the control's evidence schedule, newest first, with its coverage and request. */
 export default function ControlEvidencePeriods({
@@ -100,21 +111,137 @@ export default function ControlEvidencePeriods({
   control,
   refreshToken,
   onAccessError,
+  onEvidenceChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
   refreshToken?: number;
   onAccessError: (failure: unknown) => boolean;
+  onEvidenceChange?: (source: "document" | "request") => void;
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError, refreshToken);
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [localRefresh, setLocalRefresh] = useState(0);
+  const [task, setTask] = useState<PeriodTask>();
+  const canUpload = !control.retirement && changesControl(access, control) && canUploadDocuments(access);
+  const pinAction = useDocumentPinAction({
+    access,
+    control,
+    onAccessError,
+    onPinned: () => {
+      setTask(undefined);
+      setLocalRefresh((count) => count + 1);
+      onEvidenceChange?.("document");
+    },
+  });
+  const busy = pinAction.busy;
+
+  const { state, paging, loadOlder, retry } = useControlEvidencePeriods(
+    access,
+    control.id,
+    onAccessError,
+    (refreshToken ?? 0) + localRefresh,
+  );
+
+  const hasAnyAction = !control.retirement
+    && state.kind === "ready"
+    && state.periods.some((period) =>
+      openRequestForUser(period, access.memberId) !== null
+      || canUploadForPeriod(period, canUpload, access.memberId));
+
+  const { wideColumns, stackedColumns } = useMemo(() => {
+    function renderAction(period: PeriodRow, describedBy: string) {
+      if (control.retirement) return null;
+      const requestId = openRequestForUser(period, access.memberId);
+      if (requestId !== null) {
+        return (
+          <Button
+            label="Submit evidence"
+            variant="ghost"
+            aria-describedby={describedBy}
+            isDisabled={Boolean(task) || busy}
+            onClick={() => setTask({ kind: "submit", period, requestId })}
+          />
+        );
+      }
+      if (canUploadForPeriod(period, canUpload, access.memberId)) {
+        return (
+          <Button
+            label="Upload evidence"
+            variant="ghost"
+            aria-describedby={describedBy}
+            isDisabled={Boolean(task) || busy}
+            onClick={() => { pinAction.clear(); setTask({ kind: "upload", period }); }}
+          />
+        );
+      }
+      return null;
+    }
+
+    const baseWide: TableColumn<PeriodRow>[] = [
+      {
+        key: "period",
+        header: "Period",
+        width: proportional(1),
+        renderCell: (period) => <PeriodDates period={period} id={`evidence-period-${period.start}`} />,
+      },
+      {
+        key: "coverage",
+        header: "Evidence",
+        width: proportional(1),
+        renderCell: (period) => <Coverage period={period} revision={period.currentRevision} />,
+      },
+      {
+        key: "request",
+        header: "Requested from",
+        width: proportional(1),
+        renderCell: (period) => <PeriodRequest period={period} />,
+      },
+    ];
+    if (hasAnyAction) {
+      baseWide.push({
+        key: "actions",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        width: proportional(0.9),
+        align: "end",
+        renderCell: (period) => {
+          const action = renderAction(period, `evidence-period-${period.start}`);
+          return action ? <RowHoverActions>{action}</RowHoverActions> : null;
+        },
+      });
+    }
+
+    const narrow: TableColumn<PeriodRow>[] = [
+      {
+        key: "period",
+        header: "Period",
+        width: proportional(1),
+        renderCell: (period) => {
+          const periodId = `evidence-period-${period.start}`;
+          const action = renderAction(period, periodId);
+          return (
+            <TightStack>
+              <PeriodDates period={period} id={periodId} />
+              <Coverage period={period} revision={period.currentRevision} />
+              <PeriodRequest period={period} />
+              {action && <Actions>{action}</Actions>}
+            </TightStack>
+          );
+        },
+      },
+    ];
+
+    return { wideColumns: baseWide, stackedColumns: narrow };
+  }, [access.memberId, busy, canUpload, control.retirement, hasAnyAction, task]);
+
   return (
     <Region
       title="Evidence periods"
       level={sectionLevel}
       headingId="control-evidence-periods-heading"
-      meta={evidenceLabel(control)}
+      meta={<InlineFacts items={evidenceLabelParts(control)} />}
     >
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading evidence periods" rows={3} />
@@ -137,8 +264,8 @@ export default function ControlEvidencePeriods({
           data={state.periods.map((period) => ({ ...period, id: period.start, currentRevision: state.revision }))}
           idKey="id"
           emptyState={false}
-          columns={WIDE_COLUMNS}
-          narrowColumns={STACKED_COLUMNS}
+          columns={wideColumns}
+          narrowColumns={stackedColumns}
         />
       )}
       {state.kind === "ready" && state.nextBefore !== null && paging === "error" && (
@@ -158,6 +285,46 @@ export default function ControlEvidencePeriods({
           />
         </Actions>
       )}
+      <OverlayPresence value={task?.kind === "submit" ? task : null}>
+        {(activeTask) => (
+          <RequestSubmissionDrawer
+            access={access}
+            controlId={control.id}
+            requestId={activeTask.requestId}
+            onClose={() => setTask(undefined)}
+            onSubmitted={(message) => {
+              invalidateControlData(queryClient, access);
+              setTask(undefined);
+              toast.done(message);
+              setLocalRefresh((count) => count + 1);
+              onEvidenceChange?.("request");
+            }}
+            onAccessError={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "upload" ? task : null}>
+        {(activeTask) => (
+          <DocumentPinDrawer
+            isOpen
+            access={access}
+            onAccessError={onAccessError}
+            busy={busy}
+            error={pinAction.error}
+            label="Upload evidence"
+            subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
+            submitLabel="Pin document"
+            uploadSubmitLabel="Upload and pin"
+            initialMode="upload"
+            periodRange={{
+              start: activeTask.period.start as ISODateString,
+              end: activeTask.period.end as ISODateString,
+            }}
+            onPin={(next, source) => void pinAction.pin(next, { afterUpload: source.uploaded })}
+            onClose={() => { if (!busy) setTask(undefined); }}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

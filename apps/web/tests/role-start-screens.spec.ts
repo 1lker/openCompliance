@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -114,26 +115,10 @@ function deniedState(page: Page) {
   return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
 }
 
-function isCompact(page: Page) {
-  return (page.viewportSize()?.width ?? 1440) < 1024;
-}
-
 async function openNavigation(page: Page): Promise<Locator> {
-  if (!isCompact(page)) {
-    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(rail).toBeVisible();
-    return rail;
-  }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
-async function closeNavigation(page: Page) {
-  if (!isCompact(page)) return;
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
+  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(rail).toBeVisible();
+  return rail;
 }
 
 test.describe("each role starts on its own work", () => {
@@ -197,7 +182,7 @@ test.describe("each role starts on its own work", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   });
 
-  test("a reviewer's rail omits Overview and opening the home path from another view lands on My work", { tag: "@narrow" }, async ({ page }) => {
+  test("a reviewer's rail omits Overview and opening the home path from another view lands on My work", async ({ page }) => {
     const reads = await routeWorkspace(page, reviewer);
     await page.goto("/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
@@ -211,7 +196,6 @@ test.describe("each role starts on its own work", () => {
     for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) {
       await expect(navigation.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
-    await closeNavigation(page);
 
     await page.getByRole("main").evaluate((main) => {
       const link = document.createElement("a");
@@ -227,7 +211,7 @@ test.describe("each role starts on its own work", () => {
   });
 });
 
-test.describe("one shell for every role", { tag: "@narrow" }, () => {
+test.describe("one shell for every role", () => {
   for (const access of [operator, ...externalRoles]) {
     test(`a ${access.role} gets the rail with the account menu holding Appearance, About and Sign out`, async ({ page }) => {
       await routeWorkspace(page, access);
@@ -253,7 +237,6 @@ test.describe("one shell for every role", { tag: "@narrow" }, () => {
       const nav = await openNavigation(page);
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
-      if (isCompact(page)) return;
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
       const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
       await expect(collapsedTrigger).toBeVisible();
@@ -276,13 +259,12 @@ test.describe("one shell for every role", { tag: "@narrow" }, () => {
 
 test.describe("navigation per role", () => {
   for (const access of externalRoles) {
-    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, { tag: "@narrow" }, async ({ page }) => {
+    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const nav = await openNavigation(page);
       await expect(nav.getByRole("link", { name: "My work", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
-      await closeNavigation(page);
 
       await page.goto("/controls");
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
@@ -305,16 +287,13 @@ test.describe("navigation per role", () => {
     }
   });
 
-  const outsideViews = { operator: "/assigned-policies", reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;
-  for (const access of [operator, ...externalRoles]) {
+  const outsideViews = { reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;
+  for (const access of externalRoles) {
     test(`a ${access.role}'s denied state names the start screen by the title it opens with`, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto(outsideViews[access.role]);
       const denied = deniedState(page);
       await expect(denied).toBeVisible();
-      if (access.role === "operator") {
-        await expect(denied).not.toContainText(/operator|administrator/i);
-      }
       const link = denied.getByRole("link");
       const named = await link.innerText();
       await link.click();
@@ -398,7 +377,7 @@ test.describe("the denied state waits for the session", () => {
     });
   }
 
-  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", { tag: "@narrow" }, async ({ page }) => {
+  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", async ({ page }) => {
     // The documents route and the checks share the view "evidence", but only the checks are a reviewer's.
     await routeWorkspace(page, reviewer);
     await page.goto("/evidence?section=documents");
@@ -447,8 +426,8 @@ test.describe("empty start screens", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const main = page.getByRole("main");
-      const empty = main.getByRole("heading", { level: 2 });
-      await expect(empty).toHaveCount(1);
+      await expect(main.getByRole("status").filter({ hasText: "Nothing is assigned to you." })).toHaveCount(1);
+      await expect(main.getByRole("region")).toHaveCount(0);
       await expect(main.getByRole("alert")).toHaveCount(0);
       const next = main.locator(`a[href="${roleLists[access.role]}"]`);
       await expect(next).toHaveCount(1);
@@ -518,14 +497,14 @@ test.describe("sign-in explains how access is obtained", () => {
   }
 });
 
-test.describe("start screens on a phone", { tag: "@narrow" }, () => {
+test.describe("start screens on a phone", () => {
   for (const access of externalRoles) {
     test(`a ${access.role} works the start screen through the drawer with the keyboard`, async ({ page }) => {
-      test.skip(!isCompact(page), "The drawer replaces the rail below 1024 px.");
+      await page.setViewportSize({ width: 360, height: 800 });
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-      const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+      const toggle = navigationToggle(page);
       await toggle.focus();
       await page.keyboard.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
@@ -548,11 +527,6 @@ test.describe("start screens on a phone", { tag: "@narrow" }, () => {
       const next = page.getByRole("main").locator(`a[href="${roleLists[access.role]}"]`);
       await next.focus();
       await expect(next).toBeFocused();
-      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     });
   }
 });

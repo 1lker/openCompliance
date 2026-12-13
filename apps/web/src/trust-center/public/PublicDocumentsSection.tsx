@@ -17,8 +17,8 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No published documents"
-          description="No security documents have been published to this Trust Center yet."
+          title="Nothing published yet"
+          description="Security documents shared by this organization will appear here."
         />
       ) : (
         <DividerRows as="ul" aria-label="Published documents">
@@ -39,7 +39,7 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
                 />
               )}
               action={(
-                <Link href={doc.downloadPath} download={doc.fileName} hasUnderline aria-label={`Download ${doc.title}`}>
+                <Link href={doc.downloadPath} download={doc.fileName} aria-label={`Download ${doc.title}`}>
                   Download
                 </Link>
               )}

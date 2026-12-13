@@ -41,7 +41,7 @@ export default function SubprocessorsSection({
       key: "name",
       header: "Vendor",
       width: proportional(2),
-      renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
+      renderCell: (row) => <WrittenText><bdi>{row.name}</bdi></WrittenText>,
     },
     {
       key: "processingRole",
@@ -64,7 +64,7 @@ export default function SubprocessorsSection({
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
-          lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
+          lead={<WrittenText><bdi>{row.name}</bdi></WrittenText>}
           supporting={<Text type="supporting" color="secondary">{processingRoleLabels[row.processingRole]}</Text>}
           body={<LifecycleText kind="vendor" state={row.status} />}
         />
@@ -75,9 +75,10 @@ export default function SubprocessorsSection({
   return (
     <Region
       title="Subprocessor list"
+      meta={!enabled ? "Hidden" : undefined}
       description={(
         <>
-          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
+          In-use subprocessors from <Link href={workspaceHref("vendors")}>Vendors</Link>.
         </>
       )}
       actions={!enabled ? (
@@ -96,7 +97,7 @@ export default function SubprocessorsSection({
           items={[
             {
               label: "Turn off",
-              variant: "destructive" as const,
+              ...(rows.length > 0 ? { variant: "destructive" as const } : {}),
               isDisabled: busy,
               onClick: onRequestTurnOff,
             },
@@ -108,10 +109,15 @@ export default function SubprocessorsSection({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No active subprocessors"
+          title="No in-use subprocessors"
           description={enabled
-            ? "Mark an in-use vendor as a subprocessor in Vendors to list it on the public Trust Center."
-            : "No in-use vendors are marked as subprocessors in Vendors yet."}
+            ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
+            : "Mark an in-use vendor as a subprocessor to list it here."}
+          actions={(
+            <Link href={workspaceHref("vendors")}>
+              Open Vendors
+            </Link>
+          )}
         />
       ) : (
         <RegisterTable

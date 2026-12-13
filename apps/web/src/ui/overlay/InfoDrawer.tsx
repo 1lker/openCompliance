@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -13,6 +13,7 @@ import {
   hasOpenMenuOrListbox,
   isDialogElementOpen,
   OverlayPresenceReset,
+  placeToastViewport,
   raiseToastViewport,
   useDrawerClosingState,
   useDrawerPresenceSync,
@@ -22,7 +23,7 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
-import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
+import { WIDE_DRAWER_WIDTH } from "./widths";
 
 /**
  * Non-modal read-only side peek (LAYOUT-SPEC §2, §3 and Q5, DESIGN 1.1):
@@ -35,7 +36,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   /** The framework or connector the panel is about: its mark is drawn before the title. */
   mark?: MarkRef;
   subtitle?: string;
-  /** Panel width: info panels default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  /** Panel width: info panels default to `wide` (half the window, from 40rem up to the theme's wide-panel cap); below 640 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
@@ -162,6 +163,14 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
     isClosing,
   );
 
+  const hasFooter = Boolean(retained.footer);
+  useLayoutEffect(() => {
+    placeToastViewport();
+    if (!effectiveOpen) return;
+    const frame = window.requestAnimationFrame(raiseToastViewport);
+    return () => window.cancelAnimationFrame(frame);
+  }, [effectiveOpen, hasFooter]);
+
   const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{retained.title}</Mark> : retained.title;
 
   const drawerNode = (
@@ -170,7 +179,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+      width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}

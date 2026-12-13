@@ -36,7 +36,7 @@ import { seedIso27001SoaFromAdopted } from "./transport";
 const SECTION_TITLES: Record<Iso27001Section, string> = {
   overview: "Overview",
   soa: "Statement of Applicability",
-  risks: "Risks",
+  risks: "Risk assessment",
   clauses: "Clauses 4–10",
   traceability: "Traceability",
   gaps: "Gaps",
@@ -74,7 +74,6 @@ export default function Iso27001IsmsWorkspace({
   const [newDraftRequested, setNewDraftRequested] = useState(false);
   const [approveSoaRequested, setApproveSoaRequested] = useState(false);
   const [freezeSnapshotRequested, setFreezeSnapshotRequested] = useState(false);
-  const [addObjectiveRequested, setAddObjectiveRequested] = useState(false);
   const seedControllerRef = useRef<AbortController | null>(null);
   const seedRequestIdRef = useRef<string | null>(null);
   const sectionRef = useRef(route.section);
@@ -119,6 +118,8 @@ export default function Iso27001IsmsWorkspace({
         snapshot: section === "risks" ? merged.snapshot : null,
         risk: section === "traceability" ? merged.risk : null,
         gapKind: section === "gaps" ? merged.gapKind : null,
+        q: section === "gaps" || section === "traceability" ? merged.q : null,
+        state: section === "traceability" ? merged.state : null,
         engagementId: merged.engagementId,
       };
       const navOptions: NavigateSearchOptions = typeof options === "boolean"
@@ -133,7 +134,6 @@ export default function Iso27001IsmsWorkspace({
     setNewDraftRequested(false);
     setApproveSoaRequested(false);
     setFreezeSnapshotRequested(false);
-    setAddObjectiveRequested(false);
   }, []);
 
   const readinessQuery = useQuery(iso27001ReadinessQuery(access, route.engagementId));
@@ -221,6 +221,34 @@ export default function Iso27001IsmsWorkspace({
             />
           );
         }
+        if (data.soaSummary.activeDraft) {
+          const draft = data.soaSummary.activeDraft;
+          return (
+            <Button
+              label="Continue SoA draft"
+              variant="primary"
+              onClick={() => navigate({ section: "soa", version: draft.id, entry: null })}
+            />
+          );
+        }
+        if (!data.soaSummary.latestApproved && canManageSoa) {
+          return (
+            <Button
+              label="Start Statement of Applicability"
+              variant="primary"
+              onClick={() => navigate({ section: "soa" })}
+            />
+          );
+        }
+        if (data.gaps.length > 0) {
+          return (
+            <Button
+              label="Review open gaps"
+              variant="primary"
+              onClick={() => navigate({ section: "gaps" })}
+            />
+          );
+        }
         return undefined;
       case "soa":
         if (data.soaSummary.activeDraft && canApproveSoa) {
@@ -262,21 +290,14 @@ export default function Iso27001IsmsWorkspace({
           />
         ) : undefined;
       case "clauses":
-        return canManageObjectives ? (
-          <Button
-            label="Add objective"
-            variant="primary"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              setAddObjectiveRequested(true);
-            }}
-          />
-        ) : undefined;
       case "traceability":
       case "gaps":
         return undefined;
     }
-  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, canManageObjectives, seedingSoa, handleSeedSoaFromOverview]);
+  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoaFromOverview, navigate]);
+
+  const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
+  const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));
 
   const tabs = embeddedInFramework ? undefined : (
     <TabList
@@ -287,11 +308,11 @@ export default function Iso27001IsmsWorkspace({
       aria-label="ISO 27001 ISMS sections"
     >
       <Tab value="overview" label="Overview" />
-      <Tab value="soa" label="SoA" />
-      <Tab value="risks" label="Risks" />
+      <Tab value="soa" label="Statement of Applicability" />
+      <Tab value="risks" label="Risk assessment" />
       <Tab value="clauses" label="Clauses 4–10" />
       <Tab value="traceability" label="Traceability" />
-      <Tab value="gaps" label={data ? `Gaps (${data.gaps.length})` : "Gaps"} />
+      <Tab value="gaps" label={showStandaloneGapsCount && data ? `Gaps (${data.gaps.length})` : "Gaps"} />
     </TabList>
   );
 
@@ -342,8 +363,6 @@ export default function Iso27001IsmsWorkspace({
           access={access}
           clauses={data.clauses}
           canManageObjectives={canManageObjectives}
-          addObjectiveRequested={addObjectiveRequested}
-          onClearExternalRequests={clearExternalRequests}
           onNavigate={navigate}
           onAccessChange={onAccessChange}
         />
@@ -354,7 +373,14 @@ export default function Iso27001IsmsWorkspace({
       )}
 
       {route.section === "gaps" && (
-        <GapsSection gaps={data.gaps} route={route} onNavigate={navigate} />
+        <GapsSection
+          access={access}
+          gaps={data.gaps}
+          hasSoa={hasSoa}
+          route={route}
+          onNavigate={navigate}
+          onAccessChange={onAccessChange}
+        />
       )}
     </>
   ) : null;

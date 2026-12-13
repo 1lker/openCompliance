@@ -2,7 +2,6 @@
 // External security review finding/report/retest tracking is separate from this surface.
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Check, WorkspaceAccess } from "../api";
@@ -30,6 +29,7 @@ export default function AuditorReview({
   confirmed404,
   controller,
   resetDraftsRef,
+  omitCurrentException = false,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -41,6 +41,8 @@ export default function AuditorReview({
   /** Pre-created review controller from `CheckDetail` so the pane renders in one step. */
   controller?: AuditorReviewController;
   resetDraftsRef?: MutableRefObject<(() => void) | undefined>;
+  /** When `CheckDetail` promotes `ExceptionGovernance` above the review block, omit the duplicate here. */
+  omitCurrentException?: boolean;
   /** Receives the evidence now on screen and its revision. */
   onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
@@ -104,6 +106,13 @@ export default function AuditorReview({
   const reviewedObservations = state.kind === "ready" ? state.review.evidence.observations : [];
   const isReviewer = access.role === "reviewer";
   const hasCurrentRevisionDisposition = state.kind === "ready" && state.review.disposition !== "pending_review";
+  const headerDisposition = state.kind === "ready"
+    ? (state.review.disposition !== "pending_review"
+      ? state.review.disposition
+      : (state.review.engagementReviews?.find((entry) => entry.matchesCurrentRevision && entry.disposition)?.disposition?.disposition
+        ?? state.review.engagementReviews?.find((entry) => entry.disposition)?.disposition?.disposition
+        ?? state.review.disposition))
+    : undefined;
   // Someone who cannot request a follow-up and has none to read has no section for them.
   const showFollowUps = state.kind === "ready" && (isReviewer || state.review.followUps.length > 0);
   const showException = state.kind === "ready" && state.review.evidence.status === "failed" && access.workspaceId !== "demo";
@@ -126,8 +135,8 @@ export default function AuditorReview({
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
           <Heading level={3} id="independent-review-heading">Independent review</Heading>
-          {state.kind === "ready" && (
-            <DispositionText disposition={state.review.disposition} />
+          {headerDisposition && (
+            <DispositionText disposition={headerDisposition} />
           )}
         </InlineRow>
         {!narrow && dispositionAction}
@@ -269,21 +278,17 @@ export default function AuditorReview({
               onRetrySnapshot={retrySnapshot}
             />
 
-            {(showException || showFollowUps) && <Divider />}
-
-            {showException && (
-              <>
-                <ExceptionGovernance
-                  key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
-                  access={access}
-                  checkId={checkId}
-                  digest={state.review.evidenceRevisionDigest}
-                  revalidateSession={revalidateSession}
-                  onCheckUnavailable={onAccessChange}
-                  reloadEvidence={() => reloadReview(false)}
-                />
-                {showFollowUps && <Divider />}
-              </>
+            {showException && !omitCurrentException && (
+              <ExceptionGovernance
+                key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
+                access={access}
+                checkId={checkId}
+                checkTitle={state.review.evidence.title}
+                digest={state.review.evidenceRevisionDigest}
+                revalidateSession={revalidateSession}
+                onCheckUnavailable={onAccessChange}
+                reloadEvidence={() => reloadReview(false)}
+              />
             )}
 
             {showFollowUps && (

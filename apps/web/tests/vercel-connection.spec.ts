@@ -10,6 +10,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -361,7 +362,7 @@ test("schedule enable, edit and disable send the operator payload and update the
   ]);
 });
 
-test("header menu links to Setup check and Connectors, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
+test("header menu links to Setup check, and Disconnect and Reconnect call inventory endpoints", async ({ page }) => {
   await mockSession(page, operator);
   let current = connection();
   let disconnects = 0;
@@ -399,8 +400,7 @@ test("header menu links to Setup check and Connectors, and Disconnect and Reconn
   await page.goto("/vercel");
   const menu = page.getByRole("button", { name: "Vercel connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Vercel?" });
@@ -586,12 +586,13 @@ for (const member of nonAdminMembers) {
 
 test("Connectors table lists Vercel, links to /vercel and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["vercel"]));
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem()] },
   }));
   await page.goto("/connectors");
   const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Vercel" });
   await expect(row.getByRole("link", { name: "Vercel", exact: true })).toHaveAttribute("href", "/vercel");
-  if ((page.viewportSize()?.width ?? 1440) >= 640) await expect(row).toContainText("vercel_token");
+  await expect(await connectorPeekSecret(page, "Vercel")).toContainText("vercel_token");
   await expectNoHorizontalOverflow(page);
 });

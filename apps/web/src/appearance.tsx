@@ -9,11 +9,13 @@ import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
+const publicThemeStorageKey = "open-compliance.public-theme";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 const accents = {
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
@@ -29,8 +31,10 @@ type Mode = keyof typeof modeLabels;
 type Accent = keyof typeof accents;
 
 export type Appearance = { mode: Mode; accent: Accent };
+export type ThemeMode = Mode;
 
 const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
+const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
   return typeof value === "string" && Object.hasOwn(modeLabels, value);
@@ -49,6 +53,15 @@ function syncDocumentMode(mode: Mode) {
   }
 }
 
+function readPublicMode(): Mode {
+  try {
+    const saved = window.localStorage.getItem(publicThemeStorageKey);
+    return isMode(saved) ? saved : defaultPublicMode;
+  } catch {
+    return defaultPublicMode;
+  }
+}
+
 function readAppearance(): Appearance {
   try {
     const saved = JSON.parse(
@@ -60,10 +73,10 @@ function readAppearance(): Appearance {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
       accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
     };
-    syncDocumentMode(appearance.mode);
+    if (!publicRouteActive) syncDocumentMode(appearance.mode);
     return appearance;
   } catch {
-    syncDocumentMode(defaultAppearance.mode);
+    if (!publicRouteActive) syncDocumentMode(defaultAppearance.mode);
     return defaultAppearance;
   }
 }
@@ -81,16 +94,53 @@ const progressBarComponents = {
   },
 } as const;
 
-/** The two status badges are tinted with the theme's muted pairs, so neither glares in dark mode. */
+/**
+ * Status badges are soft tinted fills with strong text of the same hue, semibold supporting type, and the theme's
+ * smallest corner (`--radius-inner`). Light mode takes Neutral's 90 lightness step across all five semantic tones
+ * (`--color-warning-muted` is already yellow dark 90 and `--color-background-gray` is neutral light 90); dark mode
+ * takes each hue's 25 stop so every badge lifts off the dark surface and selected/current rows (20 stop) while keeping
+ * text and icon contrast well above WCAG AA (4.5:1) in every Appearance accent.
+ */
+const badgeLightFillStep = "90";
+const badgeDarkFillStep = "25";
 const badgeComponents = {
   badge: {
+    base: {
+      borderRadius: "var(--radius-inner)",
+      fontWeight: "var(--font-weight-semibold)",
+    },
+    "variant:success": {
+      backgroundColor: `light-dark(${neutralPalettes.green.light[badgeLightFillStep]}, ${neutralPalettes.green.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-success-muted)",
+    },
+    "variant:info": {
+      backgroundColor: `light-dark(${neutralPalettes.blue.light[badgeLightFillStep]}, ${neutralPalettes.blue.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-info-muted)",
+    },
     "variant:warning": {
-      backgroundColor: "var(--color-warning-muted)",
+      backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-warning-muted)",
     },
     "variant:error": {
-      backgroundColor: "var(--color-error-muted)",
+      backgroundColor: `light-dark(${neutralPalettes.red.light[badgeLightFillStep]}, ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
       color: "var(--color-on-error-muted)",
+    },
+    "variant:neutral": {
+      backgroundColor: `light-dark(var(--color-background-gray), ${neutralPalettes.neutral.dark[badgeDarkFillStep]})`,
+      color: "var(--color-text-gray)",
+    },
+  },
+} as const;
+
+/**
+ * The in-progress dot uses the info badge's strong ink (`--color-on-info-muted`) so it matches the badge label in
+ * both light and dark modes and never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
+ */
+const statusDotComponents = {
+  "status-dot": {
+    "variant:accent": {
+      backgroundColor: "var(--color-on-info-muted)",
+      color: "inherit",
     },
   },
 } as const;
@@ -104,7 +154,61 @@ const skeletonComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents, ...skeletonComponents };
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
+
+/**
+ * Values measured on claude.ai (12 Dec 2026, oc-claude-ui `references/tokens.md`) that Astryx has no token for. They are
+ * defined once, here, for every accent theme, and nothing else in the app carries these numbers. The Astryx controls,
+ * menus and dialogs read the radii and paddings through `controlRadiusTokens` and `overlayComponents` below, and the wide
+ * side panels read the cap through `overlay/widths.ts`.
+ */
+const measuredLocalTokens = {
+  /** Control radius (D2): claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
+  "--oc-radius-control": "8px",
+  /** Menu and popover radius (D3): claude.ai's row menu, sort menu and filter menu measure 14 px. */
+  "--oc-radius-menu": "14px",
+  /** Dialog radius (D3): claude.ai's create dialog measures 16 px. */
+  "--oc-radius-dialog": "16px",
+  /**
+   * Meta text step (D4): claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
+   * supporting text is 12 px on 20, so a meta line takes these two tokens and not `Text type="supporting"`. Both are rem,
+   * as Astryx's own type steps are, so they follow the reader's text size.
+   */
+  "--oc-text-meta-size": "0.8125rem",
+  "--oc-text-meta-leading": "1.0625rem",
+  /** Wide side panel cap: product owner decision D8, 12 Dec. The wide peek and the wide form drawer never grow past 760 px. */
+  "--oc-panel-wide-max": "47.5rem",
+  /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
+  "--oc-dialog-width": "32.5rem",
+} as const;
+
+/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the D2 token. */
+const controlRadiusTokens = {
+  "--radius-element": "var(--oc-radius-control)",
+} satisfies Record<string, string>;
+
+/**
+ * Menus, popovers and dialogs take the D3 radii. A menu's padding is claude.ai's 6 px and its items are 28 px high
+ * (4 px above and below a 20 px line); the item corner follows from the menu radius minus its padding, which is the 8 px
+ * claude.ai draws. A dialog's padding is claude.ai's 24 px.
+ */
+const overlayComponents = {
+  "dropdown-menu": {
+    base: { borderRadius: "var(--oc-radius-menu)", padding: "var(--spacing-1-5)" },
+  },
+  "context-menu": {
+    base: { borderRadius: "var(--oc-radius-menu)", padding: "var(--spacing-1-5)" },
+  },
+  "dropdown-menu-item": {
+    "size:md": { paddingBlock: "var(--spacing-1)" },
+  },
+  popover: {
+    base: { borderRadius: "var(--oc-radius-menu)" },
+  },
+  dialog: {
+    base: { borderRadius: "var(--oc-radius-dialog)", padding: "var(--spacing-6)" },
+  },
+} as const;
 
 /** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
 const appRadius = { base: 4, multiplier: 1.5 } as const;
@@ -115,36 +219,51 @@ const appMotion = { tempo: 1, character: "crisp" } as const;
 /**
  * A checkbox-selected table row and a just-saved row highlight (`--oc-row-saved-bg`, animated by
  * `oc-row-saved-highlight` in `src/ui/motion.css`) take the accent's muted fill in light mode
- * (`var(--color-accent-muted)`). A peek-open current row (`--oc-row-current-bg`, drawn by `RegisterTable` for rows
- * carrying `aria-current="true"`) uses the calmer 95 stop of the accent's light palette so tall rows and `Person`
- * avatars stay readable and visually distinct from checkbox selection while keeping secondary text well above 4.5:1
- * across all eight accents. In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary text
- * below 4.5:1, so selected, saved, and current rows all take the 20 stop of the same hue there. Tables that select
- * rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it.
+ * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
+ * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
+ * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
+ * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
-  const currentFill = `light-dark(${palette.light["95"]}, ${palette.dark["20"]})`;
   return {
     "table-row": {
       base: {
-        "--oc-row-current-bg": currentFill,
         "--oc-row-saved-bg": selectedFill,
       },
-      "selected:selected": { backgroundColor: selectedFill },
+      "selected:selected": {
+        backgroundColor: selectedFill,
+        "--color-icon-warning": `light-dark(${warningMark.selectedRow}, ${warningMark.dark})`,
+      },
     },
   } as const;
 }
 
 /**
  * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
- * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner, a
- * destructive button and the two status badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
+ * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
+ * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
+ * keeps Neutral's pair.
  */
 const darkSurfaceStep = "15";
 const statusFills = {
   "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
   "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+} satisfies Record<string, [string, string]>;
+
+/**
+ * Neutral's light warning icon (yellow 45) reads olive brown beside the gold warning badge, so the Attention mark takes
+ * yellow 55, which reads gold and keeps 3:1 on the surface, the body and the current row. On a checkbox-selected row
+ * (the accent's muted fill) yellow 55 falls under 3:1 in every accent, so there it takes yellow 50, which keeps 3:1 on
+ * all of them (`selectedRowComponents`). Dark mode keeps Neutral's stop.
+ */
+const warningMark = {
+  light: neutralPalettes.yellow.light["55"],
+  selectedRow: neutralPalettes.yellow.light["50"],
+  dark: neutralPalettes.yellow.light["80"],
+} as const;
+const statusMarks = {
+  "--color-icon-warning": [warningMark.light, warningMark.dark],
 } satisfies Record<string, [string, string]>;
 
 function accentColors(value: Accent): [string, string] {
@@ -162,9 +281,12 @@ const monochromeTheme = defineTheme({
   motion: appMotion,
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
+    ...controlRadiusTokens,
     ...statusFills,
+    ...statusMarks,
   },
-  components: { ...appComponents, ...selectedRowComponents(accents.monochrome.palette) },
+  localTokens: measuredLocalTokens,
+  components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(accents.monochrome.palette) },
 });
 
 function accentTheme(value: Exclude<Accent, "monochrome">) {
@@ -182,9 +304,12 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
+      ...controlRadiusTokens,
       ...statusFills,
+      ...statusMarks,
     },
-    components: { ...appComponents, ...selectedRowComponents(palette) },
+    localTokens: measuredLocalTokens,
+    components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(palette) },
   });
 }
 
@@ -196,14 +321,62 @@ const themes = new Map(
 );
 
 let appearanceSnapshot: Appearance | null = null;
+let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);
+let publicModeSnapshot: Mode | null = null;
 const appearanceListeners = new Set<() => void>();
 let storageSubscribed = false;
+
+function notifyAppearanceListeners() {
+  for (const listener of appearanceListeners) listener();
+}
+
+function getPublicModeSnapshot(): Mode {
+  if (publicModeSnapshot === null) {
+    publicModeSnapshot = readPublicMode();
+    if (publicRouteActive) syncDocumentMode(publicModeSnapshot);
+  }
+  return publicModeSnapshot;
+}
+
+function persistPublicMode(next: Mode) {
+  if (publicRouteActive) syncDocumentMode(next);
+  try {
+    window.localStorage.setItem(publicThemeStorageKey, next);
+  } catch {
+    // Browser storage can be unavailable. The current session still remembers its choice.
+  }
+}
+
+export function setPublicRouteActive(active: boolean) {
+  if (publicRouteActive === active) {
+    syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+    return;
+  }
+  publicRouteActive = active;
+  syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+  notifyAppearanceListeners();
+}
+
+function setSharedPublicMode(next: Mode) {
+  const current = getPublicModeSnapshot();
+  if (current === next) return;
+  publicModeSnapshot = next;
+  persistPublicMode(next);
+  notifyAppearanceListeners();
+}
 
 function getAppearanceSnapshot(): Appearance {
   if (appearanceSnapshot === null) {
     appearanceSnapshot = readAppearance();
   }
   return appearanceSnapshot;
+}
+
+function getEffectiveAppearanceSnapshot(): Appearance {
+  if (publicRouteActive) {
+    return { mode: getPublicModeSnapshot(), accent: "monochrome" };
+  }
+  return getAppearanceSnapshot();
 }
 
 function persistAppearance(next: Appearance) {
@@ -221,7 +394,7 @@ function setSharedAppearance(update: Appearance | ((current: Appearance) => Appe
   if (current.mode === next.mode && current.accent === next.accent) return;
   appearanceSnapshot = next;
   persistAppearance(next);
-  for (const listener of appearanceListeners) listener();
+  notifyAppearanceListeners();
 }
 
 function subscribeAppearance(listener: () => void) {
@@ -229,12 +402,20 @@ function subscribeAppearance(listener: () => void) {
   if (!storageSubscribed && typeof window !== "undefined") {
     storageSubscribed = true;
     window.addEventListener("storage", (event: StorageEvent) => {
+      if (event.key === null || event.key === publicThemeStorageKey) {
+        const nextPublic = readPublicMode();
+        if (publicModeSnapshot !== nextPublic) {
+          publicModeSnapshot = nextPublic;
+          if (publicRouteActive) syncDocumentMode(nextPublic);
+          notifyAppearanceListeners();
+        }
+      }
       if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
       const next = readAppearance();
       const current = getAppearanceSnapshot();
       if (current.mode === next.mode && current.accent === next.accent) return;
       appearanceSnapshot = next;
-      for (const subscriber of appearanceListeners) subscriber();
+      notifyAppearanceListeners();
     });
   }
   return () => {
@@ -242,10 +423,28 @@ function subscribeAppearance(listener: () => void) {
   };
 }
 
+let cachedEffectiveAppearance: Appearance | null = null;
+function getCachedEffectiveAppearanceSnapshot(): Appearance {
+  const next = getEffectiveAppearanceSnapshot();
+  if (
+    cachedEffectiveAppearance !== null
+    && cachedEffectiveAppearance.mode === next.mode
+    && cachedEffectiveAppearance.accent === next.accent
+  ) {
+    return cachedEffectiveAppearance;
+  }
+  cachedEffectiveAppearance = next;
+  return next;
+}
+
 export function useAppearance() {
-  const appearance = useSyncExternalStore(subscribeAppearance, getAppearanceSnapshot);
+  const appearance = useSyncExternalStore(subscribeAppearance, getCachedEffectiveAppearanceSnapshot);
 
   useEffect(() => {
+    if (publicRouteActive) {
+      syncDocumentMode(appearance.mode);
+      return;
+    }
     persistAppearance(appearance);
   }, [appearance]);
 
@@ -253,6 +452,14 @@ export function useAppearance() {
     appearance,
     setAppearance: setSharedAppearance,
     theme: themes.get(appearance.accent) ?? monochromeTheme,
+  };
+}
+
+export function usePublicTheme() {
+  const mode = useSyncExternalStore(subscribeAppearance, getPublicModeSnapshot);
+  return {
+    mode,
+    setMode: setSharedPublicMode,
   };
 }
 
@@ -422,6 +629,44 @@ export function AppearanceMenu({
       onFocus={handleMenuFocus}
     >
       <AppearanceMenuItems appearance={appearance} onChange={onChange} />
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Calm theme-only menu (Light, Dark, System) for standalone public routes such as the Trust Center,
+ * omitting Open Compliance's internal workspace accent swatches.
+ */
+export function PublicThemeMenu({
+  mode,
+  onChange,
+  alignment = "end",
+}: {
+  mode: Mode;
+  onChange: (mode: Mode) => void;
+  alignment?: "start" | "center" | "end";
+}) {
+  return (
+    <DropdownMenu
+      button={{
+        label: "Theme",
+        variant: "ghost",
+      }}
+      alignment={alignment}
+    >
+      <DropdownMenuGroup title="Theme">
+        <DropdownMenuRadioGroup
+          label="Theme"
+          value={mode}
+          onChange={(next) => {
+            if (isMode(next)) onChange(next);
+          }}
+        >
+          {Object.entries(modeLabels).map(([value, label]) => (
+            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
     </DropdownMenu>
   );
 }

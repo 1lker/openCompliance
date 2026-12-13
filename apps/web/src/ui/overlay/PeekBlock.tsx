@@ -1,10 +1,10 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
 
 export type PeekBlockProps = {
-  /** Block heading rendered as `Heading level={3} accessibilityLevel={2}` (DESIGN 4.2, LAYOUT-SPEC §3). */
+  /** Block heading: an `h3` read as level 2 (DESIGN 4.2, LAYOUT-SPEC §3), drawn as the `label` step like a Region title. */
   title?: string;
   /** Optional actions placed at the end of the block heading row. */
   actions?: ReactNode;
@@ -13,20 +13,23 @@ export type PeekBlockProps = {
 
 /**
  * One block inside a peek (`InfoDrawer` or `PeekPanel`, LAYOUT-SPEC §1, §2 and §3, [T:incident-console:427, 481]):
- * `VStack gap={2}` binding the `Heading level={3} accessibilityLevel={2}` and its content.
+ * `VStack gap={2}` binding the block heading and its content. The heading is claude.ai's section heading, 14 / 20 at
+ * medium weight (the `label` step, as `Region` titles, decision D6): the peek is a narrow panel, so a block title
+ * stays quieter than the panel title above it.
  */
 export function PeekBlock({ title, actions, children }: PeekBlockProps) {
   const headingId = useId();
+  const heading = <Text as="h3" aria-level={2} type="label" display="block" id={headingId}>{title}</Text>;
   return (
     <VStack as={title ? "section" : "div"} gap={2} aria-labelledby={title ? headingId : undefined}>
       {title && (
         actions ? (
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-            <Heading level={3} accessibilityLevel={2} id={headingId}>{title}</Heading>
+            {heading}
             {actions}
           </HStack>
         ) : (
-          <Heading level={3} accessibilityLevel={2} id={headingId}>{title}</Heading>
+          heading
         )
       )}
       {children}

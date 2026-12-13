@@ -1,7 +1,17 @@
-import type { WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { ApiError, readApiError } from "../shared/apiError";
-import { isNonEmptyString, isOneOf, isRecord, isStringArray } from "../shared/decoders";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isOneOf,
+  isPositiveSafeInteger,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type Vendor = components["schemas"]["Vendor"];
@@ -92,12 +102,523 @@ export const changeLabels: Record<VendorChange, string> = {
   approved: "Approved",
   in_use: "Marked in use",
   reviewed: "Review recorded",
-  ended: "Offboarded",
+  ended: "Ended",
+  reopened: "Reopened",
 };
 
-async function readJson<T>(response: Response): Promise<T> {
-  if (response.ok) return await response.json() as T;
+async function readJson(response: Response): Promise<unknown> {
+  if (response.ok) return await response.json();
   throw await readApiError(response);
+}
+
+const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
+const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
+const VALID_PROCESSING_ROLES: readonly ProcessingRole[] = ["none", "processor", "subprocessor"];
+const VALID_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
+const VALID_CHANGES: readonly VendorChange[] = ["created", "edited", "tiered", "approved", "in_use", "reviewed", "ended", "reopened"];
+const VALID_DISPOSITIONS: readonly DataDisposition[] = ["returned", "deleted"];
+const VALID_REVIEW_STATES: readonly components["schemas"]["ReviewState"][] = ["not_scheduled", "upcoming", "due_soon", "overdue"];
+const VALID_CERTIFICATE_STATES: readonly components["schemas"]["CertificateState"][] = ["no_certificate", "valid", "expiring", "expired"];
+const VALID_REVIEW_INTERVALS: readonly components["schemas"]["ReviewInterval"][] = ["monthly", "quarterly", "half_yearly", "yearly"];
+const VALID_DECISIONS: readonly ReviewDecision[] = ["continue", "continue_with_conditions", "end_relationship"];
+const VALID_REMEDIATION_STATUSES: readonly components["schemas"]["FindingRemediationStatus"][] = ["open", "fixed", "verified"];
+const VALID_SEVERITIES: readonly components["schemas"]["Severity"][] = ["critical", "high", "medium", "low"];
+const VALID_VENDOR_CATEGORIES: readonly VendorCategory[] = [
+  "ai-providers",
+  "analytics-and-product",
+  "cloud-infrastructure",
+  "communication-and-email-delivery",
+  "crm-support-and-marketing",
+  "data-and-databases",
+  "developer-and-code",
+  "e-signature-and-documents",
+  "identity-and-access",
+  "monitoring-and-incident",
+  "payments-and-finance",
+  "people-hr-and-recruiting",
+  "productivity-and-collaboration",
+  "security-and-endpoint",
+];
+const VALID_CERTIFICATION_ACCESS: readonly components["schemas"]["CertificationAccess"][] = [
+  "public",
+  "trust-portal",
+  "on-request",
+  "gated",
+];
+const VALID_EXAMINED_KINDS: readonly ExaminedKind[] = ["report", "questionnaire", "certificate"];
+const VALID_ANSWER_TYPES: readonly AnswerType[] = [
+  "short_text",
+  "yes_no",
+  "yes_no_na",
+  "single_choice",
+  "multi_choice",
+  "date",
+  "document_or_url",
+];
+const VALID_CONDITION_OPERATORS: readonly ConditionOperator[] = ["eq", "in"];
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+function decodeAccess(value: unknown): WorkspaceAccess {
+  try {
+    return decodeWorkspaceAccess(value);
+  } catch {
+    throw new ApiError(500);
+  }
+}
+
+function decodeTierAnswers(value: unknown): Record<string, string> | null {
+  if (value === null) return null;
+  if (!isRecord(value)) throw new ApiError(500);
+  const answers: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item !== "string") throw new ApiError(500);
+    answers[key] = item;
+  }
+  return answers;
+}
+
+function decodeVendor(value: unknown): Vendor {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.name !== "string"
+    || typeof value.service !== "string"
+    || typeof value.country !== "string"
+    || typeof value.ownerMemberId !== "string"
+    || typeof value.createdByMemberId !== "string"
+    || typeof value.revisedByMemberId !== "string"
+    || !isOneOf(VALID_STATUSES, value.status)
+    || !isOneOf(VALID_DATA_SHARED, value.dataShared)
+    || !isOneOf(VALID_PROCESSING_ROLES, value.processingRole)
+    || !isOneOf(VALID_REVIEW_STATES, value.reviewState)
+    || !isOneOf(VALID_CERTIFICATE_STATES, value.certificateState)
+    || !isOneOf(VALID_CHANGES, value.change)
+    || (value.tier !== null && !isOneOf(VALID_TIERS, value.tier))
+    || (value.dataDisposition !== null && !isOneOf(VALID_DISPOSITIONS, value.dataDisposition))
+    || !isPositiveSafeInteger(value.revision)
+    || !isTimestamp(value.createdAt)
+    || !isTimestamp(value.revisedAt)
+    || !isNullableString(value.approvalConditions)
+    || !isNullableString(value.approvedByMemberId)
+    || !isNullableString(value.approvedOn)
+    || !isNullableString(value.catalogVendorId)
+    || !isNullableString(value.certificateExpiresOn)
+    || !isNullableString(value.certificateName)
+    || !isNullableString(value.contractReference)
+    || !isNullableString(value.contractSignedOn)
+    || !isNullableString(value.dispositionConfirmation)
+    || (value.reopenReason !== undefined && !isNullableString(value.reopenReason))
+    || !isNullableString(value.dpaExemptionReason)
+    || !isNullableString(value.dpaReference)
+    || !isNullableString(value.dpaSignedOn)
+    || !isNullableString(value.dpaUrl)
+    || !isNullableString(value.endedOn)
+    || !isNullableString(value.lastReviewedOn)
+    || !isNullableString(value.legalEntity)
+    || !isNullableString(value.nextReviewOn)
+    || !isNullableString(value.securityPageUrl)
+    || !isNullableString(value.subprocessorsUrl)
+    || !isNullableString(value.tierAssessedOn)
+    || !isNullableString(value.trustPageUrl)
+    || !isNullableString(value.website)
+    || (value.certificateDocumented !== undefined && typeof value.certificateDocumented !== "boolean")
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    service: value.service,
+    country: value.country,
+    ownerMemberId: value.ownerMemberId,
+    owner: decodePersonRef(value.owner),
+    createdByMemberId: value.createdByMemberId,
+    revisedByMemberId: value.revisedByMemberId,
+    revisedBy: decodePersonRef(value.revisedBy),
+    approvedBy: value.approvedBy === null ? null : decodePersonRef(value.approvedBy),
+    status: value.status,
+    dataShared: value.dataShared,
+    processingRole: value.processingRole,
+    reviewState: value.reviewState,
+    certificateState: value.certificateState,
+    ...(typeof value.certificateDocumented === "boolean" ? { certificateDocumented: value.certificateDocumented } : {}),
+    change: value.change,
+    tier: value.tier,
+    dataDisposition: value.dataDisposition,
+    revision: value.revision,
+    createdAt: value.createdAt,
+    revisedAt: value.revisedAt,
+    tierAnswers: decodeTierAnswers(value.tierAnswers),
+    approvalConditions: value.approvalConditions,
+    approvedByMemberId: value.approvedByMemberId,
+    approvedOn: value.approvedOn,
+    catalogVendorId: value.catalogVendorId,
+    certificateExpiresOn: value.certificateExpiresOn,
+    certificateName: value.certificateName,
+    contractReference: value.contractReference,
+    contractSignedOn: value.contractSignedOn,
+    dispositionConfirmation: value.dispositionConfirmation,
+    ...(typeof value.reopenReason === "string" ? { reopenReason: value.reopenReason } : {}),
+    dpaExemptionReason: value.dpaExemptionReason,
+    dpaReference: value.dpaReference,
+    dpaSignedOn: value.dpaSignedOn,
+    dpaUrl: value.dpaUrl,
+    endedOn: value.endedOn,
+    lastReviewedOn: value.lastReviewedOn,
+    legalEntity: value.legalEntity,
+    nextReviewOn: value.nextReviewOn,
+    securityPageUrl: value.securityPageUrl,
+    subprocessorsUrl: value.subprocessorsUrl,
+    tierAssessedOn: value.tierAssessedOn,
+    trustPageUrl: value.trustPageUrl,
+    website: value.website,
+  };
+}
+
+function decodeTierOption(value: unknown): components["schemas"]["TierOption"] {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || typeof value.label !== "string" || !isOneOf(VALID_TIERS, value.tier)) {
+    throw new ApiError(500);
+  }
+  return { id: value.id, label: value.label, tier: value.tier };
+}
+
+function decodeTierQuestion(value: unknown): components["schemas"]["TierQuestion"] {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.text !== "string"
+    || typeof value.source !== "string"
+    || (value.help !== undefined && typeof value.help !== "string")
+    || !Array.isArray(value.options)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    text: value.text,
+    source: value.source,
+    options: value.options.map(decodeTierOption),
+    ...(value.help !== undefined ? { help: value.help } : {}),
+  };
+}
+
+function decodeTierRule(value: unknown): TierRule {
+  if (
+    !isRecord(value)
+    || !isOneOf(VALID_TIERS, value.id)
+    || !isOneOf(VALID_REVIEW_INTERVALS, value.reviewInterval)
+    || !isExaminedKindArray(value.reviewMustExamineOneOf)
+    || typeof value.source !== "string"
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    reviewInterval: value.reviewInterval,
+    reviewMustExamineOneOf: value.reviewMustExamineOneOf,
+    source: value.source,
+  };
+}
+
+function decodeTiering(value: unknown): Tiering {
+  if (
+    !isRecord(value)
+    || !isPositiveSafeInteger(value.formatVersion)
+    || typeof value.note !== "string"
+    || !isRecord(value.dataShared)
+    || typeof value.dataShared.source !== "string"
+    || !isRecord(value.dataShared.tiers)
+    || !Array.isArray(value.questions)
+    || !Array.isArray(value.tiers)
+  ) {
+    throw new ApiError(500);
+  }
+  const tiersMap: Record<string, VendorTier> = {};
+  for (const [key, tier] of Object.entries(value.dataShared.tiers)) {
+    if (!isOneOf(VALID_TIERS, tier)) throw new ApiError(500);
+    tiersMap[key] = tier;
+  }
+  return {
+    formatVersion: value.formatVersion,
+    note: value.note,
+    dataShared: { source: value.dataShared.source, tiers: tiersMap },
+    questions: value.questions.map(decodeTierQuestion),
+    tiers: value.tiers.map(decodeTierRule),
+  };
+}
+
+function decodeFindingRemediation(value: unknown): components["schemas"]["FindingRemediation"] {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || !isOneOf(VALID_REMEDIATION_STATUSES, value.status)
+    || (value.severity !== null && !isOneOf(VALID_SEVERITIES, value.severity))
+    || !isNullableString(value.dueOn)
+    || typeof value.unowned !== "boolean"
+    || typeof value.overdue !== "boolean"
+    || !isNullableString(value.closureNote)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    status: value.status,
+    severity: value.severity,
+    dueOn: value.dueOn,
+    owner: value.owner === null ? null : decodePersonRef(value.owner),
+    unowned: value.unowned,
+    overdue: value.overdue,
+    closureNote: value.closureNote,
+  };
+}
+
+function decodeVendorFinding(value: unknown): VendorFinding {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.title !== "string"
+    || !isNullableString(value.description)
+    || !isNullableString(value.riskId)
+    || !isNullableString(value.riskTitle)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    title: value.title,
+    description: value.description,
+    riskId: value.riskId,
+    riskTitle: value.riskTitle,
+    remediation: value.remediation === null ? null : decodeFindingRemediation(value.remediation),
+  };
+}
+
+function decodeVendorCertificate(value: unknown): components["schemas"]["VendorCertificate"] {
+  if (!isRecord(value) || typeof value.name !== "string" || typeof value.expiresOn !== "string") {
+    throw new ApiError(500);
+  }
+  return {
+    name: value.name,
+    expiresOn: value.expiresOn,
+    document: value.document === null ? null : decodeExaminedDocument(value.document),
+  };
+}
+
+function decodeVendorReview(value: unknown): VendorReview {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || !isNonEmptyString(value.vendorId)
+    || !isPositiveSafeInteger(value.vendorRevision)
+    || typeof value.reviewedOn !== "string"
+    || !isTimestamp(value.recordedAt)
+    || typeof value.reviewerMemberId !== "string"
+    || !isOneOf(VALID_DECISIONS, value.decision)
+    || !isNullableString(value.decisionNotes)
+    || !isNonNegativeSafeInteger(value.documentsNotShared)
+    || (value.questionnaireAnswerCount !== undefined && !isNonNegativeSafeInteger(value.questionnaireAnswerCount))
+    || !Array.isArray(value.findings)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    vendorId: value.vendorId,
+    vendorRevision: value.vendorRevision,
+    reviewedOn: value.reviewedOn,
+    recordedAt: value.recordedAt,
+    reviewerMemberId: value.reviewerMemberId,
+    reviewer: decodePersonRef(value.reviewer),
+    decision: value.decision,
+    decisionNotes: value.decisionNotes,
+    documentsNotShared: value.documentsNotShared,
+    report: value.report === null ? null : decodeExaminedDocument(value.report),
+    questionnaire: value.questionnaire === null ? null : decodeExaminedDocument(value.questionnaire),
+    ...(typeof value.questionnaireAnswerCount === "number" ? { questionnaireAnswerCount: value.questionnaireAnswerCount } : {}),
+    certificate: value.certificate === null ? null : decodeVendorCertificate(value.certificate),
+    findings: value.findings.map(decodeVendorFinding),
+  };
+}
+
+function decodeCatalogLegalEntity(value: unknown): CatalogLegalEntity {
+  if (
+    !isRecord(value)
+    || typeof value.name !== "string"
+    || !isNullableString(value.country)
+    || !isNullableString(value.role)
+    || !isNullableString(value.sourceUrl)
+    || !isNullableString(value.dateRead)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    name: value.name,
+    country: value.country,
+    role: value.role,
+    sourceUrl: value.sourceUrl,
+    dateRead: value.dateRead,
+  };
+}
+
+function decodeCatalogCertification(value: unknown): CatalogCertification {
+  if (
+    !isRecord(value)
+    || typeof value.type !== "string"
+    || value.basis !== "stated_by_vendor"
+    || (value.access !== null && !isOneOf(VALID_CERTIFICATION_ACCESS, value.access))
+    || !isNullableString(value.scope)
+    || !isNullableString(value.periodOrExpiry)
+    || typeof value.sourceUrl !== "string"
+    || typeof value.dateRead !== "string"
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    type: value.type,
+    basis: value.basis,
+    access: value.access,
+    scope: value.scope,
+    periodOrExpiry: value.periodOrExpiry,
+    sourceUrl: value.sourceUrl,
+    dateRead: value.dateRead,
+  };
+}
+
+function decodeCatalogHosting(value: unknown): components["schemas"]["CatalogHosting"] {
+  if (
+    !isRecord(value)
+    || !isNullableString(value.dateRead)
+    || !isNullableBoolean(value.euDataResidencyOffered)
+    || !isNullableString(value.regions)
+    || !isNullableString(value.sourceUrl)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    dateRead: value.dateRead,
+    euDataResidencyOffered: value.euDataResidencyOffered,
+    regions: value.regions,
+    sourceUrl: value.sourceUrl,
+  };
+}
+
+function decodeCatalogVendor(value: unknown): CatalogVendor {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.id)
+    || typeof value.name !== "string"
+    || typeof value.service !== "string"
+    || !isOneOf(VALID_VENDOR_CATEGORIES, value.category)
+    || typeof value.website !== "string"
+    || typeof value.lastChecked !== "string"
+    || !Array.isArray(value.legalEntities)
+    || !Array.isArray(value.certifications)
+    || !isStringArray(value.typicalDataAccess)
+    || !isNullableString(value.parent)
+    || !isNullableString(value.dpaUrl)
+    || !isNullableString(value.privacyPolicyUrl)
+    || !isNullableString(value.securityContact)
+    || !isNullableString(value.securityPageUrl)
+    || !isNullableString(value.statusPageUrl)
+    || !isNullableString(value.subprocessorsUrl)
+    || !isNullableString(value.trustPageUrl)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    service: value.service,
+    category: value.category,
+    website: value.website,
+    lastChecked: value.lastChecked,
+    legalEntities: value.legalEntities.map(decodeCatalogLegalEntity),
+    certifications: value.certifications.map(decodeCatalogCertification),
+    typicalDataAccess: value.typicalDataAccess,
+    hosting: value.hosting === null ? null : decodeCatalogHosting(value.hosting),
+    parent: value.parent,
+    dpaUrl: value.dpaUrl,
+    privacyPolicyUrl: value.privacyPolicyUrl,
+    securityContact: value.securityContact,
+    securityPageUrl: value.securityPageUrl,
+    statusPageUrl: value.statusPageUrl,
+    subprocessorsUrl: value.subprocessorsUrl,
+    trustPageUrl: value.trustPageUrl,
+  };
+}
+
+function decodeVendorPage(value: unknown): VendorPage {
+  if (
+    !isRecord(value)
+    || !Array.isArray(value.vendors)
+    || !isNullableString(value.nextBefore)
+    || !isNonNegativeSafeInteger(value.total)
+    || (value.owners !== undefined && !Array.isArray(value.owners))
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    access: decodeAccess(value.access),
+    tiering: decodeTiering(value.tiering),
+    vendors: value.vendors.map(decodeVendor),
+    total: value.total,
+    nextBefore: value.nextBefore,
+    ...(value.owners !== undefined ? { owners: value.owners.map(decodePersonRef) } : {}),
+  };
+}
+
+function decodeVendorCatalog(value: unknown): VendorCatalog {
+  // An answer without its list of vendors is a failed read, which the picker offers to read again.
+  if (!isRecord(value) || !Array.isArray(value.vendors)) {
+    throw new Error("The vendor catalog has no list of vendors.");
+  }
+  if (!isPositiveSafeInteger(value.formatVersion) || typeof value.note !== "string") {
+    throw new ApiError(500);
+  }
+  return {
+    access: decodeAccess(value.access),
+    formatVersion: value.formatVersion,
+    note: value.note,
+    vendors: value.vendors.map(decodeCatalogVendor),
+  };
+}
+
+function decodeVendorDetail(value: unknown): VendorDetail {
+  if (
+    !isRecord(value)
+    || !Array.isArray(value.reviews)
+    || !Array.isArray(value.revisions)
+    || !isNullableString(value.revisionsNextBefore)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    access: decodeAccess(value.access),
+    tiering: decodeTiering(value.tiering),
+    vendor: decodeVendor(value.vendor),
+    reviews: value.reviews.map(decodeVendorReview),
+    revisions: value.revisions.map(decodeVendor),
+    revisionsNextBefore: value.revisionsNextBefore,
+  };
+}
+
+function decodeVendorRevisionPage(value: unknown): VendorRevisionPage {
+  if (!isRecord(value) || !Array.isArray(value.revisions) || !isNullableString(value.nextBefore)) {
+    throw new ApiError(500);
+  }
+  return {
+    access: decodeAccess(value.access),
+    revisions: value.revisions.map(decodeVendor),
+    nextBefore: value.nextBefore,
+  };
+}
+
+function decodeVendorResponse(value: unknown): components["schemas"]["VendorResponse"] {
+  if (!isRecord(value)) throw new ApiError(500);
+  return {
+    access: decodeAccess(value.access),
+    vendor: decodeVendor(value.vendor),
+  };
 }
 
 export interface VendorQuery {
@@ -119,41 +640,25 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (before) params.set("before", before);
   const suffix = params.size > 0 ? `?${params}` : "";
-  return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
+  return decodeVendorPage(await readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
 
 /** The starter catalog of common vendors that ships with the server: one response, never paged. */
 export async function readVendorCatalog(signal: AbortSignal): Promise<VendorCatalog> {
-  const catalog = await readJson<VendorCatalog>(await fetch("/api/vendors/catalog", { cache: "no-store", signal: withRequestTimeout(signal) }));
-  // An answer without its list of vendors is a failed read, which the picker offers to read again.
-  if (!Array.isArray((catalog as Partial<VendorCatalog> | null)?.vendors)) throw new Error("The vendor catalog has no list of vendors.");
-  return catalog;
+  return decodeVendorCatalog(await readJson(await fetch("/api/vendors/catalog", { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
 
 export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {
-  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
+  return decodeVendorDetail(await readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
 
 /** One page of older revisions; `before` is the vendor's `revisionsNextBefore` or the previous page's `nextBefore`. */
 export async function listRevisions(id: string, before: string, signal: AbortSignal): Promise<VendorRevisionPage> {
   const params = new URLSearchParams({ before });
-  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
+  return decodeVendorRevisionPage(
+    await readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: withRequestTimeout(signal) })),
+  );
 }
-
-const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
-const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
-const VALID_EXAMINED_KINDS: readonly ExaminedKind[] = ["report", "questionnaire", "certificate"];
-const VALID_ANSWER_TYPES: readonly AnswerType[] = [
-  "short_text",
-  "yes_no",
-  "yes_no_na",
-  "single_choice",
-  "multi_choice",
-  "date",
-  "document_or_url",
-];
-const VALID_CONDITION_OPERATORS: readonly ConditionOperator[] = ["eq", "in"];
-const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
 function decodeQuestionDomain(value: unknown): QuestionDomain {
   if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.title) || typeof value.description !== "string") {
@@ -226,6 +731,7 @@ function decodeReviewQuestion(value: unknown): ReviewQuestion {
     || !isTierArray(value.requiredForTiers)
     || typeof value.evidenceExpected !== "string"
     || typeof value.findingTrigger !== "string"
+    || (value.findingTitle !== undefined && typeof value.findingTitle !== "string")
     || !isStringArray(value.starterControls)
     || !Array.isArray(value.sources)
   ) {
@@ -247,6 +753,7 @@ function decodeReviewQuestion(value: unknown): ReviewQuestion {
     conditionalOn: decodeQuestionCondition(value.conditionalOn),
     evidenceExpected: value.evidenceExpected,
     findingTrigger: value.findingTrigger,
+    ...(typeof value.findingTitle === "string" ? { findingTitle: value.findingTitle } : {}),
     starterControls: value.starterControls,
     frameworkRequirements: decodeFrameworkRequirements(value.frameworkRequirements),
     sources: value.sources.map(decodeQuestionSource),
@@ -270,7 +777,7 @@ export function decodeVendorReviewQuestions(value: unknown): VendorReviewQuestio
     throw new ApiError(500);
   }
   return {
-    access: value.access as VendorReviewQuestionsResponse["access"],
+    access: decodeAccess(value.access),
     vendorId: value.vendorId,
     tier: value.tier,
     dataShared: value.dataShared,
@@ -303,7 +810,7 @@ export async function loadVendorReviewQuestions(
 ): Promise<VendorReviewQuestionsResponse> {
   const encoded = encodeReviewQuestionAnswers(gateAnswers);
   const query = encoded ? `?${new URLSearchParams({ answers: encoded })}` : "";
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions${query}`, {
       cache: "no-store",
       signal: withRequestTimeout(signal),
@@ -395,7 +902,7 @@ export function decodeVendorQuestionnaireDraftResponse(value: unknown): VendorQu
     throw new ApiError(500);
   }
   return {
-    access: value.access as VendorQuestionnaireDraftResponse["access"],
+    access: decodeAccess(value.access),
     vendorId: value.vendorId,
     draft,
   };
@@ -406,7 +913,7 @@ export async function loadVendorQuestionnaireDraft(
   vendorId: string,
   signal: AbortSignal,
 ): Promise<VendorQuestionnaireDraftResponse> {
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
       cache: "no-store",
       signal: withRequestTimeout(signal),
@@ -422,7 +929,7 @@ export async function saveVendorQuestionnaireDraft(
   input: SaveVendorQuestionnaireDraftInput,
   signal?: AbortSignal,
 ): Promise<VendorQuestionnaireDraftResponse> {
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
       method: "PUT",
       cache: "no-store",
@@ -445,7 +952,7 @@ export async function clearVendorQuestionnaireDraft(
   vendorId: string,
   signal?: AbortSignal,
 ): Promise<VendorQuestionnaireDraftResponse> {
-  const payload = await readJson<unknown>(
+  const payload = await readJson(
     await fetch(`/api/vendors/${encodeURIComponent(vendorId)}/review-questions/draft`, {
       method: "DELETE",
       cache: "no-store",
@@ -456,9 +963,9 @@ export async function clearVendorQuestionnaireDraft(
 }
 
 /** The write actions on one vendor, each a new revision. */
-export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews";
+export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews" | "owner" | "reopen";
 
-async function post<T>(path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<T> {
+async function post(path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   return readJson(await fetch(path, {
     method: "POST",
     cache: "no-store",
@@ -468,28 +975,30 @@ async function post<T>(path: string, body: Record<string, unknown>, signal: Abor
   }));
 }
 
-export function createVendor(
+export async function createVendor(
   access: WorkspaceAccess,
   requestId: string,
   fields: VendorFields & { catalogVendorId?: string | null },
   signal: AbortSignal,
-) {
-  return post<components["schemas"]["VendorResponse"]>("/api/vendors", {
+): Promise<components["schemas"]["VendorResponse"]> {
+  return decodeVendorResponse(await post("/api/vendors", {
     workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...fields,
-  }, signal);
+  }, signal));
 }
 
-export function changeVendor(
+export async function changeVendor(
   access: WorkspaceAccess,
   vendor: Vendor,
   action: VendorAction,
   requestId: string,
   body: Record<string, unknown>,
   signal: AbortSignal,
-) {
-  return post<{ vendor: Vendor }>(`/api/vendors/${encodeURIComponent(vendor.id)}/${action}`, {
+): Promise<{ vendor: Vendor }> {
+  const payload = await post(`/api/vendors/${encodeURIComponent(vendor.id)}/${action}`, {
     workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: vendor.revision, ...body,
   }, signal);
+  if (!isRecord(payload)) throw new ApiError(500);
+  return { vendor: decodeVendor(payload.vendor) };
 }
 
 /** Refusal reasons the review drawer shows on the field they belong to instead of in the banner. */
@@ -499,7 +1008,8 @@ export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "
 export const reasonMessages: Record<string, string> = {
   dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
   revision_changed: "The vendor changed since you opened it. Reload it and try again.",
-  vendor_ended: "This vendor has been offboarded and can no longer change.",
+  vendor_ended: "This vendor has ended and can no longer change.",
+  vendor_not_ended: "Only an ended vendor can be reopened.",
   vendor_not_proposed: "This vendor already has an approval decision.",
   approval_required: "Approve the vendor before marking it in use.",
   tier_required: "Answer the tier questions before recording a review.",

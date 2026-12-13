@@ -203,7 +203,7 @@ impl Config {
             credentials,
             bamboohr: BambooHr::new(origin)
                 .unwrap()
-                .with_backoff_unit(Duration::from_millis(5)),
+                .with_backoff_unit(Duration::from_millis(1)),
         })
     }
 
@@ -227,7 +227,7 @@ impl Config {
             credentials,
             bamboohr: BambooHr::new(origin)
                 .unwrap()
-                .with_backoff_unit(Duration::from_millis(5))
+                .with_backoff_unit(Duration::from_millis(1))
                 .with_max_pages(max_pages),
         })
     }

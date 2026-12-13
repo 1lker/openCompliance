@@ -2,11 +2,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { apiErrorCode, type ApiError } from "../shared/apiError";
@@ -14,11 +14,10 @@ import { codePointLength } from "../shared/decoders";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  FilterBar,
+  ContentStack,
   InlineFacts,
   ItemLines,
   PageFailure,
-  Region,
   RegisterTable,
   TightStack,
   TruncatedMachineValue,
@@ -31,9 +30,7 @@ import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
 import { retentionKeys, retentionScope, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
 import { isRetentionScopeFailure, readLegalHolds, retentionErrorMessage } from "./transport";
 import {
-  EVIDENCE_CLASS_FILTER_OPTIONS,
   EVIDENCE_CLASS_LABELS,
-  LEGAL_HOLD_STATUS_OPTIONS,
   RETENTION_REASON_MAX,
   type EvidenceRetentionClass,
   type LegalHold,
@@ -63,9 +60,7 @@ export function LegalHoldsTab({
   recentlySavedRowId,
   onRecentlySavedEnd,
   onHoldUpdated,
-  onStatusChange,
-  onEvidenceClassChange,
-  onOpenPlaceHold,
+  onCountChange,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
@@ -75,9 +70,7 @@ export function LegalHoldsTab({
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
   onHoldUpdated?: (holdId: string) => void;
-  onStatusChange: (next: LegalHoldStatusFilter) => void;
-  onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
-  onOpenPlaceHold: () => void;
+  onCountChange?: (count: string | undefined) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
@@ -249,7 +242,7 @@ export function LegalHoldsTab({
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
@@ -305,7 +298,7 @@ export function LegalHoldsTab({
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: "",
+        header: <VisuallyHidden>Actions</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
@@ -328,6 +321,16 @@ export function LegalHoldsTab({
       : []),
   ];
 
+  const showPagination = pageNumber > 1 || hasMore;
+  const countText = !unavailable && holdsQuery.data
+    ? `${showPagination ? "Showing " : ""}${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
+    : undefined;
+
+  useEffect(() => {
+    onCountChange?.(countText);
+    return () => onCountChange?.(undefined);
+  }, [countText, onCountChange]);
+
   if (unavailable) {
     return (
       <PageFailure
@@ -342,11 +345,6 @@ export function LegalHoldsTab({
     );
   }
 
-  const showPagination = pageNumber > 1 || hasMore;
-  const countText = holdsQuery.data
-    ? `${showPagination ? "Showing " : ""}${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
-    : undefined;
-
   const pagination = showPagination ? (
     <Pagination
       variant="none"
@@ -359,24 +357,7 @@ export function LegalHoldsTab({
   ) : undefined;
 
   return (
-    <>
-      <FilterBar label="Filter legal holds" count={countText}>
-        <Selector
-          label="Hold status"
-          isLabelHidden
-          value={status}
-          options={[...LEGAL_HOLD_STATUS_OPTIONS]}
-          onChange={(value) => onStatusChange((value ?? "active") as LegalHoldStatusFilter)}
-        />
-        <Selector
-          label="Evidence class"
-          isLabelHidden
-          value={evidenceClass}
-          options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
-          onChange={(value) => onEvidenceClassChange((value ?? "all") as EvidenceRetentionClass | "all")}
-        />
-      </FilterBar>
-
+    <ContentStack as="section" aria-label="Legal holds">
       {holdsQuery.isError && (
         <PageFailure
           kind={holds.length > 0 ? "refresh" : "load"}
@@ -388,65 +369,49 @@ export function LegalHoldsTab({
         />
       )}
 
-      <Region
-        title="Legal holds"
-        description="Active legal holds override scheduled retention and DSR erasure until explicitly released with a recorded reason."
-      >
-        {holdsQuery.isPending && holds.length === 0 ? (
-          <RegionSkeleton label="Loading legal holds" rows={3} />
-        ) : holdsQuery.isError && holds.length === 0 ? null : holds.length === 0 && pageNumber > 1 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No legal holds on this page"
-            description="Return to the first page to see recorded legal holds."
-            actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
-          />
-        ) : holds.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={status === "released" ? "No released legal holds" : "No legal holds"}
-            description={effectiveCanManage
-              ? "Place a legal hold on an evidence class or specific record to preserve it across retention runs."
-              : "Members with legal hold permission can place and release legal holds for this workspace."}
-            actions={effectiveCanManage && status !== "released"
-              ? (
-                <Button
-                  label="Place legal hold"
-                  variant="secondary"
-                  onClick={(event) => {
-                    event.currentTarget.focus();
-                    onOpenPlaceHold();
-                  }}
-                />
-              )
-              : undefined}
-          />
-        ) : (
-          <RegisterTable
-            kind="records"
-            aria-label="Legal holds"
-            aria-busy={holdsQuery.isFetching}
-            data={holds}
-            idKey="id"
-            verticalAlign="top"
-            columns={columns}
-            narrowColumns={narrowColumns}
-            recentlySavedRowId={recentlySavedRowId}
-            onRecentlySavedEnd={onRecentlySavedEnd}
-            pagination={pagination}
-          />
-        )}
+      {holdsQuery.isPending && holds.length === 0 ? (
+        <RegionSkeleton label="Loading legal holds" rows={3} />
+      ) : holdsQuery.isError && holds.length === 0 ? null : holds.length === 0 && pageNumber > 1 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No legal holds on this page"
+          description="Return to the first page to see recorded legal holds."
+          actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
+        />
+      ) : holds.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title={status === "released" ? "No released legal holds" : "No legal holds"}
+          description={status === "released"
+            ? "Released legal holds and their recorded reasons appear here."
+            : "Active legal holds preserve covered records across scheduled deletions and erasure requests."}
+        />
+      ) : (
+        <RegisterTable
+          kind="records"
+          aria-label="Legal holds"
+          aria-busy={holdsQuery.isFetching}
+          data={holds}
+          idKey="id"
+          verticalAlign="top"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={onRecentlySavedEnd}
+          pagination={pagination}
+        />
+      )}
 
-        <ReasonDialog
-          isOpen={releasingHold !== null}
-          onClose={closeRelease}
-          title={releasingHold ? `Release legal hold "${releasingHold.title}"?` : "Release legal hold"}
-          consequence="Releasing this hold allows covered records to follow their configured retention schedule and DSR erasure rules once no other holder blocks them. The release timestamp, actor and reason stay recorded."
-          reasonLabel="Release reason"
-          reasonPlaceholder="Explain why this legal hold is no longer required"
-          reasonValue={releaseReason}
+      <ReasonDialog
+        isOpen={releasingHold !== null}
+        onClose={closeRelease}
+        title={releasingHold ? `Release legal hold "${releasingHold.title}"?` : "Release legal hold"}
+        consequence="Releasing this hold allows covered records to follow their retention schedule and erasure rules once no other hold applies. The release timestamp, actor, and reason stay recorded."
+        reasonLabel="Release reason"
+        reasonPlaceholder="Explain why this legal hold is no longer required"
+        reasonValue={releaseReason}
           onReasonChange={(value) => {
             setReleaseReason(value);
             if (releaseError) setReleaseError("");
@@ -456,9 +421,8 @@ export function LegalHoldsTab({
           actionVariant="destructive"
           isSubmitting={releaseMutation.isPending}
           error={releaseError || undefined}
-          onSubmit={submitRelease}
-        />
-      </Region>
-    </>
+        onSubmit={submitRelease}
+      />
+    </ContentStack>
   );
 }

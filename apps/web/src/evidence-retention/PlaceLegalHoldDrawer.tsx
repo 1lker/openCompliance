@@ -1,27 +1,18 @@
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { ControlScopeError } from "../controls/transport";
-import { listMembers, memberRoles, type MemberRow } from "../members/transport";
-import { memberLabel } from "../people/personRecord";
-import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { DsrErasureTargetField } from "../data-subject-requests/DsrErasureTargetField";
+import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { PageFailure } from "../ui/layout";
+import { Actions, ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
@@ -37,220 +28,14 @@ import {
   type EvidenceRetentionClass,
 } from "./types";
 
-type HoldScope = "class" | "record";
-type PeopleRecordMode = "member" | "other";
+export { PeopleRecordField } from "./PeopleRecordField";
 
-const MEMBER_RECORD_PREFIX = "member:";
+type HoldScope = "class" | "record";
 
 const CLASS_OPTIONS = EVIDENCE_RETENTION_CLASSES.map((value) => ({
   value,
   label: EVIDENCE_CLASS_LABELS[value],
 }));
-
-const PEOPLE_RECORD_PREFIXES_DESCRIPTION =
-  "Format: member:<memberId>, google_admin:<userId>, hr_roster:<provider>, azure_devops_identity:<key>, azure_devops_pr_author:<repo>:<pr>, bitbucket_identity:<uuid>, gitlab_identity:<project>:<user>, gitlab_mr_author:<project>:<mr>, or gitlab_retrospective_approval:<project>:<mr>.";
-
-function recordIdDescription(evidenceClass: EvidenceRetentionClass): string {
-  switch (evidenceClass) {
-    case "uploaded_documents":
-      return "Format: <documentId>:v<version>, for example 12:v1.";
-    case "connector_receipts":
-      return "Check identifier, for example github-branch-protection.";
-    case "people_records":
-      return PEOPLE_RECORD_PREFIXES_DESCRIPTION;
-    case "activity_log":
-      return "Numeric activity event identifier.";
-  }
-}
-
-async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSignal): Promise<MemberRow[]> {
-  const members: MemberRow[] = [];
-  let after: string | null = null;
-  do {
-    const page = await listMembers(access, after, withRequestTimeout(signal));
-    members.push(...page.members);
-    after = page.nextAfter;
-  } while (after !== null && !signal.aborted);
-  return members;
-}
-
-/**
- * Shared target selector for `people_records`: offers `<PersonPicker>` for workspace members
- * (encoding `member:<memberId>`) with a fallback text input for directory, HR, and code-host
- * identity record IDs.
- */
-export function PeopleRecordField({
-  access,
-  open,
-  value,
-  onChange,
-  onBlur,
-  status,
-  isDisabled = false,
-  onAccessChange,
-}: {
-  access: WorkspaceAccess;
-  open: boolean;
-  value: string;
-  onChange: (nextRecordId: string) => void;
-  onBlur?: () => void;
-  status?: { type: "error"; message: string };
-  isDisabled?: boolean;
-  onAccessChange?: (error?: ApiError) => void;
-}) {
-  const membersRequires = viewRequirements.members?.requires;
-  const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
-  const canReadAssignmentMembers = meets(access, "contribution:own_controls");
-  const canPickMember = canReadMembers || canReadAssignmentMembers;
-
-  const trimmed = value.trim();
-  const initialMode: PeopleRecordMode = !canPickMember
-    ? "other"
-    : trimmed !== "" && !trimmed.startsWith(MEMBER_RECORD_PREFIX)
-      ? "other"
-      : "member";
-
-  const [mode, setMode] = useState<PeopleRecordMode>(initialMode);
-  const wasOpenRef = useRef(false);
-
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      const currentTrimmed = value.trim();
-      setMode(
-        !canPickMember
-          ? "other"
-          : currentTrimmed !== "" && !currentTrimmed.startsWith(MEMBER_RECORD_PREFIX)
-            ? "other"
-            : "member",
-      );
-    }
-    wasOpenRef.current = open;
-  }, [canPickMember, open, value]);
-
-  const membersQuery = useQuery({
-    queryKey: ["members", ...sessionScopeKey(access), "people-record-picker"] as const,
-    queryFn: ({ signal }) => listAllWorkspaceMembers(access, signal),
-    enabled: open && mode === "member" && canReadMembers,
-    staleTime: 60_000,
-  });
-
-  useEffect(() => {
-    if (membersQuery.error instanceof ControlScopeError) {
-      onAccessChange?.();
-    } else if (isAuthError(membersQuery.error)) {
-      onAccessChange?.(membersQuery.error);
-    }
-  }, [membersQuery.error, onAccessChange]);
-
-  const memberOptions: PickerPerson[] = useMemo(() => {
-    return (membersQuery.data ?? [])
-      .map((member): PickerPerson => {
-        const roleText = member.role ? memberRoles[member.role] : "Deactivated";
-        const detail = [roleText, member.contactEmail].filter(Boolean).join(" · ");
-        return {
-          memberId: member.memberId,
-          displayName: memberLabel(member),
-          detail: detail || undefined,
-          disabledReason: member.tombstonedAt ? "Already tombstoned" : undefined,
-        };
-      })
-      .sort((a, b) => a.displayName.localeCompare(b.displayName));
-  }, [membersQuery.data]);
-
-  const selectedMemberId = trimmed.startsWith(MEMBER_RECORD_PREFIX)
-    ? trimmed.slice(MEMBER_RECORD_PREFIX.length)
-    : "";
-
-  return (
-    <>
-      {canPickMember && (
-        <RadioList
-          label="People record target"
-          value={mode}
-          onChange={(next) => {
-            const nextMode: PeopleRecordMode = next === "other" ? "other" : "member";
-            setMode(nextMode);
-            if (nextMode === "member" && trimmed !== "" && !trimmed.startsWith(MEMBER_RECORD_PREFIX)) {
-              onChange("");
-            }
-          }}
-          isDisabled={isDisabled}
-        >
-          <RadioListItem value="member" label="Workspace member" />
-          <RadioListItem value="other" label="Directory, HR, or code-host identity ID" />
-        </RadioList>
-      )}
-
-      {mode === "member" && canPickMember ? (
-        canReadMembers ? (
-          membersQuery.isPending ? (
-            <RegionSkeleton label="Loading workspace members" rows={2} />
-          ) : membersQuery.isError ? (
-            canReadAssignmentMembers ? (
-              <PersonPicker
-                access={access}
-                role="operator"
-                onAuthFailure={(failure) => onAccessChange?.(failure)}
-                label="Workspace member"
-                description="Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
-                value={selectedMemberId}
-                onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
-                status={status}
-                isDisabled={isDisabled}
-              />
-            ) : (
-              <PageFailure
-                kind="load"
-                title="Workspace members could not be loaded"
-                description="Try loading members again, or switch to Directory, HR, or code-host identity ID to enter the record ID manually."
-                action={(
-                  <Button
-                    label="Retry"
-                    variant="secondary"
-                    isDisabled={isDisabled}
-                    onClick={() => void membersQuery.refetch()}
-                  />
-                )}
-              />
-            )
-          ) : (
-            <PersonPicker
-              label="Workspace member"
-              people={memberOptions}
-              value={selectedMemberId}
-              onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
-              status={status}
-              isDisabled={isDisabled}
-            />
-          )
-        ) : (
-          <PersonPicker
-            access={access}
-            role="operator"
-            onAuthFailure={(failure) => onAccessChange?.(failure)}
-            label="Workspace member"
-            description="Switch to Directory, HR, or code-host identity ID for deactivated members or external accounts."
-            value={selectedMemberId}
-            onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
-            status={status}
-            isDisabled={isDisabled}
-          />
-        )
-      ) : (
-        <TextInput
-          label="Record ID"
-          description={PEOPLE_RECORD_PREFIXES_DESCRIPTION}
-          placeholder="google_admin:user-1"
-          value={value}
-          onChange={onChange}
-          onBlur={onBlur}
-          status={status}
-          isDisabled={isDisabled}
-        />
-      )}
-    </>
-  );
-}
 
 export function PlaceLegalHoldDrawer({
   open,
@@ -282,6 +67,8 @@ export function PlaceLegalHoldDrawer({
   const [evidenceClass, setEvidenceClass] = useState<EvidenceRetentionClass>(initialClass);
   const [scope, setScope] = useState<HoldScope>(initialScope);
   const [recordId, setRecordId] = useState(initialRecordId);
+  const [browsingPreset, setBrowsingPreset] = useState(false);
+  const [targetWaiting, setTargetWaiting] = useState(false);
   const [title, setTitle] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -307,6 +94,8 @@ export function PlaceLegalHoldDrawer({
     setEvidenceClass(defaultEvidenceClass ?? "uploaded_documents");
     setScope(defaultRecordId ? "record" : "class");
     setRecordId(defaultRecordId ?? "");
+    setBrowsingPreset(false);
+    setTargetWaiting(false);
     setTitle("");
     setReason("");
     setSubmitted(false);
@@ -315,11 +104,22 @@ export function PlaceLegalHoldDrawer({
     rotateRequestId();
   }, [open, defaultEvidenceClass, defaultRecordId, rotateRequestId]);
 
+  const handleTargetAccessChange = useCallback(
+    (failure?: ApiError) => {
+      onAccessChange?.(failure);
+    },
+    [onAccessChange],
+  );
+
+  const hasPresetOptions = Boolean(recordOptions && recordOptions.length > 1 && evidenceClass === initialClass);
+  const hasPresetRecord = Boolean(defaultRecordId && evidenceClass === initialClass && !browsingPreset);
+  const usesTargetPicker = scope === "record" && !hasPresetOptions && !hasPresetRecord;
+
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
       ? (evidenceClass === "people_records"
-        ? "Choose a workspace member or enter the people record identifier."
-        : "Enter the record identifier to hold.")
+        ? "Choose a workspace member or external account to hold."
+        : "Choose a record to hold.")
       : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
         ? `Enter at most ${RETENTION_RECORD_ID_MAX} characters.`
         : null)
@@ -344,6 +144,7 @@ export function PlaceLegalHoldDrawer({
   );
 
   function handleSubmit() {
+    if (targetWaiting) return;
     setSubmitted(true);
     setError("");
     if (recordIdError || titleError || reasonError) {
@@ -390,23 +191,23 @@ export function PlaceLegalHoldDrawer({
   return (
     <FormDrawer
       title="Place legal hold"
-      subtitle="Overrides retention deletion and DSR erasure until explicitly released."
-      size="wide"
+      subtitle="Prevents scheduled deletion and erasure until released."
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}
       submitLabel="Place legal hold"
       isSubmitting={mutation.isPending}
+      isSubmitDisabled={targetWaiting}
+      disabledReason={targetWaiting
+        ? "Loading document versions."
+        : submitted && usesTargetPicker && recordIdError
+          ? recordIdError
+          : undefined}
       isDirty={isDirty}
       error={error || undefined}
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
-      <Text color="secondary">
-        Records covered by an active legal hold are skipped during scheduled and manual retention runs and show this
-        hold as an active blocker until released with a recorded reason.
-      </Text>
-
       <Selector
         label="Evidence class"
         value={evidenceClass}
@@ -416,7 +217,8 @@ export function PlaceLegalHoldDrawer({
             const nextClass = value as EvidenceRetentionClass;
             if (nextClass !== evidenceClass) {
               setEvidenceClass(nextClass);
-              setRecordId(nextClass === initialClass ? initialRecordId : "");
+              setRecordId(nextClass === initialClass && !browsingPreset ? initialRecordId : "");
+              setTargetWaiting(false);
               setTouched((current) => ({ ...current, recordId: false }));
             }
             if (error) setError("");
@@ -429,7 +231,15 @@ export function PlaceLegalHoldDrawer({
         label="Hold scope"
         value={scope}
         onChange={(value) => {
-          setScope(value as HoldScope);
+          const nextScope = value as HoldScope;
+          setScope(nextScope);
+          if (nextScope !== "record") {
+            setTargetWaiting(false);
+            if (!hasPresetOptions && !hasPresetRecord) {
+              setRecordId("");
+              setTouched((current) => ({ ...current, recordId: false }));
+            }
+          }
           if (error) setError("");
         }}
         isDisabled={mutation.isPending}
@@ -439,10 +249,9 @@ export function PlaceLegalHoldDrawer({
       </RadioList>
 
       {scope === "record" && (
-        recordOptions && recordOptions.length > 1 && evidenceClass === initialClass ? (
+        hasPresetOptions && recordOptions ? (
           <Selector
             label="Record ID"
-            description={recordIdDescription(evidenceClass)}
             value={recordId}
             options={[...recordOptions]}
             onChange={(value) => {
@@ -453,39 +262,55 @@ export function PlaceLegalHoldDrawer({
             }}
             isDisabled={mutation.isPending}
           />
-        ) : evidenceClass === "people_records" ? (
-          <PeopleRecordField
+        ) : hasPresetRecord ? (
+          <ContentStack>
+            <TextInput
+              label="Record ID"
+              value={recordId}
+              onChange={(value) => {
+                setRecordId(value);
+                if (error) setError("");
+              }}
+              onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
+              status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
+              isDisabled={mutation.isPending}
+            />
+            <Actions>
+              <Button
+                label="Choose another record"
+                variant="secondary"
+                isDisabled={mutation.isPending}
+                onClick={() => {
+                  setBrowsingPreset(true);
+                  setRecordId("");
+                  setTouched((current) => ({ ...current, recordId: false }));
+                  if (error) setError("");
+                }}
+              />
+            </Actions>
+          </ContentStack>
+        ) : (
+          <DsrErasureTargetField
+            key={evidenceClass}
             access={access}
             open={open}
+            evidenceClass={evidenceClass}
             value={recordId}
             onChange={(value) => {
               setRecordId(value);
               if (error) setError("");
             }}
-            onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
+            onWaitingChange={setTargetWaiting}
             status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
             isDisabled={mutation.isPending}
-            onAccessChange={onAccessChange}
-          />
-        ) : (
-          <TextInput
-            label="Record ID"
-            description={recordIdDescription(evidenceClass)}
-            value={recordId}
-            onChange={(value) => {
-              setRecordId(value);
-              if (error) setError("");
-            }}
-            onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
-            status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
-            isDisabled={mutation.isPending}
+            onAccessChange={handleTargetAccessChange}
           />
         )
       )}
 
       <TextInput
         label="Title"
-        description="Matter name or hold reference shown in previews and record status."
+        description="Matter name or hold reference."
         value={title}
         onChange={(value) => {
           setTitle(value);
@@ -498,7 +323,7 @@ export function PlaceLegalHoldDrawer({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity and displayed wherever this hold blocks deletion."
+        description="Recorded in Activity log and shown wherever this hold blocks deletion."
         value={reason}
         onChange={(value) => {
           setReason(value);

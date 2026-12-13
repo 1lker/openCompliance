@@ -1,10 +1,14 @@
+import { Text } from "@astryxdesign/core/Text";
+import { DateText } from "../ui/DateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
+import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import {
   dpiaDecisionLabels,
+  dpiaScreeningOutcomeLabels,
   dpiaStatusLabels,
   type DpiaDecision,
+  type DpiaScreeningOutcome,
   type DpiaStatus,
   type ProcessingActivity,
   type ProcessingActivityStatus,
@@ -38,6 +42,35 @@ export function DpiaStatusText({ status, stale = false }: { status: DpiaStatus; 
   }
 }
 
+/**
+ * Historical DPIA screening outcome shown in the DPIA screening section.
+ * Keeps the attention warning while a DPIA is still required or screening is stale,
+ * and clears it to plain neutral text only once a matching current DPIA is approved
+ * (`approved` or `approved_with_measures`).
+ */
+export function DpiaScreeningOutcomeText({
+  outcome,
+  approved = false,
+  stale = false,
+}: {
+  outcome: DpiaScreeningOutcome;
+  approved?: boolean;
+  stale?: boolean;
+}) {
+  if (stale) {
+    return <StatusMark form="attention" label="Re-screening needed" detail={dpiaScreeningOutcomeLabels[outcome]} />;
+  }
+  if (outcome === "required" && !approved) {
+    return <StatusMark form="attention" label={dpiaScreeningOutcomeLabels.required} />;
+  }
+  return <StatusMark form="plain" label={dpiaScreeningOutcomeLabels[outcome]} />;
+}
+
+/** Controller processing activity missing a legal basis (shown as an attention gap). */
+export function MissingLegalBasisText({ size = "body" }: { size?: StatusTextSize }) {
+  return <StatusMark form="attention" size={size} label="No legal basis" />;
+}
+
 /** DPIA decision outcome using DESIGN.md 2.1 forms (no Badge). */
 export function DpiaDecisionText({ decision }: { decision: DpiaDecision }) {
   switch (decision) {
@@ -63,14 +96,32 @@ function reviewTimeState(reviewState: ReviewState): TimeState {
   }
 }
 
-/** Review due date and overdue state via the shared `DueText` family. */
+/** Review due date and overdue state via the shared `DueText` family, surfacing unreviewed activities. */
 export function ActivityReviewText({
   activity,
   prefix,
 }: {
-  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState">;
+  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
   prefix?: string;
 }) {
+  if (activity.lastReviewedOn === null && activity.nextReviewDueOn) {
+    if (activity.reviewState === "overdue") {
+      return (
+        <StatusMark
+          form="attention"
+          label="Overdue"
+          detail={<>never reviewed · due <DateText value={activity.nextReviewDueOn} /></>}
+        />
+      );
+    }
+    return (
+      <StatusMark
+        form="plain"
+        label="Never reviewed"
+        detail={<>{prefix ? `${prefix} ` : "due "}<DateText value={activity.nextReviewDueOn} /></>}
+      />
+    );
+  }
   return (
     <DueText
       date={activity.nextReviewDueOn}
@@ -79,4 +130,33 @@ export function ActivityReviewText({
       noDateText="No review date"
     />
   );
+}
+
+/**
+ * The next review as a row's date fact, the wording and ink of the vendor register's `ReviewFact`: primary ink only
+ * while the server's review state is due soon or overdue, muted otherwise. The peek keeps `ActivityReviewText`.
+ */
+export function ActivityReviewFact({
+  activity,
+}: {
+  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
+}) {
+  const date = activity.nextReviewDueOn;
+  if (!date) return <>No review date</>;
+  const never = activity.lastReviewedOn === null;
+  if (activity.reviewState === "overdue") {
+    return (
+      <Text type="supporting" color="primary">
+        {never ? "Never reviewed, overdue " : "Review overdue, "}<DateText value={date} />
+      </Text>
+    );
+  }
+  if (activity.reviewState === "due_soon") {
+    return (
+      <Text type="supporting" color="primary">
+        {never ? "Never reviewed, due " : "Review due "}<DateText value={date} />
+      </Text>
+    );
+  }
+  return <>{never ? "Never reviewed, due " : "Review "}<DateText value={date} /></>;
 }

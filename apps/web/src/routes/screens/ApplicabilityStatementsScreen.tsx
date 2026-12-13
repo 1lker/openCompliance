@@ -2,10 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
 import ApplicabilityStatements from "../../applicability-statements/ApplicabilityStatements";
-import { isIso27001Pack } from "../../framework-packs/FrameworkPageShell";
 import { packsQuery } from "../../framework-packs/queries";
-import { packKey } from "../../framework-packs/transport";
-import { ISO27001_PACK_KEY } from "../../iso27001-isms/route";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { isRoleRestricted } from "../../workspace-session/selectors";
@@ -33,51 +30,24 @@ function ApplicabilityStatementsResolver({
   const redirectSearch = useMemo<string | null>(() => {
     if (!canReadFrameworks || !packs.data) return null;
     const params = new URLSearchParams(search);
-    const hasStatement = params.has("statement");
     const statementIds = params.getAll("statement");
     const peekValues = params.getAll("peek");
-    const hasPeek = peekValues.length > 0;
+    const queryValues = params.getAll("q");
 
-    const activePacks = packs.data.filter((pack) => pack.active);
-    const firstNonIsoActive = activePacks.find((pack) => !isIso27001Pack(pack));
-    const isoActive = activePacks.some((pack) => isIso27001Pack(pack));
-
-    if (hasStatement) {
-      if (!firstNonIsoActive) return null;
-      const next = new URLSearchParams({
-        view: "frameworks",
-        pack: packKey(firstNonIsoActive),
-        tab: "applicability",
-      });
-      for (const id of statementIds) {
-        next.append("statement", id);
-      }
-      return `?${next}`;
+    const next = new URLSearchParams({
+      view: "frameworks",
+      tab: "applicability",
+    });
+    for (const id of statementIds) {
+      next.append("statement", id);
     }
-
-    if (firstNonIsoActive) {
-      const next = new URLSearchParams({
-        view: "frameworks",
-        pack: packKey(firstNonIsoActive),
-        tab: "applicability",
-      });
-      for (const value of peekValues) {
-        next.append("peek", value);
-      }
-      return `?${next}`;
+    for (const value of peekValues) {
+      next.append("peek", value);
     }
-
-    if (hasPeek) return null;
-
-    if (isoActive) {
-      return `?${new URLSearchParams({
-        view: "frameworks",
-        pack: packKey(ISO27001_PACK_KEY),
-        section: "soa",
-      })}`;
+    for (const value of queryValues) {
+      next.append("q", value);
     }
-
-    return "?view=frameworks";
+    return `?${next}`;
   }, [canReadFrameworks, packs.data, search]);
 
   useEffect(() => {

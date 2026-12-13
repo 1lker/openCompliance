@@ -425,14 +425,13 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
   await ghWindow.getByRole("button", { name: "Collection identifiers" }).click();
   await expect(ghWindow.getByText(windowData.collectionRunId, { exact: true })).toBeVisible();
 
-  // Feedback ledger opens follow-up thread from row MoreMenu.
+  // Feedback ledger opens follow-up thread from the visible View thread action.
   const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
   await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
-  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("Daniel Okafor");
   await expect(ledger).toContainText(sampleCheck.title);
-  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${sampleCheck.title}` }).click();
-  await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
+  await ledger.getByRole("button", { name: `View thread for ${sampleCheck.title}` }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 
   // Reviewer submits disposition and follow-up question drawers.
@@ -654,7 +653,7 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await table.getByRole("link", { name: activeEngagement.title, exact: true }).click();
   const firstPeek = page.getByRole("dialog", { name: activeEngagement.title });
   await expect(firstPeek).toBeVisible();
-  const peekAlert = firstPeek.getByRole("alert").filter({ hasText: "Could not load this audit engagement." });
+  const peekAlert = firstPeek.getByRole("alert").filter({ hasText: "Could not load this audit engagement" });
   await expect(peekAlert).toBeVisible();
   await firstPeek.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(peekAlert).toHaveCount(0);

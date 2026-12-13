@@ -616,11 +616,12 @@ test("cadences start unset and can be configured from the page header menu", asy
   });
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
 
   await page.goto("/internal-audits");
   const cadenceList = page.getByLabel("Governance review cadences");
-  await expect(cadenceList).toBeVisible();
-  await expect(cadenceList).toContainText("Not set");
+  await expect(cadenceList).toHaveCount(0);
 
   await page.getByRole("button", { name: "More internal audit actions" }).click();
   await page.getByRole("menuitem", { name: "Set review cadences" }).click();
@@ -641,7 +642,60 @@ test("cadences start unset and can be configured from the page header menu", asy
     effectivenessCheckDays: 30,
   })]);
   await expect(cadenceList).toContainText("Every 6 months");
-  await expect(cadenceList).toContainText("Every 12 months");
+  await expect(cadenceList).not.toContainText("Every 12 months");
+  await page.goto("/internal-audits?section=reviews");
+  await expect(page.getByLabel("Governance review cadences")).toContainText("Every 12 months");
+});
+
+test("a rejected typed cadence date is never saved, and the stored date stays until a real date replaces it", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  const stored: MockCadenceResponse = {
+    access: operator,
+    cadence: {
+      internalAudit: { intervalMonths: 6, nextDueOn: "2027-06-01", lastCompletedOn: null, state: "upcoming" },
+      managementReview: { intervalMonths: 12, nextDueOn: "2027-09-01", lastCompletedOn: null, state: "upcoming" },
+      effectivenessCheckDays: 30,
+      dueSoonDays: 30,
+      asOf: "2026-12-06",
+      updatedAt: "2026-12-01T12:00:00Z",
+      updatedBy: priya,
+    },
+  };
+  const cadenceWrites: Record<string, unknown>[] = [];
+  await page.route("**/api/governance/cadence", (route) => {
+    if (route.request().method() === "PUT") cadenceWrites.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: stored });
+  });
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+
+  await page.goto("/internal-audits");
+  await expect(page.getByLabel("Governance review cadences")).toContainText("Every 6 months");
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set review cadences" });
+  const nextAuditDue = dialog.getByLabel("Next internal audit due (UTC)");
+  await expect(nextAuditDue).toHaveValue("1 Jun 2027");
+
+  // The date is optional, but text the field rejects is neither saved as it was nor saved as a cleared date.
+  await nextAuditDue.fill("31 Feb 2027");
+  await dialog.getByRole("button", { name: "Save cadences" }).click();
+  await expect(nextAuditDue).toBeFocused();
+  await expect(nextAuditDue).toHaveAttribute("aria-invalid", "true");
+  await expect(nextAuditDue).toHaveValue("31 Feb 2027");
+  expect(cadenceWrites).toEqual([]);
+
+  await nextAuditDue.fill("2027-08-01");
+  await nextAuditDue.press("Tab");
+  await dialog.getByRole("button", { name: "Save cadences" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(cadenceWrites).toEqual([expect.objectContaining({
+    internalAuditIntervalMonths: 6,
+    internalAuditNextDueOn: "2027-08-01",
+    managementReviewIntervalMonths: 12,
+    managementReviewNextDueOn: "2027-09-01",
+    effectivenessCheckDays: 30,
+  })]);
 });
 
 test("internal audit warns when the chosen auditor owns an audited control and requires a written reason (Acc 2)", async ({ page }) => {
@@ -783,7 +837,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await findingDrawer.getByRole("button", { name: "Record finding", exact: true }).click();
 
   await expect(findingDrawer).toHaveCount(0);
-  await expect(page.getByText("Missing manager sign-off on two accounts")).toBeVisible();
+  await expect(page.getByText("Missing manager sign-off on two accounts", { exact: true })).toBeVisible();
 });
 
 test("management review blocks completion until all 8 required inputs are addressed or marked N/A with reason (Acc 1)", async ({ page }) => {
@@ -1106,7 +1160,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   });
 
   await page.goto("/?view=engagements&engagement=audit-1&section=feedback");
-  const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
+  const feedbackSection = page.getByRole("region", { name: "Reviewer feedback" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
 
@@ -1144,7 +1198,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     nonconformityIds: [ncItem.id],
   })]);
 
-  await engagementNav.getByRole("link", { name: "Policies & scope", exact: true }).click();
+  await engagementNav.getByRole("link", { name: "Governance records", exact: true }).click();
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByRole("link", { name: auditItem.title })).toBeVisible();
   await expect(pinnedSection.getByRole("link", { name: reviewItem.title })).toBeVisible();
@@ -1440,7 +1494,7 @@ test("converts a prior-day auditor exception using the exception date default an
 
   // Part A: Prior-day exception conversion defaults from exception recordedAt ("2026-12-02" -> "2027-01-01").
   await page.goto("/audit-engagements?engagement=eng-1&section=feedback");
-  const feedbackSection = page.getByRole("region", { name: "Feedback ledger" });
+  const feedbackSection = page.getByRole("region", { name: "Reviewer feedback" });
   await feedbackSection.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
 
@@ -1492,7 +1546,7 @@ test("converts a prior-day auditor exception using the exception date default an
   await expect(page.getByRole("heading", { level: 1, name: editableNc.title })).toBeVisible();
   await page.getByRole("button", { name: "Edit details" }).click();
 
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Due date (UTC)").fill("2026-12-24");
 
   const dueReasonInput = editDrawer.getByLabel("Reason for due date override");
@@ -1782,8 +1836,8 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
 
   // 3. Seeded nonconformity drawer opens clean, and changing audited controls marks revise-audit dirty.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await page.getByRole("button", { name: "Raise nonconformity" }).click();
-  const seededNcDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  const seededNcDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await seededNcDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(seededNcDrawer).toHaveCount(0);
 
@@ -1904,7 +1958,7 @@ test("pinned governance records display frozen revision details inline and open 
     return route.fulfill({ json: { access: operator, audit: liveAuditRev2 } });
   });
 
-  await page.goto("/audit-engagements?engagement=eng-pin&section=governance");
+  await page.goto("/audit-engagements?engagement=eng-pin&section=records");
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByText("Frozen rev 1 identity scope")).toBeVisible();
   await expect(pinnedSection.getByText("Frozen rev 1 finding")).toBeVisible();
@@ -1989,7 +2043,7 @@ test("completing a management review invalidates the My work queue cache", async
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My work" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+  await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   await expect(page.getByText(currentReview.title)).toHaveCount(0);
   expect(myWorkReads).toBeGreaterThan(initialReads);
 });
@@ -2047,7 +2101,7 @@ test("contributors edit their assigned corrective actions without requesting pro
   await expect(page.getByRole("button", { name: "Record effectiveness review" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Corrective action plan").fill("Automated contractor revocation deployed and verified in staging.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
 
@@ -2123,6 +2177,172 @@ test("pages through revision history past thirty revisions using numbered pagina
   await expect(currentPage).toHaveText("2");
   expect(revisionCursors).toEqual([null, "36", "6"]);
 });
+
+test(
+  "a management review action row keeps its owner and due date on one meta line, in order",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    const review = sampleReviewDetail([], {
+      id: "2",
+      title: "Q2 ISMS management review",
+      status: "draft",
+      actions: [{
+        id: "901",
+        reviewId: "2",
+        title: "Refresh the supplier risk assessment",
+        description: "Reassess tier-1 suppliers before the next review.",
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2027-01-31",
+        overdue: false,
+        status: "open",
+        completedBy: null,
+        completedAt: null,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-12-05T14:00:00Z",
+      }],
+    });
+    await page.route("**/api/management-reviews/2", (route) =>
+      route.fulfill({ json: { access: operator, review } }));
+
+    await page.goto("/internal-audits?review=2&tab=decisions");
+    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
+    const owner = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Priya Shah (owner)" });
+    const due = row.locator(".oc-list-row-meta .oc-fact").filter({ hasText: "Due" });
+    await expect(owner).toHaveCount(1);
+    await expect(due).toHaveCount(1);
+    await expect(due).toContainText("31 Jan 2027");
+
+    const ownerBox = (await owner.boundingBox())!;
+    const dueBox = (await due.boundingBox())!;
+    expect(Math.abs(dueBox.y - ownerBox.y), "owner and due date share one line").toBeLessThanOrEqual(4);
+    expect(dueBox.x, "the due date follows the owner").toBeGreaterThan(ownerBox.x + ownerBox.width - 1);
+  },
+);
+
+test(
+  "a list row shows a long title in full at every width instead of cutting it off",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    const ending = "before the next surveillance audit starts on the first working day of the new year";
+    const review = sampleReviewDetail([], {
+      id: "2",
+      title: "Q2 ISMS management review",
+      status: "draft",
+      actions: [{
+        id: "901",
+        reviewId: "2",
+        title: `Refresh the supplier risk assessment, collect the signed security questionnaire from every vendor with access to production data, record the reviewer's sign-off for each one and file the evidence ${ending}`,
+        description: "",
+        ownerMemberId: priya.id,
+        owner: priya,
+        dueOn: "2026-11-30",
+        overdue: true,
+        status: "open",
+        completedBy: null,
+        completedAt: null,
+        createdByMemberId: priya.id,
+        createdBy: priya,
+        createdAt: "2026-11-05T14:00:00Z",
+      }],
+    });
+    await page.route("**/api/management-reviews/2", (route) =>
+      route.fulfill({ json: { access: operator, review } }));
+
+    await page.goto("/internal-audits?review=2&tab=decisions");
+    const row = page.getByRole("list", { name: "Management review actions" }).getByRole("listitem");
+    const title = row.locator(".oc-list-row-title");
+    await expect(title).toContainText(ending);
+
+    // The whole title is on screen: nothing is clipped by its box and nothing sticks out of the row.
+    const cut = await title.evaluate((element) => {
+      const rowBox = element.closest("li")?.getBoundingClientRect();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let outside = false;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        outside ||= Array.from(range.getClientRects()).some((rect) => !rowBox || rect.right > rowBox.right + 1 || rect.left < rowBox.left - 1);
+      }
+      return outside || element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1;
+    });
+    expect(cut, "the row title is shown in full").toBe(false);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
+
+test(
+  "an audit finding row keeps its meta on one line and its clause reference readable in the body on a narrow screen",
+  { tag: ["@narrow", "@tablet"] },
+  async ({ page }) => {
+    await mockBaseWorkspace(page, operator);
+    await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+
+    const finding: MockAuditFinding = {
+      id: "71",
+      auditId: "11",
+      auditRevision: 2,
+      grade: "major_nonconformity",
+      title: "Unreviewed break-glass key",
+      description: "Break-glass key lacked quarterly sign-off.",
+      controlId: "12",
+      controlTitle: "Quarterly access review",
+      clauseRef: "A.5.18",
+      recordedByMemberId: priya.id,
+      recordedBy: priya,
+      recordedAt: "2026-12-12T18:05:00Z",
+      nonconformityIds: [],
+    };
+    const audit = sampleAuditDetail({ id: "11", title: "Q4 access control internal audit", findings: [finding] });
+    await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, audit } }));
+
+    await page.goto("/internal-audits?audit=11&tab=findings");
+    const row = page.getByRole("list", { name: "Audit findings" }).getByRole("listitem");
+    await expect(row).toHaveCount(1);
+    const meta = row.locator(".oc-list-row-meta");
+    const facts = row.locator(".oc-list-row-body .oc-facts-line");
+    await expect(meta).not.toContainText("Clause");
+    await expect(meta).not.toContainText("Revision");
+    await expect(facts).toContainText("Revision 2");
+    await expect(facts).toContainText("Clause A.5.18");
+
+    const lines = (element: Element) => {
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) tops.add(Math.round(rect.top));
+      }
+      return tops.size;
+    };
+    expect(await meta.evaluate(lines), "the meta line stays one line").toBe(1);
+
+    // Every piece of the facts line sits inside the row: the clause is never cut off at the end of a line.
+    const rowBox = (await row.boundingBox())!;
+    const cutOff = await facts.evaluate((element, limit) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const outside: string[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.nodeValue ?? "").trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (Array.from(range.getClientRects()).some((rect) => rect.right > limit + 1)) outside.push(node.nodeValue ?? "");
+      }
+      return outside;
+    }, rowBox.x + rowBox.width);
+    expect(cutOff, "the clause and every other fact stay inside the row").toEqual([]);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  },
+);
 
 test("raising and updating a nonconformity linked to an internal audit invalidates cached audit detail", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
@@ -2208,19 +2428,19 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
 
   // Raise a linked nonconformity directly from the mounted audit record; detail payload has NO flat internalAuditId.
   await page.goto("/internal-audits?audit=11&tab=findings");
-  await expect(page.getByRole("button", { name: "Raise nonconformity" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Raise corrective action" })).toBeVisible();
   expect(auditDetailReads).toBe(1);
 
-  await page.getByRole("button", { name: "Raise nonconformity" }).click();
-  const createDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await page.getByRole("button", { name: "Raise corrective action" }).click();
+  const createDrawer = page.getByRole("dialog", { name: "New corrective action" });
   await createDrawer.getByRole("combobox", { name: /^Owner/ }).click();
   await page.getByRole("option", { name: /^Lena Fischer/ }).click();
-  await createDrawer.getByRole("button", { name: "Record nonconformity", exact: true }).click();
+  await createDrawer.getByRole("button", { name: "Create corrective action", exact: true }).click();
 
   await expect(createDrawer).toHaveCount(0);
   expect(currentNc).not.toBeNull();
   expect("internalAuditId" in currentNc!).toBe(false);
-  const viewActionLink = page.getByRole("link", { name: "View corrective action" });
+  const viewActionLink = page.getByRole("link", { name: "Corrective action NC-45" });
   await expect(viewActionLink).toHaveAttribute("href", "/audits/internal?nonconformity=45");
   expect(auditDetailReads).toBe(2);
 
@@ -2228,7 +2448,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   await viewActionLink.click();
   await expect(page.getByRole("heading", { level: 1, name: finding.title })).toBeVisible();
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Corrective action plan").fill("Enforced automated quarterly break-glass key attestation.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
   await expect(editDrawer).toHaveCount(0);
@@ -2440,7 +2660,7 @@ test("assigned owner saves edits to a corrective action that already has a due r
   await expect(page.getByRole("heading", { level: 1, name: assignedNc.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit details" }).click();
-  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  const editDrawer = page.getByRole("dialog", { name: "Edit corrective action" });
   await editDrawer.getByLabel("Root cause").fill("Offboarding webhook skipped contractor accounts without employee IDs.");
   await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
 

@@ -8,45 +8,52 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { formatRatingPair } from "./riskStatus";
-import { treatmentStrategies, type Risk } from "./transport";
+import { treatmentActivitySummary } from "./riskStatus";
+import type { Risk } from "./transport";
 
 /**
- * The Details tab of a risk record page: full risk statement, treatment plan rationale,
- * linked scope entries by name (no raw IDs), and record authorship metadata.
+ * The Details tab of a risk record page: Annex A references, treatment plan rationale,
+ * linked scope entries by name (no raw IDs), and record authorship metadata. The statement and the
+ * ratings are in the page description and the facts strip above the tabs.
  */
 export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
-  const canManage = reachesSection(access, "manageRisks");
+  const canManage = reachesSection(access, "manageRisks") && !risk.closure;
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
-  const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
-  const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
   const annexACodes = risk.annexACodes ?? [];
+  const treatmentActivity = treatmentActivitySummary(risk);
 
   return (
     <>
-      <Region title="Risk statement">
-        <WrittenText as="p">{risk.riskStatement}</WrittenText>
-      </Region>
-      <Region title="Risk ratings">
-        <Facts placement="page">
-          <MetadataListItem label="Inherent rating">
-            <Text color={inherentRating ? "primary" : "secondary"}>{inherentRating ?? "Not assessed"}</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Residual rating">
-            <Text color={residualRating ? "primary" : "secondary"}>{residualRating ?? "Not assessed"}</Text>
-          </MetadataListItem>
-        </Facts>
-      </Region>
+      {risk.closure && (
+        <Region title="Closure">
+          <ContentStack>
+            <Facts placement="page">
+              <MetadataListItem label="Closed by">
+                <TightStack>
+                  <MemberPerson person={risk.closure.closedBy} inline />
+                  <Text type="supporting" color="secondary">
+                    <DateText value={risk.closure.closedAt} withTime />
+                  </Text>
+                </TightStack>
+              </MetadataListItem>
+            </Facts>
+            <TightStack>
+              <Text color="secondary">Closure reason</Text>
+              <WrittenText as="p">{risk.closure.reason}</WrittenText>
+            </TightStack>
+          </ContentStack>
+        </Region>
+      )}
       {(annexACodes.length > 0 || canManage) && (
         <Region
           title="ISO 27001 Annex A references"
           mark={{ kind: "framework", id: "iso-iec-27001" }}
           meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
           actions={annexACodes.length > 0 && canOpenSoa ? (
-            <Link href={iso27001Href({ section: "soa" })} hasUnderline>
+            <Link href={iso27001Href({ section: "soa" })}>
               Open Statement of Applicability
             </Link>
           ) : undefined}
@@ -67,15 +74,17 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
         </Region>
       )}
       {(Boolean(risk.treatment) || canManage) && (
-        <Region title="Treatment plan" meta={risk.treatment ? treatmentStrategies[risk.treatment.strategy] : undefined}>
+        <Region title="Treatment plan">
           {risk.treatment ? (
             <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
           ) : (
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No treatment plan yet"
-              description="Reassess this risk to record a treatment strategy and rationale."
+              title={treatmentActivity ? "Treatment strategy not set" : "No treatment plan yet"}
+              description={treatmentActivity
+                ? "Treatment controls or plan items are recorded on this risk. Reassess this risk to record a treatment strategy and rationale."
+                : "Reassess this risk to record a treatment strategy and rationale."}
             />
           )}
         </Region>

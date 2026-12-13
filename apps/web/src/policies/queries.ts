@@ -9,7 +9,20 @@ import type { PolicyControlLink } from "./linksTransport";
 /** Query keys of the policy register, scoped to the signed-in session. */
 export const policyKeys = {
   all: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access)] as const,
-  list: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
+  lists: (access: WorkspaceAccess) => [...policyKeys.all(access), "list"] as const,
+  list: (
+    access: WorkspaceAccess,
+    q = "",
+    facets?: { state?: readonly string[]; owner?: readonly string[]; review?: readonly string[] },
+  ) => {
+    const state = facets?.state?.length ? [...facets.state].sort().join(",") : "";
+    const owner = facets?.owner?.length ? [...facets.owner].sort().join(",") : "";
+    const review = facets?.review?.length ? [...facets.review].sort().join(",") : "";
+    if (!state && !owner && !review) {
+      return [...policyKeys.lists(access), q.trim()] as const;
+    }
+    return [...policyKeys.lists(access), q.trim(), state, owner, review] as const;
+  },
 };
 
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */
@@ -39,9 +52,9 @@ export function invalidatePolicyData(
   options?: { keepMountedList?: boolean },
 ) {
   if (options?.keepMountedList) {
-    void queryClient.invalidateQueries({ queryKey: policyKeys.list(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: policyKeys.lists(access) });
   } else {
-    queryClient.removeQueries({ queryKey: policyKeys.list(access), exact: true });
+    queryClient.removeQueries({ queryKey: policyKeys.lists(access) });
   }
   void queryClient.invalidateQueries({ queryKey: policyLinkKeys.policyChoices(access), exact: true });
   void queryClient.invalidateQueries({

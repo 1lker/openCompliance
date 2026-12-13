@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
-import { SignInFrame, type PageType } from "./ui/layout";
+import { EntryPendingFrame, type PageType } from "./ui/layout";
 import {
   CheckDetailSkeletonBody,
   EntryPendingSkeleton,
@@ -182,10 +181,10 @@ export function WorkspacePending({ view }: { view?: WorkspaceView }) {
   return <PageSkeleton kind={kind} label={labels[view]} rows={rows} filters={filters} hasSearch={hasSearch} />;
 }
 
-export function WorkspaceEntryPending({ appearanceMenu }: { appearanceMenu: ReactNode }) {
+export function WorkspaceEntryPending() {
   return (
-    <SignInFrame appearanceMenu={appearanceMenu}>
+    <EntryPendingFrame>
       <EntryPendingSkeleton label="Loading workspace" />
-    </SignInFrame>
+    </EntryPendingFrame>
   );
 }

@@ -24,6 +24,8 @@ type StoredHandoff = PolicyRecordHandoffData & {
 type StoredOpenedPolicy = {
   sessionKey: string;
   policyId: string;
+  /** The search the list showed when the policy was opened from it. */
+  listQuery: string;
 };
 
 let pendingRecord: StoredHandoff | null = null;
@@ -57,9 +59,17 @@ export function clearPolicyRecordHandoff(sessionKey?: string, policyId?: string)
   pendingRecord = null;
 }
 
-/** Remembers the opened policy row so returning to `/policies` restores keyboard focus to it. */
-export function rememberOpenedPolicy(sessionKey: string, policyId: string): void {
-  openedPolicy = { sessionKey, policyId };
+/**
+ * Remembers the opened policy row so returning to `/policies` restores keyboard focus to it, and the search the list
+ * showed so the record page's way back shows the same list.
+ */
+export function rememberOpenedPolicy(sessionKey: string, policyId: string, listQuery = ""): void {
+  openedPolicy = { sessionKey, policyId, listQuery };
+}
+
+/** The search the list showed when this policy was opened from it; empty when it was opened any other way. */
+export function peekOpenedPolicyQuery(sessionKey: string, policyId: string | null): string {
+  return openedPolicy?.sessionKey === sessionKey && openedPolicy.policyId === policyId ? openedPolicy.listQuery : "";
 }
 
 /** Reads the remembered policy row ID without mutating (safe under React StrictMode). */

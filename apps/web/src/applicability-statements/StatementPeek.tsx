@@ -1,21 +1,24 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { controlRecordHref } from "../controls/links";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFact, InlineFacts, PageFailure, Rows } from "../ui/layout";
+import { Facts, ListRow, PageFailure, Rows } from "../ui/layout";
+import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
+import { StatementDecision, StatementEntryMeta } from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
-import { applicabilityLabels, implementationLabels, type Statement } from "./transport";
+import type { Statement, StatementEntry } from "./transport";
 
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -34,6 +37,7 @@ export default function StatementPeek({
   onNext,
   hasNavigation,
   onOpenRecord,
+  onOpenControl,
   onAccessChange,
   onScopeError,
   recordHref,
@@ -46,11 +50,13 @@ export default function StatementPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onOpenRecord: (id: string) => void;
+  onOpenControl?: (entry: StatementEntry, statement: Statement) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
   recordHref?: (id: string) => string;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
+  const isNarrow = useIsNarrow();
   const resolveRecordHref = recordHref ?? statementPageHref;
   const matchesStatement = detail.data?.statement.id === statementId;
   const statement = matchesStatement
@@ -152,21 +158,20 @@ export default function StatementPeek({
               <PeekSkeleton label="Loading statement" />
             ) : entries && (
               <>
-                <Rows aria-label="Pinned controls preview">
-                  {entries.map((entry) => (
-                    <ListItem
-                      key={entry.controlId}
-                      label={<Text>{entry.controlTitle}</Text>}
-                      description={(
-                        <InlineFacts>
-                          <InlineFact>Revision {entry.controlRevision}</InlineFact>
-                          <InlineFact>{applicabilityLabels[entry.applicability]}</InlineFact>
-                          <InlineFact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</InlineFact>
-                        </InlineFacts>
-                      )}
-                    />
-                  ))}
-                </Rows>
+                <OriginScope origin={statement.title}>
+                  <Rows aria-label="Pinned controls preview">
+                    {entries.map((entry) => (
+                      <ListRow
+                        key={entry.controlId}
+                        title={entry.controlTitle}
+                        href={controlRecordHref(entry.controlId, { revision: entry.controlRevision })}
+                        onActivate={!isNarrow && onOpenControl ? () => onOpenControl(entry, statement) : undefined}
+                        status={<StatementDecision entry={entry} />}
+                        meta={<StatementEntryMeta entry={entry} />}
+                      />
+                    ))}
+                  </Rows>
+                </OriginScope>
                 {detail.hasMore && (
                   <Link
                     href={resolveRecordHref(statement.id)}

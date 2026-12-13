@@ -1,11 +1,12 @@
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, Rows, TightStack, type RowsKind } from "../ui/layout";
+import { formatDateTime } from "../ui/format";
+import { InlineFacts, ListRow, Rows, TightStack, type RowsKind } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -73,38 +74,46 @@ export function RemediationHistoryList({
     >
       {newestFirst.map((entry, index) => {
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
+        const actorName = !(entry.kind === "verified" && !entry.actor)
+          ? (entry.actor ? personInSentence(entry.actor) : "Former member")
+          : null;
+        const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(", ");
+        const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body);
         return (
-          <ListItem
+          <ListRow
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
-            label={historyTitle(entry, index === firstAssignedReversed, assignedLabel)}
-            description={(
+            title={<Text weight="semibold">{historyTitle(entry, index === firstAssignedReversed, assignedLabel)}</Text>}
+            meta={(
+              <InlineFacts
+                items={[
+                  actorName ? <bdi key="actor">{actorName}</bdi> : null,
+                  <DateText key="at" value={entry.recordedAt} withTime />,
+                ]}
+              />
+            )}
+            metaTitle={metaTitle}
+            body={hasBody ? (
               <TightStack>
-                <InlineFacts
-                  items={[
-                    !(entry.kind === "verified" && !entry.actor) && (
-                      <bdi>{entry.actor ? personInSentence(entry.actor) : "Former member"}</bdi>
-                    ),
-                    <DateText value={entry.recordedAt} withTime />,
-                    entry.fixDocument && (
-                      <>
-                        {opensDocuments ? (
-                          <Link href={hrefForViewSearch(documentSearch(entry.fixDocument.id))} hasUnderline>
-                            {entry.fixDocument.title}
-                          </Link>
-                        ) : (
-                          entry.fixDocument.title
-                        )}
-                        {` (v${entry.fixDocument.version})`}
-                      </>
-                    ),
-                    entry.kind === "assigned" && entry.owner && (
-                      <>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></>
-                    ),
-                  ]}
-                />
+                {entry.kind === "assigned" && entry.owner && (
+                  <Text type="supporting" color="secondary">
+                    Assigned to <bdi>{personInSentence(entry.owner)}</bdi>
+                  </Text>
+                )}
+                {entry.fixDocument && (
+                  <Text type="supporting" color="secondary">
+                    {opensDocuments ? (
+                      <Link href={hrefForViewSearch(documentSearch(entry.fixDocument.id))} color="inherit">
+                        {entry.fixDocument.title}
+                      </Link>
+                    ) : (
+                      entry.fixDocument.title
+                    )}
+                    {` (v${entry.fixDocument.version})`}
+                  </Text>
+                )}
                 {body && <WrittenText>{body}</WrittenText>}
               </TightStack>
-            )}
+            ) : undefined}
           />
         );
       })}

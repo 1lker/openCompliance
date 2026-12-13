@@ -313,7 +313,7 @@ mod tests {
             std::future::pending::<()>().await;
             drop(socket);
         });
-        let timeout = request_timeout(Some("1")).unwrap();
+        let timeout = Duration::from_millis(50);
         let provider = HttpProvider::new(Settings {
             url: &url,
             model: "llama3.1",

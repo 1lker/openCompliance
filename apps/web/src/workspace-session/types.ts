@@ -1,5 +1,6 @@
 import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import type { RetentionBlocker } from "../evidence-retention/types";
 
 /** One page of Evidence and the check opened beside it. */
 export type Evidence = {
@@ -9,10 +10,14 @@ export type Evidence = {
   pageKey: string;
   /** The check the detail was read for: the one in the URL or, without one, the first on the page. */
   openedId: string | null;
-  /** The detail of `openedId`; absent only when that read found no such check. */
+  /** The detail of `openedId`; absent only when that read found no such check or failed. */
   selected?: Check;
+  /** True when reading the detail of `openedId` failed while the Checks page itself loaded. */
+  detailFailed?: boolean;
   /** Scheduled deletion date of `selected` under the `connector_receipts` retention rule, when configured. */
   selectedRetentionDueAt?: string | null;
+  /** Active holders of `selected`, read with its detail; absent when the member cannot read record retention status. */
+  selectedBlockers?: RetentionBlocker[];
   access?: WorkspaceAccess | null;
 };
 

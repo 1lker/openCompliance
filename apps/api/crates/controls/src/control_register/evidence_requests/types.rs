@@ -30,6 +30,20 @@ pub struct CreateEvidenceRequest {
     pub(super) due_on: NaiveDate,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BulkCreateEvidenceRequest {
+    pub(super) workspace_id: String,
+    pub(super) member_id: String,
+    pub(super) request_id: String,
+    /// 1 to 30 distinct control IDs.
+    pub(super) control_ids: Vec<String>,
+    /// An active operator or participant.
+    pub(super) assignee_member_id: String,
+    pub(super) prompt: String,
+    pub(super) due_on: NaiveDate,
+}
+
 /// The day or period the submitted evidence is about. A period is given only when the request
 /// does not ask for one; the evidence date then falls within it.
 #[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
@@ -52,8 +66,8 @@ pub(super) enum SubmissionInput {
         title: String,
         #[serde(rename = "documentReference")]
         document_reference: String,
-        #[serde(rename = "documentDigest")]
-        document_digest: String,
+        #[serde(default, rename = "documentDigest")]
+        document_digest: Option<String>,
         /// Day the evidence is about; never after the upload.
         #[serde(rename = "evidenceOn")]
         evidence_on: NaiveDate,
@@ -85,7 +99,12 @@ impl SubmissionInput {
                 document_digest,
                 evidence_on,
                 ..
-            } => validate_metadata(title, document_reference, document_digest, *evidence_on),
+            } => validate_metadata(
+                title,
+                document_reference,
+                document_digest.as_deref(),
+                *evidence_on,
+            ),
             Self::Document {
                 title,
                 document_id,
@@ -143,7 +162,8 @@ pub(super) struct SubmittedEvidence {
     pub(super) control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
-    pub(super) document_digest: String,
+    #[schema(required = true)]
+    pub(super) document_digest: Option<String>,
     /// Day the evidence is about; it governs every period check.
     pub(super) evidence_on: NaiveDate,
     #[serde(flatten)]
@@ -300,6 +320,19 @@ impl EvidenceRequestResponse {
     pub(super) fn seen_by(access: Member, mut request: EvidenceRequest) -> Self {
         people::as_seen_by(access.role, [&mut request]);
         Self { access, request }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct BulkEvidenceRequestResponse {
+    pub(super) access: Member,
+    pub(super) requests: Vec<EvidenceRequest>,
+}
+
+impl BulkEvidenceRequestResponse {
+    pub(super) fn seen_by(access: Member, mut requests: Vec<EvidenceRequest>) -> Self {
+        people::as_seen_by(access.role, requests.iter_mut());
+        Self { access, requests }
     }
 }
 

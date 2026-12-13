@@ -1,15 +1,22 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
+import { MemberPerson } from "../people/useMemberPeople";
+import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
+import { WrittenText } from "../ui/WrittenText";
+import { exceptionReasons, normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
 import { notIndependentText, type NotIndependent } from "./useCheckException";
 
-/** An approver's decision on a pending exception proposal, in the form drawer a policy review uses. */
-export default function ExceptionDecisionForm({ proposal, notIndependent, busy, error, approverError, save, cancel }: {
+/** An approver's decision on a pending exception proposal, showing proposal context in a standard form drawer. */
+export default function ExceptionDecisionForm({ proposal, checkTitle, notIndependent, busy, error, approverError, save, cancel }: {
   proposal: CheckException;
+  checkTitle?: string;
   /** Why the member deciding is not an independent approver, when they are not. */
   notIndependent?: NotIndependent;
   busy: boolean;
@@ -55,9 +62,26 @@ export default function ExceptionDecisionForm({ proposal, notIndependent, busy, 
   }
 
   return (
-    <FormDrawer title="Record exception decision" size="wide"
+    <FormDrawer title="Record exception decision" subtitle={checkTitle}
       submitLabel="Save exception decision" isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
+      <Facts placement="peek">
+        <MetadataListItem label="Proposed by">
+          <MemberPerson person={proposal.proposedBy} inline />
+        </MetadataListItem>
+        <MetadataListItem label="Requested until">
+          <DateText value={proposal.expiresAt} withTime />
+        </MetadataListItem>
+        {proposal.reasonCode && (
+          <MetadataListItem label="Reason">
+            <Text>{exceptionReasons[proposal.reasonCode].shortLabel}</Text>
+          </MetadataListItem>
+        )}
+      </Facts>
+      <TightStack>
+        <Text type="label">Proposal rationale</Text>
+        <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
+      </TightStack>
       <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {

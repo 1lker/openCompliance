@@ -52,8 +52,9 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 /**
- * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Trust Center MoreMenu to edit
- * the custom public heading and optional summary saved through `PUT /api/trust-center/settings`.
+ * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Public heading and summary section
+ * on Trust Center to edit the custom public heading and optional summary saved through
+ * `PUT /api/trust-center/settings`.
  */
 export default function EditTrustCenterSettingsDialog({
   settings,
@@ -170,6 +171,7 @@ export default function EditTrustCenterSettingsDialog({
         label="Public summary"
         value={summary}
         rows={4}
+        maxLength={TRUST_CENTER_SUMMARY_MAX_CHARS}
         isOptional
         isDisabled={busy}
         onChange={(value) => {

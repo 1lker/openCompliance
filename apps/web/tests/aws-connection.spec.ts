@@ -298,8 +298,7 @@ test("enables and turns off the schedule through the header actions and menu", a
   await expect(fact(page, "Next run").locator(`time[datetime="${nextRun}"]`)).toBeVisible();
 
   await header.getByRole("button", { name: "AWS connection actions" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/settings/workspace");
-  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(fact(page, "Schedule")).toHaveText("Off");
   await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
@@ -379,6 +378,8 @@ test("an operator whose server has no AWS account sees Not set up without repeat
   await expectNotSetUp(group, { isOperator: true });
   await expect(group.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Prowler scans", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
+  await expect(page.getByRole("link", { name: "upload manual console evidence", exact: true })).toHaveAttribute("href", "/evidence?section=documents");
   await expectAccessible(page);
 });
 

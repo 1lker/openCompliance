@@ -45,6 +45,7 @@ async fn package(key: &ActiveKey, secret: &SigningSecret, handoff: &[u8]) -> Vec
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         handoff.to_vec(),
         Vec::new(),
@@ -175,6 +176,51 @@ async fn missing_and_unexpected_files_are_named() {
     assert_eq!(report.problems.len(), 1);
 }
 
+/// A package file that counts the bytes the verifier reads from it.
+struct Counted {
+    file: Cursor<Vec<u8>>,
+    read: u64,
+}
+
+impl std::io::Read for Counted {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = std::io::Read::read(&mut self.file, buffer)?;
+        self.read += read as u64;
+        Ok(read)
+    }
+}
+
+impl std::io::Seek for Counted {
+    fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+        std::io::Seek::seek(&mut self.file, position)
+    }
+}
+
+#[tokio::test]
+async fn an_oversized_manifest_or_handoff_is_refused_before_it_is_read() {
+    let limit = crate::audit_engagement::handoff::MAX_DOWNLOAD_BYTES;
+    let package = signed().await;
+    for name in [MANIFEST_FILE, HANDOFF_FILE] {
+        let mut oversized = files(&package.bytes);
+        for (file, bytes) in &mut oversized {
+            if file == name {
+                *bytes = vec![b' '; limit + 1];
+            }
+        }
+        let mut file = Counted {
+            file: Cursor::new(archive(&oversized)),
+            read: 0,
+        };
+        let report = verify(&mut file, Some(&package.fingerprint));
+        assert!(names_file(&report, name), "{}", report.render());
+        assert!(
+            file.read < limit as u64,
+            "{name} was read ({} bytes) before it was refused",
+            file.read
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_truncated_package_fails_as_an_archive() {
     let package = signed().await;
@@ -265,6 +311,7 @@ async fn exported_with_document() -> (Vec<u8>, String) {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
         Vec::new(),
@@ -511,6 +558,7 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         b"{}".to_vec(),
         Vec::new(),
@@ -595,6 +643,7 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
             statement_of_applicability: false,
             redacted: false,
             policy_rosters: true,
+            withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1}"#.to_vec(),
         vec![
@@ -685,6 +734,7 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
         statement_of_applicability: false,
         redacted: false,
         policy_rosters: false,
+        withheld_feedback_attachments: 0,
     };
     assert!(matches!(
         package::sign(
@@ -925,6 +975,7 @@ async fn signed_redacted_package() -> (Vec<u8>, String, ActiveKey, SigningSecret
             statement_of_applicability: false,
             redacted: true,
             policy_rosters: false,
+            withheld_feedback_attachments: 0,
         },
         serde_json::to_vec(&handoff).unwrap(),
         Vec::new(),

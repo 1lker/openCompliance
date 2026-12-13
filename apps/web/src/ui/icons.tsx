@@ -2,6 +2,7 @@ import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
   ArchiveX,
+  BadgeCheck,
   Ban,
   BookOpen,
   Briefcase,
@@ -44,7 +45,6 @@ import {
   Stamp,
   Undo2,
   Unplug,
-  UserX,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -66,7 +66,6 @@ const ocIcons = {
   "oc:findings": <Bug {...iconProps} />,
   "oc:settings": <Settings {...iconProps} />,
   "oc:tasks": <ClipboardList {...iconProps} />,
-  "oc:noOwner": <UserX {...iconProps} />,
   "oc:notApplicable": <CircleSlash {...iconProps} />,
   "oc:notRun": <CircleDashed {...iconProps} />,
   "oc:draft": <PencilLine {...iconProps} />,
@@ -90,6 +89,7 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:statusOn": <BadgeCheck {...iconProps} />,
   "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
   "oc:coverageBehind": <History {...iconProps} />,
   "oc:coverageNotStarted": <CalendarClock {...iconProps} />,

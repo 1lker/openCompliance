@@ -16,6 +16,7 @@ const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const sati
  */
 export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
   "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
+  "assigned-policies": { route: "GET /api/policy-acknowledgements", requires: "any_internal_member | reviewer | tester | participant" },
   overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
   evidence: { route: "GET /api/check-summaries", requires: "contribution:assigned_work | approval:workspace | reviewer | tester" },
   "evidence-retention": {
@@ -146,9 +147,6 @@ export const sectionRequirements = {
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
   },
-  needsAttention: {
-    route: "GET /api/workspace/readiness/needs-attention", requires: "program_management:workspace",
-  },
   evidenceRegister: { route: "GET /api/workspace/evidence-requests", requires: "program_management:workspace" },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
   policyTemplates: { route: "GET /api/program/policies/templates", requires: "program_management:workspace" },
@@ -232,6 +230,14 @@ export const sectionRequirements = {
   },
   reassignControlOwners: {
     route: "POST /api/controls/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignPolicyOwners: {
+    route: "POST /api/program/policies/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignRiskOwners: {
+    route: "POST /api/program/risks/reassign-owner",
     requires: "program_management:workspace",
   },
   manageIso27001Soa: {

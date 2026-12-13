@@ -6,20 +6,32 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
+import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 const eventLabels = new Map([
   ...controlEventLabels,
   ...policyEventLabels,
+  ["control_evidence_attached", "Evidence linked"],
+  ["control_manual_evidence_recorded", "Manual evidence recorded"],
+  ["control_evidence_requested", "Evidence requested"],
+  ["control_evidence_submitted", "Evidence submitted"],
+  ["control_evidence_submission_reviewed", "Evidence submission reviewed"],
+  ["framework_requirement_mapped", "Framework requirement mapped"],
+  ["framework_requirement_unmapped", "Framework requirement unmapped"],
+  ["control_scope_unlinked", "Scope assignment removed"],
+  ["policy_control_linked", "Policy linked"],
+  ["policy_control_unlinked", "Policy unlinked"],
 ]);
 
 type LoadedActivity = {
@@ -51,7 +63,7 @@ function ActionCell({ event }: { event: ActivityEvent }) {
   return (
     <TightStack>
       <Text>{label}</Text>
-      {parts.length > 0 && <Text type="supporting" color="secondary">{parts.join(" · ")}</Text>}
+      {parts.length > 0 && <InlineFacts items={parts} />}
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
           Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} />
@@ -79,7 +91,7 @@ const WIDE_COLUMNS: TableColumn<ActivityEvent>[] = [
 const STACKED_COLUMNS: TableColumn<ActivityEvent>[] = [
   {
     key: "event",
-    header: "Activity",
+    header: "Events",
     width: proportional(1),
     renderCell: (event) => {
       const actor = actorOf(event);
@@ -103,7 +115,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
+  const canOpenActivity = !lacksViewCapability(access, "activity");
   const [state, setState] = useState<ActivityState>({ kind: "loading" });
   const [paging, setPaging] = useState<PageState>({ page: 1, stack: [null] });
   const [attempt, setAttempt] = useState(0);
@@ -131,7 +143,11 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
     setState((current) => (sameTarget && current.kind === "ready"
       ? { ...current, turning: true, pageError: false }
       : { kind: "loading" }));
-    void listActivity(access, before, controller.signal).then(
+    void listActivity(access, before, controller.signal, {
+      ...DEFAULT_ACTIVITY_FILTERS,
+      recordType: "control",
+      recordId: controlId,
+    }).then(
       ({ events, nextBefore }) => {
         if (controller.signal.aborted) return;
         const matching = events.filter((event) => event.controlId === controlId);
@@ -167,13 +183,20 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
     });
   }
 
-  return (
-    <Region
-      title="Activity"
-      level={sectionLevel}
-      headingId="control-activity-heading"
-      actions={<Link href={workspaceHref("activity")} hasUnderline>All workspace activity</Link>}
+  const hasPagination = state.kind === "ready" && (paging.page > 1 || state.loaded.nextBefore !== null);
+  const allActivityLink = canOpenActivity ? (
+    <Link
+      href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
+      type="supporting"
+      color="secondary"
+      hasUnderline
     >
+      All workspace activity
+    </Link>
+  ) : null;
+
+  return (
+    <ContentStack as="section" aria-label="Control activity">
       {state.kind === "loading" && (
         <RegionSkeleton label="Loading control activity" rows={3} />
       )}
@@ -206,7 +229,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {state.loaded.events.length > 0 ? (
             <RegisterTable
               kind="log"
-              aria-labelledby="control-activity-heading"
+              aria-label="Control activity"
               aria-busy={state.turning}
               data={state.loaded.events}
               idKey="id"
@@ -217,29 +240,28 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           ) : (
             <EmptyState
               isCompact
-              headingLevel={subsectionLevel}
-              title={state.loaded.page > 1 || state.loaded.nextBefore !== null
-                ? "No activity for this control on this page"
-                : "No activity recorded yet"}
-              description={state.loaded.nextBefore !== null
-                ? "Older workspace activity pages may contain earlier changes for this control."
-                : state.loaded.page > 1
-                  ? "Check other workspace activity pages for changes to this control."
-                  : "Changes to this control, its evidence and its requests will appear here."}
+              headingLevel={sectionLevel}
+              title="No activity recorded yet"
+              description="Changes to this control, its evidence and its requests will appear here."
             />
           )}
-          {(paging.page > 1 || state.loaded.nextBefore !== null) && (
-            <Pagination
-              variant="none"
-              label="Control activity pages"
-              page={paging.page}
-              hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
-              isDisabled={state.turning}
-              onChange={goTo}
-            />
+          {(hasPagination || allActivityLink) && (
+            <InlineRow justify={hasPagination ? "between" : "start"}>
+              {hasPagination && (
+                <Pagination
+                  variant="none"
+                  label="Control activity pages"
+                  page={paging.page}
+                  hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
+                  isDisabled={state.turning}
+                  onChange={goTo}
+                />
+              )}
+              {allActivityLink}
+            </InlineRow>
           )}
         </>
       )}
-    </Region>
+    </ContentStack>
   );
 }

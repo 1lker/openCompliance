@@ -85,8 +85,8 @@ test("program management verifies a recorded fix from My work, and the task leav
   });
 
   await page.goto("/my-work");
-  const row = page.getByRole("row").filter({ hasText: task("open").title });
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const row = page.getByRole("listitem").filter({ hasText: task("open").title });
+  await row.getByRole("link", { name: task("open").title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   await expect(drawer.getByText(cara.displayName, { exact: true })).toBeVisible();
   await expect(drawer.getByRole("link", { name: "Super admin enforcement settings", exact: true }))
@@ -96,7 +96,7 @@ test("program management verifies a recorded fix from My work, and the task leav
 
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix verified");
-  await expect(page.getByRole("row").filter({ hasText: task("open").title })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: task("open").title })).toHaveCount(0);
   expect(verifications).toEqual([{ workspaceId: "northwind", memberId: "mia" }]);
 });
 
@@ -119,7 +119,7 @@ test("a verification that finds no recorded fix reads the task again instead of 
   });
 
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: task("open").title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: task("open").title }).getByRole("link", { name: task("open").title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
 
@@ -172,7 +172,7 @@ test("an assignee opens the full check from their task, and the check view reads
   });
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: task("open").title, exact: true }).click();
   const review = page.waitForResponse((response) => response.url().endsWith(`/api/checks/${check.id}/review`));
   const exceptions = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/checks/${check.id}/exceptions`);
   await page.getByRole("dialog", { name: task("open").title }).getByRole("link", { name: "Open check", exact: true }).click();
@@ -203,7 +203,7 @@ test("a link out of the assignee's drawer asks before it discards a chosen fix d
   await routeChecks(page, (route) => route.fulfill({ json: { access: contributor, checks: [check] } }));
 
   await page.goto("/my-work");
-  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("link", { name: task("open").title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   await drawer.getByLabel("Document title").fill("Super admin settings");
   await drawer.getByRole("link", { name: "Open check", exact: true }).click();
@@ -232,8 +232,8 @@ test("a verification that fails, is gone or is refused in the drawer recovers", 
   });
 
   await page.goto("/my-work");
-  const row = page.getByRole("row").filter({ hasText: task("open").title });
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const row = page.getByRole("listitem").filter({ hasText: task("open").title });
+  await row.getByRole("link", { name: task("open").title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   const verify = drawer.getByRole("button", { name: "Verify fix", exact: true });
   await verify.click();
@@ -250,7 +250,7 @@ test("a verification that fails, is gone or is refused in the drawer recovers", 
     await page.route("**/api/remediations/61/verify", (route) => route.fulfill({ status, json: { error: "refused" } }));
     await page.goto("/my-work");
     const seen = sessions;
-    await page.getByRole("row").filter({ hasText: task("open").title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+    await page.getByRole("listitem").filter({ hasText: task("open").title }).getByRole("link", { name: task("open").title, exact: true }).click();
     await page.getByRole("dialog", { name: task("open").title }).getByRole("button", { name: "Verify fix", exact: true }).click();
     if (status === 404) {
       await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
@@ -275,18 +275,18 @@ test("a fixer verifies their own fix only when no other member manages the progr
   });
 
   await page.goto("/my-work");
-  const row = page.getByRole("row").filter({ hasText: task("open").title });
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  const row = page.getByRole("listitem").filter({ hasText: task("open").title });
+  await row.getByRole("link", { name: task("open").title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: task("open").title });
   await expect(drawer.getByRole("link", { name: "Open check", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
 
   current = own("fixed", true);
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await row.getByRole("link", { name: task("open").title, exact: true }).click();
   await drawer.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect(drawer).toHaveCount(0);
-  await row.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await row.getByRole("link", { name: task("open").title, exact: true }).click();
   await expect(drawer.getByText("Self-verified", { exact: false })).toBeVisible();
 });
 
@@ -330,13 +330,13 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
   await page.route(/\/api\/remediations\/6[36](?:\?|$)/, (route) => route.fulfill(refusal));
 
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: own.title }).getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: own.title }).getByRole("link", { name: own.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: own.title });
   await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(drawer).toHaveCount(0);
 
-  await page.getByRole("row").filter({ hasText: external.title }).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: external.title }).getByRole("link", { name: external.title, exact: true }).click();
   const externalDrawer = page.getByRole("dialog", { name: external.title });
   await expect(externalDrawer.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
   await expect(externalDrawer.getByRole("link", { name: "Open finding", exact: true }))
@@ -344,7 +344,7 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
   await externalDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(externalDrawer).toHaveCount(0);
 
-  await page.getByRole("row").filter({ hasText: vendor.title }).getByRole("button", { name: "Open task", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: vendor.title }).getByRole("link", { name: vendor.title, exact: true }).click();
   const vendorDrawer = page.getByRole("dialog", { name: vendor.title });
   await expect(vendorDrawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
   await expect(vendorDrawer.getByRole("link", { name: "Open vendor", exact: true }))
@@ -352,10 +352,10 @@ test("check, external-finding, and vendor-finding fix tasks open in place; contr
   await vendorDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(vendorDrawer).toHaveCount(0);
 
-  await expect(page.getByRole("row").filter({ hasText: controlReview.title }).getByRole("link", { name: "Open item", exact: true }))
-    .toHaveAttribute("href", "/controls?control=12&revision=1");
+  await expect(page.getByRole("listitem").filter({ hasText: controlReview.title }).getByRole("link", { name: controlReview.title, exact: true }))
+    .toHaveAttribute("href", "/controls/12?revision=1");
 
-  await page.getByRole("row").filter({ hasText: unowned.title }).getByRole("link", { name: "Assign owner", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: unowned.title }).getByRole("link", { name: unowned.title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/evidence\\?check=${check.id}$`));
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

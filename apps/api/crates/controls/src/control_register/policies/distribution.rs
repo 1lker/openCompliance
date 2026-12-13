@@ -998,10 +998,9 @@ pub(crate) async fn close_superseded_open_rounds_for_policy_in_tx(
     Ok(closed_ids.len())
 }
 
-/// Ensures an active `Role::Participant` workspace member has a `policy_acknowledgement_assignments`
-/// and `policy_acknowledgement_grants` row linked to `recipient_id`. Non-participant members and
-/// non-member directory staff are tracked on `policy_distribution_recipients` without receiving
-/// participant grants.
+/// Ensures an active workspace member (of any role) has a `policy_acknowledgement_assignments`
+/// and `policy_acknowledgement_grants` row linked to `recipient_id`. Non-member directory staff
+/// are tracked on `policy_distribution_recipients` without receiving workspace-member grants.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn ensure_participant_assignment_for_recipient_in_tx(
     connection: &mut PgConnection,
@@ -1020,10 +1019,10 @@ pub(crate) async fn ensure_participant_assignment_for_recipient_in_tx(
         return Ok(existing_assignment_id);
     };
 
-    let is_active_participant: bool = sqlx::query_scalar(
+    let is_active_member: bool = sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members
-             WHERE workspace_id = $1 AND member_id = $2 AND role = 'participant'
+             WHERE workspace_id = $1 AND member_id = $2
          )",
     )
     .bind(workspace_id)
@@ -1032,7 +1031,7 @@ pub(crate) async fn ensure_participant_assignment_for_recipient_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    if !is_active_participant {
+    if !is_active_member {
         return Ok(existing_assignment_id);
     }
 

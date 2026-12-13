@@ -175,7 +175,7 @@ pub async fn read(
              WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
-         WHERE risk.workspace_id = $1
+         WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
          ORDER BY risk.id ASC"
     ))
     .bind(&member.workspace_id)
@@ -195,12 +195,16 @@ pub async fn read(
                     item.status,
                     (item.status <> 'completed' AND item.due_on < {today}) AS overdue
              FROM program_risk_treatment_items item
+             JOIN program_risks risk
+               ON (risk.workspace_id, risk.id) = (item.workspace_id, item.risk_id)
              JOIN LATERAL (
                  SELECT s.title FROM program_risk_snapshots s
                  WHERE (s.workspace_id, s.risk_id) = (item.workspace_id, item.risk_id)
                  ORDER BY s.revision DESC LIMIT 1
              ) snapshot ON TRUE
              WHERE item.workspace_id = $1
+               AND item.cancelled_at IS NULL
+               AND risk.closed_at IS NULL
              ORDER BY item.due_on ASC, item.id ASC"
         ),
         today = TODAY_UTC
@@ -228,14 +232,13 @@ pub async fn read(
 
     let mut treatment_items_open = 0_i64;
     let mut treatment_items_in_progress = 0_i64;
-    let mut treatment_items_completed = 0_i64;
     let mut overdue_treatment_item_count = 0_i64;
     let mut items_by_risk: HashMap<i64, Vec<TraceTreatmentItem>> = HashMap::new();
     for row in &treatment_item_rows {
         match row.status {
             RiskTreatmentItemStatus::Open => treatment_items_open += 1,
             RiskTreatmentItemStatus::InProgress => treatment_items_in_progress += 1,
-            RiskTreatmentItemStatus::Completed => treatment_items_completed += 1,
+            RiskTreatmentItemStatus::Completed => {}
         }
         if row.overdue {
             overdue_treatment_item_count += 1;
@@ -268,14 +271,6 @@ pub async fn read(
         .as_ref()
         .map(|comp| comp.policy_gaps.iter().filter(|gap| gap.required).count() as i64)
         .unwrap_or(0);
-    let figure_controls_met = computed
-        .as_ref()
-        .map(|comp| comp.report.figure().met)
-        .unwrap_or(0);
-    let figure_controls_applicable = computed
-        .as_ref()
-        .map(|comp| comp.report.figure().applicable)
-        .unwrap_or(0);
 
     let clauses = build_clauses(ClauseInputs {
         computed: computed.as_ref(),
@@ -284,11 +279,8 @@ pub async fn read(
         soa_summary: &soa_summary,
         objectives_summary: &objectives_summary,
         required_policies_missing,
-        figure_controls_met,
-        figure_controls_applicable,
         treatment_items_open,
         treatment_items_in_progress,
-        treatment_items_completed,
         overdue_treatment_item_count,
         mitigate_risk_count: mitigate_risks.len(),
     });

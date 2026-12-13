@@ -127,7 +127,7 @@ test("shows NotSetUp without Export package, Signing key, or empty Past exports 
   const panel = await openPanel(page);
   const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(notSetUp, { isOperator: true, inSetupCheck: false });
-  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
   await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
   await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
@@ -143,7 +143,7 @@ test("tells a reviewer to ask an operator when signing is not set up while keepi
   const panel = await openPanel(page);
   const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(notSetUp, { isOperator: false, inSetupCheck: false });
-  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
   await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
   await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);

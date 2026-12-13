@@ -94,6 +94,24 @@ const SCOPES = [
   { scope: "vso.advsec", purpose: "Read GitHub Advanced Security enablement and alerts." },
 ];
 
+const AUDIT_STREAM_RULE_ID = "azure-devops-auditing-and-stream-protection";
+
+/** The checks the API lists on the connection, in the order the collector runs them. */
+const TESTS = [
+  { ruleId: "ado-merged-pr-approved", title: "Completed pull requests approved" },
+  { ruleId: "ado-min-reviewers-policy", title: "Minimum reviewers policy enforced" },
+  { ruleId: "ado-creator-vote-not-counted", title: "Pull request creators cannot approve own changes" },
+  { ruleId: "ado-auditing-on", title: "Organisation auditing enabled" },
+  { ruleId: "ado-collection-admins-approved", title: "Project Collection Administrators approved" },
+  { ruleId: "ado-users-linked-to-current-people", title: "Users linked to current people" },
+  { ruleId: "ado-public-projects-approved", title: "Public projects approved" },
+  { ruleId: "ado-in-scope-repositories-covered", title: "In-scope repositories covered" },
+  { ruleId: "ado-advsec-scanning-enabled", title: "Advanced Security scanning enabled" },
+  { ruleId: "ado-advsec-critical-high-within-sla", title: "Critical and high Advanced Security alerts within SLA" },
+  { ruleId: "ado-advsec-secret-alerts-resolved", title: "Advanced Security secret alerts resolved in time" },
+  { ruleId: AUDIT_STREAM_RULE_ID, title: "Organisation auditing and audit stream protection" },
+];
+
 function makeRepo(overrides: Partial<AzureDevopsRepository> & Pick<AzureDevopsRepository, "repositoryId" | "name">): AzureDevopsRepository {
   return {
     projectId: "proj-core",
@@ -217,6 +235,7 @@ function makeView(
     },
     health: "verified",
     scopes: SCOPES,
+    tests: TESTS,
     repositories,
     notCovered: [
       {
@@ -824,9 +843,10 @@ test("handles 401 session expiry, 403 refusal, and 404 unavailable cleanly", asy
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
 });
 
-for (const denied of [reviewer, participant, tester, controlOwner, complianceManager, contributor]) {
-  const label = denied.presets ? denied.presets.join(",") : denied.role;
-  test(`role without workspace_administration (${label}) sees View unavailable, makes zero API reads, and sees no controls`, async ({ page }) => {
+// Folded all 6 roles lacking workspace_administration (reviewer, participant, tester, control_owner, compliance_manager, contributor).
+test("role without workspace_administration (reviewer) sees View unavailable, makes zero API reads, and sees no controls", async ({ page }) => {
+  for (const denied of [reviewer, participant, tester, controlOwner, complianceManager, contributor]) {
+    await page.unrouteAll({ behavior: "wait" });
     await mockSession(page, denied);
     let adoReads = 0;
     let ruleReads = 0;
@@ -844,8 +864,8 @@ for (const denied of [reviewer, participant, tester, controlOwner, complianceMan
     await expect(page.getByRole("button", { name: /Connect Azure DevOps|Run (now|again)|Enable schedule|Disconnect|Record retrospective approval/i })).toHaveCount(0);
     expect(adoReads).toBe(0);
     expect(ruleReads).toBe(0);
-  });
-}
+  }
+});
 
 test("member with workspace_administration but without test_settings sees emergency settings read-only with no edit controls", async ({ page }) => {
   await mockSession(page, adminWithoutTestSettings);

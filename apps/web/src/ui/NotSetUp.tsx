@@ -12,10 +12,13 @@ import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
-const OPERATOR_ADVICE = "The administrator of the server that runs Open Compliance sets this up. Setup check lists what is missing.";
-const OPERATOR_ON_SETUP_CHECK_ADVICE = "The administrator of the server that runs Open Compliance sets this up.";
+const OPERATOR_ADVICE = "Your server administrator sets this up. Workspace settings lists what is missing.";
+const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
-const DEMO_ADVICE = "The administrator of the server that runs Open Compliance sets this up in a private workspace.";
+const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
+
+/** The line under a settings group whose values the viewer cannot edit because the server sets them. */
+export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
 
 function isOnSetupCheck(): boolean {
   if (typeof window === "undefined") return false;
@@ -37,8 +40,8 @@ export type NotSetUpProps = {
    * True (default) when Setup check actively probes this capability (`apps/api/src/deployment_check/live.rs`).
    * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,
    * Audit handoff signing, Email/webhook notifications, Follow-up drafting): suppresses the
-   * `Open Setup check` link and uses plain server-administrator advice instead of
-   * `"Setup check lists what is missing."`.
+   * `Open Workspace settings` link and uses plain server-administrator advice instead of
+   * `"Workspace settings lists what is missing."`.
    */
   inSetupCheck?: boolean;
   /**
@@ -112,7 +115,7 @@ export function NotSetUp({
       </HStack>
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
-      {offerSetupCheck && <HStack><Link href={views["setup-check"].href} hasUnderline>Open Setup check</Link></HStack>}
+      {offerSetupCheck && <HStack><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link></HStack>}
     </VStack>
   );
 }

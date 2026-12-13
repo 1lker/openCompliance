@@ -193,7 +193,7 @@ function controlPath(controlId: string) {
  * `REGISTER_PAGE_SIZE`, strictly decreasing IDs below `before`, and `nextBefore === lastItem.id`.
  * Throws `onInvalid()` on any shape or ordering violation.
  */
-function decodeDescendingCursorPage<T extends { id: string }>(
+export function decodeDescendingCursorPage<T extends { id: string }>(
   payload: Record<string, unknown>,
   collection: string,
   before: string | null,
@@ -338,6 +338,17 @@ export async function assignScopeEntry(
     throw new ControlScopeError();
   }
   return { link, status };
+}
+
+export async function removeScopeLink(
+  access: WorkspaceAccess, controlId: string, linkId: string, signal: AbortSignal,
+): Promise<void> {
+  const { status } = await requestControlResponse(
+    `${controlPath(controlId)}/${encodeURIComponent(linkId)}`,
+    access,
+    { method: "DELETE", signal },
+  );
+  if (status !== 200) throw new ControlScopeError();
 }
 
 export async function reviseScopeEntry(

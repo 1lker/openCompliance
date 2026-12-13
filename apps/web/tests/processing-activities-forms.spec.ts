@@ -14,6 +14,7 @@ import { waitForFiniteAnimations } from "./support/animations";
 import { closers, discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { settleReads } from "./support/settledReads";
 
 type Vendor = components["schemas"]["Vendor"];
 type Tiering = components["schemas"]["Tiering"];
@@ -767,19 +768,11 @@ test("single-fact dialogs from MoreMenu mark an overdue activity reviewed, chang
     note: "Confirmed processors and retention schedule.",
   });
 
-  // 2. Change owner updates owner in a single-fact dialog.
-  await page.getByRole("button", { name: "More actions for Payroll administration" }).click();
-  await page.getByRole("menuitem", { name: "Change owner" }).click();
-  const ownerDialog = page.getByRole("dialog", { name: "Change owner" });
-  await expect(ownerDialog).toBeVisible();
-  await expect(chosenPerson(ownerDialog, "Owner")).toContainText("Priya Shah");
-  await ownerDialog.getByRole("button", { name: "Clear selection" }).click();
-  const ownerInput = ownerDialog.getByRole("combobox", { name: /^Owner/ });
-  await ownerInput.click();
+  // 2. The owner is chosen in the record's facts and saves at once.
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Daniel");
   await page.getByRole("option", { name: /^Daniel Okafor/ }).click();
-  await ownerDialog.getByRole("button", { name: "Save owner", exact: true }).click();
-  await expect(ownerDialog).toBeHidden();
-  await expect(page.getByText("Daniel Okafor").first()).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner: Daniel Okafor" })).toBeVisible();
   expect(ownerBodies).toHaveLength(1);
   expect(ownerBodies[0]).toMatchObject({ expectedRevision: 2, ownerMemberId: "daniel" });
 
@@ -1082,10 +1075,14 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
   };
   const createBodies: Array<Record<string, unknown>> = [];
   const activities: ProcessingActivity[] = [];
+  let vendorPage2Missing = false;
+  let vendorReads: Array<string | null> = [];
 
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    vendorReads.push(before);
     if (before === "11") {
+      if (vendorPage2Missing) return route.fulfill({ status: 404, json: { error: "not_found" } });
       return route.fulfill({
         json: { access: operator, tiering, vendors: [secondPageVendor], total: 2, nextBefore: null },
       });
@@ -1164,6 +1161,17 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
     processorVendorIds: ["12"],
     securityControlIds: ["22"],
   });
+
+  // A later page out of the member's scope withdraws that picker alone, and no page is read again.
+  vendorPage2Missing = true;
+  vendorReads = [];
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "New processing activity", exact: true }).first().click();
+  await expect(drawer.getByText("The vendors cannot be read", { exact: true })).toBeVisible();
+  await expect(processors).toHaveCount(0);
+  await expect(controls).toBeEnabled();
+  await settleReads(page);
+  expect(vendorReads).toEqual([null, "11"]);
 });
 
 test("Update DPIA and Screen for DPIA from the register row menu and peek menu pre-fill existing records with loading and retryable error states", async ({ page }) => {
@@ -1370,4 +1378,207 @@ test("Update DPIA and Screen for DPIA from the register row menu and peek menu p
   await expect(chosenPerson(screenDrawer, "Approver")).toContainText("Daniel Okafor");
   await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(screenDrawer).toBeHidden();
+});
+
+test("screening, recording and approving a DPIA clears the screening warning and opens the linked risk in place", async ({ page }) => {
+  await routeCommon(page);
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [["priya", "Priya Shah"]]) }),
+  );
+  await page.route(`**/api/program/risks/${sampleRisk.id}`, (route) =>
+    route.fulfill({ json: { access: operator, risk: sampleRisk } }),
+  );
+
+  let current = makeActivity({
+    id: "86",
+    name: "Employee health benefits portal",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "unscreened",
+  });
+  let latestScreening: DpiaScreening | null = null;
+  let dpiaHistory: DpiaRecord[] = [];
+  const latestDpia = () => dpiaHistory[0] ?? null;
+
+  await page.route("**/api/processing-activities/86", (route) =>
+    route.fulfill({
+      json: { access: operator, activity: current, latestScreening, latestDpia: latestDpia() },
+    }),
+  );
+  await page.route("**/api/processing-activities/86/dpia/screenings*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      latestScreening = {
+        id: "scr-86",
+        activityId: "86",
+        activityRevision: current.revision,
+        answers: body.answers as DpiaScreeningAnswers,
+        outcome: body.outcome as DpiaScreening["outcome"],
+        reason: (body.reason ?? null) as string | null,
+        approverMemberId: (body.approverMemberId ?? null) as string | null,
+        approver: body.approverMemberId ? priya : null,
+        singleOperator: Boolean(body.singleOperator),
+        screenedByMemberId: "priya",
+        screenedBy: priya,
+        screenedAt: "2026-12-12T04:00:00Z",
+      };
+      current = {
+        ...current,
+        dpiaStatus: latestScreening.outcome === "required" ? "required" : "not_required",
+        dpiaScreeningStale: false,
+      };
+      return route.fulfill({ status: 201, json: { access: operator, activity: current, screening: latestScreening } });
+    }
+    return route.fulfill({
+      json: { access: operator, screenings: latestScreening ? [latestScreening] : [], nextBefore: null },
+    });
+  });
+  await page.route("**/api/processing-activities/86/dpia/records*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const decision = body.decision as DpiaRecord["decision"];
+      const nextVersion = dpiaHistory.length + 1;
+      const recorded: DpiaRecord = {
+        id: `dpia-86-v${nextVersion}`,
+        activityId: "86",
+        version: nextVersion,
+        screeningId: latestScreening!.id,
+        description: String(body.description),
+        necessityAndProportionality: String(body.necessityAndProportionality),
+        risks: [{ id: sampleRisk.id, title: sampleRisk.title }],
+        measures: String(body.measures),
+        dpoAdvice: (body.dpoAdvice ?? null) as string | null,
+        decision,
+        approverMemberId: String(body.approverMemberId),
+        approver: priya,
+        singleOperator: Boolean(body.singleOperator),
+        decidedAt: `2026-12-12T04:${String(10 + nextVersion).padStart(2, "0")}:00Z`,
+        recordedByMemberId: "priya",
+        recordedBy: priya,
+        recordedAt: `2026-12-12T04:${String(10 + nextVersion).padStart(2, "0")}:00Z`,
+      };
+      dpiaHistory = [recorded, ...dpiaHistory];
+      const approved = decision === "approved" || decision === "approved_with_measures";
+      current = { ...current, dpiaStatus: approved ? "completed" : "required" };
+      return route.fulfill({ status: 201, json: { access: operator, activity: current, record: recorded } });
+    }
+    return route.fulfill({
+      json: { access: operator, records: dpiaHistory, nextBefore: null },
+    });
+  });
+
+  await page.goto("/processing-activities/86?tab=dpia");
+  await expect(page.getByRole("heading", { level: 1, name: current.name })).toBeVisible();
+
+  // Unscreened activity does not render an unactionable second DPIA empty state.
+  await expect(page.getByRole("region", { name: "Data protection impact assessment" })).toHaveCount(0);
+
+  // Opening Screen for DPIA in a solo workspace does not show the solo-operator override warning until No DPIA needed is selected.
+  await page.getByRole("button", { name: "Screen for DPIA", exact: true }).click();
+  const screenDrawer = page.getByRole("dialog", { name: "Screen for DPIA" });
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect(screenDrawer.getByText("No other active operator in this workspace")).toHaveCount(0);
+
+  await screenDrawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await expect(screenDrawer.getByText("No other active operator in this workspace")).toBeVisible();
+  await expect(screenDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i })).toBeVisible();
+
+  // Switching to DPIA required hides the override warning and saves screening as required.
+  await screenDrawer.getByRole("radio", { name: /^DPIA required/ }).check();
+  await expect(screenDrawer.getByText("No other active operator in this workspace")).toHaveCount(0);
+  await screenDrawer.getByRole("textbox", { name: /^Reason/ }).fill("Health benefits data processed at scale.");
+  await screenDrawer.getByRole("button", { name: "Save DPIA screening", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+
+  const main = page.getByRole("main");
+  const screeningRegion = page.getByRole("region", { name: "DPIA screening" });
+  const dpiaRegion = page.getByRole("region", { name: "Data protection impact assessment" });
+  await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
+  await expect(dpiaRegion.getByRole("button", { name: "Record DPIA", exact: true })).toBeVisible();
+
+  // Version 1 decided consult_authority never clears the DPIA required warning on the screening outcome or top Facts strip.
+  await dpiaRegion.getByRole("button", { name: "Record DPIA", exact: true }).click();
+  const dpiaDrawer = page.getByRole("dialog", { name: "Record DPIA" });
+  await expect(dpiaDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  await dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ }).fill("Health plan enrollment and leave dates.");
+  await dpiaDrawer.getByRole("textbox", { name: /^Necessity and proportionality/ }).fill("Restricted to HR benefits administration.");
+  const risksPicker = dpiaDrawer.getByRole("button", { name: /^Linked risks/ });
+  await expect(risksPicker).toBeEnabled();
+  await risksPicker.click();
+  await page.getByRole("option", { name: new RegExp(sampleRisk.title) }).click();
+  await page.keyboard.press("Escape");
+  await dpiaDrawer.getByRole("textbox", { name: /^Measures to address risks/ }).fill("SSO with MFA and field encryption.");
+  await dpiaDrawer.getByRole("radio", { name: /Consult supervisory authority/ }).check();
+  await dpiaDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(dpiaDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toHaveCount(0);
+  await expect(main.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toHaveCount(2);
+  await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
+  await expect(dpiaRegion.locator('[data-status-form="attention"]').filter({ hasText: "Consult supervisory authority" })).toBeVisible();
+
+  // Version 2 updated to approved_with_measures clears the amber warning on DPIA screening -> Outcome and marks Facts completed.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  const updateDrawer = page.getByRole("dialog", { name: "Update DPIA" });
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /Approved with measures/ }).check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toBeVisible();
+  await expect(screeningRegion.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(screeningRegion.locator('[data-status-form="plain"]').filter({ hasText: "DPIA required" })).toBeVisible();
+
+  // Version 3 updated from approved to rejected brings the DPIA required warning back on both screening and Facts strip.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /Rejected/ }).check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toHaveCount(0);
+  await expect(main.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toHaveCount(2);
+  await expect(screeningRegion.locator('[data-status-form="attention"]').filter({ hasText: "DPIA required" })).toBeVisible();
+
+  // Version 4 approved clears the warning again.
+  await dpiaRegion.getByRole("button", { name: "Update DPIA", exact: true }).click();
+  await expect(updateDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await updateDrawer.getByRole("radio", { name: /^Approved\b/ }).first().check();
+  await updateDrawer.getByRole("checkbox", { name: /Approve without an independent approver/i }).check();
+  await updateDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(updateDrawer).toBeHidden();
+
+  await expect(main.locator('[data-status-form="done"]').filter({ hasText: "DPIA completed" })).toBeVisible();
+  await expect(screeningRegion.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(screeningRegion.locator('[data-status-form="plain"]').filter({ hasText: "DPIA required" })).toBeVisible();
+
+  // Clicking the linked risk opens its peek in place over the DPIA tab, marks the link current, and restores focus on Escape.
+  const linkedRiskLink = dpiaRegion.getByRole("link", { name: sampleRisk.title, exact: true });
+  await expect(linkedRiskLink).toHaveAttribute("href", new RegExp(`/risk-register\\?risk=${sampleRisk.id}`));
+  expect(
+    await linkedRiskLink.evaluate((el) => el.closest("[data-oc-origin]")?.getAttribute("data-oc-origin")),
+  ).toBe(current.name);
+  await linkedRiskLink.click();
+  await expect(page).toHaveURL(/\/privacy\/processing-activities\/86\?tab=dpia/);
+  await expect(linkedRiskLink).toHaveAttribute("aria-current", "true");
+  const riskPeek = page.getByRole("dialog", { name: sampleRisk.title, exact: true });
+  await expect(riskPeek).toBeVisible();
+  await expect(riskPeek.getByText(sampleRisk.riskStatement)).toBeVisible();
+  await expect(riskPeek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute(
+    "href",
+    new RegExp(`/risk-register\\?risk=${sampleRisk.id}`),
+  );
+  await page.keyboard.press("Escape");
+  await expect(riskPeek).toBeHidden();
+  await expect(linkedRiskLink).not.toHaveAttribute("aria-current", "true");
+  await expect(linkedRiskLink).toBeFocused();
 });

@@ -3,6 +3,7 @@ use super::Source;
 mod check_results;
 mod connector_attention;
 mod control_reviews;
+mod engagement_follow_ups;
 mod engagements;
 mod evidence_requests;
 pub(super) mod exception_decisions;
@@ -10,6 +11,7 @@ mod expired_exceptions;
 mod findings;
 pub(crate) mod governance;
 mod missing_owners;
+mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
 mod remediation_tasks;
@@ -35,6 +37,8 @@ pub const SOURCES: &[&Source] = &[
     &expired_exceptions::SOURCE,
     &policy_acknowledgements::SOURCE,
     &findings::SOURCE,
+    &findings::RETESTS,
+    &findings::REMEDIATIONS,
     &engagements::SOURCE,
     &vendor_reviews::SOURCE,
     &vendor_certificates::SOURCE,
@@ -54,6 +58,7 @@ pub const SOURCES: &[&Source] = &[
     &governance::CORRECTIVE_ACTIONS,
     &missing_owners::CORRECTIVE_ACTIONS,
     &review_follow_ups::SOURCE,
+    &engagement_follow_ups::SOURCE,
     &setup::EVIDENCE,
     &setup::POLICIES,
     &setup::PROGRAM_STEPS,
@@ -64,4 +69,6 @@ pub const SOURCES: &[&Source] = &[
     &change_records::SOURCE,
     &incidents::BREACHES,
     &incidents::FOLLOW_UPS,
+    &policy_acknowledgement_follow_ups::OVERDUE,
+    &policy_acknowledgement_follow_ups::RENEWALS,
 ];

@@ -2,7 +2,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { isPolicyRecipientState, type PolicyRecipientState } from "./transport";
 
-export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "timeline", "controls", "history"] as const;
+export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history"] as const;
 export type PolicyRecordTab = (typeof POLICY_RECORD_TABS)[number];
 
 const POLICY_RECORD_TAB_SET: ReadonlySet<string> = new Set(POLICY_RECORD_TABS);
@@ -23,8 +23,11 @@ export type PolicyRecordTarget = {
   canonicalPath: boolean;
 };
 
+/** The register's two views: every policy, or the policies the active frameworks ask for (`?tab=required`). */
+export type PolicyListTab = "all" | "required";
+
 export type PoliciesRoute =
-  | { kind: "list" }
+  | { kind: "list"; q: string; tab: PolicyListTab }
   | { kind: "record"; target: PolicyRecordTarget };
 
 /** Parses canonical `/policies/$policyId` and legacy `/policies?policy=<id>` view searches. */
@@ -33,7 +36,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   const policyIds = params.getAll("policyId");
   const legacyPolicies = params.getAll("policy");
   if (policyIds.length === 0 && legacyPolicies.length === 0) {
-    return { kind: "list" };
+    return { kind: "list", q: params.get("q") ?? "", tab: params.get("tab") === "required" ? "required" : "all" };
   }
   const canonicalPath = policyIds.length === 1 && legacyPolicies.length === 0;
   const rawId = canonicalPath
@@ -43,7 +46,11 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
       : undefined;
   const policyId = rawId !== undefined && isProgramRecordId(rawId) ? rawId : null;
   const rawTab = params.get("tab");
-  const tab: PolicyRecordTab = isPolicyRecordTab(rawTab) ? rawTab : "revision";
+  const tab: PolicyRecordTab = rawTab === "timeline"
+    ? "history"
+    : isPolicyRecordTab(rawTab)
+      ? rawTab
+      : "revision";
   const hasExplicitTab = params.has("tab");
   const rawStatus = params.get("status");
   const status = tab === "acknowledgements" && isPolicyRecipientState(rawStatus) ? rawStatus : undefined;
@@ -53,9 +60,13 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   };
 }
 
-/** View search string for the Policies register (`/policies`). */
-export function policyListSearch(): string {
-  return "?view=policies";
+/** View search string for the Policies register (`/policies`), preserving an active search query and the view. */
+export function policyListSearch(q?: string, tab: PolicyListTab = "all"): string {
+  const params = new URLSearchParams({ view: "policies" });
+  const trimmed = q?.trim() ?? "";
+  if (trimmed) params.set("q", trimmed);
+  if (tab === "required") params.set("tab", "required");
+  return `?${params}`;
 }
 
 export type PolicyRecordRouteOptions = {

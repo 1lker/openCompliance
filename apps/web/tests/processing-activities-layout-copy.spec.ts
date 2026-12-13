@@ -4,6 +4,7 @@ import type {
   ProcessingActivity,
   ProcessingActivitySummary,
 } from "../src/processing-activities/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const operator: WorkspaceAccess = {
@@ -162,12 +163,12 @@ test("workspace whose only processing activity is retired keeps filters on retir
     releaseRetiredCheck();
 
     // When the retired-activity check fails, the filter bar and active-empty state stay visible alongside a retryable notice.
-    const statusFilter = page.getByRole("combobox", { name: "Lifecycle status" });
     const searchBox = page.getByRole("searchbox", { name: "Search processing activities" });
     const retryButton = main.getByRole("button", { name: "Retry", exact: true });
     await expect(retryButton).toBeVisible();
     await expect(main.getByRole("alert")).toHaveCount(0);
-    await expect(statusFilter).toBeVisible();
+    await expect(await revealFilterCombobox(page, "Lifecycle status")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(searchBox).toBeVisible();
     await expect(main.getByRole("heading", { level: 2 })).toBeVisible();
 
@@ -175,6 +176,7 @@ test("workspace whose only processing activity is retired keeps filters on retir
     await retryButton.click();
     await expect.poll(() => retiredChecks).toBe(2);
     await expect(retryButton).toHaveCount(0);
+    const statusFilter = await revealFilterCombobox(page, "Lifecycle status");
     await expect(statusFilter).toBeVisible();
     await expect(searchBox).toBeVisible();
     await expect(main.getByRole("heading", { level: 2 })).toBeVisible();
@@ -197,7 +199,7 @@ test("workspace whose only processing activity is retired keeps filters on retir
 
     await expect(main.getByRole("alert")).toHaveCount(1);
     await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-    await expect(statusFilter).toBeVisible();
+    await expect(await revealFilterCombobox(page, "Lifecycle status")).toBeVisible();
     await expect(main.getByRole("heading", { level: 2 })).toBeVisible();
     expect(retiredChecks).toBe(retiredChecksBeforeActiveError);
   } finally {

@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
+import { dayBefore } from "../../audit-engagements/helpers";
 import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -26,6 +27,7 @@ import {
 import {
   CSF_FUNCTIONS,
   INCIDENT_SEVERITIES,
+  isBreachKind,
   type CsfFunction,
   type IncidentDetail,
   type IncidentSettings,
@@ -34,10 +36,12 @@ import {
   type IncidentSummary,
 } from "../types";
 import {
+  defaultCsfFunctionForState,
   focusFirstInvalid,
   isValidOptionalText,
   isValidIncidentText,
   MAX_TEXT_CHARS,
+  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -260,10 +264,14 @@ function ChangeStateDialog({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const reopening = incident.state === "closed";
+  const initialPhaseMatchesState =
+    incident.state !== "closed"
+    && incident.csfFunction === defaultCsfFunctionForState(incident.state);
   const [state, setState] = useState<Exclude<IncidentState, "closed">>(
     incident.state === "closed" ? "investigating" : incident.state,
   );
   const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(incident.csfFunction);
+  const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(!initialPhaseMatchesState);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"reason"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -329,15 +337,25 @@ function ChangeStateDialog({
         }
         options={reopening ? reopenStateOptions : stateOptions}
         value={state}
-        onChange={(value) => { if (isNonClosedState(value)) setState(value); write.clearError(); }}
+        onChange={(value) => {
+          if (isNonClosedState(value)) {
+            setState(value);
+            if (!phaseManuallyChosen) setCsfFunction(defaultCsfFunctionForState(value));
+          }
+          write.clearError();
+        }}
         isDisabled={write.busy}
       />
       <Selector
         label="Response phase"
-        description="NIST CSF 2.0"
+        description={RESPONSE_PHASE_HELPER}
         options={csfOptions}
         value={csfFunction}
-        onChange={(value) => { setCsfFunction(isCsfFunction(value) ? value : null); write.clearError(); }}
+        onChange={(value) => {
+          setPhaseManuallyChosen(true);
+          setCsfFunction(isCsfFunction(value) ? value : null);
+          write.clearError();
+        }}
         hasClear
         isOptional
         isDisabled={write.busy}
@@ -463,7 +481,9 @@ function PinEngagementDialog({
     () => availableEngagements.map((engagement) => ({
       value: engagement.id,
       label: engagement.title,
-      description: `${formatDate(engagement.periodFrom)} – ${formatDate(engagement.periodUntil)}`,
+      description: engagement.asOfOn
+        ? `As of ${formatDate(engagement.asOfOn)}`
+        : `${formatDate(engagement.periodFrom)} – ${formatDate(dayBefore(engagement.periodUntil))}`,
     })),
     [availableEngagements],
   );
@@ -556,8 +576,12 @@ function PinEngagementDialog({
         />
       )}
       <CheckboxInput
-        label="Redact restricted breach fields for reviewers"
-        description="Enabled by default. Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details."
+        label={isBreachKind(incident.kind)
+          ? "Redact restricted breach fields for reviewers"
+          : "Redact internal notes for reviewers"}
+        description={isBreachKind(incident.kind)
+          ? "Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details or internal root-cause notes."
+          : "Hide internal root-cause and lessons-learned notes from audit reviewers."}
         value={redactRestrictedFields}
         onChange={(checked) => { setRedactRestrictedFields(checked); write.clearError(); }}
         isDisabled={write.busy}

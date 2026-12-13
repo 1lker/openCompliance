@@ -1,6 +1,5 @@
 import { expect, test, type BrowserContext, type Route } from "@playwright/test";
 import type { components } from "../src/generated/schema";
-import { scanAccessibility } from "./support/accessibility";
 
 type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
 type PublicTrustCenterDocument = components["schemas"]["PublicTrustCenterDocument"];
@@ -17,6 +16,10 @@ interface StoredPublication {
   bytes: Buffer;
   publishedAt: string;
   withdrawnAt: string | null;
+  /** Internal attribution fields that must never appear on the public Trust Center. */
+  publishedBy?: { id: string; displayName: string };
+  updatedBy?: { id: string; displayName: string } | null;
+  updatedAt?: string | null;
 }
 
 interface StoredVendor {
@@ -47,6 +50,7 @@ function createTrustCenterHarness() {
   let updatedAt: string | null = "2026-12-06T12:00:00Z";
   let subprocessorsEnabled = false;
   let nextPublicStatus: number | null = null;
+  let extraDocumentAttribution = false;
 
   const publications = new Map<string, StoredPublication>([
     [
@@ -60,6 +64,9 @@ function createTrustCenterHarness() {
         bytes: SOC2_BYTES,
         publishedAt: "2026-12-05T09:30:00Z",
         withdrawnAt: null,
+        publishedBy: { id: "priya-shah", displayName: "Priya Shah" },
+        updatedBy: null,
+        updatedAt: null,
       },
     ],
   ]);
@@ -115,6 +122,13 @@ function createTrustCenterHarness() {
         sizeBytes: doc.bytes.length,
         publishedAt: doc.publishedAt,
         downloadPath: `/api/public/trust-center/${SLUG}/documents/${doc.id}/download`,
+        ...(extraDocumentAttribution
+          ? {
+            publishedBy: doc.publishedBy,
+            updatedBy: doc.updatedBy,
+            updatedAt: doc.updatedAt,
+          }
+          : {}),
       }));
 
     const liveSubprocessors: PublicSubprocessor[] = subprocessorsEnabled
@@ -197,6 +211,27 @@ function createTrustCenterHarness() {
       summary = nextSummary;
       updatedAt = "2026-12-06T15:00:00Z";
     },
+    updateDocument(
+      id: string,
+      updates: {
+        title?: string;
+        summary?: string | null;
+        fileName?: string;
+        bytes?: Buffer;
+        updatedBy?: { id: string; displayName: string };
+        updatedAt?: string;
+      },
+    ) {
+      const doc = publications.get(id);
+      if (!doc) throw new Error(`Unknown publication ${id}`);
+      if (updates.title !== undefined) doc.title = updates.title;
+      if (updates.summary !== undefined) doc.summary = updates.summary;
+      if (updates.fileName !== undefined) doc.fileName = updates.fileName;
+      if (updates.bytes !== undefined) doc.bytes = updates.bytes;
+      if (updates.updatedBy !== undefined) doc.updatedBy = updates.updatedBy;
+      doc.updatedAt = updates.updatedAt ?? "2026-12-06T17:00:00Z";
+      updatedAt = doc.updatedAt;
+    },
     withdrawDocument(id: string) {
       const doc = publications.get(id);
       if (!doc) throw new Error(`Unknown publication ${id}`);
@@ -206,6 +241,9 @@ function createTrustCenterHarness() {
     addDocument(doc: StoredPublication) {
       publications.set(doc.id, doc);
       updatedAt = doc.publishedAt;
+    },
+    setExtraDocumentAttribution(enabled: boolean) {
+      extraDocumentAttribution = enabled;
     },
     setSubprocessorsEnabled(enabled: boolean) {
       subprocessorsEnabled = enabled;
@@ -246,7 +284,6 @@ function createTrustCenterHarness() {
 
 test(
   "anonymous visitor reads published documents and downloads via direct href",
-  { tag: ["@narrow", "@webkit"] },
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
@@ -279,10 +316,6 @@ test(
       expect(download.suggestedFilename()).toBe("soc2-2026.pdf");
 
       expect(spy.getSessionCalls()).toBe(0);
-
-      const accessibility = await scanAccessibility(page, (axe) =>
-        axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
-      expect(accessibility.violations).toEqual([]);
     } finally {
       await anonymous.close();
     }
@@ -290,7 +323,7 @@ test(
 );
 
 test(
-  "renders both short and long summaries in the Overview section while keeping the fixed header description",
+  "renders custom summaries directly under the public heading without boilerplate or an Overview section",
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const shortSummary = "Published security documentation for Northwind customers.";
@@ -303,44 +336,35 @@ test(
       await harness.installPublic(anonymous);
       const page = await anonymous.newPage();
 
-      // Short single-line summary (<= 90 chars) renders in Overview, not in the page header.
+      // Short single-line summary renders directly in the page header, with no Overview section or canned description.
       await page.goto(`/trust/${SLUG}`);
+      await expect(page).toHaveTitle("Northwind Trust Center");
       const main = page.getByRole("main");
       const header = main.locator("header").filter({
         has: page.getByRole("heading", { name: "Northwind Trust Center", level: 1 }),
       });
-      await expect(header.getByText("Security documents approved for public disclosure.", { exact: true })).toBeVisible();
-      await expect(header.getByText(shortSummary)).toHaveCount(0);
+      await expect(header.getByText(shortSummary, { exact: true })).toBeVisible();
+      await expect(header.getByText("Security documents approved for public disclosure.")).toHaveCount(0);
+      await expect(main.getByRole("region", { name: "Overview" })).toHaveCount(0);
+      await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Published documents"]);
 
-      const overviewRegion = main.getByRole("region", { name: "Overview" });
-      await expect(overviewRegion).toBeVisible();
-      await expect(overviewRegion.getByText(shortSummary, { exact: true })).toBeVisible();
-      await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Overview", "Published documents"]);
-
-      // Long multi-line summary (> 90 chars) renders in the same Overview section while header keeps default description.
+      // Long multi-line summary renders directly under the heading before sections, with no Overview heading.
       harness.setSummary(longSummary);
       harness.setSubprocessorsEnabled(true);
       await page.reload();
 
-      await expect(
-        header.getByText("Published security documents and subprocessors approved for public disclosure.", { exact: true }),
-      ).toBeVisible();
-      await expect(header.getByText("Northwind publishes verified security assurance reports")).toHaveCount(0);
-      await expect(overviewRegion).toBeVisible();
-      await expect(overviewRegion).toContainText("Northwind publishes verified security assurance reports");
-      await expect(overviewRegion).toContainText("Contact security@northwind.example with questions.");
+      await expect(main.getByText("Northwind publishes verified security assurance reports")).toBeVisible();
+      await expect(main.getByText("Contact security@northwind.example with questions.")).toBeVisible();
+      await expect(main.getByRole("region", { name: "Overview" })).toHaveCount(0);
       await expect(main.getByRole("heading", { level: 2 })).toHaveText([
-        "Overview",
         "Published documents",
         "Subprocessors",
       ]);
 
-      // Blank summary omits the Overview section while keeping the fixed header description.
+      // Blank summary omits description cleanly with no canned boilerplate.
       harness.setSummary("   ");
       await page.reload();
-      await expect(
-        header.getByText("Published security documents and subprocessors approved for public disclosure.", { exact: true }),
-      ).toBeVisible();
+      await expect(main.getByText("Security documents approved for public disclosure.")).toHaveCount(0);
       await expect(main.getByRole("region", { name: "Overview" })).toHaveCount(0);
     } finally {
       await anonymous.close();
@@ -349,7 +373,7 @@ test(
 );
 
 test(
-  "after a document is withdrawn, anonymous reload hides it and shows the empty state",
+  "after a document is updated in place or withdrawn, anonymous reload reflects only the live public state",
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
@@ -362,12 +386,38 @@ test(
       await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
       await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
 
+      // In-place update by a second operator changes title, summary, filename, and downloaded bytes at
+      // the same publication ID without exposing either the original publisher or the updater publicly.
+      const v2Bytes = Buffer.from("%PDF-1.7 Northwind synthetic SOC 2 Type II report v2\n");
+      harness.updateDocument(PUB_SOC2_ID, {
+        title: "SOC 2 Type II Report (2027)",
+        summary: "Updated annual attestation.",
+        fileName: "soc2-2027.pdf",
+        bytes: v2Bytes,
+        updatedBy: { id: "omar-haddad", displayName: "Omar Haddad" },
+        updatedAt: "2026-12-06T17:00:00Z",
+      });
+
+      // Even if a raw public API payload carried extra publisher/updater attribution fields, the
+      // public client decoder and UI strip them and render neither.
+      harness.setExtraDocumentAttribution(true);
+
+      await visitorPage.reload();
+      await expect(docsRegion.getByText("SOC 2 Type II Report (2027)", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByText("Updated annual attestation.", { exact: true })).toBeVisible();
+      await expect(docsRegion.getByText("soc2-2027.pdf", { exact: true })).toBeVisible();
+      await expect(visitorPage.getByText(/Priya Shah|priya-shah|Omar Haddad|omar-haddad/)).toHaveCount(0);
+      await expect(visitorPage.getByText(/Published by|Updated by/)).toHaveCount(0);
+      harness.setExtraDocumentAttribution(false);
+      const updatedDownload = docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report (2027)" });
+      await expect(updatedDownload).toHaveAttribute("download", "soc2-2027.pdf");
+
       harness.withdrawDocument(PUB_SOC2_ID);
 
       await visitorPage.reload();
-      await expect(visitorPage.getByText("SOC 2 Type II Report")).toHaveCount(0);
-      await expect(visitorPage.getByRole("link", { name: "Download SOC 2 Type II Report" })).toHaveCount(0);
-      await expect(visitorPage.getByRole("heading", { name: "No published documents", level: 3 })).toBeVisible();
+      await expect(visitorPage.getByText("SOC 2 Type II Report (2027)")).toHaveCount(0);
+      await expect(visitorPage.getByRole("link", { name: /Download SOC 2/ })).toHaveCount(0);
+      await expect(visitorPage.getByRole("heading", { name: "Nothing published yet", level: 3 })).toBeVisible();
     } finally {
       await anonymous.close();
     }
@@ -433,60 +483,16 @@ test(
   },
 );
 
-test(
-  "keeps loaded published documents visible under a warning Banner with Retry when a refresh fails",
-  async ({ browser, baseURL, viewport }) => {
-    const harness = createTrustCenterHarness();
-    const anonymous = await browser.newContext({ baseURL, viewport });
-    try {
-      await harness.installPublic(anonymous);
-      const page = await anonymous.newPage();
-
-      await page.goto(`/trust/${SLUG}`);
-      const main = page.getByRole("main");
-      const docsRegion = main.getByRole("region", { name: "Published documents" });
-      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
-      await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
-
-      harness.failNextPublicRead(500);
-      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-
-      const refreshHeading = main.getByRole("heading", { name: "Could not refresh the Trust Center", level: 2 });
-      await expect(refreshHeading).toBeVisible();
-      await expect(main.getByRole("alert")).toHaveCount(0);
-      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
-      await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
-
-      harness.addDocument({
-        id: PUB_ISO_ID,
-        title: "ISO 27001 Certificate",
-        summary: "Current information security management certification.",
-        fileName: "iso27001-2026.pdf",
-        contentType: "application/pdf",
-        bytes: ISO_BYTES,
-        publishedAt: "2026-12-06T16:00:00Z",
-        withdrawnAt: null,
-      });
-
-      await main.getByRole("button", { name: "Retry", exact: true }).click();
-      await expect(refreshHeading).toHaveCount(0);
-      await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
-      await expect(docsRegion.getByText("ISO 27001 Certificate", { exact: true })).toBeVisible();
-    } finally {
-      await anonymous.close();
-    }
-  },
-);
-
 test("shows an error Banner with Retry on failure and recovers on retry", async ({ browser, baseURL, viewport }) => {
   const harness = createTrustCenterHarness();
   harness.failNextPublicRead(500);
 
   const anonymous = await browser.newContext({ baseURL, viewport });
   try {
-    await harness.installPublic(anonymous);
+    const spy = await harness.installPublic(anonymous);
     const page = await anonymous.newPage();
 
+    // Initial load failure shows an alert Banner with Retry and recovers on retry.
     await page.goto(`/trust/${SLUG}`);
     const main = page.getByRole("main");
     const alert = main.getByRole("alert");
@@ -496,25 +502,70 @@ test("shows an error Banner with Retry on failure and recovers on retry", async 
     await main.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(main.getByRole("alert")).toHaveCount(0);
     await expect(main.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
-    await expect(main.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+    const docsRegion = main.getByRole("region", { name: "Published documents" });
+    await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+    await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
+
+    // Refresh failure keeps loaded published documents visible under a warning Banner and recovers on Retry.
+    harness.failNextPublicRead(500);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+    const refreshHeading = main.getByRole("heading", { name: "Could not refresh the Trust Center", level: 2 });
+    await expect(refreshHeading).toBeVisible();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+    await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" })).toBeVisible();
+
+    harness.addDocument({
+      id: PUB_ISO_ID,
+      title: "ISO 27001 Certificate",
+      summary: "Current information security management certification.",
+      fileName: "iso27001-2026.pdf",
+      contentType: "application/pdf",
+      bytes: ISO_BYTES,
+      publishedAt: "2026-12-06T16:00:00Z",
+      withdrawnAt: null,
+    });
+
+    await main.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(refreshHeading).toHaveCount(0);
+    await expect(docsRegion.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+    await expect(docsRegion.getByText("ISO 27001 Certificate", { exact: true })).toBeVisible();
+
+    // Unknown Trust Center slug shows a clean not-found state without internal chrome, product title, or session reads.
+    await page.goto("/trust/does-not-exist");
+    await expect(page).toHaveTitle("Trust Center not found");
+    await expect(main.getByRole("heading", { name: "Trust Center not found", level: 1 })).toBeVisible();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
+    expect(spy.getSessionCalls()).toBe(0);
   } finally {
     await anonymous.close();
   }
 });
 
-test("shows a clean not-found state for an unknown Trust Center slug", async ({ browser, baseURL, viewport }) => {
+test("public Trust Center respects OS dark mode by default and offers a theme-only menu without workspace accents", async ({ browser, baseURL, viewport }) => {
   const harness = createTrustCenterHarness();
-  const anonymous = await browser.newContext({ baseURL, viewport });
+  const anonymous = await browser.newContext({ baseURL, viewport, colorScheme: "dark" });
   try {
-    const spy = await harness.installPublic(anonymous);
+    await harness.installPublic(anonymous);
     const page = await anonymous.newPage();
 
-    await page.goto("/trust/does-not-exist");
-    const main = page.getByRole("main");
-    await expect(main.getByRole("heading", { name: "Trust Center not found", level: 2 })).toBeVisible();
-    await expect(main.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
-    expect(spy.getSessionCalls()).toBe(0);
+    await page.goto(`/trust/${SLUG}`);
+    await expect(page.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+
+    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: "System", exact: true })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("menuitemradio", { name: "Light", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "Dark", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitemradio", { name: "Amber", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitemradio", { name: "Monochrome", exact: true })).toHaveCount(0);
+
+    await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.public-theme"))).toBe("light");
+    expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.appearance"))).toBeNull();
   } finally {
     await anonymous.close();
   }

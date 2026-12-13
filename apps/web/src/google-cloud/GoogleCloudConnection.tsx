@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -147,7 +148,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Link href={views["setup-check"].href} hasUnderline>Open Setup check</Link> to see what to fix on the server, then verify again.</>}
+        description={<><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link> to see what to fix on the server, then verify again.</>}
       />
     );
   }
@@ -417,8 +418,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Open Setup check", href: views["setup-check"].href },
-          { label: "Manage connectors", href: views.connectors.href },
+          ...connectionHeaderLinks,
         ]}
       />
     </>

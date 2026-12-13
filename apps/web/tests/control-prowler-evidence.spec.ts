@@ -759,7 +759,7 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
 
   // Pagination error + retry preserves already-loaded row and appends older historical record
   await section.getByRole("button", { name: "Load older Prowler results" }).click();
-  await expect(section.getByRole("alert").filter({ hasText: "Could not load older Prowler scanner results." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "Could not load older Prowler scanner results" })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await section.getByRole("button", { name: "Retry" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);

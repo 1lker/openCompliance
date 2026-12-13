@@ -6,16 +6,19 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -324,7 +327,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const name = (account: Account) => (
     <TightStack>
-      <Text weight="semibold">{accountName(account)}</Text>
+      <Text weight="semibold"><BreakAtSeparators value={accountName(account)} /></Text>
       <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && "No admin role"), pendingDecision(account, entries.get(account.userId))]} />
       <StandingText account={account} />
     </TightStack>
@@ -358,7 +361,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     { key: "enrollment", header: "Enrollment", renderCell: (account) => <EnrollmentCell account={account} /> },
     { key: "enforcement", header: "Enforcement", renderCell: (account) => <EnforcementCell account={account} /> },
     { key: "outcome", header: "Result", renderCell: (account) => <ResultCell account={account} /> },
-    { key: "actions", header: "Actions", width: pixel(72), renderCell: menu },
+    { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(72), renderCell: menu },
   ];
   return (
     <RegisterTable
@@ -599,8 +602,7 @@ export default function OktaConnection({ access }: {
           },
           { type: "divider" as const },
         ] : []),
-        { label: "Open Setup check", href: views["setup-check"].href },
-        { label: "Manage connectors", href: views.connectors.href },
+        ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
           ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]

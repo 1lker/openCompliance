@@ -6,11 +6,13 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -46,13 +48,13 @@ function findingCountText(
   if (total !== null) {
     const noun = total === 1 ? "finding" : "findings";
     if (hasMultiplePages || pageCount < total) {
-      return `Showing ${pageCount} of ${total} ${noun}`;
+      return `${pageCount} of ${total} ${noun}`;
     }
     return `${total} ${noun}`;
   }
   const noun = pageCount === 1 ? "finding" : "findings";
   if (hasMultiplePages) {
-    return `Showing ${pageCount} on page ${pageNumber}`;
+    return `${pageCount} ${noun} on page ${pageNumber}`;
   }
   return `${pageCount} ${noun}`;
 }
@@ -74,11 +76,13 @@ export function FindingsFilterBar({
   onSearchChange: (q: string) => void;
   onStatusChange: (status: FindingStatus[]) => void;
 }) {
+  const narrow = useIsNarrow();
+  const countText = findingCountText(pageCount, total, pageNumber, hasMore);
   return (
     <FilterBar
-      count={(
+      count={narrow ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : (
         <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
-          {findingCountText(pageCount, total, pageNumber, hasMore)}
+          {countText}
         </Text>
       )}
     >
@@ -93,7 +97,7 @@ export function FindingsFilterBar({
       <MultiSelector
         label="Status"
         isLabelHidden
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         value={route.status}
         options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
@@ -116,90 +120,60 @@ export function FindingsList({
   onClearFilters,
   onOpenPeek,
 }: FindingsListProps) {
-  const compact = useIsCompact();
   const people = useMemberPeople(viewer);
+  const narrow = useIsNarrow();
+
+  /** "Lena Fischer (tester, you)": the person's name on the meta line, with how they relate to the finding. */
+  const named = (person: Finding["tester"], memberId: string, role: string) => {
+    if (!person) return people(memberId, role);
+    return personFact(person, memberId === viewer.memberId ? [role, SIGNED_IN_PERSON_LABEL.toLowerCase()] : [role]);
+  };
 
   const peekHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }));
   const recordHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, peekId: null, findingId, tab: "reports" }));
 
-  const narrowColumns: TableColumn<Finding>[] = [
-    {
-      key: "title",
-      header: "Finding",
-      width: proportional(1),
-      renderCell: (finding) => (
-        <TightStack>
-          <Link
-            href={recordHref(finding.id)}
-            aria-current={finding.id === selectedPeekId ? "true" : undefined}
-          >
-            {finding.title}
-          </Link>
-          <InlineFacts
-            items={[
-              people(finding.tester ?? finding.testerMemberId, "Tester"),
-              <DateText value={finding.createdAt} />,
-            ]}
-          />
-          <LifecycleText kind="finding" state={findingStatus(finding)} />
-        </TightStack>
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (finding: Finding) => (narrow ? (
+    <Link href={recordHref(finding.id)} aria-current={finding.id === selectedPeekId ? "true" : undefined}>
+      {finding.title}
+    </Link>
+  ) : (
+    <Link
+      href={peekHref(finding.id)}
+      aria-current={finding.id === selectedPeekId ? "true" : undefined}
+      onClick={onOpenPeek ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpenPeek(finding.id);
+      } : undefined}
+    >
+      {finding.title}
+    </Link>
+  ));
 
-  const columns: TableColumn<Finding>[] = [
-    {
-      key: "title",
-      header: "Finding",
-      width: proportional(3),
-      renderCell: (finding) => {
-        const isCurrent = finding.id === selectedPeekId;
-        return (
-          <Link
-            href={peekHref(finding.id)}
-            aria-current={isCurrent ? "true" : undefined}
-            onClick={onOpenPeek ? (event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onOpenPeek(finding.id);
-            } : undefined}
-          >
-            {finding.title}
-          </Link>
-        );
-      },
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over tester, owner and the date the finding was opened.
+  const columns: TableColumn<Finding>[] = [{
+    key: "title",
+    header: "Finding",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (finding) => {
+      const tester = named(finding.tester, finding.testerMemberId, "tester");
+      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner");
+      // A long name may end in an ellipsis on the one meta line; the whole names stay on hover.
+      const people = [tester, owner].filter((fact): fact is string => typeof fact === "string");
+      return (
+        <RowSummary
+          title={titleLink(finding)}
+          status={<LifecycleText kind="finding" state={findingStatus(finding)} />}
+          meta={<InlineFacts items={[tester, owner, <DateText value={finding.createdAt} />]} />}
+          metaTitle={people.length > 0 ? people.join(", ") : undefined}
+        />
+      );
     },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(2),
-      renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
-    },
-    {
-      key: "tester",
-      header: "Assigned tester",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
-    },
-    {
-      key: "remediationOwner",
-      header: "Remediation owner",
-      width: proportional(2),
-      renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
-    },
-    ...(compact
-      ? []
-      : [
-          {
-            key: "createdAt",
-            header: "Created",
-            width: proportional(1.5),
-            renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
-          },
-        ]),
-  ];
+  }];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
     <Pagination
@@ -247,7 +221,7 @@ export function FindingsList({
       idKey="id"
       emptyState={false}
       columns={columns}
-      narrowColumns={narrowColumns}
+      isOneColumnList
       pagination={pagination}
     />
   );

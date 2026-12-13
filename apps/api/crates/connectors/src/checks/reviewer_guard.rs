@@ -5,7 +5,7 @@
 //! events without circular crate dependencies.
 
 use serde_json::json;
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 
 use crate::{AppError, ErrorCode, access::Member, errors};
 
@@ -72,39 +72,45 @@ pub async fn deny_audit_record_access(
     errors::forbidden(error_code)
 }
 
-#[derive(sqlx::FromRow)]
-struct ReviewerCheckSelection {
-    engagement_id: String,
-    is_open_and_active: bool,
-    is_future_scheduled: bool,
-    withdrawn: bool,
-    restricted: bool,
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct ReviewerCheckSelection {
+    pub engagement_id: String,
+    pub evidence_revision_digest: String,
+    pub is_open_and_active: bool,
+    pub is_future_scheduled: bool,
+    pub withdrawn: bool,
+    pub restricted: bool,
 }
 
-/// Enforces engagement-level check withdrawal, `check_receipts` restricted export, and ended
-/// engagement access on direct check read/export/review routes when called by an external reviewer.
-///
-/// - Non-reviewers pass through unchanged without extra queries.
-/// - If the reviewer holds neither a `review_grants` row nor an open released engagement selecting
-///   `check_id`, passes through unchanged so existing scope/404 handling stays byte-identical and
-///   unreleased draft engagements never leak existence via `403`.
-/// - If the reviewer has no released engagement history for `check_id` (standalone `review_grants`),
-///   passes through unchanged.
-/// - If any currently open, active, released engagement of this reviewer grants unrestricted,
-///   non-withdrawn access to `check_id`, passes through unchanged.
-/// - If the reviewer holds a standalone `review_grants` row and every released engagement selecting
-///   `check_id` is simply future-scheduled (not yet started, neither ended nor restricted nor
-///   withdrawn), passes through unchanged.
-/// - Otherwise fails closed: commits `audit_record_access_denied` and returns `403
-///   unredacted_export_restricted` or `403 audit_record_withdrawn` when restricted/withdrawn, or
-///   returns `404` when every released engagement selecting `check_id` has ended.
-pub async fn enforce_reviewer_check_access(
-    mut tx: Transaction<'static, Postgres>,
-    member: &Member,
+#[derive(Debug)]
+pub enum ReviewerCheckAccess {
+    /// Reviewer holds neither a `review_grants` row nor an open released engagement selecting the
+    /// check. Direct check routes pass through so normal scope/404 handling stays byte-identical.
+    NoAccess,
+    /// Reviewer passes the engagement-level guard (standalone grant with no blocking released
+    /// engagement, or at least one open, active, released, non-withdrawn, unrestricted engagement).
+    Allowed {
+        has_review_grant: bool,
+        selections: Vec<ReviewerCheckSelection>,
+    },
+    /// Access is denied with `403 unredacted_export_restricted`.
+    Restricted { engagement_id: String },
+    /// Access is denied with `403 audit_record_withdrawn`.
+    Withdrawn { engagement_id: String },
+    /// Every released engagement selecting the check has ended (or removed the reviewer): `404`.
+    Ended,
+}
+
+/// Evaluates engagement-level check withdrawal, `check_receipts` restricted export, and ended
+/// engagement access for an external reviewer without committing any audit log entries.
+pub async fn evaluate_reviewer_check_access(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
     check_id: &str,
-) -> Result<Transaction<'static, Postgres>, AppError> {
-    if !member.is_reviewer() || check_id.contains('\0') {
-        return Ok(tx);
+) -> Result<ReviewerCheckAccess, sqlx::Error> {
+    if check_id.contains('\0') {
+        return Ok(ReviewerCheckAccess::NoAccess);
     }
 
     let (has_review_grant, has_team_open): (bool, bool) = sqlx::query_as(
@@ -131,19 +137,19 @@ pub async fn enforce_reviewer_check_access(
                       )
                 )",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace_id)
     .bind(check_id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    .bind(member_id)
+    .fetch_one(&mut *connection)
+    .await?;
 
     if !has_review_grant && !has_team_open {
-        return Ok(tx);
+        return Ok(ReviewerCheckAccess::NoAccess);
     }
 
     let selections: Vec<ReviewerCheckSelection> = sqlx::query_as(
         "SELECT e.id AS engagement_id,
+                c.evidence_revision_digest,
                 (
                     r.removed_at IS NULL
                     AND e.completed_at IS NULL
@@ -174,22 +180,27 @@ pub async fn enforce_reviewer_check_access(
            AND e.released_at IS NOT NULL
          ORDER BY e.id ASC",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace_id)
     .bind(check_id)
-    .bind(&member.member_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    .bind(member_id)
+    .fetch_all(&mut *connection)
+    .await?;
 
     if selections.is_empty() {
-        return Ok(tx);
+        return Ok(ReviewerCheckAccess::Allowed {
+            has_review_grant,
+            selections,
+        });
     }
 
     if selections
         .iter()
         .any(|row| row.is_open_and_active && !row.withdrawn && !row.restricted)
     {
-        return Ok(tx);
+        return Ok(ReviewerCheckAccess::Allowed {
+            has_review_grant,
+            selections,
+        });
     }
 
     if has_review_grant
@@ -197,7 +208,10 @@ pub async fn enforce_reviewer_check_access(
             .iter()
             .all(|row| row.is_future_scheduled && !row.withdrawn && !row.restricted)
     {
-        return Ok(tx);
+        return Ok(ReviewerCheckAccess::Allowed {
+            has_review_grant,
+            selections,
+        });
     }
 
     if let Some(restricted) = selections
@@ -209,16 +223,9 @@ pub async fn enforce_reviewer_check_access(
                 .find(|row| !row.withdrawn && row.restricted)
         })
     {
-        return Err(deny_audit_record_access(
-            tx,
-            member,
-            Some(&restricted.engagement_id),
-            "check_receipt",
-            check_id,
-            "unredacted_export_restricted",
-            ErrorCode::UnredactedExportRestricted,
-        )
-        .await);
+        return Ok(ReviewerCheckAccess::Restricted {
+            engagement_id: restricted.engagement_id.clone(),
+        });
     }
 
     if let Some(withdrawn) = selections
@@ -226,17 +233,65 @@ pub async fn enforce_reviewer_check_access(
         .find(|row| row.is_open_and_active && row.withdrawn)
         .or_else(|| selections.iter().find(|row| row.withdrawn))
     {
-        return Err(deny_audit_record_access(
+        return Ok(ReviewerCheckAccess::Withdrawn {
+            engagement_id: withdrawn.engagement_id.clone(),
+        });
+    }
+
+    Ok(ReviewerCheckAccess::Ended)
+}
+
+/// Enforces engagement-level check withdrawal, `check_receipts` restricted export, and ended
+/// engagement access on direct check read/export/review routes when called by an external reviewer.
+///
+/// - Non-reviewers pass through unchanged without extra queries.
+/// - If the reviewer holds neither a `review_grants` row nor an open released engagement selecting
+///   `check_id`, passes through unchanged so existing scope/404 handling stays byte-identical and
+///   unreleased draft engagements never leak existence via `403`.
+/// - If the reviewer has no released engagement history for `check_id` (standalone `review_grants`),
+///   passes through unchanged.
+/// - If any currently open, active, released engagement of this reviewer grants unrestricted,
+///   non-withdrawn access to `check_id`, passes through unchanged.
+/// - If the reviewer holds a standalone `review_grants` row and every released engagement selecting
+///   `check_id` is simply future-scheduled (not yet started, neither ended nor restricted nor
+///   withdrawn), passes through unchanged.
+/// - Otherwise fails closed: commits `audit_record_access_denied` and returns `403
+///   unredacted_export_restricted` or `403 audit_record_withdrawn` when restricted/withdrawn, or
+///   returns `404` when every released engagement selecting `check_id` has ended.
+pub async fn enforce_reviewer_check_access(
+    mut tx: Transaction<'static, Postgres>,
+    member: &Member,
+    check_id: &str,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    if !member.is_reviewer() || check_id.contains('\0') {
+        return Ok(tx);
+    }
+
+    match evaluate_reviewer_check_access(&mut tx, &member.workspace_id, &member.member_id, check_id)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        ReviewerCheckAccess::NoAccess | ReviewerCheckAccess::Allowed { .. } => Ok(tx),
+        ReviewerCheckAccess::Restricted { engagement_id } => Err(deny_audit_record_access(
             tx,
             member,
-            Some(&withdrawn.engagement_id),
+            Some(&engagement_id),
+            "check_receipt",
+            check_id,
+            "unredacted_export_restricted",
+            ErrorCode::UnredactedExportRestricted,
+        )
+        .await),
+        ReviewerCheckAccess::Withdrawn { engagement_id } => Err(deny_audit_record_access(
+            tx,
+            member,
+            Some(&engagement_id),
             "check_receipt",
             check_id,
             "withdrawn",
             ErrorCode::AuditRecordWithdrawn,
         )
-        .await);
+        .await),
+        ReviewerCheckAccess::Ended => Err(errors::not_found()),
     }
-
-    Err(errors::not_found())
 }

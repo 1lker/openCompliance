@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { settleReads } from "./support/settledReads";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -119,7 +120,7 @@ test("opens a dedicated statement page from the peek with Export statement in th
 
   await expect(page).toHaveURL("/applicability-statements?statement=48");
   const nav = page.getByRole("navigation", { name: "Statement navigation" });
-  await expect(nav.getByRole("link", { name: "Statement of Applicability" })).toHaveAttribute("href", "/applicability-statements");
+  await expect(nav.getByRole("link", { name: "Applicability statements" })).toHaveAttribute("href", "/applicability-statements");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: statement48.title, level: 1 }) });
@@ -131,7 +132,7 @@ test("opens a dedicated statement page from the peek with Export statement in th
   await expect(factsLists).toContainText("Priya Shah");
   await expect(factsLists).toContainText("2 controls");
 
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toBeVisible();
   await expect(controls).toContainText("Production change approval");
   await expect(controls).toContainText("Legacy archive review");
@@ -151,9 +152,13 @@ test("opens a dedicated statement page from the peek with Export statement in th
 test("pages statements and statement controls with Pagination, keeps rows on Retry, and shows not found for a missing statement", async ({ page }) => {
   await mockSession(page);
   let failListPage2 = true;
+  let page2Missing = false;
+  let reads: Array<string | null> = [];
   await page.route(statementsPath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     if (before === "48") {
+      if (page2Missing) return route.fulfill({ status: 404, json: { error: "not_found" } });
       if (failListPage2) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ json: { access: operator, statements: [statement47], nextBefore: null } });
     }
@@ -194,7 +199,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/applicability-statements?statement=48");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
@@ -207,7 +212,16 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
 
   await page.goto("/applicability-statements?statement=999");
   await expect(page.getByRole("heading", { name: "Statement not found" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Statement of Applicability" }).first()).toHaveAttribute("href", "/applicability-statements");
+  await expect(page.getByRole("link", { name: "Applicability statements" }).first()).toHaveAttribute("href", "/applicability-statements");
+
+  // A later page out of the member's scope withdraws the list, and no page is read again.
+  page2Missing = true;
+  reads = [];
+  await page.goto("/applicability-statements");
+  await page.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await settleReads(page);
+  expect(reads).toEqual([null, "48"]);
 });
 
 test("names New statement in the empty list and blocks restricted roles from statement record URLs", async ({ page }) => {
@@ -314,10 +328,10 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(alert).toBeVisible();
   await expect(alert.locator("time")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(alert).not.toContainText("Could not load older statement controls.");
+  await expect(alert).not.toContainText("Could not load older statement controls");
   await expect(alert).toContainText(/refresh/i);
 
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
@@ -423,7 +437,7 @@ test("keeps the displayed controls range accurate while another page loads and a
 
   await page.goto("/applicability-statements?statement=48");
   const main = page.getByRole("main");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
@@ -484,7 +498,7 @@ test("opening a statement record route directly requests only the statement deta
 
   await page.goto("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toContainText("Production change approval");
   await expect(controls).toContainText("Legacy archive review");
   expect(detailReads).toBeGreaterThanOrEqual(1);
@@ -492,7 +506,7 @@ test("opening a statement record route directly requests only the statement deta
 
   allowList = true;
   await page.getByRole("navigation", { name: "Statement navigation" })
-    .getByRole("link", { name: "Statement of Applicability" })
+    .getByRole("link", { name: "Applicability statements" })
     .click();
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toBeVisible();
@@ -522,9 +536,8 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
     route.fulfill({ json: { access: operator, statement: narrowStatement, entries: narrowEntries, nextBefore: null } }));
 
   await page.goto("/applicability-statements?statement=48");
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toBeVisible();
-  await expect(controls.getByRole("columnheader")).toHaveCount(1);
 
   await expect(controls).toContainText(entries48[0]!.controlScope);
   await expect(controls).toContainText(entries48[0]!.rationale!);
@@ -532,7 +545,7 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
   await expect(controls).toContainText(entries48[1]!.rationale!);
   await expect(controls).toContainText(entries48[1]!.controlApplicabilityRationale!);
   await expect(controls).toContainText(entryWithoutRationale.controlScope);
-  await expect(controls).toContainText("Not recorded");
+  await expect(controls).not.toContainText("Not recorded");
 });
 
 test("StatementPeek shows a refresh notice with load time instead of a load failure when a refetch fails over loaded controls", async ({ page }) => {
@@ -575,4 +588,169 @@ test("StatementPeek shows a refresh notice with load time instead of a load fail
   ]);
   await expect(refreshNotice).toHaveCount(0);
   await expect(peek).toContainText("Production change approval");
+});
+
+test("pinned controls open ControlPeek from StatementPeek and StatementDetail (wide and auto-stacked), return focus on Escape, and link directly below 640 px", async ({ page }) => {
+  await mockSession(page);
+  const control93 = {
+    id: "93",
+    title: entries48[0]!.controlTitle,
+    objective: "Require independent peer approval on production changes.",
+    scope: entries48[0]!.controlScope,
+    ownerMemberId: operator.memberId,
+    ownerActive: true,
+    owner: person(operator.memberId, "Priya Shah"),
+    applicability: "applicable" as const,
+    applicabilityRationale: null,
+    nextReviewOn: "2027-02-01",
+    createdAt: timestamp,
+    createdByMemberId: operator.memberId,
+    revision: 2,
+    revisedAt: timestamp,
+    revisedByMemberId: operator.memberId,
+  };
+  const control92 = {
+    ...control93,
+    id: "92",
+    title: entries48[1]!.controlTitle,
+    scope: entries48[1]!.controlScope,
+    applicability: "excluded" as const,
+    applicabilityRationale: entries48[1]!.controlApplicabilityRationale,
+    revision: 1,
+  };
+  const statement47Stacked: Header = { ...statement47, entryCount: 2 };
+  // Long unbroken controlTitle word triggers RegisterTable auto-stacking even at 1440 px (>= 640 px).
+  const stackedEntries47: Entry[] = [
+    entries48[0]!,
+    {
+      ...entries48[1]!,
+      controlTitle: "LegacyArchiveReviewEnvironmentDeploymentPipelineVerificationControl",
+    },
+  ];
+
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement48, statement47Stacked], nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }),
+  );
+  await page.route(/\/api\/program\/applicability-statements\/47(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statement: statement47Stacked, entries: stackedEntries47, nextBefore: null } }),
+  );
+  await page.route(/\/api\/controls\/93\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control93], nextBefore: null } }),
+  );
+  await page.route(/\/api\/controls\/92\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control92], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }),
+  );
+  await page.route("**/api/controls/93/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/93/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }),
+  );
+  await page.route("**/api/controls/93/prowler-findings*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        controlId: "93",
+        catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [],
+        findings: [],
+        nextAfter: null,
+      },
+    }),
+  );
+
+  // Open StatementPeek from Row 2 (non-first row), then open ControlPeek from it.
+  // Row 2 keeps aria-current while ControlPeek is open and regains focus on Escape.
+  await page.goto("/applicability-statements");
+  const listTable = page.getByRole("table", { name: "Applicability statements" });
+  const row2Link = listTable.getByRole("link", { name: statement47.title, exact: true });
+  await expect(row2Link).toBeVisible();
+  await row2Link.click();
+
+  const statementPeek = page.getByRole("dialog", { name: statement47.title });
+  await expect(statementPeek).toBeVisible();
+  await expect(row2Link).toHaveAttribute("aria-current", "true");
+  const peekControlLink = statementPeek.getByRole("link", { name: control93.title, exact: true });
+  await expect(peekControlLink).toHaveAttribute("href", "/controls/93?revision=2");
+  await peekControlLink.click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("control:93");
+  const controlPeek = page.getByRole("dialog", { name: control93.title });
+  await expect(controlPeek).toBeVisible();
+  await expect(controlPeek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/controls/93?revision=2");
+  await expect(row2Link).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("Escape");
+  await expect(controlPeek).toBeHidden();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
+  await expect(row2Link).toBeFocused();
+
+  // On StatementDetail at >= 640 px, clicking a pinned control opens ControlPeek and sets
+  // aria-current="true" instead of navigating away.
+  await page.goto("/applicability-statements?statement=47");
+  const stackedTable = page.getByRole("list", { name: "Statement controls" });
+  const stackedControlLink = stackedTable.getByRole("link", { name: control93.title, exact: true });
+  await expect(stackedControlLink).toHaveAttribute("href", "/controls/93?revision=2");
+  await stackedControlLink.click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("control:93");
+  await expect(stackedControlLink).toHaveAttribute("aria-current", "true");
+  await expect(controlPeek).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(controlPeek).toBeHidden();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("statement")).toBe("47");
+  await expect(stackedControlLink).toBeFocused();
+
+  // On StatementDetail (desktop wide layout), clicking a pinned control opens ControlPeek with stepping and Escape unwind.
+  await page.goto("/applicability-statements?statement=48");
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
+  const detailControlLink = controlsTable.getByRole("link", { name: control93.title, exact: true });
+  await expect(detailControlLink).toHaveAttribute("href", "/controls/93?revision=2");
+  await detailControlLink.click();
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("control:93");
+  await expect(detailControlLink).toHaveAttribute("aria-current", "true");
+  await expect(controlPeek).toBeVisible();
+  await expect(controlPeek.getByRole("link", { name: "Open full record" })).toHaveAttribute("href", "/controls/93?revision=2");
+
+  await controlPeek.getByRole("button", { name: "Next", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("control:92");
+  await expect(page.getByRole("dialog", { name: control92.title })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: control92.title })).toBeHidden();
+  await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("statement")).toBe("48");
+
+  // Below 640 px, clicking a StatementDetail control link navigates straight to the control record page with no peek.
+  await page.setViewportSize({ width: 360, height: 800 });
+  const narrowControlLink = controlsTable.getByRole("link", { name: control93.title, exact: true });
+  await expect(narrowControlLink).toHaveAttribute("href", "/controls/93?revision=2");
+  await narrowControlLink.click();
+
+  await expect(page).toHaveURL(/\/controls\/93\?revision=2$/);
+  expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
+  await expect(page.getByRole("dialog", { name: control93.title })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: control93.title })).toBeVisible();
 });

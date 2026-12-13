@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
@@ -326,14 +327,19 @@ async function openSettings(page: Page, entry: Entry = superAdmins) {
 const row = (section: ReturnType<Page["getByRole"]>, label: string) =>
   section.getByRole("row").filter({ hasText: label });
 
+/** Changing a setting opens its row; the row's menu holds the other actions (confirm none, use the default, clear). */
 async function menu(page: Page, section: ReturnType<Page["getByRole"]>, setting: string, item: string) {
+  if (item.startsWith("Change ")) {
+    await section.getByRole("button", { name: item }).click();
+    return;
+  }
   await section.getByRole("button", { name: `More actions for ${setting.toLowerCase()}` }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation", exact: true });
   }
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -365,9 +371,8 @@ test("a compliance manager sets, confirms none and returns each setting to its d
   await expect.poll(() => api.changes.at(-1)).toEqual(put("break_glass_accounts", { state: "cleared" }));
   await expect(row(section, "Break-glass accounts")).toContainText("Not set");
 
-  await section.getByRole("button", { name: "More actions for super admins allowed" }).click();
-  await expect(page.getByRole("menuitem", { name: "Use the default" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Change super admins allowed" }).click();
+  await expect(section.getByRole("button", { name: "More actions for super admins allowed" })).toHaveCount(0);
+  await menu(page, section, "Super admins allowed", "Change super admins allowed");
   await expect(dialog.getByRole("textbox", { name: "Fewest" })).toHaveValue("2");
   await dialog.getByRole("textbox", { name: "Fewest" }).fill("6");
   await dialog.getByRole("textbox", { name: "Most" }).fill("3");

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -14,7 +13,10 @@ import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
+import { EmptyState } from "../states/EmptyState";
+import { Notice } from "../states/Notice";
 import "../ui.css";
 
 /** Narrower than the narrowest wide drawer: the drawer fills the screen and a row stacks its columns. */
@@ -147,6 +149,7 @@ export function RecordPicker({
   onToggleAll,
   search,
   onSearch,
+  liveSearch = false,
   searchLabel,
   searchDescription,
   filters = [],
@@ -176,6 +179,8 @@ export function RecordPicker({
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
   onSearch: (search: string) => void;
+  /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
+  liveSearch?: boolean;
   searchLabel: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
@@ -190,8 +195,17 @@ export function RecordPicker({
   noMatchText: string;
 }) {
   const [draft, setDraft] = useState(search);
+  const onSearchRef = useRef(onSearch);
+  onSearchRef.current = onSearch;
   const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
+  useEffect(() => {
+    if (!liveSearch) return;
+    const trimmed = draft.trim();
+    if (trimmed === search) return;
+    const timer = window.setTimeout(() => onSearchRef.current(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, liveSearch, search]);
   const noun = label.toLowerCase();
   const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
@@ -326,12 +340,11 @@ export function RecordPicker({
         </HStack>
       )}
       {error && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={error}
           description="Your selection is kept."
-          endContent={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
+          action={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
         />
       )}
       {loading ? (
@@ -339,7 +352,9 @@ export function RecordPicker({
           {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
         </VStack>
       ) : records.length === 0 ? (
-        !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
+        !error && (narrowed
+          ? <EmptyState variant="no-results" placement="region">{noMatchText}</EmptyState>
+          : <EmptyState variant="first-use" placement="region">{emptyText}</EmptyState>)
       ) : (
         <>
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
