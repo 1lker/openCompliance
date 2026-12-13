@@ -73,7 +73,7 @@
 }
 
 .workspace-sidebar-section-grouped {
-  margin-block-start: var(--spacing-3);
+  margin-block-start: var(--spacing-5);
 }
 
 .workspace-sidebar-pinned-section {
