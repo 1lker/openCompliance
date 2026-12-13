@@ -15,11 +15,9 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
-import { useIsCompact } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { AreaNav, ContentStack, Facts, Page, PageFailure } from "../ui/layout";
-import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -110,8 +108,8 @@ export type FrameworkPageShellProps = {
 /**
  * Host shell for any individual framework page (`/frameworks?pack=<origin>/<framework>/<edition>`):
  * - Inactive pack: shows an activation record page with ZERO inner sidebar (critical for ISO/IEC 27001).
- * - Active ISO/IEC 27001: hosts the 7-section `InnerNavLayout` (`Overview`, `SoA`, `Risks`, `Clauses 4–10`,
- *   `Traceability`, `Gaps`, `Requirements`) over `Iso27001IsmsWorkspace` and `GapView`.
+ * - Active ISO/IEC 27001: the pack's title and mark over 7 link tabs (`Overview`, `SoA`, `Risks`, `Clauses 4–10`,
+ *   `Traceability`, `Gaps`, `Requirements`) via `PageHostProvider.areaTabs`, over `Iso27001IsmsWorkspace` and `GapView`.
  * - Any other active framework: hosts `Requirements` and `Applicability` tabs via `PageHostProvider.areaTabs`.
  */
 export default function FrameworkPageShell({
@@ -130,7 +128,6 @@ export default function FrameworkPageShell({
     [parentShellActions],
   );
   const queryClient = useQueryClient();
-  const isCompact = useIsCompact();
   const toast = useActionToast();
   const packs = useQuery(packsQuery(access));
   const targetKey = packKey(pack);
@@ -235,22 +232,6 @@ export default function FrameworkPageShell({
       return workspaceHref("frameworks", nextParams);
     },
     [engagementId, targetKey],
-  );
-
-  const selectIsoSection = useCallback(
-    (sectionId: string) => {
-      const nextSection: IsoFrameworkSection = isIsoFrameworkSection(sectionId) ? sectionId : "overview";
-      const nextParams = new URLSearchParams({
-        view: "frameworks",
-        pack: targetKey,
-        section: nextSection,
-      });
-      if (nextSection !== "requirements" && engagementId) {
-        nextParams.set("engagementId", engagementId);
-      }
-      onNavigateSearch(`?${nextParams}`, { settled: true });
-    },
-    [engagementId, onNavigateSearch, targetKey],
   );
 
   const frameworksBaseBreadcrumbs = useMemo(
@@ -416,7 +397,8 @@ export default function FrameworkPageShell({
     );
   }
 
-  // Case B — ISO/IEC 27001 is ACTIVE: render inner sidebar with all 6 ISMS sections + Requirements.
+  // Case B — ISO/IEC 27001 is ACTIVE: the pack's title over its six ISMS sections and Requirements as link tabs,
+  // the row every framework page uses.
   if (isIso) {
     const activeIsoSection = resolveIsoSection(params);
     const activeIsoSectionLabel = ISO_SECTION_LABELS[activeIsoSection];
@@ -424,81 +406,60 @@ export default function FrameworkPageShell({
     const isoHasSoa = Boolean(isoReadiness?.soaSummary.latestApproved || isoReadiness?.soaSummary.activeDraft);
     const isoGapsCount = isoReadiness?.gaps.length;
     const showIsoGapsCount = isoGapsCount !== undefined && (isoHasSoa || isoGapsCount > 0);
+    const isoTabs = (
+      <AreaNav
+        label={`${packSummary.name} sections`}
+        currentId={activeIsoSection}
+        hasDivider={false}
+        items={ISO_FRAMEWORK_SECTIONS.map((section) => ({
+          id: section.id,
+          label: section.label,
+          href: isoSectionHref(section.id),
+          endContent: section.id === "gaps" && showIsoGapsCount
+            ? <Text type="supporting" hasTabularNumbers>{isoGapsCount}</Text>
+            : undefined,
+        }))}
+      />
+    );
 
     return (
       <ShellActionsContext.Provider value={childShellActions}>
-        <InnerNavLayout
-          label="ISO/IEC 27001 sections"
-          heading={packSummary.name}
-          mark={{ kind: "framework", id: "iso-iec-27001" }}
-          groups={[
-            {
-              id: "iso",
-              items: ISO_FRAMEWORK_SECTIONS.map((section) => ({
-                id: section.id,
-                label:
-                  section.id === "gaps" && isCompact && showIsoGapsCount
-                    ? `${section.label} (${isoGapsCount})`
-                    : section.label,
-                href: isoSectionHref(section.id),
-                endContent:
-                  section.id === "gaps" && showIsoGapsCount
-                    ? <Text type="supporting" hasTabularNumbers>{isoGapsCount}</Text>
-                    : undefined,
-              })),
-            },
+        <PageHostProvider
+          fallbackTitle={packSummary.name}
+          fallbackMark={{ kind: "framework", id: "iso-iec-27001" }}
+          areaBreadcrumbs={[
+            { label: "Program" },
+            { label: "Frameworks", href: workspaceHref("frameworks") },
+            { label: packSummary.name, href: isoSectionHref("overview") },
           ]}
-          activeId={activeIsoSection}
-          onSelect={selectIsoSection}
+          areaTabs={isoTabs}
         >
-          <PageHostProvider
-            mark={isCompact ? undefined : null}
-            fallbackTitle={activeIsoSection === "requirements" ? activeIsoSectionLabel : undefined}
-            areaBreadcrumbs={activeIsoSection === "overview"
-              ? [
-                { label: "Program" },
-                { label: "Frameworks", href: workspaceHref("frameworks") },
-              ]
-              : [
-                { label: "Program" },
-                { label: "Frameworks", href: workspaceHref("frameworks") },
-                { label: packSummary.name, href: isoSectionHref("overview") },
-              ]}
-            breadcrumbSuffix={
-              activeIsoSection === "overview"
-                ? packSummary.name
-                : activeIsoSection === "requirements"
-                  ? undefined
-                  : activeIsoSectionLabel
-            }
-          >
-            {activeIsoSection === "requirements" ? (
-              <GapView
-                access={access}
-                pack={pack}
-                search={search}
-                section="requirements"
-                sectionTitle={activeIsoSectionLabel}
-                packOverviewHref={isoSectionHref("overview")}
-                requirement={params.get("requirement")}
-                missing={parseMissingPart(params.get("missing"))}
-                period={params.get("period")}
-                onNavigateSearch={handleIsoGapNavigateSearch}
-                onAccessChange={onAccessChange}
-                onAddStarter={onAddStarter}
-                additions={additions}
-              />
-            ) : (
-              <Iso27001IsmsWorkspace
-                access={access}
-                search={search}
-                embeddedInFramework
-                onNavigateSearch={onNavigateSearch}
-                onAccessChange={onAccessChange}
-              />
-            )}
-          </PageHostProvider>
-        </InnerNavLayout>
+          {activeIsoSection === "requirements" ? (
+            <GapView
+              access={access}
+              pack={pack}
+              search={search}
+              section="requirements"
+              sectionTitle={activeIsoSectionLabel}
+              packOverviewHref={isoSectionHref("overview")}
+              requirement={params.get("requirement")}
+              missing={parseMissingPart(params.get("missing"))}
+              period={params.get("period")}
+              onNavigateSearch={handleIsoGapNavigateSearch}
+              onAccessChange={onAccessChange}
+              onAddStarter={onAddStarter}
+              additions={additions}
+            />
+          ) : (
+            <Iso27001IsmsWorkspace
+              access={access}
+              search={search}
+              embeddedInFramework
+              onNavigateSearch={onNavigateSearch}
+              onAccessChange={onAccessChange}
+            />
+          )}
+        </PageHostProvider>
       </ShellActionsContext.Provider>
     );
   }
