@@ -12024,6 +12024,11 @@ export interface components {
         };
         CheckDetail: {
             access?: null | components["schemas"]["Member"];
+            /**
+             * @description Active holders blocking deletion of this check's receipts; present only for members who
+             *     may read record retention status.
+             */
+            blockers?: components["schemas"]["RetentionBlocker"][] | null;
             check: components["schemas"]["Check"];
             /**
              * Format: date-time

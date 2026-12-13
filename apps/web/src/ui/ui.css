@@ -239,6 +239,20 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
+/* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  min-inline-size: min(100%, min-content);
+}
+
+.oc-page-header-row[data-title-primary="true"] .oc-header-heading {
+  --_astryx-text-overflow-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  margin-inline-start: auto;
+}
+
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
   display: none;
 }
@@ -1182,6 +1196,16 @@ a:has(.oc-break-at-separators) {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: auto;
+}
+
+/*
+ * A split pane's facts strip: each fact a label over its value, as wide as it needs, side by side with the strip
+ * spec's room between two facts; the next fact starts a new line of the strip when the pane is too narrow. A pane's
+ * grid columns have a 280 px floor, so a 520 px detail pane showed one fact per line.
+ */
+.oc-facts[data-oc-facts-strip="true"] > dl {
+  column-gap: var(--spacing-8);
+  row-gap: var(--spacing-3);
 }
 
 /*

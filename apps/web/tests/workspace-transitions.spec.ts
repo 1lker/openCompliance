@@ -136,7 +136,7 @@ test("keeps navigation and protected data hidden during initial session loading"
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(navigationToggle(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toHaveCount(0);
   } finally {
     releaseSession();
@@ -207,7 +207,7 @@ test("retains the authenticated workspace shell across native navigation links",
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
-    if (name === "Evidence") await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    if (name === "Evidence") await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     active = name;
   }
 });
@@ -317,7 +317,7 @@ test("verifies session scope on protected links and history transitions without 
     // While /api/check-summaries is pending, show WorkspacePending inside the mounted shell with zero cached evidence.
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByText("Sensitive operator-only detail.")).toHaveCount(0);
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
@@ -326,7 +326,7 @@ test("verifies session scope on protected links and history transitions without 
     releaseChecks?.();
   }
 
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
   await expect(page.getByText("Sensitive operator-only detail.")).toHaveCount(0);
@@ -639,7 +639,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     await newerChecksDone;
     expect(checksCallCount).toBeGreaterThanOrEqual(1);
     await expect(page).toHaveURL("/evidence");
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
 
     // 3. Release the older in-flight GET /api/session with 401 -> must NOT sign out or unmount shell.
     const staleSessionResponse = page.waitForResponse("**/api/session");
@@ -649,7 +649,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     expect(await readSpaInstance(page)).toBe(spaInstance);
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
@@ -661,7 +661,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     expect((await secondSessionResponse).status()).toBe(401);
     expect(sessionCallCount).toBe(3);
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   } finally {
     releaseStaleSession();
   }
@@ -724,7 +724,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
   try {
     // --- Case A: Retry /api/check-summaries returns 503 BEFORE held /api/session 401 is released ---
     await page.goto("/?view=evidence");
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     await expect(page.getByText("Confidential observation detail.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();
@@ -754,7 +754,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     session401Gates.shift()?.();
     expect((await deniedSession).status()).toBe(401);
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Confidential check description.")).toHaveCount(0);
     await expect(page.getByText("Confidential observation detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
@@ -765,7 +765,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     sessionStatus = 503;
     await page.getByLabel("Access code").fill("synthetic-code");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();
 
     const compact = (page.viewportSize()?.width ?? 1440) < 1024;
@@ -796,7 +796,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     expect((await deniedSession2).status()).toBe(401);
 
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Confidential check description.")).toHaveCount(0);
     await expect(page.getByText("Confidential observation detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
@@ -985,7 +985,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     sessionGates.shift()?.();
     expect((await probe1Done).status()).toBe(401);
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
@@ -1006,7 +1006,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await broadChecks1.release();
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
@@ -1069,7 +1069,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     expect((await checks2B503Done).status()).toBe(503);
 
     await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
@@ -1191,7 +1191,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
     await clickNav("Evidence");
     await expect(page).toHaveURL("/evidence");
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     if (originalSidebar) {
       expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
     }
@@ -1393,7 +1393,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     // 2. Evidence -> Home navigation 503 fails closed to error banner + Retry recovery.
     await clickNav("Evidence");
     await expect(page).toHaveURL("/evidence");
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     const checksAfterEvidence = checksCalls;
 
     overviewPlan = "503";

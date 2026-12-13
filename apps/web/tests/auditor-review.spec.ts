@@ -803,7 +803,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     original: Awaited<ReturnType<typeof captureShellIdentity>>,
   ) {
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(reviewRegion).toHaveCount(0);
