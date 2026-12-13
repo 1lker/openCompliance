@@ -510,8 +510,8 @@ async function recordColumnMotion(page: Page) {
     Object.assign(window, { columnMotion: started });
     const original = Element.prototype.animate;
     Element.prototype.animate = function animate(this: Element, ...args: Parameters<Element["animate"]>) {
-      const main = document.querySelector("main");
-      const rail = document.querySelector('nav[aria-label="Workspace navigation"]');
+      const main = document.querySelector('[role="main"]');
+      const rail = document.querySelector('[aria-label="Workspace navigation"]');
       if (main && rail) {
         const parent = this.parentElement;
         const besideColumn = parent !== null && parent.contains(rail) && !this.contains(rail) && !rail.contains(this);
@@ -528,9 +528,9 @@ async function recordColumnMotion(page: Page) {
 /** The rail's width, the column's box, and whether the point at the page heading's centre is that heading. */
 async function shellGeometry(page: Page) {
   return page.evaluate(() => {
-    const main = document.querySelector("main");
-    const rail = document.querySelector('nav[aria-label="Workspace navigation"]');
-    const heading = document.querySelector("main h1");
+    const main = document.querySelector('[role="main"]');
+    const rail = document.querySelector('[aria-label="Workspace navigation"]');
+    const heading = document.querySelector('[role="main"] h1');
     if (!main || !rail || !heading) return null;
     let column: Element = main;
     while (column.parentElement && !column.parentElement.contains(rail)) column = column.parentElement;
@@ -556,7 +556,7 @@ test("the rail keeps its width and the column its place and its clicks across ev
 
   await page.goto("/controls");
   const nav = rail(page);
-  const heading = page.locator("main h1");
+  const heading = page.getByRole("main").getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Controls");
   const settled = await shellGeometry(page);
   expect(settled?.rail, "the rail at full width").toBeGreaterThan(64);
@@ -595,9 +595,17 @@ test("the rail keeps its width and the column its place and its clicks across ev
     await after(`going to ${item}`);
   }
   await page.getByRole("button", { name: "New control", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "New control", exact: true })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "New control", exact: true });
+  await expect(drawer).toBeVisible();
 
-  expect(await page.evaluate(() => (window as unknown as { columnMotion: string[] }).columnMotion), "motion on the column").toEqual([]);
+  const columnMotion = () => page.evaluate(() => (window as unknown as { columnMotion: string[] }).columnMotion);
+  expect(await columnMotion(), "motion on the column").toEqual([]);
+
+  // The same recorder sees the column glide when the rail itself changes width, on the member's own toggle.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect.poll(columnMotion, "motion on the column after the toggle").not.toEqual([]);
 });
 
 test("the member's own toggle alone collapses the rail, and it stays as they left it in every area and on a full load", async ({ page }) => {
