@@ -1,7 +1,6 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -260,10 +259,6 @@ export default function PolicyAssignDrawer({
       isDirty={dirty}
       error={submitError || loadError || undefined}
     >
-      <Text color="secondary">
-        Select at least one audience group or person.
-      </Text>
-
       <AudiencePicker
         groups={groupsPicker.groups}
         people={peoplePicker.people}
