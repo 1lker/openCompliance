@@ -421,7 +421,8 @@ async fn a_linked_data_processing_agreement_counts_as_having_one() {
     let fx = fixture(None).await;
     let mut body = fx.vendor_body("linked-dpa", "Mail delivery", "personal", "processor");
     body["dpaUrl"] = json!("https://mail.example.com/legal/dpa");
-    let (_, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
     let (status, approved) = fx.approve(&created["vendor"], json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{approved}");
     assert!(approved["vendor"]["dpaExemptionReason"].is_null());
