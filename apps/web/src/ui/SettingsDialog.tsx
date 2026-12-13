@@ -22,6 +22,7 @@ import {
 import { useIsNarrow } from "./breakpoints";
 import type { OcIconName } from "./icons";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
+import { PeekPaneProvider } from "./overlay/PeekPane";
 import "./settings-dialog.css";
 
 type ScrollOffset = { readonly path: readonly number[]; readonly top: number; readonly left: number };
@@ -157,6 +158,8 @@ export function SettingsDialog({
   const pageBehindRef = useRef<HTMLDivElement>(null);
   const pressStartedOnLayer = useRef(false);
   const [query, setQuery] = useState("");
+  const [paneElement, setPaneElement] = useState<HTMLDivElement | null>(null);
+  const activeLabel = sections.find((section) => section.id === activeId)?.label ?? "Settings";
   const [sheetLevel, setSheetLevel] = useState<"list" | "section">(initialSheetLevel);
   const [shownSection, setShownSection] = useState(activeId);
   if (shownSection !== activeId) {
@@ -353,8 +356,10 @@ export function SettingsDialog({
           </div>
           <div className="oc-settings-dialog-body">
             {nav}
-            <div className="oc-settings-dialog-pane" hidden={!showsSection}>
-              {children}
+            <div ref={setPaneElement} className="oc-settings-dialog-pane" hidden={!showsSection}>
+              <PeekPaneProvider element={paneElement} backLabel={activeLabel}>
+                {children}
+              </PeekPaneProvider>
             </div>
           </div>
         </div>

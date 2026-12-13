@@ -113,6 +113,19 @@
   display: none;
 }
 
+/*
+ * A peek a section opens covers the pane in place (O1), as one more level of the dialog: it lies on the dialog's own
+ * surface, does not slide across the dimmed page, and follows the dialog's rounded corner.
+ */
+:root .oc-peek-in-pane {
+  border-inline-start: 0;
+  border-end-end-radius: var(--oc-radius-dialog);
+  background-color: var(--color-background-popover);
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+
 /* Below 640 px the dialog is a full-screen sheet showing one level at a time: the list, then the section. */
 .oc-settings-layer[data-sheet="true"] {
   padding: 0;
@@ -130,4 +143,13 @@
   flex: 1 1 auto;
   inline-size: 100%;
   border-inline-end: 0;
+}
+
+/* Its header and body start on the pane's own inset, where the section's title and content start. */
+:root .oc-peek-in-pane .oc-peek-header-stacked {
+  padding-inline: var(--spacing-6);
+}
+
+:root:has(.oc-settings-layer[data-sheet="true"]) .oc-peek-in-pane {
+  border-end-end-radius: 0;
 }

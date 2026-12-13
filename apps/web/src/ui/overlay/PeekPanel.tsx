@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useFocusTrap } from "@astryxdesign/core/hooks";
@@ -29,6 +30,7 @@ import {
   watchDialogClose,
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
+import { usePaneBox, usePeekPane } from "./PeekPane";
 import {
   findFilterControlTarget,
   findMainContainer,
@@ -274,6 +276,10 @@ export function PeekPanel({
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
   const compact = useIsCompact();
+  // Inside the Settings dialog the peek opens in place: it covers the pane, with a back row to the section.
+  const pane = usePeekPane();
+  const paneBox = usePaneBox(pane?.element ?? null, pane !== null);
+  const inPane = pane !== null && paneBox !== null;
   // The focus trap runs from opening until `restore` has returned focus, so its own return never moves focus.
   const [isTrapOn, setIsTrapOn] = useState(effectiveOpen);
   if (effectiveOpen && !isTrapOn) setIsTrapOn(true);
@@ -742,7 +748,33 @@ export function PeekPanel({
       {activeHeaderEndContent}
     </HStack>
   ) : undefined;
-  const header = stackHeaderControls ? (
+  const header = inPane ? (
+    <LayoutHeader hasDivider padding={0}>
+      <VStack gap={1} className="oc-peek-header-stacked">
+        <HStack gap={2} justify="between" vAlign="center">
+          <Button
+            label={pane.backLabel}
+            aria-label={`Back to ${pane.backLabel}`}
+            variant="ghost"
+            icon={<Icon icon="chevronLeft" />}
+            isDisabled={isBusy}
+            onClick={() => close(false)}
+          />
+          {endContent}
+        </HStack>
+        <VStack gap={1} className="oc-peek-header-title">
+          <Heading level={2}>
+            <span ref={focusTitleRef}>{titleNode}</span>
+          </Heading>
+          {retained.subtitle && (
+            <Text type="supporting" color="secondary">
+              {retained.subtitle}
+            </Text>
+          )}
+        </VStack>
+      </VStack>
+    </LayoutHeader>
+  ) : stackHeaderControls ? (
     <LayoutHeader hasDivider padding={0}>
       <VStack gap={1} className="oc-peek-header-stacked">
         <HStack gap={2} justify="between" vAlign="center">
@@ -793,7 +825,10 @@ export function PeekPanel({
       onOpenChange={close}
       label={retained.title}
       side="end"
-      width={compact ? "100%" : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+      width={inPane ? paneBox.width : compact ? "100%" : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+      className={inPane ? "oc-peek-in-pane" : undefined}
+      padding={inPane ? 6 : undefined}
+      style={inPane ? { insetBlockStart: paneBox.top, insetInlineEnd: paneBox.right, blockSize: paneBox.height } : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
@@ -818,7 +853,7 @@ export function PeekPanel({
             </LayoutFooter>
           ) : undefined}
         />
-        <CoveringPeekFocusTrap isActive={isTrapOn} isCovering={compact} dialogRef={dialogElRef} />
+        <CoveringPeekFocusTrap isActive={isTrapOn} isCovering={compact || inPane} dialogRef={dialogElRef} />
       </OverlayPresenceReset>
     </Drawer>
   );
