@@ -285,7 +285,7 @@ fn parse_protocol_ports(value: &str, key: &str) -> io::Result<Vec<String>> {
     for item in raw_items {
         let parsed = parse_protocol_port_entry(&item).ok_or_else(|| {
             io::Error::other(format!(
-                "OPEN_COMPLIANCE_GCP_{key} contains malformed protocol/port entry: {item}"
+                "OPEN_COMPLIANCE_GCP_{key} contains a malformed protocol or protocol:port entry"
             ))
         })?;
         normalized.push(parsed);
@@ -328,8 +328,9 @@ fn parse_use_host_identity(raw: Option<&str>) -> io::Result<bool> {
 
 impl Config {
     /// Reads the connector settings. None when nothing is set; an error naming the setting
-    /// or the reason when the settings are incomplete or malformed, so the server does not
-    /// start with a half-configured connector. Credentials themselves are read only when a run starts.
+    /// or the reason when the settings are incomplete or malformed. The server then leaves the
+    /// connector off and logs why, and Setup check fails with the reason. Credentials themselves
+    /// are read only when a run starts.
     /// Like the other connectors that hold provider credentials, Google Cloud refuses to
     /// configure without shared OIDC sign-in and in public demo mode.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {

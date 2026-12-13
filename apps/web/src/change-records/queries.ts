@@ -46,7 +46,9 @@ export function serializeChangeFilters(filters: ChangeListFilters): string {
     category: filters.category ?? null,
     systemId: filters.systemId ?? null,
     source: filters.source ?? null,
+    sort: filters.sort ?? "newest",
     after: filters.after ?? null,
+    page: filters.page ?? 1,
   });
 }
 
@@ -70,6 +72,7 @@ export function useChangeRegisterQuery(
   const keptRef = useRef<{
     items: ChangeRecord[];
     nextAfter: string | null;
+    hasMore: boolean;
     total: number;
     settings: ChangeSettings;
     loadedAt: string;
@@ -93,14 +96,17 @@ export function useChangeRegisterQuery(
     keptRef.current = {
       items: page.changes,
       nextAfter: page.nextAfter,
+      hasMore: page.hasMore,
       total: page.total,
       settings: page.settings,
       loadedAt,
     };
-    return { items: page.changes, nextBefore: page.nextAfter };
+    return { items: page.changes, nextBefore: page.nextAfter, hasMore: page.hasMore };
   }, [access, filterKey, filters]);
 
-  const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError);
+  const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError, {
+    serverOrder: (filters.sort ?? "newest") !== "newest",
+  });
 
   const items = records.status === "unavailable"
     ? undefined
@@ -111,6 +117,10 @@ export function useChangeRegisterQuery(
   const total = records.status === "unavailable"
     ? 0
     : meta?.filterKey === filterKey ? meta.total : (keptRef.current?.total ?? items?.length ?? 0);
+  // A page cached before the one now read still knows whether another page follows it.
+  const hasMore = records.status === "unavailable"
+    ? false
+    : records.page ? (records.page.hasMore ?? records.page.nextBefore !== null) : (keptRef.current?.hasMore ?? false);
   const settings = records.status === "unavailable"
     ? null
     : meta?.settings ?? keptRef.current?.settings ?? null;
@@ -121,6 +131,7 @@ export function useChangeRegisterQuery(
   return {
     items,
     nextAfter,
+    hasMore,
     total,
     settings,
     loadedAt,

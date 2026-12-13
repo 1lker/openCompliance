@@ -24,6 +24,9 @@ export type ChangeOutcome = "successful" | "rolled_back" | "failed";
 
 export type ChangeSource = "manual" | "csv_import" | "automation_api";
 
+/** The register's order; every order but `newest` pages by page number instead of the cursor. */
+export type ChangeSort = "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
+
 export type EmergencyApprovalStatus =
   | "not_applicable"
   | "pending"
@@ -140,6 +143,8 @@ export interface ChangeListPage {
   changes: ChangeRecord[];
   total: number;
   nextAfter: string | null;
+  /** Whether another page follows under the period, filters and order. */
+  hasMore: boolean;
   settings: ChangeSettings;
 }
 
@@ -152,7 +157,10 @@ export interface ChangeListFilters {
   category?: ChangeCategory | null;
   systemId?: string | null;
   source?: ChangeSource | null;
+  sort?: ChangeSort;
   after?: string | null;
+  /** Page number (from 1) of every order but newest. */
+  page?: number;
 }
 
 export interface CreateChangeInput {

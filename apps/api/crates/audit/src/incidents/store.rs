@@ -22,8 +22,8 @@ use super::{
         IncidentBreachSummary, IncidentControlRef, IncidentDetail, IncidentDocumentRef,
         IncidentEngagementPin, IncidentFollowUp, IncidentFollowUpStatus, IncidentKind,
         IncidentRegisterSummary, IncidentRiskRef, IncidentScopeEntry, IncidentSeverity,
-        IncidentState, IncidentSummary, IncidentTimelineEntry, IncidentWorkspaceSettings,
-        NotificationDecision, SeverityTierSetting, TimelineEntryKind,
+        IncidentSort, IncidentState, IncidentSummary, IncidentTimelineEntry,
+        IncidentWorkspaceSettings, NotificationDecision, SeverityTierSetting, TimelineEntryKind,
     },
     validation::checked_add_count,
 };
@@ -605,6 +605,9 @@ impl IncidentListRow {
 
 pub struct ListFilters<'a> {
     pub before: Option<i64>,
+    pub sort: IncidentSort,
+    /// Rows to skip before the page (a `page` number other than the first).
+    pub offset: i64,
     pub search: Option<&'a str>,
     pub kinds: Vec<IncidentKind>,
     pub severities: Vec<IncidentSeverity>,
@@ -856,6 +859,32 @@ pub async fn compute_summary(
     })
 }
 
+/// SQL predicate: incident `i` is a breach whose 72-hour notification clock still runs (its
+/// awareness time is set, the authority is not notified and notification is not ruled out), the
+/// clock states `pending`, `due_soon` and `past_deadline` of `compute_clock_state`.
+const RUNNING_CLOCK_SQL: &str =
+    "(i.kind IN ('personal_data_breach', 'both') AND b.aware_at IS NOT NULL
+    AND b.authority_notified_at IS NULL AND b.authority_notification_decision <> 'not_required')";
+
+const SEVERITY_RANK_SQL: &str =
+    "CASE i.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END";
+
+impl IncidentSort {
+    fn order_sql(self) -> String {
+        match self {
+            Self::Newest => "i.id DESC".to_owned(),
+            Self::SeverityDesc => format!("{SEVERITY_RANK_SQL} DESC, i.id DESC"),
+            Self::SeverityAsc => format!("{SEVERITY_RANK_SQL} ASC, i.id DESC"),
+            Self::DeadlineAsc => format!(
+                "(CASE WHEN {RUNNING_CLOCK_SQL} THEN 0 ELSE 1 END) ASC,
+                 (CASE WHEN {RUNNING_CLOCK_SQL} THEN b.aware_at END) ASC, i.id DESC"
+            ),
+        }
+    }
+}
+
+/// Up to one page of incidents under `filters`, the count of every match, the cursor of the next
+/// page in the default newest order, and whether another page follows.
 pub async fn list_incidents(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -863,7 +892,7 @@ pub async fn list_incidents(
     filters: &ListFilters<'_>,
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
-) -> Result<(Vec<IncidentSummary>, i64, Option<String>), AppError> {
+) -> Result<(Vec<IncidentSummary>, i64, Option<String>, bool), AppError> {
     let mut count_qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
         "SELECT count(*) FROM incidents i
          LEFT JOIN incident_breach_assessments b
@@ -932,8 +961,12 @@ pub async fn list_incidents(
         list_qb.push(" AND i.id < ");
         list_qb.push_bind(before);
     }
-    list_qb.push(" ORDER BY i.id DESC LIMIT ");
+    list_qb.push(" ORDER BY ");
+    list_qb.push(filters.sort.order_sql());
+    list_qb.push(" LIMIT ");
     list_qb.push_bind((PAGE_SIZE + 1) as i64);
+    list_qb.push(" OFFSET ");
+    list_qb.push_bind(filters.offset);
 
     let mut rows = list_qb
         .build_query_as::<IncidentListRow>()
@@ -941,18 +974,19 @@ pub async fn list_incidents(
         .await
         .map_err(errors::database_unavailable)?;
 
-    let next_before = if rows.len() > PAGE_SIZE {
+    let has_more = rows.len() > PAGE_SIZE;
+    if has_more {
         rows.truncate(PAGE_SIZE);
-        rows.last().map(|r| r.id.to_string())
-    } else {
-        None
-    };
+    }
+    let next_before = (has_more && filters.sort == IncidentSort::Newest)
+        .then(|| rows.last().map(|r| r.id.to_string()))
+        .flatten();
 
     let incidents = rows
         .into_iter()
         .map(|row| row.into_summary(due_soon_hours, now))
         .collect();
-    Ok((incidents, total, next_before))
+    Ok((incidents, total, next_before, has_more))
 }
 
 #[derive(FromRow)]

@@ -45,6 +45,7 @@ const emptyVendorPage: VendorPage = {
   vendors: [],
   total: 0,
   nextBefore: null,
+  hasMore: false,
   owners: [],
 };
 

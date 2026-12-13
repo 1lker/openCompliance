@@ -6,7 +6,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::constants::{
     CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, MIN_DEADLINE_DAYS,
-    REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
+    PAGE_SIZE, REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
 };
 use crate::{
     AppError, ErrorCode,
@@ -433,6 +433,8 @@ pub struct VulnerabilityPage {
     pub vulnerabilities: Vec<Vulnerability>,
     #[schema(required = true)]
     pub next_before: Option<String>,
+    /// Whether another page follows under the active search, filters and sort.
+    pub has_more: bool,
     pub summary: VulnerabilitySummary,
 }
 
@@ -516,7 +518,8 @@ pub struct VulnerabilityHistoryPage {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct VulnerabilityListQuery {
-    /// Use `nextBefore` from the preceding page.
+    /// Use `nextBefore` from the preceding page (default newest order only; cannot be combined
+    /// with page).
     pub before: Option<String>,
     /// Case-insensitive text search across title, description, external key, scanner and references.
     pub q: Option<String>,
@@ -532,11 +535,52 @@ pub struct VulnerabilityListQuery {
     pub owner_member_id: Option<String>,
     pub found_from: Option<NaiveDate>,
     pub found_to: Option<NaiveDate>,
+    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.
+    #[param(inline)]
+    pub sort: Option<VulnerabilitySort>,
+    /// 1-based page number; cannot be combined with before.
+    pub page: Option<String>,
+}
+
+/// Sort order of the vulnerability register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VulnerabilitySort {
+    /// Newest vulnerabilities first (by vulnerability ID descending).
+    #[default]
+    Newest,
+    /// Critical first, then high, medium and low, then newest first.
+    SeverityDesc,
+    /// Low first, then medium, high and critical, then newest first.
+    SeverityAsc,
+    /// Earliest due date first, then newest first.
+    DueAsc,
+    /// Latest due date first, then newest first.
+    DueDesc,
+}
+
+impl VulnerabilitySort {
+    pub const fn order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "v.id DESC",
+            Self::SeverityDesc => {
+                "CASE v.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, v.id DESC"
+            }
+            Self::SeverityAsc => {
+                "CASE v.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END ASC, v.id DESC"
+            }
+            Self::DueAsc => "v.due_date ASC, v.id DESC",
+            Self::DueDesc => "v.due_date DESC, v.id DESC",
+        }
+    }
 }
 
 /// Normalized filters extracted from `VulnerabilityListQuery`.
 pub struct NormalizedListQuery {
     pub before: Option<i64>,
+    pub sort: VulnerabilitySort,
+    /// Rows to skip before the page (a `page` number other than the first).
+    pub offset: i64,
     pub q: Option<String>,
     pub status: Option<VulnerabilityStatus>,
     pub severity: Option<VulnerabilitySeverity>,
@@ -550,7 +594,18 @@ pub struct NormalizedListQuery {
 
 impl VulnerabilityListQuery {
     pub fn normalize(self) -> Result<NormalizedListQuery, AppError> {
+        let sort = self.sort.unwrap_or_default();
         let before = self.before.as_deref().map(positive_id).transpose()?;
+        let page = self.page.as_deref().map(positive_id).transpose()?;
+        if before.is_some() && (page.is_some() || sort != VulnerabilitySort::Newest) {
+            return Err(invalid());
+        }
+        let offset = match page {
+            Some(number) => (number - 1)
+                .checked_mul(PAGE_SIZE as i64)
+                .ok_or_else(invalid)?,
+            None => 0,
+        };
         let scope_id = self.scope_id.as_deref().map(positive_id).transpose()?;
         let q = self
             .q
@@ -581,6 +636,8 @@ impl VulnerabilityListQuery {
         }
         Ok(NormalizedListQuery {
             before,
+            sort,
+            offset,
             q,
             status: self.status,
             severity: self.severity,

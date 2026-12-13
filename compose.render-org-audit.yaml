@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE: /run/secrets/render_org_audit_token
+    secrets:
+      - render_org_audit_token
+
+secrets:
+  render_org_audit_token:
+    file: "${OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE:?Set the host path to the Render Organization Audit log API key}"

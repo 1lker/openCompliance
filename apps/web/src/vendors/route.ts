@@ -1,7 +1,7 @@
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
-import type { VendorStatus, VendorTier, VendorView } from "./transport";
+import type { VendorSort, VendorStatus, VendorTier, VendorView } from "./transport";
 
 export type VendorTab = "reviews" | "details" | "history";
 
@@ -12,14 +12,25 @@ export type VendorTierFilter = VendorTier | typeof NO_TIER;
 export const VENDOR_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
 export const VENDOR_TIER_FILTERS: readonly VendorTierFilter[] = ["high", "medium", "low", NO_TIER];
 
+export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "name_asc", label: "Name (A–Z)" },
+  { value: "name_desc", label: "Name (Z–A)" },
+  { value: "next_review_asc", label: "Review due first" },
+  { value: "next_review_desc", label: "Review due last" },
+];
+
 export interface VendorRoute {
   view: VendorView;
   search: string;
   status: VendorStatus[];
   tier: VendorTierFilter[];
   owner: string[];
-  /** Cursor (`nextBefore` from the preceding page); null on the first page. */
+  sort: VendorSort;
+  /** Cursor (`nextBefore` from the preceding page) of the newest order; null on the first page. */
   before: string | null;
+  /** Page number (from 1) of every order but newest. */
+  page: number;
   /** Vendor open in the side peek over the register list. */
   peekId: string | null;
   vendorId: string | null;
@@ -38,6 +49,15 @@ function listOf(params: URLSearchParams, key: string): string[] {
   return [...new Set(values)];
 }
 
+function parseSort(raw: string | null): VendorSort {
+  return VENDOR_SORT_OPTIONS.find((option) => option.value === raw)?.value ?? "newest";
+}
+
+function parsePage(raw: string | null): number {
+  if (!raw || !/^[1-9][0-9]{0,6}$/.test(raw)) return 1;
+  return Number(raw);
+}
+
 function parsePeek(raw: string | null): string | null {
   if (!raw) return null;
   const id = raw.startsWith(PEEK_PREFIX) ? raw.slice(PEEK_PREFIX.length) : raw;
@@ -47,6 +67,7 @@ function parsePeek(raw: string | null): string | null {
 /**
  * The register's state lives in the URL:
  * `?view=vendors&list=subprocessors&q=mail&status=in_use&tier=high&owner=priya&before=30&peek=vendor:12`
+ * (newest first, paged by cursor), `?view=vendors&sort=name_asc&page=2` (any other order, paged by number)
  * or `?view=vendors&vendor=12&tab=history`; `item=41` opens the reviews at that remediation item.
  */
 export function parseVendorRoute(search: string): VendorRoute {
@@ -56,6 +77,7 @@ export function parseVendorRoute(search: string): VendorRoute {
   const vendorId = params.get("vendor");
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
   const view: VendorView = params.get("list") === "subprocessors" ? "subprocessors" : "all";
+  const sort = parseSort(params.get("sort"));
   return {
     view,
     search: params.get("q") ?? "",
@@ -64,7 +86,9 @@ export function parseVendorRoute(search: string): VendorRoute {
       : listOf(params, "status").filter((value): value is VendorStatus => VENDOR_STATUSES.includes(value as VendorStatus)),
     tier: listOf(params, "tier").filter((value): value is VendorTierFilter => VENDOR_TIER_FILTERS.includes(value as VendorTierFilter)),
     owner: listOf(params, "owner").filter(isValidMemberId),
-    before: isProgramRecordId(before) ? before : null,
+    sort,
+    before: sort === "newest" && isProgramRecordId(before) ? before : null,
+    page: sort === "newest" ? 1 : parsePage(params.get("page")),
     peekId: vendorId === null ? parsePeek(params.get("peek")) : null,
     vendorId,
     tab: tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
@@ -80,7 +104,12 @@ export function buildVendorSearch(route: VendorRoute): string {
   if (route.view !== "subprocessors" && route.status.length > 0) params.set("status", route.status.join(","));
   if (route.tier.length > 0) params.set("tier", route.tier.join(","));
   if (route.owner.length > 0) params.set("owner", route.owner.join(","));
-  if (route.before) params.set("before", route.before);
+  if (route.sort !== "newest") {
+    params.set("sort", route.sort);
+    if (route.page > 1) params.set("page", String(route.page));
+  } else if (route.before) {
+    params.set("before", route.before);
+  }
   if (route.vendorId !== null) {
     params.set("vendor", route.vendorId);
     if (route.questionnaire) params.set("tab", "questionnaire");
@@ -115,7 +144,7 @@ export function vendorQuestionnaireHref(route: VendorRoute, id: string): string 
 /** URL of one vendor record, or of one remediation item of its findings. */
 export function vendorHref(id: string, item: string | null = null): string {
   return hrefForViewSearch(buildVendorSearch({
-    view: "all", search: "", status: [], tier: [], owner: [], before: null, peekId: null,
+    view: "all", search: "", status: [], tier: [], owner: [], sort: "newest", before: null, page: 1, peekId: null,
     vendorId: id, tab: "reviews", questionnaire: false, item,
   }));
 }

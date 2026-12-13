@@ -20,13 +20,13 @@ use crate::{
     aws_connector,
     config::setting,
     control_register::prowler,
-    github_routes::{self, Connection},
+    github_routes::Connection,
     google_routes,
     oidc_routes::{self, ProviderSettings},
 };
 
 mod aws;
-mod azure;
+pub(crate) mod azure;
 pub(crate) mod azure_devops;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
@@ -38,10 +38,10 @@ pub(crate) mod deel;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
-mod github;
+pub(crate) mod github;
 pub(crate) mod gitlab;
-mod google;
-mod google_cloud;
+pub(crate) mod google;
+pub(crate) mod google_cloud;
 pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
@@ -335,12 +335,12 @@ pub(crate) struct Target {
     pub(crate) origin: String,
     pub(crate) public_demo: bool,
     pub(crate) oidc: Setup<ProviderSettings>,
-    pub(crate) github: Setup<Connection>,
-    pub(crate) google: Setup<Arc<google_routes::Config>>,
-    pub(crate) google_cloud: Setup<Arc<crate::google_cloud::Config>>,
+    pub(crate) github: ConnectorSetup<Connection, github::Issue>,
+    pub(crate) google: ConnectorSetup<Arc<google_routes::Config>, google::Issue>,
+    pub(crate) google_cloud: ConnectorSetup<Arc<crate::google_cloud::Config>, google_cloud::Issue>,
     pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
-    pub(crate) azure: Setup<Arc<crate::azure::Config>>,
+    pub(crate) azure: ConnectorSetup<Arc<crate::azure::Config>, azure::Issue>,
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
@@ -392,14 +392,14 @@ impl Target {
             origin: policy.origin().to_owned(),
             public_demo: policy.public_demo,
             oidc: oidc.into(),
-            github: github_routes::configure(policy, shared_oidc).into(),
-            google: google_routes::Config::load(policy, shared_oidc).into(),
-            google_cloud: crate::google_cloud::Config::load(policy, shared_oidc).into(),
+            github: github::load(policy, shared_oidc),
+            google: google::load(policy, shared_oidc),
+            google_cloud: google_cloud::load(policy, shared_oidc),
             aws: aws_connector::Config::load(policy.public_demo, shared_oidc),
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
-            azure: crate::azure::Config::load(policy, shared_oidc).into(),
+            azure: azure::load(policy, shared_oidc),
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
@@ -481,7 +481,6 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         Setup::Ready(settings) => Some(settings.issuer()),
         _ => None,
     };
-    let shared_oidc = matches!(target.oidc, Setup::Ready(_));
     // Fail closed whenever active `production` identity cannot be confirmed (missing pool, DB
     // error, pre-0157 database, staged pending restore, or unassisted clone fingerprint drift).
     let paused = match pool {
@@ -510,13 +509,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
             oidc::probes(&target.oidc),
             github::probes(&target.github, pool, scope, paused),
             google::probes(&target.google, scope, paused),
-            google_cloud::probes(
-                &target.google_cloud,
-                scope,
-                target.public_demo,
-                shared_oidc,
-                paused,
-            ),
+            google_cloud::probes(&target.google_cloud, scope, paused),
             azure::probes(&target.azure, scope, paused),
             aws::probes(&target.aws, scope, paused),
             // Entra, Okta, Rippling, JumpCloud, Supabase, Vercel, Cloudflare and Netlify live probes

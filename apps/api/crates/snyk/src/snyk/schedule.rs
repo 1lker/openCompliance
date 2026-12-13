@@ -75,13 +75,18 @@ pub async fn run(
         drop(connection);
 
         // HTTP collection always runs strictly outside any database transaction.
-        let observed = observe(
+        let mut observed = observe(
             config,
             expected_repositories,
             rule_settings.parameters(),
             deadline,
         )
         .await;
+        observed.inputs.refused_scms = active_scm
+            .refused
+            .iter()
+            .map(|provider| provider.as_str().to_owned())
+            .collect();
 
         let mut tx = pool.begin().await?;
         if !connector_inventory::lock_connected_since(
