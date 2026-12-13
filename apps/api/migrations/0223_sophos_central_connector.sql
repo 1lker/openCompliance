@@ -94,7 +94,7 @@ CREATE TABLE sophos_central_runs (
 );
 CREATE INDEX sophos_central_runs_latest ON sophos_central_runs (workspace_id, id DESC);
 
--- Restate access_events_kind_check with the exact union of 0217_unify_github_remediation_tasks.sql
+-- Restate access_events_kind_check with the exact union of 0222_control_retirement.sql
 -- plus Sophos Central connector events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
