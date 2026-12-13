@@ -339,6 +339,9 @@ impl Connection {
     }
 }
 
+/// Deployment setting naming the workspace that owns the GitHub connection.
+pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_WORKSPACE";
+
 pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {
     configure_with(policy, oidc_configured, &setting)
 }
@@ -349,7 +352,7 @@ pub fn configure_with(
     oidc_configured: bool,
     read: Lookup<'_>,
 ) -> io::Result<Option<Connection>> {
-    let workspace = read("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
+    let workspace = read(WORKSPACE_SETTING);
     let repo = read("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
     let app_id = read("OPEN_COMPLIANCE_GITHUB_APP_ID");
     let installation_id = read("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID");
@@ -380,7 +383,7 @@ pub fn configure_with(
         .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
         .ok_or_else(|| {
             invalid_setting(
-                "OPEN_COMPLIANCE_GITHUB_WORKSPACE",
+                WORKSPACE_SETTING,
                 "must name the private workspace that owns the GitHub connection",
             )
         })?;

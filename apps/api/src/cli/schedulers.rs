@@ -3,7 +3,9 @@
 use std::{error::Error, sync::Arc};
 
 use axum::{Extension, Router};
-use open_compliance_connectors::{repository_scope::ScmDeploymentScope, startup::enabled_or_off};
+use open_compliance_connectors::{
+    connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
+};
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -30,6 +32,8 @@ pub(super) struct StartupExtensions {
     pub(super) api_token_settings: open_compliance_core::api_tokens::Settings,
     pub(super) sign_in_throttle: signin_throttle::SignInThrottle,
     pub(super) metrics_settings: ops_metrics::Settings,
+    /// GitHub's settings were refused, so GitHub is off although they are set.
+    pub(super) github_refused: bool,
 }
 
 pub(super) struct BackgroundTasks {
@@ -43,6 +47,14 @@ impl BackgroundTasks {
             let _ = handle.await;
         }
     }
+}
+
+/// The workspace a connector's settings name, when they name a valid one. A refused connector
+/// still counts for it.
+fn named_workspace(key: &str) -> Option<String> {
+    crate::config::setting(key)
+        .map(|workspace| workspace.trim().to_owned())
+        .filter(|id| crate::valid_id(id) && id != crate::access::DEMO_WORKSPACE)
 }
 
 pub(super) async fn start_and_layer(
@@ -207,18 +219,21 @@ pub(super) async fn start_and_layer(
     let kandji_schedule = kandji
         .clone()
         .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
-    let azure_devops = enabled_or_off(
-        "Azure DevOps",
-        azure_devops::Config::load(&state.access, oidc),
-    );
+    let azure_devops = azure_devops::Config::load(&state.access, oidc);
+    let azure_devops_refused = azure_devops.is_err();
+    let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
     let azure_devops_schedule = azure_devops
         .clone()
         .map(|config| tokio::spawn(azure_devops::schedule(state.pool.clone(), config)));
-    let bitbucket = enabled_or_off("Bitbucket", bitbucket::Config::load(&state.access, oidc));
+    let bitbucket = bitbucket::Config::load(&state.access, oidc);
+    let bitbucket_refused = bitbucket.is_err();
+    let bitbucket = enabled_or_off("Bitbucket", bitbucket);
     let bitbucket_schedule = bitbucket
         .clone()
         .map(|config| tokio::spawn(bitbucket::schedule(state.pool.clone(), config)));
-    let gitlab = enabled_or_off("GitLab", gitlab::Config::load(&state.access, oidc));
+    let gitlab = gitlab::Config::load(&state.access, oidc);
+    let gitlab_refused = gitlab.is_err();
+    let gitlab = enabled_or_off("GitLab", gitlab);
     let gitlab_schedule = gitlab
         .clone()
         .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
@@ -286,6 +301,30 @@ pub(super) async fn start_and_layer(
         gitlab_workspace: gitlab
             .as_deref()
             .map(|config| config.workspace().to_owned()),
+        // A refused connector still holds repositories for the workspace its settings name, so
+        // the checks that read the repository scope treat it as missing rather than absent.
+        refused: [
+            (
+                Provider::Github,
+                startup.github_refused,
+                github_routes::WORKSPACE_SETTING,
+            ),
+            (
+                Provider::AzureDevops,
+                azure_devops_refused,
+                azure_devops::ENV_WORKSPACE,
+            ),
+            (
+                Provider::Bitbucket,
+                bitbucket_refused,
+                bitbucket::WORKSPACE_ENV,
+            ),
+            (Provider::Gitlab, gitlab_refused, gitlab::WORKSPACE_SETTING),
+        ]
+        .into_iter()
+        .filter(|(_, refused, _)| *refused)
+        .map(|(provider, _, key)| (provider, named_workspace(key)))
+        .collect(),
     });
     let snyk = enabled_or_off("Snyk", snyk::Config::load(&state.access, oidc));
     let snyk_schedule = snyk.clone().map(|config| {
