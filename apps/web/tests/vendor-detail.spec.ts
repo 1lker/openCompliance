@@ -360,6 +360,7 @@ test("offboarding a vendor preserves its recorded certificate in the summary str
   await page.getByRole("menuitem", { name: "Offboard" }).click();
   const drawer = page.getByRole("dialog", { name: "Offboard vendor" });
   await drawer.getByRole("textbox", { name: /^Confirmation/ }).fill("Deletion certificate on file.");
+  await drawer.getByRole("radio", { name: "Data deleted", exact: true }).check();
   await drawer.getByRole("button", { name: "Offboard", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: `Offboard ${activeVendor.name}?` });
   await confirm.getByRole("button", { name: "Offboard vendor" }).click();

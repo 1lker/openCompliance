@@ -498,7 +498,7 @@ export function EffectivenessReviewDrawer({
   const isSameAsOwner = access.memberId === nc.ownerMemberId;
   const initialReviewedOnRef = useRef(todayUtcDate());
   const [reviewedOn, setReviewedOn] = useState(initialReviewedOnRef.current);
-  const [outcome, setOutcome] = useState<EffectivenessOutcome>("effective");
+  const [outcome, setOutcome] = useState<EffectivenessOutcome | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -511,18 +511,20 @@ export function EffectivenessReviewDrawer({
     ? "Another member must review effectiveness."
     : !ISO_DATE.test(reviewedOn)
       ? "Choose the review date."
-      : missingCorrectiveAction
-        ? "Record a corrective action plan before closing it as effective."
-        : !notes.trim()
-          ? "Describe the evidence verified during this effectiveness review."
-          : null;
+      : outcome === null
+        ? "Choose whether the corrective action was effective."
+        : missingCorrectiveAction
+          ? "Record a corrective action plan before closing it as effective."
+          : !notes.trim()
+            ? "Describe the evidence verified during this effectiveness review."
+            : null;
 
   const isDirty = reviewedOn !== initialReviewedOnRef.current
-    || outcome !== "effective"
+    || outcome !== null
     || notes !== "";
 
   async function submit() {
-    if (missing || busy) return;
+    if (missing || busy || outcome === null) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -599,7 +601,7 @@ export function EffectivenessReviewDrawer({
       />
       <RadioList
         label="Outcome"
-        value={outcome}
+        value={outcome ?? ""}
         onChange={(value) => {
           if (value === "effective" || value === "not_effective") setOutcome(value);
         }}
