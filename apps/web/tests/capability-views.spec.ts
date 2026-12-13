@@ -1317,7 +1317,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
-  for (const absent of ["New draft revision", "Assign", "More policy actions"]) {
+  for (const absent of ["New draft revision", "Assign policy", "More policy actions"]) {
     await expect(page.getByRole("button", { name: absent, exact: true }), absent).toHaveCount(0);
   }
   await page.getByRole("button", { name: "Controls", exact: true }).click();
