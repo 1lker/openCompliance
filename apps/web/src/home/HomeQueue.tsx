@@ -1,18 +1,16 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
-import { askedDescription } from "../my-work/askedDescription";
-import { queueRows, WorkTable } from "../my-work/MyWork";
+import { queueRows } from "../my-work/MyWork";
+import { WorkRows } from "../my-work/WorkTable";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/layout";
+import { EmptyState, Region } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -21,7 +19,6 @@ import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads
 const HEADING_ID = "home-queue-heading";
 /** Rows reserved while loading until this device has seen the member's queue once. */
 const DEFAULT_QUEUE_ROWS = 3;
-const MAX_SKELETON_ROWS_NARROW = 16;
 
 function queueRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-queue-rows:${sessionScopeKey(access).join("|")}`;
@@ -47,23 +44,12 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
   }
 }
 
-/** Maps a narrow queue row count to `RegionSkeleton` bars (48 px stride) matching the stacked `WorkTable` height. */
-function narrowQueueSkeletonRows(count: number): number {
-  const bars = Math.round((36 + 136 * count + 8) / 48);
-  return Math.min(MAX_SKELETON_ROWS_NARROW, Math.max(2, bars));
-}
-
-/**
- * The queue's placeholder: the `WorkTable` it stands for, as many rows as this device last listed. On a wide screen it
- * is the table's heading row and two-line rows; stacked below 640 px, the estimate of the stacked rows; three bars where
- * this device last saw the empty state.
- */
-function QueueSkeleton({ rowCount, narrow }: { rowCount: number | undefined; narrow: boolean }) {
+/** The queue's placeholder: as many list rows as this device last listed, or three bars where it last saw the empty line. */
+function QueueSkeleton({ rowCount }: { rowCount: number | undefined }) {
   const label = "Loading your work";
   const count = rowCount ?? DEFAULT_QUEUE_ROWS;
-  if (count === 0) return <RegionSkeleton label={label} rows={3} />;
-  if (narrow) return <RegionSkeleton label={label} rows={narrowQueueSkeletonRows(count)} />;
-  return <DividerRowsSkeleton kind="log" label={label} rows={count} header />;
+  if (count === 0) return <RegionSkeleton label={label} rows={1} />;
+  return <DividerRowsSkeleton label={label} rows={count} />;
 }
 
 /** Setup kinds covered by the Home setup checklist for members who hold program management. */
@@ -110,22 +96,18 @@ function queueMeta(shown: number, total: number, exact: boolean) {
 /**
  * What needs the operator: the most urgent rows of the same query My work reads, so Home and My work
  * list the same work in the same order. Home previews the first `HOME_PREVIEW_LIMIT` rows with the open
- * total and `View all`; each row carries its own action. A `?peek=` link to an open item further down the same
+ * total and `View all`; the whole row opens the item. A `?peek=` link to an open item further down the same
  * first page still opens its peek, without stepping to rows the preview does not list.
  */
 export default function HomeQueue({
   access,
   onAccessChange,
-  onSubmitted,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  /** Evidence was submitted from the queue, so other sections listing the request read it again. */
-  onSubmitted?: () => void;
 }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange });
-  const narrow = useIsNarrow();
   const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
@@ -161,7 +143,6 @@ export default function HomeQueue({
   }, [access, data, shown]);
   if (status === "unavailable") return null;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
-  const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
     <Region
       title="Needs attention"
@@ -176,18 +157,13 @@ export default function HomeQueue({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <QueueSkeleton rowCount={rememberedQueueRows(access)} narrow={narrow} />
+          <QueueSkeleton rowCount={rememberedQueueRows(access)} />
         )
       ) : (
         shown === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Nothing is waiting for you"
-            description={askedDescription(asked, access.role)}
-          />
+          <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
         ) : (
-          <WorkTable
+          <WorkRows
             rows={rows}
             headingId={HEADING_ID}
             asOf={data.asOf}
@@ -210,10 +186,9 @@ export default function HomeQueue({
         onStartAction={(item) => open(item, "action")}
         onCloseAction={() => setActionItem(undefined)}
         onAccessError={onAccessError}
-        onMutated={(message, submitted) => {
+        onMutated={(message) => {
           toast.done(message);
           retry();
-          if (submitted) onSubmitted?.();
         }}
       />
     </Region>

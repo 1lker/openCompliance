@@ -15,16 +15,20 @@ import { DateText } from "../ui/DateText";
 import {
   InlineFacts,
   ItemLines,
+  ListRow,
   RegisterTable,
+  Rows,
   SELECTION_COLUMN_KEY,
   TightStack,
 } from "../ui/layout";
+import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Person } from "../ui/Person";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
@@ -451,5 +455,84 @@ export function WorkTable({
       plugins={plugins}
       pagination={pagination}
     />
+  );
+}
+
+/**
+ * The end of a queue row as a list row: a state worth noticing (a result, a health, an overdue date, a missing owner) on
+ * the title line, and the governing date on the meta line. Plain dates stay plain text in the date slot.
+ */
+function rowEnd(item: QueueRow, asOf: string): { status?: ReactNode; date?: ReactNode } {
+  if (item.kind === "failed_check" || item.kind === "insufficient_evidence") {
+    return {
+      status: <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
+      date: item.waitingSince ? <>Checked <DateText value={item.waitingSince} /></> : undefined,
+    };
+  }
+  if (hasReason(item)) return { status: <Why item={item} asOf={asOf} /> };
+  switch (item.group) {
+    case "overdue": {
+      if (!item.dueOn) return { status: <StatusMark form="attention" label="Overdue" /> };
+      const lateness = formatLateness(item.dueOn, asOf);
+      return {
+        status: <StatusMark form="attention" label="Overdue" />,
+        date: <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, lateness]} />,
+      };
+    }
+    case "dueSoon":
+    case "upcoming":
+      return { date: item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined };
+    case "waiting":
+      return { date: item.waitingSince ? <>Waiting since <DateText value={item.waitingSince} /></> : undefined };
+    case "noDate":
+      return {};
+  }
+}
+
+/**
+ * The rows of a work queue as shared list rows (list-row.md): the title, one muted meta line with the kind and its
+ * subject, and the end slot with the state and the date. No header row; the whole row opens the item's peek, its form
+ * drawer or its record, as the title link of `WorkTable` does.
+ */
+export function WorkRows({
+  rows,
+  headingId,
+  asOf,
+  access,
+  onOpen,
+  activePeekKey = null,
+}: {
+  rows: QueueRow[];
+  headingId: string;
+  asOf: string;
+  access: WorkspaceAccess;
+  onOpen: OpenItem;
+  activePeekKey?: string | null;
+}) {
+  return (
+    <Rows aria-labelledby={headingId}>
+      {rows.map((item) => {
+        const title = rowTitle(item);
+        const opensDirectTask = opensTaskInPlace(item, access);
+        const peekable = isPeekableWorkItem(item, access);
+        const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+          ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
+          : null;
+        const { status, date } = rowEnd(item, asOf);
+        return (
+          <ListRow
+            key={item.rowKey}
+            title={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
+            status={status}
+            date={date}
+            meta={<InlineFacts items={[kindLabels[item.kind], detailText]} />}
+            metaTitle={detailText ? `${kindLabels[item.kind]} · ${detailText}` : kindLabels[item.kind]}
+            href={workRowHref(item, item.group, access)}
+            onActivate={opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined}
+            isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
+          />
+        );
+      })}
+    </Rows>
   );
 }

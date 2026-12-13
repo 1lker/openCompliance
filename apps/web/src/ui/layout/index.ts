@@ -18,7 +18,10 @@ export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type Regis
 export {
   DividerRow,
   DividerRows,
+  FoldedRows,
   ListRow,
+  RowGroup,
+  RowGroups,
   RowHoverActions,
   Rows,
   type ListRowProps,

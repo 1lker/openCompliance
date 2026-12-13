@@ -645,7 +645,6 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
 
   await page.goto("/");
   await expect(page.getByRole("region", { name: "GitHub remediations", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Fixes in progress", exact: true })).toHaveCount(0);
   expect(remediationRequests).toBe(0);
 });
 

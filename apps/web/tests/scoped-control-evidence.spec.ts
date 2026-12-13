@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
-import type { components } from "../src/generated/schema";
+import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import type {
   ControlEvidenceReadiness,
   ScopeEvidenceControl,
@@ -9,28 +9,42 @@ import type {
 } from "../src/scoped-control-evidence/transport";
 import { person } from "./support/people";
 
-type ScopeEntry = components["schemas"]["ScopeEntry"];
 type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
 
 const actor = { workspaceId: "scope-readiness-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 
-const primaryScope: ScopeEntry = {
+function scopeEntry(entry: Pick<ScopeRegisterEntry, "id" | "kind" | "name" | "description">): ScopeRegisterEntry {
+  return {
+    ...entry,
+    createdAt: "2026-11-20T09:00:00Z",
+    createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Priya Shah"),
+    revision: 1,
+    revisedAt: "2026-11-20T09:00:00Z",
+    revisedByMemberId: actor.memberId,
+    revisedBy: person(actor.memberId, "Priya Shah"),
+    status: "active",
+    latestPeriodId: "7",
+    inScopeFrom: "2026-11-20",
+    retiredOn: null,
+    linkedControls: 3,
+    linkedRisks: 0,
+  };
+}
+
+const primaryScope = scopeEntry({
   id: "9007199254740995",
   kind: "system",
   name: "Core payments",
   description: "Handles production settlement.",
-  createdAt: "2026-11-20T09:00:00Z",
-  createdByMemberId: actor.memberId,
-};
+});
 
-const duplicateScope: ScopeEntry = {
+const secondScope = scopeEntry({
   id: "9007199254740991",
   kind: "environment",
-  name: "Core payments",
+  name: "Staging environment",
   description: "Isolated staging environment.",
-  createdAt: "2026-11-18T08:00:00Z",
-  createdByMemberId: actor.memberId,
-};
+});
 
 const controlCurrent: ScopeEvidenceControl = {
   id: "9007199254741005",
@@ -76,6 +90,8 @@ const controlFourth: ScopeEvidenceControl = {
   hasCurrentCheckEvidence: true,
 };
 
+const controlFifth: ScopeEvidenceControl = { ...controlFourth, id: "9007199254740997", title: "Review vendor access" };
+
 const detailControl: Control = {
   id: controlCurrent.id,
   title: controlCurrent.title,
@@ -114,7 +130,7 @@ const readinessPath = /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/;
 const asOf = "2026-12-03T09:15:30.123456Z";
 
 function readinessPayload(
-  entry: ScopeEntry,
+  entry: ScopeRegisterEntry,
   counts: ScopeEvidenceCounts,
   controls: ScopeEvidenceControl[],
   nextBefore: string | null = null,
@@ -130,62 +146,73 @@ function readinessPayload(
   };
 }
 
-/** Withdraws every read a test does not name, so only the section under test can fail Home's banner. Register it first. */
-async function withdrawUnnamedReads(page: Page) {
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-}
-
-/** A GitHub schedule that is not set up, so it reads fine and shows nothing. Register it after mockOverviewShell. */
-async function quietSchedule(page: Page) {
-  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
-    json: {
-      workspaceId: actor.workspaceId, memberId: actor.memberId, configured: false, requiresScopeRefresh: false,
-      schedule: null, runs: [], nextBefore: null,
-    },
-  }));
-}
-
-async function mockOverviewShell(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
   await page.route("**/api/session", (route) => {
     const access = getAccess();
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) =>
-    route.fulfill({
+}
+
+/** Program scope's register and the record behind each entry, which is all an entry's peek reads besides its evidence. */
+async function mockScopeEntries(page: Page, entries: ScopeRegisterEntry[] = [primaryScope]) {
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries, nextBefore: null } }),
+  );
+  for (const entry of entries) {
+    await page.route(`**/api/program/scope/${entry.id}`, (route) => route.fulfill({
       json: {
-        access: getAccess(),
-        total: 0,
-        passed: 0,
-        failed: 0,
-        insufficientEvidence: 0,
-        repositoryCount: 0,
-        latestCheckedAt: null,
-        recentChecks: [],
+        access: actor,
+        entry,
+        periods: [{
+          id: entry.latestPeriodId, inScopeFrom: entry.inScopeFrom, enteredAt: entry.createdAt,
+          enteredByMemberId: actor.memberId, enteredBy: person(actor.memberId, "Priya Shah"),
+          entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+        }],
       },
-    }),
-  );
-  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
-    route.fulfill({
-      json: { access: getAccess(), scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
-    }),
-  );
+    }));
+    await page.route(`**/api/program/scope/${entry.id}/revisions`, (route) => route.fulfill({
+      json: {
+        access: actor,
+        revisions: [{
+          revision: 1, name: entry.name, description: entry.description, revisedAt: entry.revisedAt,
+          revisedByMemberId: actor.memberId, revisedBy: person(actor.memberId, "Priya Shah"),
+        }],
+        nextBefore: null,
+      },
+    }));
+    await page.route(`**/api/program/scope/${entry.id}/open-work`, (route) =>
+      route.fulfill({ json: { access: actor, evidenceRequests: [], openEvidenceRequests: 0 } }));
+  }
 }
 
-function panel(page: Page): Locator {
-  return page.getByRole("region", { name: "Control evidence by program scope", exact: true });
+function peekOf(page: Page, entry: ScopeRegisterEntry): Locator {
+  return page.getByRole("dialog", { name: entry.name, exact: true });
 }
 
-function titledAlert(page: Page, section: Locator, title: RegExp): Locator {
-  return section.getByRole("alert").filter({ has: page.getByRole("heading", { level: 3, name: title }) });
+function evidenceOf(page: Page, entry: ScopeRegisterEntry): Locator {
+  return peekOf(page, entry).getByRole("region", { name: "Control evidence", exact: true });
 }
 
-/** Home's one failure banner: an alert while a part has nothing to show, a status while each failed part keeps its earlier result. */
-function pageBanner(page: Page, role: "alert" | "status", title: string): Locator {
-  return page.getByRole(role).filter({ hasText: title });
+/** Opens Settings › Program scope on the entry's peek and returns the peek's "Control evidence" block. */
+async function openEvidence(page: Page, entry: ScopeRegisterEntry = primaryScope): Promise<Locator> {
+  await page.goto(`/program-scope?entry=${entry.id}`);
+  const block = evidenceOf(page, entry);
+  await expect(block).toBeVisible();
+  return block;
+}
+
+/** The value of one fact in the block, by its label. */
+function fact(block: Locator, label: string): Locator {
+  return block.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+}
+
+function scopedRows(block: Locator): Locator {
+  return block.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+}
+
+function scopedLinks(block: Locator): Locator {
+  return block.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
 }
 
 function deferred() {
@@ -196,32 +223,19 @@ function deferred() {
   return { promise, resolve };
 }
 
-test("picks an exact saved scope including duplicate names and distinguishes evidence and scope-link states", async ({ page }) => {
-  await mockOverviewShell(page);
-  const scopeReads: Array<string | null> = [];
+test("lists a scope entry's controls with every evidence fact, and names the way on when none count", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page, [primaryScope, secondScope]);
   const readinessReads: Array<{ scopeEntryId: string | null; before: string | null }> = [];
-
-  await page.route(scopeCatalogPath, (route) => {
-    const before = new URL(route.request().url()).searchParams.get("before");
-    scopeReads.push(before);
-    return route.fulfill({
-      json: {
-        access: actor,
-        entries: before ? [duplicateScope] : [primaryScope],
-        nextBefore: before ? null : primaryScope.id,
-      },
-    });
-  });
 
   await page.route(readinessPath, (route) => {
     const query = new URL(route.request().url()).searchParams;
     const scopeEntryId = query.get("scopeEntryId");
-    const before = query.get("before");
-    readinessReads.push({ scopeEntryId, before });
-    if (scopeEntryId === duplicateScope.id) {
+    readinessReads.push({ scopeEntryId, before: query.get("before") });
+    if (scopeEntryId === secondScope.id) {
       return route.fulfill({
         json: readinessPayload(
-          duplicateScope,
+          secondScope,
           { currentEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 2 },
           [],
           null,
@@ -238,13 +252,15 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
     });
   });
 
-  await page.goto("/");
-  const section = panel(page);
-  await expect(section).toContainText("Check results and review decisions are recorded separately.");
-  await expect(section).toContainText(`${primaryScope.name} · System`);
-  await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+  const block = await openEvidence(page);
+  await expect(block.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+  await expect(fact(block, "Current evidence")).toHaveText("1 of 3");
+  await expect(fact(block, "Earlier-revision evidence only")).toHaveText("1");
+  await expect(fact(block, "Missing evidence")).toHaveText("1");
+  await expect(fact(block, "Scope links on older revisions only")).toHaveText("1");
+  await expect(fact(block, "As of")).toContainText("2026");
 
-  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  const rows = scopedRows(block);
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Manual and check evidence");
   await expect(rows.nth(0)).toContainText("Revision 2");
@@ -257,30 +273,45 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(rows.nth(1)).not.toContainText("Left the workspace");
   await expect(rows.nth(2)).toContainText("No recorded evidence");
   await expect(rows.nth(2)).toContainText("Revision 1");
+  expect(readinessReads).toEqual([{ scopeEntryId: primaryScope.id, before: null }]);
 
-  const loadOlderScopes = section.getByRole("button", { name: "Load older scope entries", exact: true });
-  await loadOlderScopes.press("Enter");
-  await expect(loadOlderScopes).toHaveCount(0);
-  await expect(readinessReads).toHaveLength(1);
-  const combobox = section.getByRole("combobox", { name: /^Program scope/ });
-  await expect(combobox).toBeFocused();
-
-  await combobox.click();
-  await page.getByRole("option", { name: /Environment/ }).click();
-
-  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
-  await expect(section.getByRole("heading", { level: 3 })).toBeVisible();
-  await expect(section).toContainText("2 applicable controls");
-  await expect(section.getByRole("link", { name: "Open Controls", exact: true })).toHaveAttribute("href", "/controls");
-  expect(scopeReads.filter((cursor) => cursor !== null)).toEqual([primaryScope.id]);
+  await peekOf(page, primaryScope).getByRole("button", { name: "Next", exact: true }).click();
+  const second = evidenceOf(page, secondScope);
+  await expect(second).toContainText("2 applicable controls");
+  await expect(second.getByRole("link", { name: "Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(fact(second, "Scope links on older revisions only")).toHaveText("2");
+  await expect(second.locator('time[datetime="2026-12-03T09:16:00Z"]')).toBeVisible();
+  await expect(scopedRows(second)).toHaveCount(0);
   expect(readinessReads).toEqual([
     { scopeEntryId: primaryScope.id, before: null },
-    { scopeEntryId: duplicateScope.id, before: null },
+    { scopeEntryId: secondScope.id, before: null },
   ]);
 });
 
+test("says that no controls are linked to a scope entry and points to Controls", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        { currentEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        [],
+      ),
+    }),
+  );
+
+  const block = await openEvidence(page);
+  await expect(block).toContainText("No controls are linked to this scope entry yet.");
+  await expect(block.getByRole("link", { name: "Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(fact(block, "Current evidence")).toHaveText("0 of 0");
+  await expect(fact(block, "Missing evidence")).toHaveText("0");
+  await expect(block.getByRole("alert")).toHaveCount(0);
+});
+
 test("names each scoped control's owner and says why they can no longer own it", async ({ page }) => {
-  await mockOverviewShell(page);
+  await mockSession(page);
+  await mockScopeEntries(page);
   const stillMember: ScopeEvidenceControl = {
     ...controlEarlierOnly, ownerMemberId: "marco-alvarez", ownerActive: false, owner: person("marco-alvarez", "Marco Alvarez"),
   };
@@ -288,9 +319,6 @@ test("names each scoped control's owner and says why they can no longer own it",
     ...controlMissing, ownerMemberId: "sam-okafor", ownerActive: false, owner: person("sam-okafor", "Sam Okafor", false),
   };
   const operator: ScopeEvidenceControl = { ...controlCurrent, owner: person(actor.memberId, "Priya Shah") };
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
   await page.route(readinessPath, (route) =>
     route.fulfill({
       json: readinessPayload(
@@ -301,8 +329,8 @@ test("names each scoped control's owner and says why they can no longer own it",
     }),
   );
 
-  await page.goto("/");
-  const rows = panel(page).getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  const block = await openEvidence(page);
+  const rows = scopedRows(block);
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Priya Shah");
   await expect(rows.nth(0)).not.toContainText(/No longer an operator|Left the workspace/);
@@ -312,11 +340,12 @@ test("names each scoped control's owner and says why they can no longer own it",
   await expect(rows.nth(2)).toContainText("Sam Okafor");
   await expect(rows.nth(2)).toContainText("Left the workspace");
   await expect(rows.nth(2)).not.toContainText("No longer an operator");
-  await expect(panel(page)).not.toContainText("marco-alvarez");
+  await expect(block).not.toContainText("marco-alvarez");
 });
 
 test("a scoped control whose only pinned check was not applicable is listed with the pin counted, and the scope stays shown", async ({ page }) => {
-  await mockOverviewShell(page);
+  await mockSession(page);
+  await mockScopeEntries(page);
   const outcomes = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 1 };
   const notApplicableOnly: ScopeEvidenceControl = {
     ...controlMissing,
@@ -325,9 +354,6 @@ test("a scoped control whose only pinned check was not applicable is listed with
     freshness: { state: "never_provided", date: null },
     evidenced: false,
   };
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
   await page.route(readinessPath, (route) =>
     route.fulfill({
       json: readinessPayload(
@@ -342,19 +368,20 @@ test("a scoped control whose only pinned check was not applicable is listed with
     }),
   );
 
-  await page.goto("/");
-  const section = panel(page);
-  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  const block = await openEvidence(page);
+  const rows = scopedRows(block);
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByRole("link", { name: controlMissing.title, exact: true })).toBeVisible();
   await expect(rows.first()).toContainText("Not applicable");
   await expect(rows.first()).toContainText("1");
-  await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
-  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(fact(block, "Evidenced")).toHaveText("0 of 1");
+  await expect(fact(block, "Never provided")).toHaveText("1");
+  await expect(block.getByRole("alert")).toHaveCount(0);
 });
 
 test("a scoped control whose passed check's custom rule is not reported is counted as not reported and not evidenced", async ({ page }) => {
-  await mockOverviewShell(page);
+  await mockSession(page);
+  await mockScopeEntries(page);
   const outcomes = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 1 };
   const notReported: ScopeEvidenceControl = {
     ...controlCurrent,
@@ -365,9 +392,6 @@ test("a scoped control whose passed check's custom rule is not reported is count
     freshness: { state: "current", date: "2026-11-30" },
     evidenced: false,
   };
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
   await page.route(readinessPath, (route) =>
     route.fulfill({
       json: readinessPayload(
@@ -382,24 +406,21 @@ test("a scoped control whose passed check's custom rule is not reported is count
     }),
   );
 
-  await page.goto("/");
-  const section = panel(page);
-  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  const block = await openEvidence(page);
+  const rows = scopedRows(block);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Not reported");
   await expect(rows.first()).toContainText("1 of 1 check");
   await expect(rows.first()).toContainText("Not counted as evidenced");
-  await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
-  await expect(section.getByText("Held back by checks 1", { exact: false })).toBeVisible();
-  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(fact(block, "Evidenced")).toHaveText("0 of 1");
+  await expect(fact(block, "Held back by checks")).toHaveText("1");
+  await expect(block.getByRole("alert")).toHaveCount(0);
 });
 
 test("rejects a scoped control readiness payload whose notReported presence differs between the scope and a control row", async ({ page }) => {
-  await mockOverviewShell(page);
+  await mockSession(page);
+  await mockScopeEntries(page);
   let scopeHasNotReported = true;
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
   await page.route(readinessPath, (route) => {
     const withNotReported = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
     const withoutNotReported = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0 };
@@ -424,25 +445,22 @@ test("rejects a scoped control readiness payload whose notReported presence diff
     });
   });
 
-  await page.goto("/");
-  const section = panel(page);
-  await expect(section.getByRole("alert")).toBeVisible();
-  await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
+  const block = await openEvidence(page);
+  await expect(block.getByRole("alert")).toBeVisible();
+  await expect(block.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
 
   scopeHasNotReported = false;
   await page.reload();
-  await expect(section.getByRole("alert")).toBeVisible();
-  await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
+  await expect(block.getByRole("alert")).toBeVisible();
+  await expect(block.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
 });
 
 test("opens authorized control detail by keyboard, flags a changed revision, and preserves the evidence-request route", async ({ page }) => {
-  await mockOverviewShell(page);
+  await mockSession(page);
+  await mockScopeEntries(page);
   let genericCatalogueReads = 0;
   let serverRevision = 2;
 
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
   await page.route(readinessPath, (route) =>
     route.fulfill({
       json: readinessPayload(
@@ -503,9 +521,8 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
     route.fulfill({ json: { access: actor, request: sampleRequest } }),
   );
 
-  await page.goto("/");
-  const section = panel(page);
-  const link = section.getByRole("link", { name: controlCurrent.title, exact: true });
+  const block = await openEvidence(page);
+  const link = block.getByRole("link", { name: controlCurrent.title, exact: true });
   await expect(link).toHaveAttribute("href", `/controls/${controlCurrent.id}?revision=2`);
   await link.press("Enter");
 
@@ -518,10 +535,10 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toHaveCount(0);
 
   await page.goBack();
-  await expect(panel(page)).toBeVisible();
+  await expect(block).toBeVisible();
 
   serverRevision = 4;
-  await section.getByRole("link", { name: controlCurrent.title, exact: true }).press("Enter");
+  await block.getByRole("link", { name: controlCurrent.title, exact: true }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Enforce production approvals v4", exact: true })).toBeFocused();
   const changedBanner = page.getByRole("alert").filter({ hasText: "The control revision changed." });
   await expect(changedBanner).toBeVisible();
@@ -535,11 +552,9 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   expect(genericCatalogueReads).toBe(0);
 });
 
-test("opens a scoped control from anywhere on its row and returns to its row on Back", async ({ page }) => {
-  await mockOverviewShell(page);
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
+test("opens a scoped control from anywhere on its row, and Back returns to the entry's control evidence", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
   await page.route(readinessPath, (route) =>
     route.fulfill({
       json: readinessPayload(
@@ -553,367 +568,205 @@ test("opens a scoped control from anywhere on its row and returns to its row on 
     route.fulfill({ json: { access: actor, revisions: [detailControl], nextBefore: null } }),
   );
 
-  await page.goto("/");
-  const section = panel(page);
-  const row = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem").first();
-  await row.getByText("Priya Shah").click();
+  const block = await openEvidence(page);
+  await scopedRows(block).first().getByText("Priya Shah").click();
   await expect(page.getByRole("heading", { level: 1, name: controlCurrent.title, exact: true })).toBeFocused();
 
   await page.goBack();
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeFocused();
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title]);
 });
 
-test("paginates scoped controls, resets on snapshot changes, and preserves keyboard focus across stale responses", async ({ page }) => {
-  await withdrawUnnamedReads(page);
-  await mockOverviewShell(page);
-  await quietSchedule(page);
-  const heldPageThree = deferred();
-  const heldSwitch = deferred();
-  const switchSettled = deferred();
-  let primaryLoads = 0;
-  let duplicateUpdated = false;
-  let holdDuplicateRefresh = false;
-
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope, duplicateScope], nextBefore: null } }),
-  );
+test("pages through scoped controls, starts over when the counts move, and keeps keyboard focus across a slow page", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
+  const heldLastPage = deferred();
+  let reads = 0;
+  let countsMoved = false;
+  const initial = { currentEvidence: 2, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 };
+  const after = { currentEvidence: 3, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 };
 
   await page.route(readinessPath, async (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    const scopeEntryId = query.get("scopeEntryId");
-    const before = query.get("before");
-
-    if (scopeEntryId === primaryScope.id) {
-      primaryLoads += 1;
-      if (primaryLoads === 1) {
-        return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
-      }
-      if (!before) {
-        return route.fulfill({
-          json: readinessPayload(
-            primaryScope,
-            { currentEvidence: 2, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 },
-            [controlCurrent, controlEarlierOnly],
-            controlEarlierOnly.id,
-          ),
-        });
-      }
-      if (before === controlEarlierOnly.id) {
-        return route.fulfill({
-          json: readinessPayload(
-            primaryScope,
-            { currentEvidence: 2, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 },
-            [controlMissing],
-            controlMissing.id,
-          ),
-        });
-      }
-      if (before === controlMissing.id) {
-        await heldPageThree.promise;
-        return route.fulfill({
-          json: readinessPayload(
-            primaryScope,
-            { currentEvidence: 2, earlierEvidenceOnly: 1, noEvidence: 1, earlierScopeOnly: 0 },
-            [controlFourth],
-            null,
-          ),
-        });
-      }
+    const cursor = new URL(route.request().url()).searchParams.get("before");
+    reads += 1;
+    if (reads === 1) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    if (!cursor) {
+      return route.fulfill({
+        json: readinessPayload(
+          primaryScope,
+          countsMoved ? after : initial,
+          [controlCurrent, controlEarlierOnly],
+          controlEarlierOnly.id,
+        ),
+      });
     }
+    if (cursor === controlEarlierOnly.id) {
+      // The first time, the scope gained a control between the two reads, so the rows read so far no longer add up.
+      countsMoved = true;
+      return route.fulfill({
+        json: readinessPayload(primaryScope, after, [controlMissing], controlMissing.id),
+      });
+    }
+    await heldLastPage.promise;
+    return route.fulfill({
+      json: readinessPayload(primaryScope, after, [controlFourth, controlFifth], null),
+    });
+  });
 
-    if (scopeEntryId === duplicateScope.id) {
-      if (holdDuplicateRefresh) {
-        await heldSwitch.promise;
+  const block = await openEvidence(page);
+  await expect(block.getByRole("alert")).toBeVisible();
+  await expect(scopedRows(block)).toHaveCount(0);
+  await block.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
+
+  const loadMore = block.getByRole("button", { name: "Load more scoped controls", exact: true });
+  await loadMore.press("Enter");
+  await expect(fact(block, "Missing evidence")).toHaveText("1");
+  await expect(fact(block, "Current evidence")).toHaveText("3 of 5");
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
+  await expect(loadMore).toBeFocused();
+
+  await loadMore.press("Enter");
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title, controlMissing.title]);
+  await expect(loadMore).toBeFocused();
+
+  const lastPageRequest = page.waitForRequest((req) => readinessPath.test(req.url())
+    && new URL(req.url()).searchParams.get("before") === controlMissing.id);
+  const close = peekOf(page, primaryScope).getByRole("button", { name: "Close", exact: true });
+  try {
+    await loadMore.press("Enter");
+    await lastPageRequest;
+    await close.focus();
+  } finally {
+    heldLastPage.resolve();
+  }
+  await expect(scopedLinks(block)).toHaveText([
+    controlCurrent.title, controlEarlierOnly.title, controlMissing.title, controlFourth.title, controlFifth.title,
+  ]);
+  await expect(close).toBeFocused();
+  await expect(loadMore).toHaveCount(0);
+});
+
+test("moves focus to the first control a last page adds when the button that read it leaves", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
+  await page.route(readinessPath, (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("before");
+    const counts = { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 };
+    return route.fulfill({
+      json: cursor
+        ? readinessPayload(primaryScope, counts, [controlFourth], null)
+        : readinessPayload(primaryScope, counts, [controlCurrent, controlMissing], controlMissing.id),
+    });
+  });
+
+  const block = await openEvidence(page);
+  await expect(scopedLinks(block)).toHaveCount(2);
+  await block.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
+  await expect(scopedLinks(block)).toHaveCount(3);
+  await expect(block.getByRole("link", { name: controlFourth.title, exact: true })).toBeFocused();
+});
+
+test("a read that ends after the peek moved to another scope entry does not replace that entry's controls", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page, [primaryScope, secondScope]);
+  const heldRefresh = deferred();
+  const refreshSettled = deferred();
+  let primaryReads = 0;
+
+  await page.route(readinessPath, async (route) => {
+    const scopeEntryId = new URL(route.request().url()).searchParams.get("scopeEntryId");
+    if (scopeEntryId === primaryScope.id) {
+      primaryReads += 1;
+      if (primaryReads === 2) {
+        await heldRefresh.promise;
         try {
           await route.fulfill({
             json: readinessPayload(
-              duplicateScope,
+              primaryScope,
               { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
               [controlCurrent],
             ),
           });
         } catch {
-          // Replaced by primaryScope selection.
+          // The peek moved on and cancelled this read.
         } finally {
-          switchSettled.resolve();
+          refreshSettled.resolve();
         }
         return;
       }
-      if (before === controlCurrent.id) {
-        duplicateUpdated = true;
-        return route.fulfill({
-          json: readinessPayload(
-            duplicateScope,
-            { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 },
-            [controlMissing],
-            null,
-          ),
-        });
-      }
-      if (before === controlMissing.id) {
-        return route.fulfill({
-          json: readinessPayload(
-            duplicateScope,
-            { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 },
-            [controlFourth],
-            null,
-          ),
-        });
-      }
       return route.fulfill({
         json: readinessPayload(
-          duplicateScope,
-          duplicateUpdated
-            ? { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 }
-            : { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 },
-          duplicateUpdated ? [controlCurrent, controlMissing] : [controlCurrent],
-          duplicateUpdated ? controlMissing.id : controlCurrent.id,
+          primaryScope,
+          { currentEvidence: 1, earlierEvidenceOnly: 1, noEvidence: 0, earlierScopeOnly: 0 },
+          [controlCurrent, controlEarlierOnly],
         ),
       });
     }
+    return route.fulfill({
+      json: readinessPayload(
+        secondScope,
+        { currentEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 },
+        [controlMissing],
+      ),
+    });
   });
 
-  await page.goto("/");
-  const section = panel(page);
-  await expect(pageBanner(page, "alert", "Could not load the control evidence by program scope")).toBeVisible();
-  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  const block = await openEvidence(page);
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
 
-  const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
-
-  const loadMore = section.getByRole("button", { name: "Load more scoped controls", exact: true });
-  await loadMore.press("Enter");
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title, controlMissing.title]);
-  await expect(loadMore).toBeFocused();
-
-  const pageThreeRequest = page.waitForRequest((req) => readinessPath.test(req.url()) && new URL(req.url()).searchParams.get("before") === controlMissing.id);
+  const refreshRequest = page.waitForRequest(readinessPath);
   try {
-    await loadMore.press("Enter");
-    await pageThreeRequest;
-    await section.getByRole("link", { name: "Program scope", exact: true }).focus();
+    await block.getByRole("button", { name: "Refresh", exact: true }).press("Enter");
+    await refreshRequest;
+    await peekOf(page, primaryScope).getByRole("button", { name: "Next", exact: true }).click();
+    await expect(scopedLinks(evidenceOf(page, secondScope))).toHaveText([controlMissing.title]);
   } finally {
-    heldPageThree.resolve();
+    heldRefresh.resolve();
+    await refreshSettled.promise;
   }
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title, controlMissing.title, controlFourth.title]);
-  await expect(section.getByRole("link", { name: "Program scope", exact: true })).toBeFocused();
-
-  await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: /Environment/ }).click();
-  await expect(scopedLinks).toHaveText([controlCurrent.title]);
-
-  await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlMissing.title]);
-  await expect(section.getByRole("button", { name: "Load more scoped controls", exact: true })).toBeFocused();
-
-  await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlMissing.title, controlFourth.title]);
-  await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeFocused();
-
-  holdDuplicateRefresh = true;
-  const heldRefresh = page.waitForRequest(readinessPath);
-  try {
-    await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).press("Enter");
-    await heldRefresh;
-    await section.getByRole("combobox", { name: /^Program scope/ }).click();
-    await page.getByRole("option", { name: /System/ }).click();
-    await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
-  } finally {
-    heldSwitch.resolve();
-    await switchSettled.promise;
-  }
-  await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
+  await expect(scopedLinks(evidenceOf(page, secondScope))).toHaveText([controlMissing.title]);
 });
 
-test("handles empty scope catalogue, rejects malformed or forged states, and restricts access to non-demo operators", async ({ page }) => {
+test("opens only for an operator who may open Program scope, and reads no evidence for anyone else", async ({ page }) => {
   let access: WorkspaceAccess = actor;
-  await mockOverviewShell(page, () => access);
-
-  let mode: "empty" | "malformed" = "empty";
+  await mockSession(page, () => access);
+  await mockScopeEntries(page);
   let readinessCalls = 0;
-  let revisionCalls = 0;
-
-  await page.route(scopeCatalogPath, (route) => {
-    if (mode === "empty") return route.fulfill({ json: { access, entries: [], nextBefore: null } });
-    return route.fulfill({ json: { access, entries: [primaryScope], nextBefore: null } });
-  });
   await page.route(readinessPath, (route) => {
     readinessCalls += 1;
     return route.fulfill({
       json: readinessPayload(
         primaryScope,
         { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
-        [{ ...controlCurrent, hasCurrentManualEvidence: false, hasCurrentCheckEvidence: false }],
+        [controlCurrent],
       ),
     });
   });
-  await page.route(`**/api/controls/${controlCurrent.id}/revisions`, (route) => {
-    revisionCalls += 1;
-    return route.fulfill({ json: { access, revisions: [detailControl], nextBefore: null } });
-  });
 
-  const scopes = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/program/scope");
-  await page.goto("/");
-  await scopes;
-  const section = panel(page);
-  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(section).toHaveCount(0);
-  expect(readinessCalls).toBe(0);
-
-  mode = "malformed";
-  await page.reload();
-  await expect(titledAlert(page, section, /scoped control evidence unavailable/i)).toBeVisible();
-  await expect(section.getByRole("link", { name: controlCurrent.title })).toHaveCount(0);
-
-  await page.goto(`/?view=controls&control=${controlCurrent.id}&revision=99`);
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
-  await expect(page.getByText(detailControl.objective, { exact: true })).toHaveCount(0);
-  expect(revisionCalls).toBeGreaterThanOrEqual(1);
-  expect(revisionCalls).toBeLessThanOrEqual(2);
+  const block = await openEvidence(page);
+  await expect(block.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  expect(readinessCalls).toBe(1);
 
   for (const restricted of [
     { ...actor, role: "reviewer" as const },
     { ...actor, role: "tester" as const },
     { ...actor, workspaceId: "demo" },
+    { ...actor, capabilities: [{ capability: "contribution" as const, reach: "own_controls" as const }] },
   ]) {
-    const beforeCalls = readinessCalls + revisionCalls;
     access = restricted;
-    await page.goto("/");
-    await expect(panel(page)).toHaveCount(0);
-    await page.goto(`/?view=controls&control=${controlCurrent.id}&revision=2`);
+    await page.goto(`/program-scope?entry=${primaryScope.id}`);
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    expect(readinessCalls + revisionCalls).toBe(beforeCalls);
+    await expect(page.getByRole("region", { name: "Control evidence", exact: true })).toHaveCount(0);
+    expect(readinessCalls).toBe(1);
   }
 });
 
-test("restores selected scope, requested page depth, and exact opening row focus on browser Back across 32 controls", async ({ page }) => {
-  await mockOverviewShell(page);
-  const controls32: ScopeEvidenceControl[] = Array.from({ length: 32 }, (_, index) => ({
-    id: String(9007199254741232n - BigInt(index)),
-    title: `Scoped control ${String(index + 1).padStart(2, "0")}`,
-    revision: 2,
-    ownerMemberId: actor.memberId,
-    ownerActive: true,
-    evidenceStatus: index % 2 === 0 ? "current" : "none",
-    hasCurrentManualEvidence: index % 2 === 0,
-    hasCurrentCheckEvidence: false,
-  }));
-  const control31 = controls32[30]!;
-  const control32 = controls32[31]!;
-  let activeControls = controls32;
-  let duplicateUnavailable = false;
-  let trackedReads: Array<{ scopeEntryId: string | null; before: string | null }> = [];
-
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope, duplicateScope], nextBefore: null } }),
-  );
-  await page.route(readinessPath, (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    const scopeEntryId = query.get("scopeEntryId");
-    const before = query.get("before");
-    trackedReads.push({ scopeEntryId, before });
-
-    if (scopeEntryId === primaryScope.id) {
-      return route.fulfill({
-        json: readinessPayload(
-          primaryScope,
-          { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
-          [controlCurrent],
-        ),
-      });
-    }
-    if (duplicateUnavailable) {
-      return route.fulfill({ status: 404, json: { error: "not_found" } });
-    }
-    const totalCurrent = activeControls.filter((c) => c.evidenceStatus === "current").length;
-    const totalNone = activeControls.length - totalCurrent;
-    const counts: ScopeEvidenceCounts = {
-      currentEvidence: totalCurrent,
-      earlierEvidenceOnly: 0,
-      noEvidence: totalNone,
-      earlierScopeOnly: 0,
-    };
-    if (!before) {
-      const page1 = activeControls.slice(0, 30);
-      return route.fulfill({
-        json: readinessPayload(duplicateScope, counts, page1, activeControls.length > 30 ? page1.at(-1)!.id : null),
-      });
-    }
-    const page2 = activeControls.slice(30);
-    return route.fulfill({ json: readinessPayload(duplicateScope, counts, page2, null) });
-  });
-  await page.route(`**/api/controls/*/revisions`, (route) => {
-    const id = route.request().url().match(/\/api\/controls\/([^/]+)\/revisions/)?.[1] ?? control32.id;
-    const item = controls32.find((c) => c.id === id) ?? control32;
-    return route.fulfill({
-      json: {
-        access: actor,
-        revisions: [{ ...detailControl, id: item.id, title: item.title, revision: item.revision }],
-        nextBefore: null,
-      },
-    });
-  });
-
-  await page.goto("/");
-  const section = panel(page);
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
-
-  await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: /Environment/ }).click();
-
-  const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
-  await expect(scopedLinks).toHaveCount(30);
-  await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
-  await expect(scopedLinks).toHaveCount(32);
-
-  const link32 = section.getByRole("link", { name: control32.title, exact: true });
-  await link32.focus();
-  trackedReads = [];
-  await link32.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: control32.title, exact: true })).toBeFocused();
-
-  await page.goBack();
-  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
-  await expect(scopedLinks).toHaveCount(32);
-  await expect(link32).toBeFocused();
-  expect(trackedReads).toEqual([
-    { scopeEntryId: duplicateScope.id, before: null },
-    { scopeEntryId: duplicateScope.id, before: controls32[29]!.id },
-  ]);
-
-  await link32.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: control32.title, exact: true })).toBeFocused();
-  activeControls = controls32.slice(0, 31);
-  await page.goBack();
-  await expect(scopedLinks).toHaveCount(31);
-  const sectionHeading = section.getByRole("heading", { name: "Control evidence by program scope", exact: true });
-  await expect(sectionHeading).toBeFocused();
-
-  const link31 = section.getByRole("link", { name: control31.title, exact: true });
-  await link31.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: control31.title, exact: true })).toBeFocused();
-  duplicateUnavailable = true;
-  await page.goBack();
-  await expect(titledAlert(page, section, /scoped control evidence unavailable/i)).toBeVisible();
-  await expect(sectionHeading).toBeFocused();
-
-  // Normal navigation to Overview loads the default scope cleanly without stealing focus.
-  await page.goto("/?view=controls");
-  await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
-  await expect(sectionHeading).not.toBeFocused();
-});
-
-test("shows a busy skeleton status on first load instead of a spinner and caps the facts strip at five items", async ({ page }) => {
-  await mockOverviewShell(page);
-  const holdScopes = deferred();
+test("shows a busy skeleton status on first load instead of a spinner, and keeps every fact in groups of at most five", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
   const holdReadiness = deferred();
   const outcomes = { passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 };
 
-  await page.route(scopeCatalogPath, async (route) => {
-    await holdScopes.promise;
-    return route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } });
-  });
   await page.route(readinessPath, async (route) => {
     await holdReadiness.promise;
     return route.fulfill({
@@ -939,30 +792,38 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
     });
   });
 
-  await page.goto("/");
-  const section = panel(page);
+  await page.goto(`/program-scope?entry=${primaryScope.id}`);
+  const block = evidenceOf(page, primaryScope);
   try {
-    await expect(section.locator('[aria-busy="true"]')).toBeVisible();
-    await expect(section.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
-    await expect(section.getByRole("progressbar")).toHaveCount(0);
-    holdScopes.resolve();
-
-    await expect(section.getByRole("combobox", { name: /^Program scope/ })).toBeVisible();
-    await expect(section.locator('[aria-busy="true"]')).toBeVisible();
-    await expect(section.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
-    await expect(section.getByRole("progressbar")).toHaveCount(0);
+    await expect(block.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(block.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(block.getByRole("progressbar")).toHaveCount(0);
+    await expect(block.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
   } finally {
-    holdScopes.resolve();
     holdReadiness.resolve();
   }
 
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
-  await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
-  const terms = section.getByRole("term");
-  expect(await terms.count()).toBeLessThanOrEqual(5);
-  await expect(terms).toHaveCount(5);
+  await expect(block.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(block.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(block.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
 
-  const row = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem").first();
+  // A count of zero stays a fact of its own, and the counts are not one run-on value.
+  await expect(fact(block, "Evidenced")).toHaveText("1 of 1");
+  await expect(fact(block, "Due soon")).toHaveText("0");
+  await expect(fact(block, "Stale")).toHaveText("0");
+  await expect(fact(block, "Never provided")).toHaveText("0");
+  await expect(block.getByRole("term").filter({ hasText: /^Held back by checks$/ })).toHaveCount(0);
+  await expect(fact(block, "Pinned check outcomes")).toContainText("Passed");
+  await expect(fact(block, "Earlier-revision evidence only")).toHaveText("0");
+  await expect(fact(block, "Missing evidence")).toHaveText("0");
+  await expect(fact(block, "Scope links on older revisions only")).toHaveText("0");
+  await expect(fact(block, "As of")).toContainText("2026");
+  for (const group of await block.locator("dl").all()) {
+    expect(await group.getByRole("term").count()).toBeLessThanOrEqual(5);
+  }
+  await expect(block.getByRole("term")).toHaveCount(9);
+
+  const row = scopedRows(block).first();
   await expect(row).toContainText("Priya Shah");
   await expect(row).toContainText("Owner");
   await expect(row).toContainText("Revision 2");
@@ -970,22 +831,15 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
   await expect(row).toContainText("Checks passed");
 });
 
-test("keeps the last readiness on a failed manual refresh under Home's one banner and recovers on Retry", async ({ page }) => {
-  await withdrawUnnamedReads(page);
-  await mockOverviewShell(page);
-  await quietSchedule(page);
-  let scopeReads = 0;
+test("keeps the last readiness on a failed manual refresh and recovers on Retry", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
   let readinessReads = 0;
   const refreshedAsOf = "2026-12-03T10:30:00Z";
 
-  await page.route(scopeCatalogPath, (route) => {
-    scopeReads += 1;
-    if (scopeReads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
-    return route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } });
-  });
   await page.route(readinessPath, (route) => {
     readinessReads += 1;
-    if (readinessReads === 2) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    if (readinessReads === 2) return route.fulfill({ status: 500, json: { error: "unavailable" } });
     if (readinessReads === 3) {
       return route.fulfill({
         json: readinessPayload(
@@ -1006,27 +860,18 @@ test("keeps the last readiness on a failed manual refresh under Home's one banne
     });
   });
 
-  await page.goto("/");
-  const section = panel(page);
-  const scopeError = pageBanner(page, "alert", "Could not load the control evidence by program scope");
-  await expect(scopeError).toBeVisible();
-  await expect(section.getByRole("alert")).toHaveCount(0);
-  await expect(section.getByText("Not available", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const block = await openEvidence(page);
+  await expect(block.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(block.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
-  await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
+  await block.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(block.getByRole("status").filter({ hasText: "Control evidence could not be refreshed" })).toBeVisible();
+  await expect(block.getByRole("alert")).toHaveCount(0);
+  await expect(block.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
+  await expect(block.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
-  await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).click();
-  const refreshBanner = pageBanner(page, "status", "The control evidence by program scope could not be refreshed");
-  await expect(refreshBanner).toBeVisible();
-  await expect(section.getByRole("alert")).toHaveCount(0);
-  await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
-  await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
-  await expect(section.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
-
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(section.getByRole("alert")).toHaveCount(0);
-  await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
-  await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
+  await block.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(block.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(block.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
+  await expect(block.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
 });
