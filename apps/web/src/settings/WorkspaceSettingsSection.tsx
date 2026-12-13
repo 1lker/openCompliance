@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
-import { Facts, PageFailure, Region } from "../ui/layout";
+import { PageFailure, Region, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { useWorkspaceRead } from "./workspaceReads";
@@ -43,10 +43,9 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   if (authQuery.isError && !coordinated) {
     return (
       <Region title="Workspace identity" description={SET_BY_SERVER_NOTE}>
-        <Facts
-          placement="page"
-          items={[{ label: "Name", value: <Text>{workspaceLabel}</Text> }]}
-        />
+        <SettingRows aria-label="Workspace identity">
+          <SettingRow label="Name" value={<Text>{workspaceLabel}</Text>} />
+        </SettingRows>
         <PageFailure
           kind="load"
           headingLevel={3}
@@ -75,13 +74,10 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
 
   return (
     <Region title="Workspace identity" description={SET_BY_SERVER_NOTE}>
-      <Facts
-        placement="page"
-        items={[
-          { label: "Name", value: <Text>{workspaceLabel}</Text> },
-          { label: "Sign-in method", value: signInValue },
-        ]}
-      />
+      <SettingRows aria-label="Workspace identity">
+        <SettingRow label="Name" value={<Text>{workspaceLabel}</Text>} />
+        <SettingRow label="Sign-in method" value={signInValue} />
+      </SettingRows>
     </Region>
   );
 }
