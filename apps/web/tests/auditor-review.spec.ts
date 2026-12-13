@@ -5,6 +5,7 @@ import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-rev
 import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
+import { expectBlockedWithDescribedReason } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -211,11 +212,10 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(reviewRegion.getByRole("radio", { checked: true })).toHaveCount(0);
   await reviewRegion.getByLabel("Disposition rationale").fill("A rationale with no disposition chosen.");
   const saveButton = reviewRegion.getByRole("button", { name: "Save disposition", exact: true });
-  await expect(saveButton).toBeDisabled();
-  await saveButton.click({ force: true });
-  await expect(reviewRegion.getByLabel("Disposition rationale")).toBeVisible();
+  await expectBlockedWithDescribedReason(saveButton);
   expect(capturedPayloads).toHaveLength(0);
   await reviewRegion.getByRole("radio", { name: "Follow-up requested" }).click();
+  await expect(saveButton).toBeEnabled();
   await reviewRegion.getByLabel("Disposition rationale").fill(
     "Need confirmation of the emergency change ticket prior to acceptance.",
   );
@@ -245,13 +245,12 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
   // Revising does not pre-pick the disposition already on record: the reviewer states the new one.
   await expect(reviewRegion.getByRole("radio", { checked: true })).toHaveCount(0);
-  await reviewRegion.getByLabel("Disposition rationale").fill("A rationale with no disposition chosen.");
   const saveRevised = reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true });
-  await expect(saveRevised).toBeDisabled();
-  await saveRevised.click({ force: true });
-  await expect(reviewRegion.getByLabel("Disposition rationale")).toBeVisible();
-  expect(capturedPayloads).toHaveLength(1);
+  await expectBlockedWithDescribedReason(saveRevised);
+  // A disposition alone does not let it save either: the rationale is still missing.
   await reviewRegion.getByRole("radio", { name: "Accepted" }).click();
+  await expectBlockedWithDescribedReason(saveRevised);
+  expect(capturedPayloads).toHaveLength(1);
   await reviewRegion.getByLabel("Disposition rationale").fill(
     "Verified independent reviewer approval timestamp preceded merge on the final head commit.",
   );
