@@ -260,7 +260,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const incidentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.incidents,
-    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "before", "peek", "new"),
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new"),
     ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
   });
   const incidentDetailRoute = createRoute({
@@ -326,19 +326,19 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const vendorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.vendors,
-    validateSearch: searchParams("list", "q", "status", "tier", "owner", "before", "peek", "vendor", "tab", "item"),
+    validateSearch: searchParams("list", "q", "status", "tier", "owner", "sort", "before", "page", "peek", "vendor", "tab", "item"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
   });
   const changesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.changes,
-    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "after", "page", "peek"),
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "after", "page", "peek"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
   });
   const changeDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.changes}/$changeId`,
-    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "after", "page"),
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "after", "page"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
   });
   const frameworksRoute = createRoute({
@@ -694,6 +694,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "ownerMemberId",
       "foundFrom",
       "foundTo",
+      "sort",
       "before",
       "page",
       "peek",

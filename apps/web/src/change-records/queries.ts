@@ -46,7 +46,9 @@ export function serializeChangeFilters(filters: ChangeListFilters): string {
     category: filters.category ?? null,
     systemId: filters.systemId ?? null,
     source: filters.source ?? null,
+    sort: filters.sort ?? "newest",
     after: filters.after ?? null,
+    page: filters.page ?? 1,
   });
 }
 
@@ -64,12 +66,14 @@ export function useChangeRegisterQuery(
   const [meta, setMeta] = useState<{
     filterKey: string;
     total: number;
+    hasMore: boolean;
     settings: ChangeSettings;
     loadedAt: string;
   } | null>(null);
   const keptRef = useRef<{
     items: ChangeRecord[];
     nextAfter: string | null;
+    hasMore: boolean;
     total: number;
     settings: ChangeSettings;
     loadedAt: string;
@@ -89,10 +93,11 @@ export function useChangeRegisterQuery(
       withRequestTimeout(signal),
     );
     const loadedAt = new Date().toISOString();
-    setMeta({ filterKey, total: page.total, settings: page.settings, loadedAt });
+    setMeta({ filterKey, total: page.total, hasMore: page.hasMore, settings: page.settings, loadedAt });
     keptRef.current = {
       items: page.changes,
       nextAfter: page.nextAfter,
+      hasMore: page.hasMore,
       total: page.total,
       settings: page.settings,
       loadedAt,
@@ -111,6 +116,9 @@ export function useChangeRegisterQuery(
   const total = records.status === "unavailable"
     ? 0
     : meta?.filterKey === filterKey ? meta.total : (keptRef.current?.total ?? items?.length ?? 0);
+  const hasMore = records.status === "unavailable"
+    ? false
+    : meta?.filterKey === filterKey ? meta.hasMore : (keptRef.current?.hasMore ?? false);
   const settings = records.status === "unavailable"
     ? null
     : meta?.settings ?? keptRef.current?.settings ?? null;
@@ -121,6 +129,7 @@ export function useChangeRegisterQuery(
   return {
     items,
     nextAfter,
+    hasMore,
     total,
     settings,
     loadedAt,

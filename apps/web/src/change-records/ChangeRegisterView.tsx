@@ -27,6 +27,7 @@ import {
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { SortMenu } from "../ui/SortMenu";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
@@ -56,6 +57,7 @@ import {
 import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprover } from "./queries";
 import {
   buildChangeRegisterSearch,
+  CHANGE_SORT_OPTIONS,
   changePeekHref,
   changeRecordHref,
   changeRegisterHref,
@@ -113,7 +115,8 @@ export default function ChangeRegisterView({
     filterSig: "",
     cursors: [null],
   });
-  const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source]);
+  const sorted = route.sort !== "newest";
+  const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source, route.sort]);
   const savedRowScopeKey = JSON.stringify([filterSig, route.after, route.page]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   if (pageCursorsRef.current.filterSig !== filterSig) {
@@ -130,7 +133,9 @@ export default function ChangeRegisterView({
       changeType: route.type,
       category: route.category,
       source: route.source,
+      sort: route.sort,
       after: route.after,
+      page: route.page,
     },
     onAccessChange,
   );
@@ -192,6 +197,7 @@ export default function ChangeRegisterView({
         type: null,
         category: null,
         source: null,
+        sort: route.sort,
         after: null,
         page: 1,
         peekId: null,
@@ -213,6 +219,9 @@ export default function ChangeRegisterView({
     if (targetPage <= 1) {
       return { ...route, after: null, page: 1, peekId: null };
     }
+    if (sorted) {
+      return { ...route, after: null, page: targetPage, peekId: null };
+    }
     if (targetPage > route.page && list.nextAfter) {
       return { ...route, after: list.nextAfter, page: route.page + 1, peekId: null };
     }
@@ -222,7 +231,7 @@ export default function ChangeRegisterView({
 
   function goToPage(targetPage: number) {
     searchBox.discardPending();
-    if (targetPage > route.page && list.nextAfter) {
+    if (!sorted && targetPage > route.page && list.nextAfter) {
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };
     }
@@ -316,7 +325,8 @@ export default function ChangeRegisterView({
   const isEmptyRegister = Boolean(
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
   );
-  const showFilters = filtered || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  const showFilters = filtered || sorted || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  const hasMore = sorted ? list.hasMore : list.nextAfter !== null;
   // The count is a plain number; "of" appears only when this page holds part of what matches.
   const countNoun = list.total === 1 ? "change" : "changes";
   const countText = list.items && !isEmptyRegister
@@ -570,12 +580,20 @@ export default function ChangeRegisterView({
   const clearFiltersAction = filtered && rows.length > 0 ? (
     <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
   ) : undefined;
-  const toolbarEndContent = readOnlyWindowNote || clearFiltersAction ? (
+  const sortControl = (
+    <SortMenu
+      options={CHANGE_SORT_OPTIONS}
+      value={route.sort}
+      onChange={(sort) => updateFilters({ sort })}
+    />
+  );
+  const toolbarEndContent = (
     <>
       {readOnlyWindowNote}
       {clearFiltersAction}
+      {sortControl}
     </>
-  ) : undefined;
+  );
 
   const registerToolbar = showFilters ? (
     narrow ? (
@@ -647,12 +665,12 @@ export default function ChangeRegisterView({
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
-            pagination={(route.after || list.nextAfter) ? (
+            pagination={(route.page > 1 || hasMore) ? (
               <Pagination
                 variant="none"
                 label="Change register pages"
                 page={route.page}
-                hasMore={list.nextAfter !== null}
+                hasMore={hasMore}
                 onChange={goToPage}
                 getPageHref={(target) => changeRegisterHref(targetPageRoute(target))}
               />
