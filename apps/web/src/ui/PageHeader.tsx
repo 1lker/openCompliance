@@ -160,6 +160,8 @@ type ArrangedActions = {
   menu: HeaderMenu | undefined;
   /** What goes in the primary place, last: the page's one primary button. */
   primary: ReactNode[];
+  /** Under 640 px, the primary button at its own width at the end of the title line. */
+  titlePrimary: ActionButton | undefined;
 };
 
 /**
@@ -229,7 +231,8 @@ function arrangeActions(
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,
-    primary: [...tail, ...(primaryButton ? [filled(primaryButton)] : [])],
+    primary: [...tail, ...(primaryButton && !narrow ? [primaryButton] : [])],
+    titlePrimary: narrow ? primaryButton : undefined,
   };
 }
 
@@ -237,7 +240,7 @@ function arrangeActions(
  * The one header every view opens with (page-header.md; LAYOUT-SPEC §1, §2, §3 and §6): the title at weight 500, and
  * on its row, at the right, one primary, at most one secondary and one "..." holding the rest.
  * From 640 px the row reads, left to right: title, secondary, "...", primary, all level with the title.
- * Below 640 px the title and the "..." share the first line and the primary has the line under it, full width.
+ * Below 640 px the title, the "..." and the primary button share the first line; anything else has the line under it.
  */
 export function PageHeader({
   title,
@@ -300,7 +303,7 @@ export function PageHeader({
             {narrow ? null : arranged.secondaries}
             {arranged.menu}
             {slot}
-            {narrow ? null : arranged.primary}
+            {narrow ? arranged.titlePrimary : arranged.primary}
           </Actions>
         </HStack>
       )}

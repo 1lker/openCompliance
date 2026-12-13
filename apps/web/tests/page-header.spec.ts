@@ -442,9 +442,11 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   const menuBox = await menu.boundingBox();
   expect(menuBox!.y, "menu shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
   expect(menuBox!.y + menuBox!.height, "menu shares the title line").toBeGreaterThan(titleBox!.y);
-  expect(primaryBox!.y, "primary is under the title line").toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
-  expect(primaryBox!.width, `primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-    .toBeGreaterThanOrEqual(headerBox!.width - 2);
+  expect(primaryBox!.y, "primary shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
+  expect(primaryBox!.y + primaryBox!.height, "primary shares the title line").toBeGreaterThan(titleBox!.y);
+  expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
+  expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+    .toBeLessThan(headerBox!.width / 2);
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
