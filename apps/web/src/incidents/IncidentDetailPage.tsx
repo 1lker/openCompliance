@@ -23,6 +23,7 @@ import {
   Facts,
   type FactItem,
   IndentedRow,
+  InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
@@ -188,20 +189,19 @@ function CompleteFollowUpDialog({
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
-  const supportingKind = entry.csfFunction
-    ? `${TIMELINE_KIND_LABELS[entry.entryKind]} (${CSF_FUNCTION_LABELS[entry.csfFunction]})`
-    : TIMELINE_KIND_LABELS[entry.entryKind];
   return (
     <ListItem
       label={<Text weight="semibold">{entry.summary}</Text>}
       description={(
         <ItemLines>
-          <InlineRow>
-            <Person person={entry.author} inline />
-            <Text type="supporting" color="secondary">
-              · <DateText value={entry.occurredAt} withTime /> · {supportingKind}
-            </Text>
-          </InlineRow>
+          <InlineFacts
+            items={[
+              <Person key="author" person={entry.author} inline />,
+              <DateText key="at" value={entry.occurredAt} withTime />,
+              TIMELINE_KIND_LABELS[entry.entryKind],
+              entry.csfFunction ? `${CSF_FUNCTION_LABELS[entry.csfFunction]} phase` : false,
+            ]}
+          />
           {entry.redacted ? (
             <Text color="secondary">Redacted for audit review.</Text>
           ) : entry.body ? (

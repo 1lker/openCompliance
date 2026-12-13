@@ -886,12 +886,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
   expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }).click();
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("combobox", { name: "Settings sections" }).click();
-    await page.getByRole("option", { name: "Activity log", exact: true }).click();
-  } else {
-    await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
-  }
+  await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
   await expect(page).toHaveURL("/settings/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));

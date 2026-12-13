@@ -642,7 +642,6 @@ function BreachAssessmentDrawerBody({
 
       <CheckboxList
         label="Affected security area"
-        description="CIA classification"
         value={draft.breachTypes}
         onChange={(values) => setDraft((current) => ({ ...current, breachTypes: values.filter(isCiaType) }))}
         isOptional

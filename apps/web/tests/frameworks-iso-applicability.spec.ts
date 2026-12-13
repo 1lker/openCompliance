@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
-import { escapeRegExp } from "./support/sectionPicker";
+import { escapeRegExp } from "./support/regExp";
 
 type PackSummary = components["schemas"]["PackSummary"];
 type StatementHeader = components["schemas"]["StatementHeader"];

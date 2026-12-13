@@ -208,6 +208,7 @@ define_error_codes! {
     EvidenceRequestAlreadySubmitted => "evidence_request_already_submitted",
     EvidenceRequestAssigneeRequired => "evidence_request_assignee_required",
     EvidenceRequestAssigneeRoleNotAllowed => "evidence_request_assignee_role_not_allowed",
+    EvidenceRequestCovered => "evidence_request_covered",
     EvidenceRequestNotOpen => "evidence_request_not_open",
     EvidenceRequestNotSubmitted => "evidence_request_not_submitted",
     EvidenceReviewNotIndependent => "evidence_review_not_independent",

@@ -435,14 +435,14 @@ test("a control already linked to the policy is offered as unavailable, and neit
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   await page.getByRole("button", { name: "Link controls", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Link policy", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Link controls", exact: true });
   const field = drawer.getByRole("combobox", { name: /^Controls/ });
   await field.fill("Independent approval");
   // The typed search has answered: the linked control is the only option, so Enter acts on it.
   await expect(page.getByRole("option")).toHaveCount(1);
   const linked = page.getByRole("option", { name: /^Independent approval of production changes/ });
   await expect(linked).toHaveAttribute("aria-disabled", "true");
-  const submit = drawer.getByRole("button", { name: "Link policy", exact: true });
+  const submit = drawer.getByRole("button", { name: "Link controls", exact: true });
   await expect(submit).toBeDisabled();
   await field.press("Enter");
   await expect(field).toHaveValue("Independent approval");

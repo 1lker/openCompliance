@@ -561,6 +561,16 @@ test("every action the checklist offers opens the page where its work is done", 
   }
 });
 
+test("on a phone the Program scope action opens that section of Settings, not the Settings list", { tag: "@narrow" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "The Settings sheet applies below 640 px.");
+  await routeHome(page, operator, adopted);
+  await page.goto("/");
+  await stageRow(page, "Frameworks and scope").getByRole("link", { name: "Record program scope", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Program scope", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(0);
+});
+
 test("a step whose records exist names the work left on them, not the work of adding more", async ({ page }) => {
   await routeHome(page, operator, underWay);
   await page.goto("/");

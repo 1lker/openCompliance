@@ -138,6 +138,7 @@ export const LIFECYCLES = {
   },
   evidence_request: {
     submitted: done("Submitted"),
+    covered: done("Covered by other evidence"),
     returned: progress("Returned for changes"),
     rejected: plain("Rejected"),
     assignee_inactive: attention("Assignee no longer active"),

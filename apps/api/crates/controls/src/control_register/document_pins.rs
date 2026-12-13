@@ -12,7 +12,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, record_activity_through,
+    ControlActivity, ControlQuery, PAGE_SIZE,
+    manual_evidence::require_dated_by_upload,
+    record_activity_through,
     retirement::require_not_retired,
     revisions::{current_revision, require_control},
 };
@@ -173,6 +175,7 @@ pub async fn list(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control or document version unavailable in this scope", body = ApiError),
         (status = 409, description = "Expected control revision is stale or the request ID conflicts", body = ApiError),
+        (status = 422, description = "The evidence date is later than the upload (evidence_date_after_upload)", body = ApiError),
         (status = 500, description = "Pin could not be recorded", body = ApiError)
     )
 )]
@@ -249,7 +252,9 @@ pub async fn pin(
 /// Pins one exact document version to the control at `revision` and records the attachment,
 /// naming the API token when `member`'s token pinned it. The caller holds the control's row lock.
 /// Returns the pin ID; a document version that is not in the workspace answers like a missing
-/// one.
+/// one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
+/// for every other record of evidence: a pin dated ahead would count as cover for a period
+/// that is still under way.
 pub(crate) async fn insert_pin(
     connection: &mut PgConnection,
     member: &Member,
@@ -259,6 +264,7 @@ pub(crate) async fn insert_pin(
     request_id: &str,
     api_token_id: Option<i64>,
 ) -> Result<i64, AppError> {
+    require_dated_by_upload(connection, evidence_on, None).await?;
     let version_row: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
         "SELECT tombstoned_at FROM evidence_document_versions
          WHERE (workspace_id, document_id, version) = ($1, $2, $3)

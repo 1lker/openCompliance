@@ -58,7 +58,7 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
     <TightStack>
       <RecordLine label={review.decision === "approved" ? "Approved by" : "Changes requested by"}
         member={review.reviewedBy ?? review.reviewedByMemberId} timestamp={review.reviewedAt} />
-      {review.singleOperator && <Text as="p" weight="semibold">No independent approver: the author approved this revision.</Text>}
+      {review.singleOperator && <Text as="p">No independent approver: the author approved this revision.</Text>}
       <WrittenText as="p" color="secondary">Reason: {review.reason}</WrittenText>
     </TightStack>
   );

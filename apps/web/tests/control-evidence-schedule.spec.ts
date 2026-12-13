@@ -378,3 +378,44 @@ test("failed older evidence periods page retries in place without re-reading pag
   await expect(alert).toHaveCount(0);
   expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-07-01", "2026-01-01"]);
 });
+
+test("a period that evidence covered before its request was answered reads the request as covered and asks for nothing (IAN-782)", async ({ page }) => {
+  await mockWorkspace(page);
+  const covered: EvidencePeriodPage = {
+    ...periods,
+    periods: [
+      { start: "2026-10-01", end: "2026-12-31", state: "covered", revision: 1, evidenceCount: 1, otherRevisionEvidence: [],
+        request: { ...openRequest, overdue: false } },
+      ...periods.periods.slice(1),
+    ],
+  };
+  await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: covered }));
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const row = page.getByRole("table", { name: "Evidence periods" }).getByRole("row").nth(1);
+  await expect(row).toContainText("1 Oct 2026 – 31 Dec 2026");
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("Covered by other evidence");
+  await expect(row).not.toContainText("Due 15 Oct 2026");
+  await expect(row.getByRole("button", { name: /Submit evidence|Upload evidence/ })).toHaveCount(0);
+});
+
+test("Upload evidence is offered on an uncovered period only to a member who may add evidence to the control", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const gap = page.getByRole("table", { name: "Evidence periods" }).getByRole("row").filter({ hasText: "1 Apr 2026 – 30 Jun 2026" });
+  await expect(gap.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
+
+  // A control owner who does not own this control may read it but not add evidence to it.
+  const ownsOthers = {
+    ...actor, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const omars: Control = { ...accessReview, ownerMemberId: "omar-haddad", owner: { id: "omar-haddad", displayName: "Omar Haddad", active: true } };
+  await page.route("**/api/session", (route) => route.fulfill({ json: ownsOthers }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: ownsOthers, controls: [omars], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/revisions*`, (route) =>
+    route.fulfill({ json: { access: ownsOthers, revisions: [omars], nextBefore: null } }));
+  await page.reload();
+  await expect(gap).toContainText("Not requested");
+  await expect(gap.getByRole("button", { name: "Upload evidence", exact: true })).toHaveCount(0);
+});

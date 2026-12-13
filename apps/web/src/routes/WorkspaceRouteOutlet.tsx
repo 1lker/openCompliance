@@ -7,7 +7,8 @@ import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBann
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
-import SettingsShell from "../settings/SettingsShell";
+import { isSettingsView, settingsSectionForView } from "../settings/sections";
+import { SettingsPageHost } from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
@@ -91,8 +92,6 @@ export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   const innerShell = matchInnerSidebarShell(view);
   if (innerShell) {
     switch (innerShell.area) {
-      case "settings":
-        return <SettingsShell view={innerShell.view}>{outlet}</SettingsShell>;
       case "connectors":
         return <ConnectorsShell view={innerShell.view}>{outlet}</ConnectorsShell>;
       case "audits":
@@ -101,6 +100,9 @@ export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   }
   if (isPrivacyView(view)) {
     return <PrivacyShell view={view}>{outlet}</PrivacyShell>;
+  }
+  if (isSettingsView(view) && settingsSectionForView(view).opensAsPage) {
+    return <SettingsPageHost view={view}>{outlet}</SettingsPageHost>;
   }
   return outlet;
 }

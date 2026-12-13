@@ -68,6 +68,16 @@ impl IncidentSeverity {
         }
     }
 
+    /// The severity as a plain word, for sentences the server writes into the timeline.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Critical => "Critical",
+            Self::High => "High",
+            Self::Medium => "Medium",
+            Self::Low => "Low",
+        }
+    }
+
     pub const fn default_code(self) -> &'static str {
         match self {
             Self::Critical => "sev-1",
@@ -109,6 +119,17 @@ impl IncidentState {
             Self::Contained => "contained",
             Self::Resolved => "resolved",
             Self::Closed => "closed",
+        }
+    }
+
+    /// The state as the web app names it, for sentences the server writes into the timeline.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open",
+            Self::Investigating => "Investigating",
+            Self::Contained => "Contained",
+            Self::Resolved => "Resolved",
+            Self::Closed => "Closed",
         }
     }
 
