@@ -159,21 +159,20 @@ export function FindingsList({
     key: "title",
     header: "Finding",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (finding) => (
-      <RowSummary
-        title={titleLink(finding)}
-        status={<LifecycleText kind="finding" state={findingStatus(finding)} />}
-        meta={(
-          <InlineFacts
-            items={[
-              named(finding.tester, finding.testerMemberId, "tester"),
-              named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner"),
-              <DateText value={finding.createdAt} />,
-            ]}
-          />
-        )}
-      />
-    ),
+    renderCell: (finding) => {
+      const tester = named(finding.tester, finding.testerMemberId, "tester");
+      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner");
+      // A long name may end in an ellipsis on the one meta line; the whole names stay on hover.
+      const people = [tester, owner].filter((fact): fact is string => typeof fact === "string");
+      return (
+        <RowSummary
+          title={titleLink(finding)}
+          status={<LifecycleText kind="finding" state={findingStatus(finding)} />}
+          meta={<InlineFacts items={[tester, owner, <DateText value={finding.createdAt} />]} />}
+          metaTitle={people.length > 0 ? people.join(", ") : undefined}
+        />
+      );
+    },
   }];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
