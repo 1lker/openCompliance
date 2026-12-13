@@ -35,6 +35,7 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
     <FormDrawer
       title="Add treatment control"
       subtitle={`Links a control to risk revision ${riskRevision}`}
+      size="wide"
       submitLabel="Link treatment control"
       isSubmitting={busy}
       isSubmitDisabled={choice.locked || !choice.selected}

@@ -121,6 +121,7 @@ export default function AcceptanceProposalForm({
       subtitle={recordingOwnerSignOff
         ? `Records your sign-off and proposes accepting revision ${risk.revision}`
         : `Proposes accepting risk revision ${risk.revision} for an approver to decide`}
+      size="wide"
       submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
       isSubmitting={busy}
       isSubmitDisabled={Boolean(conflict)}
