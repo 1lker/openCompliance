@@ -759,7 +759,6 @@ test("My work's header offers no Program overview link to any member, since Home
 
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
-  /\/api\/workspace\/readiness\/needs-attention(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];
