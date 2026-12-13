@@ -343,7 +343,7 @@ export default function VulnerabilitiesView({
             countText,
             <Link
               key="open-past-due"
-              href={vulnerabilityRegisterHref({ filters: { timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              href={vulnerabilityRegisterHref({ filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
               color="inherit"
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
