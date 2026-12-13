@@ -967,23 +967,23 @@ async fn an_edit_is_a_new_version_and_a_past_check_keeps_the_wording_it_was_repo
     // the new wording.
     let old_check = get(&app, &cookie, &format!("/api/checks/{before}")).await;
     assert_eq!(old_check.status, StatusCode::OK, "{}", old_check.text);
-    assert_eq!(old_check.body["title"], format!("Rule {RULE_A}"));
+    assert_eq!(old_check.body["check"]["title"], format!("Rule {RULE_A}"));
     assert_eq!(
-        old_check.body["rule"],
+        old_check.body["check"]["rule"],
         "The restore finished and the restored data matched."
     );
     assert_eq!(
-        old_check.body["selfReported"]["ruleTitle"],
+        old_check.body["check"]["selfReported"]["ruleTitle"],
         format!("Rule {RULE_A}")
     );
     let new_check = get(&app, &cookie, &format!("/api/checks/{after}")).await;
     assert_eq!(new_check.status, StatusCode::OK, "{}", new_check.text);
-    assert_eq!(new_check.body["title"], "Restore drill");
+    assert_eq!(new_check.body["check"]["title"], "Restore drill");
     assert_eq!(
-        new_check.body["rule"],
+        new_check.body["check"]["rule"],
         "Every table restored and its row count matched."
     );
-    assert_eq!(new_check.body["selfReported"]["ruleTitle"], "Restore drill");
+    assert_eq!(new_check.body["check"]["selfReported"]["ruleTitle"], "Restore drill");
     let summaries = get(&app, &cookie, "/api/check-summaries").await;
     assert_eq!(summaries.status, StatusCode::OK, "{}", summaries.text);
     assert_eq!(
@@ -1131,7 +1131,7 @@ async fn a_retired_rule_takes_no_result_and_is_listed_only_under_archived() {
     assert_eq!(results[0]["checkId"], check.as_str());
     let past = get(&app, &cookie, &format!("/api/checks/{check}")).await;
     assert_eq!(past.status, StatusCode::OK, "{}", past.text);
-    assert_eq!(past.body["status"], "failed");
+    assert_eq!(past.body["check"]["status"], "failed");
     let events = events(&app, &cookie).await;
     let retirements = of_kind(&events, "custom_rule_retired");
     assert_eq!(retirements.len(), 1);
