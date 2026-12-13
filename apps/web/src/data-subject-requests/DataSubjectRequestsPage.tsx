@@ -354,8 +354,8 @@ export function DataSubjectRequestsPage({
   };
 
   // One column of two-line rows at every width (list-row spec): the title with its queue state at the end of the
-  // title line, over owner, received date and a verification that still blocks acceptance, with the statutory
-  // deadline at the end of that line, under the status.
+  // title line, over owner, a verification that still blocks acceptance (before the date, so a short line keeps it)
+  // and the received date, with the statutory deadline at the end of that line, under the status.
   const columns: TableColumn<DataSubjectRequestSummary>[] = [{
     key: "request",
     header: "Request",
@@ -368,10 +368,10 @@ export function DataSubjectRequestsPage({
           <InlineFacts
             items={[
               row.owner ? personFact(row.owner) : NO_OWNER_LABEL,
-              <InlineFact key="received">Received <DateText value={row.receivedOn} /></InlineFact>,
               isIdentityVerifiedForAcceptance(row.identityVerificationStatus)
                 ? null
                 : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} />,
+              <InlineFact key="received">Received <DateText value={row.receivedOn} /></InlineFact>,
             ]}
           />
         )}
