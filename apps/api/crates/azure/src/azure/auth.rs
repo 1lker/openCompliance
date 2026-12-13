@@ -1,8 +1,8 @@
 //! Short-lived Azure Resource Manager tokens. An app registration authenticates with the
 //! OAuth 2.0 client credentials grant at its tenant's token endpoint, with a client secret
-//! or a client assertion signed by its certificate; without an app registration the token
-//! comes from the Azure CLI login on the server host. Tokens and secrets stay in memory and
-//! are never stored or logged.
+//! or a client assertion signed by its certificate; when `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true`
+//! is set without an app registration, the token comes from the Azure CLI login on the server
+//! host. Tokens and secrets stay in memory and are never stored or logged.
 
 use std::{
     io::Read,

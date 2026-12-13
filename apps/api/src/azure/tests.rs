@@ -5364,7 +5364,10 @@ mod routes {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn verify_connection_names_the_identity_it_used_for_cli_and_app_credentials() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::{
+            os::unix::fs::PermissionsExt,
+            sync::atomic::{AtomicUsize, Ordering},
+        };
 
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -5373,6 +5376,8 @@ mod routes {
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
 
+        let graph_hits = Arc::new(AtomicUsize::new(0));
+        let hits = Arc::clone(&graph_hits);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let origin = format!("http://{addr}");
@@ -5381,6 +5386,7 @@ mod routes {
                 let Ok((mut stream, _)) = listener.accept().await else {
                     break;
                 };
+                let hits = Arc::clone(&hits);
                 tokio::spawn(async move {
                     let mut buf = [0u8; 4096];
                     let n = stream.read(&mut buf).await.unwrap_or(0);
@@ -5409,7 +5415,8 @@ mod routes {
                             .unwrap(),
                         );
                         serde_json::json!({ "access_token": format!("{header}.{payload}.sig") })
-                    } else if path.contains("/v1.0/users") {
+                    } else if path.starts_with("/users") {
+                        hits.fetch_add(1, Ordering::SeqCst);
                         serde_json::json!({ "value": [] })
                     } else {
                         serde_json::json!({ "value": [{ "actions": ["*/read"], "notActions": [] }] })
@@ -5533,6 +5540,7 @@ mod routes {
         let refused_json = serde_json::to_value(&refused_resp).unwrap();
         assert_eq!(refused_json["credential"], "refused");
         assert!(refused_json.get("identity").is_none());
+        assert_eq!(graph_hits.load(Ordering::SeqCst), 2);
 
         server.abort();
     }

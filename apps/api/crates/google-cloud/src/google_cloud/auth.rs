@@ -54,9 +54,8 @@ impl Credentials {
     pub(crate) fn source(&self) -> CredentialSource {
         match self {
             Self::KeyFile(_) => CredentialSource::KeyFile,
-            Self::Impersonate { .. } | Self::HostImpersonate { .. } | Self::HostIdentity => {
-                CredentialSource::ApplicationDefault
-            }
+            Self::Impersonate { .. } => CredentialSource::ApplicationDefault,
+            Self::HostImpersonate { .. } | Self::HostIdentity => CredentialSource::HostIdentity,
         }
     }
 
@@ -79,6 +78,7 @@ impl Credentials {
 #[schema(as = GoogleCloudCredentialSource)]
 pub(crate) enum CredentialSource {
     ApplicationDefault,
+    HostIdentity,
     KeyFile,
 }
 
@@ -424,7 +424,14 @@ async fn metadata_token(client: &reqwest::Client) -> Result<String, AuthError> {
         .await
         .map_err(|_| AuthError::Unreadable)?;
     if !response.status().is_success() {
-        return Err(AuthError::Unreadable);
+        let status = response.status();
+        return Err(
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+                AuthError::Unavailable
+            } else {
+                AuthError::Unreadable
+            },
+        );
     }
     let bytes =
         open_compliance_core::connector_response_limit::read_response_body(response, None, None)
@@ -441,6 +448,21 @@ async fn metadata_token(client: &reqwest::Client) -> Result<String, AuthError> {
     serde_json::from_slice::<OAuthToken>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)
+}
+
+fn valid_metadata_email(value: &str) -> bool {
+    !value.is_empty()
+        && !value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+        && value.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        })
 }
 
 /// Best-effort read of the host metadata server's service account email for Verify connection.
@@ -460,7 +482,7 @@ async fn metadata_email(client: &reqwest::Client) -> Option<String> {
             .ok()?;
     let email = String::from_utf8(bytes).ok()?;
     let trimmed = email.trim();
-    (!trimmed.is_empty() && !trimmed.contains(char::is_whitespace)).then(|| trimmed.to_owned())
+    valid_metadata_email(trimmed).then(|| trimmed.to_owned())
 }
 
 async fn impersonate(
@@ -758,5 +780,159 @@ mod tests {
             impersonated.source_identity.as_deref(),
             Some("123456789-compute@developer.gserviceaccount.com")
         );
+    }
+
+    #[test]
+    fn credentials_source_and_service_account_distinguish_host_identity_modes() {
+        let sa = "oc-reader@northwind-ops.iam.gserviceaccount.com";
+
+        let key = Credentials::KeyFile(PathBuf::from("/run/secrets/gcp.json"));
+        assert_eq!(key.source(), CredentialSource::KeyFile);
+        assert_eq!(serde_json::to_value(key.source()).unwrap(), "key_file");
+        assert_eq!(key.service_account(), None);
+
+        let adc = Credentials::Impersonate {
+            service_account: sa.to_owned(),
+        };
+        assert_eq!(adc.source(), CredentialSource::ApplicationDefault);
+        assert_eq!(
+            serde_json::to_value(adc.source()).unwrap(),
+            "application_default"
+        );
+        assert_eq!(adc.service_account(), Some(sa));
+
+        let host_impersonate = Credentials::HostImpersonate {
+            service_account: sa.to_owned(),
+        };
+        assert_eq!(host_impersonate.source(), CredentialSource::HostIdentity);
+        assert_eq!(
+            serde_json::to_value(host_impersonate.source()).unwrap(),
+            "host_identity"
+        );
+        assert_eq!(host_impersonate.service_account(), Some(sa));
+
+        let host_direct = Credentials::HostIdentity;
+        assert_eq!(host_direct.source(), CredentialSource::HostIdentity);
+        assert_eq!(
+            serde_json::to_value(host_direct.source()).unwrap(),
+            "host_identity"
+        );
+        assert_eq!(host_direct.service_account(), None);
+    }
+
+    #[tokio::test]
+    async fn metadata_token_maps_429_and_5xx_to_unavailable_and_404_to_unreadable() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let status = match path {
+                        "/503" => "503 Service Unavailable",
+                        "/429" => "429 Too Many Requests",
+                        _ => "404 Not Found",
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let client = reqwest::Client::new();
+        for (path, expected) in [
+            ("/503", AuthError::Unavailable),
+            ("/429", AuthError::Unavailable),
+            ("/404", AuthError::Unreadable),
+        ] {
+            let result = scope_metadata_urls(
+                format!("http://{addr}{path}"),
+                format!("http://{addr}/email"),
+                tokens(&client, &Credentials::HostIdentity),
+            )
+            .await;
+            assert_eq!(result.err(), Some(expected), "path {path}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn metadata_email_rejects_control_characters_and_non_email_payloads() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_whitespace().nth(1))
+                        .unwrap_or("/");
+                    let body: &[u8] = match path {
+                        "/valid" => b"123456789-compute@developer.gserviceaccount.com\n",
+                        "/ansi" => b"sa@proj.iam.gserviceaccount.com\x1b[31m",
+                        "/nul" => b"sa\0@proj.iam.gserviceaccount.com",
+                        "/plain" => b"not-an-email",
+                        "/double-at" => b"a@b@example.com",
+                        "/bad-domain" => b"sa@.example.com",
+                        _ => b"",
+                    };
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.write_all(body).await;
+                });
+            }
+        });
+
+        let client = reqwest::Client::new();
+        let valid = scope_metadata_urls(
+            format!("http://{addr}/token"),
+            format!("http://{addr}/valid"),
+            metadata_email(&client),
+        )
+        .await;
+        assert_eq!(
+            valid.as_deref(),
+            Some("123456789-compute@developer.gserviceaccount.com")
+        );
+
+        for bad_path in [
+            "/ansi",
+            "/nul",
+            "/plain",
+            "/double-at",
+            "/bad-domain",
+            "/empty",
+        ] {
+            let rejected = scope_metadata_urls(
+                format!("http://{addr}/token"),
+                format!("http://{addr}{bad_path}"),
+                metadata_email(&client),
+            )
+            .await;
+            assert_eq!(rejected, None, "expected {bad_path} to be rejected");
+        }
+        server.abort();
     }
 }

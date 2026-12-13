@@ -8476,4 +8476,54 @@ mod routes {
 
         server.abort();
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn get_connection_reports_credential_source_and_service_account_for_each_mode() {
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let target_sa = "oc-reader@northwind-ops.iam.gserviceaccount.com";
+
+        let cases = [
+            (
+                Credentials::Impersonate {
+                    service_account: target_sa.into(),
+                },
+                "application_default",
+                Some(target_sa),
+            ),
+            (
+                Credentials::HostImpersonate {
+                    service_account: target_sa.into(),
+                },
+                "host_identity",
+                Some(target_sa),
+            ),
+            (Credentials::HostIdentity, "host_identity", None),
+            (
+                Credentials::KeyFile("/run/secrets/gcp.json".into()),
+                "key_file",
+                None,
+            ),
+        ];
+
+        for (credentials, expected_source, expected_sa) in cases {
+            let config = Arc::new(Config {
+                workspace: workspace.clone(),
+                scope: Scope::Projects(vec![PROJECT.into()]),
+                credentials,
+                parameters: Parameters::default(),
+            });
+            let view = shown(&state, &config, &operator).await;
+            assert_eq!(view["configured"], true);
+            assert_eq!(view["credentialSource"], expected_source);
+            assert_eq!(
+                view["serviceAccount"].as_str(),
+                expected_sa,
+                "credentialSource={expected_source}"
+            );
+        }
+    }
 }
