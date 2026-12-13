@@ -109,14 +109,21 @@ function awaitsEmergencyReview(record: ChangeRecord): boolean {
 /**
  * A register row's one status mark, on one line in the end slot of the title line. An implemented emergency change
  * shows its follow-up review state (its due time is the row's date); a closed change implemented without approval keeps
- * the attention form, with "without approval" as the mark's detail, so the audit flag never leaves the row.
+ * the attention form, with "without approval" as the mark's detail in primary ink (a change that ran without approval
+ * is a finding), so the audit flag never leaves the row.
  */
 export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
   if (awaitsEmergencyReview(record)) {
     return <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} detail={null} />;
   }
   if (record.implementedWithoutApproval && record.state !== "implemented_without_approval") {
-    return <StatusMark form="attention" label={CHANGE_STATE_LABELS[record.state]} detail="without approval" />;
+    return (
+      <StatusMark
+        form="attention"
+        label={CHANGE_STATE_LABELS[record.state]}
+        detail={<Text as="span" color="primary">without approval</Text>}
+      />
+    );
   }
   return <ChangeStateText state={record.state} />;
 }
