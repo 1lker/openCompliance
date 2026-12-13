@@ -2390,7 +2390,11 @@ fn multi_hr_field_disagreements_fail_closed_regardless_of_sync_order() {
             .iter()
             .find(|o| o.key == "summary")
             .unwrap();
-        assert!(cand_summary.detail.contains("0 unmatched screening record(s)"));
+        assert!(
+            cand_summary
+                .detail
+                .contains("0 unmatched screening record(s)")
+        );
         assert_replays("ws-412-12", &cand_conflict);
 
         let email_match_ok = evaluate_background_check(
