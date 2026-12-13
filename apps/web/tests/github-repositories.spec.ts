@@ -12,10 +12,12 @@ import {
   verifyRepositoriesPath,
   routeOperatorSession,
 } from "./support/githubRepositories";
+import { routeQuietGitHubRegions } from "./support/githubPage";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
+  await routeQuietGitHubRegions(page, () => scope);
 });
 
 const connectionPath = "**/api/connectors/github";

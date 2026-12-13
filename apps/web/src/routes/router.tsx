@@ -320,7 +320,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("scope", "kind", "urgency", "peek"),
+    validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
     ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
   });
   const vendorsRoute = createRoute({
@@ -594,7 +594,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
-    validateSearch: searchParams("q"),
+    validateSearch: searchParams("q", "status"),
     ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
   });
   const notificationsRoute = createRoute({
@@ -612,7 +612,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const prowlerScansRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["prowler-scans"],
-    validateSearch: searchParams("after", "page"),
+    validateSearch: searchParams("after", "page", "tab"),
     ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
   });
   const prowlerScanRecordRoute = createRoute({

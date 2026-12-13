@@ -3,16 +3,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, FilterBar, Page, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -37,6 +35,7 @@ function DocumentTitleLink({
   return (
     <Link
       href={hrefForViewSearch(documentsListSearch(searchQuery, document.id))}
+      color="inherit"
       aria-current={document.id === selectedId ? "true" : undefined}
     >
       {document.title}
@@ -44,13 +43,10 @@ function DocumentTitleLink({
   );
 }
 
-function DocumentVersionSubtitle({ version }: { version: DocumentVersion }) {
+/** The current version's file, or "Tombstoned" once retention deleted its bytes; the peek lists every version. */
+function currentFile(version: DocumentVersion) {
   const isTombstoned = version.tombstonedAt != null || version.fileName === "[deleted]";
-  return (
-    <Text type="supporting" color="secondary">
-      Version {version.version} · {isTombstoned ? "Tombstoned" : <bdi>{version.fileName}</bdi>}
-    </Text>
-  );
+  return isTombstoned ? "Tombstoned" : <bdi key="file">{version.fileName}</bdi>;
 }
 
 function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, onRecentlySavedEnd }: {
@@ -60,53 +56,27 @@ function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, 
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
-  const narrowColumns: TableColumn<EvidenceDocument>[] = [
-    {
-      key: "title",
-      header: "Document",
-      renderCell: (document) => (
-        <TightStack>
-          <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />
-          <DocumentVersionSubtitle version={document.currentVersion} />
-          <Text type="supporting" color="secondary">
-            <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> · {classificationLabels[document.classification]} ·{" "}
-            <DateText value={document.currentVersion.uploadedAt} withTime />
-          </Text>
-        </TightStack>
-      ),
-    },
-  ];
-
+  // One column of two-line rows at every width (list-row spec): the title over owner, classification and the current
+  // file, with the last upload's date at the end of that line. The peek keeps the version number and the upload time.
   const columns: TableColumn<EvidenceDocument>[] = [
     {
       key: "title",
       header: "Document",
-      width: proportional(3),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
-        <TightStack>
-          <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />
-          <DocumentVersionSubtitle version={document.currentVersion} />
-        </TightStack>
-      ),
-    },
-    {
-      key: "ownerMemberId",
-      header: "Owner",
-      width: proportional(2),
-      renderCell: (document) => <MemberPerson person={document.owner} />,
-    },
-    {
-      key: "classification",
-      header: "Classification",
-      width: proportional(2),
-      renderCell: (document) => <Text>{classificationLabels[document.classification]}</Text>,
-    },
-    {
-      key: "uploadedAt",
-      header: "Last uploaded",
-      width: proportional(2),
-      renderCell: (document) => (
-        <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
+        <RowSummary
+          title={<DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />}
+          meta={(
+            <InlineFacts
+              items={[
+                <bdi key="owner">{personInSentence(document.owner ?? document.ownerMemberId)}</bdi>,
+                classificationLabels[document.classification],
+                currentFile(document.currentVersion),
+              ]}
+            />
+          )}
+          date={<DateText value={document.currentVersion.uploadedAt} />}
+        />
       ),
     },
   ];
@@ -119,7 +89,7 @@ function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, 
       idKey="id"
       emptyState={false}
       columns={columns}
-      narrowColumns={narrowColumns}
+      isOneColumnList
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={onRecentlySavedEnd}
     />
@@ -207,30 +177,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     const { value } = list;
     body = (
       <ContentStack>
-        <FilterBar count={value.total === 1 ? "1 document" : `${value.total} documents`}>
-          <TextInput
-            label="Search documents"
-            isLabelHidden
-            placeholder="Search documents"
-            startIcon="search"
-            hasClear
-            type="search"
-            value={vm.searchDraft}
-            onChange={vm.setSearchInput}
-          />
-          <Selector
-            label="Classification"
-            isLabelHidden
-            value={vm.filters.classification}
-            hasClear
-            placeholder="All classifications"
-            onChange={(next) => vm.setClassification(next as Classification | null)}
-            options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
-              value: key,
-              label: classificationLabels[key],
-            }))}
-          />
-        </FilterBar>
         {value.documents.length === 0 ? (
           <EmptyState
             title="No documents match"
@@ -256,6 +202,38 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       </ContentStack>
     );
   }
+
+  // The list's quiet filters and count at the right end of the Evidence tabs row (toolbar spec), shown once the list
+  // has documents or a filter is on, as the filter row was.
+  const filterBar = !documentUnavailable && list.kind === "ready" && (list.value.total > 0 || filtered) ? (
+    <FilterBar
+      label="Filter documents"
+      count={list.value.total === 1 ? "1 document" : `${list.value.total} documents`}
+    >
+      <TextInput
+        label="Search documents"
+        isLabelHidden
+        placeholder="Search documents"
+        startIcon="search"
+        hasClear
+        type="search"
+        value={vm.searchDraft}
+        onChange={vm.setSearchInput}
+      />
+      <Selector
+        label="Classification"
+        isLabelHidden
+        value={vm.filters.classification}
+        hasClear
+        placeholder="All classifications"
+        onChange={(next) => vm.setClassification(next as Classification | null)}
+        options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
+          value: key,
+          label: classificationLabels[key],
+        }))}
+      />
+    </FilterBar>
+  ) : null;
 
   const notice = !documentUnavailable && list.kind === "ready" && list.stale ? (
     <PageFailure
@@ -318,7 +296,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      tabs={<EvidenceSections current="documents" hasDivider={false} />}
+      tabs={<EvidenceSections current="documents" hasDivider={false} end={filterBar} />}
       notice={notice}
       overlays={overlays}
     >

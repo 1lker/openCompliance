@@ -47,7 +47,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import {
   ContentStack,
   InlineFacts,
-  InlineRow,
   ItemLines,
   ListRow,
   Page,
@@ -231,9 +230,8 @@ function checkSelectionStatus(selection: PinnedCheckSelection) {
   return null;
 }
 
-function rowFollowUpSummary(followUps: readonly SharedCheckFollowUp[]): string | null {
+function rowFollowUpSummary(followUps: readonly SharedCheckFollowUp[]): string[] {
   const open = followUps.filter((fu) => fu.turnState !== "resolved");
-  if (open.length === 0) return null;
   const answered = open.filter((fu) => fu.turnState === "waiting_on_reviewer").length;
   const waitingOp = open.length - answered;
   const parts: string[] = [];
@@ -243,7 +241,7 @@ function rowFollowUpSummary(followUps: readonly SharedCheckFollowUp[]): string |
   if (waitingOp > 0) {
     parts.push(waitingOp === 1 ? "1 follow-up awaiting operator" : `${waitingOp} follow-ups awaiting operator`);
   }
-  return parts.join(" · ");
+  return parts;
 }
 
 function checkLoadErrorText(error: unknown): string {
@@ -438,28 +436,21 @@ export default function ReviewerSharedEvidence({
     );
   };
 
-  const renderCheckSupporting = (item: SharedCheckItem) => {
-    const followUpSummary = rowFollowUpSummary(item.followUps);
+  /** Three muted lines: the repository, the engagement, and the review's state; the result leads the first when stacked. */
+  const renderCheckSupporting = (item: SharedCheckItem, withResult: boolean) => {
+    const reviewState = item.disposition ? (
+      <DispositionText disposition={item.disposition.disposition} />
+    ) : isReviewerInspectableSelection(item.selection) ? "Needs review" : null;
     return (
       <TightStack>
         <InlineFacts
           items={[
+            withResult && checkSelectionStatus(item.selection),
             item.selection.repository,
-            item.engagement.title,
           ]}
         />
-        <InlineRow>
-          {item.disposition ? (
-            <DispositionText disposition={item.disposition.disposition} />
-          ) : isReviewerInspectableSelection(item.selection) ? (
-            <Text type="supporting" color="secondary">Needs review</Text>
-          ) : null}
-          {followUpSummary && (
-            <Text type="supporting" color="secondary" hasTabularNumbers>
-              {followUpSummary}
-            </Text>
-          )}
-        </InlineRow>
+        <InlineFacts items={[item.engagement.title]} />
+        <InlineFacts items={[reviewState, ...rowFollowUpSummary(item.followUps)]} />
       </TightStack>
     );
   };
@@ -472,7 +463,7 @@ export default function ReviewerSharedEvidence({
       renderCell: (item) => (
         <ItemLines
           lead={renderCheckLink(item, activeItem?.key === item.key)}
-          supporting={renderCheckSupporting(item)}
+          supporting={renderCheckSupporting(item, false)}
         />
       ),
     },
@@ -492,10 +483,8 @@ export default function ReviewerSharedEvidence({
       renderCell: (item) => (
         <ItemLines
           lead={renderCheckLink(item, activeItem?.key === item.key)}
-          supporting={renderCheckSupporting(item)}
-        >
-          {checkSelectionStatus(item.selection)}
-        </ItemLines>
+          supporting={renderCheckSupporting(item, true)}
+        />
       ),
     },
   ];

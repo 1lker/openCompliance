@@ -202,8 +202,8 @@ test("keeps the Controls register mounted across in-register URL updates without
     await page.getByRole("button", { name: "Clear filters", exact: true }).click();
     await expect(page).toHaveURL(/\/controls$/);
 
-    await page.getByRole("combobox", { name: "Sort" }).click();
-    await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
+    await page.getByRole("button", { name: /^Sort: / }).click();
+    await page.getByRole("menuitemradio", { name: "Title A–Z", exact: true }).click();
     await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
 
     expect(sessionCalls).toBe(sessionCallsAfterLoad);

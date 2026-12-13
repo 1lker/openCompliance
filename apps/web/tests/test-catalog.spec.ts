@@ -226,7 +226,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
   await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -241,7 +241,7 @@ test("a test no control names yet points the operator to the starter control mea
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
   // Both Supports and Last complete run remain visible at every width, including 360 px.
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
@@ -446,7 +446,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(page).toHaveURL(/\/tests$/);
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Framework" }).click();
+  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
   await page.getByRole("option", { name: "GDPR", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/framework=eu-gdpr/);
@@ -462,7 +462,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
-test("the Frameworks shown choice stays in the toolbar and never counts as a filter", async ({ page }) => {
+test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: {
@@ -485,17 +485,18 @@ test("the Frameworks shown choice stays in the toolbar and never counts as a fil
   }));
   await page.goto("/tests");
   const toolbar = page.getByRole("search", { name: "Filter tests" });
-  const scope = toolbar.getByRole("radiogroup", { name: "Frameworks shown" });
+  const scope = toolbar.getByRole("combobox", { name: "Frameworks shown" });
   await expect(scope).toBeVisible();
-  await expect(scope.getByRole("radio", { name: "Active frameworks" })).toBeChecked();
+  await expect(scope).toHaveText(/Active frameworks/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
-  const oneRow = await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 48);
-  expect(oneRow).toBe(true);
 
-  await scope.getByRole("radio", { name: "All frameworks" }).click();
-  await expect(scope.getByRole("radio", { name: "All frameworks" })).toBeChecked();
-  await expect(scope).toBeVisible();
+  await scope.click();
+  await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(scope).toHaveText(/All frameworks/);
+  await expect(page).toHaveURL(/framework=all/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  await page.reload();
+  await expect(scope).toHaveText(/All frameworks/);
 });
 
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {

@@ -148,6 +148,20 @@ export function disabledReason(entry: TestCatalogEntry): string {
   return provider.disabledTestReason ?? `${provider.label} is not connected`;
 }
 
+/**
+ * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
+ * recorded insufficient evidence, or nothing when the test decided.
+ */
+export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
+  if (testEntryStatus(entry, reviewer) !== "insufficient_evidence") return undefined;
+  for (const scope of entry.scopes) {
+    if (scope.result !== "insufficient_evidence") continue;
+    const reason = scopeReason(scope, entry.ruleId);
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,

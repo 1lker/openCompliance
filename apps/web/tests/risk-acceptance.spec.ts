@@ -948,7 +948,7 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   // 1. Control owner sees the risk waiting for acceptance in My work and opens the row directly.
   await page.goto("/my-work");
   const waitingRegion = page.getByRole("region", { name: "Waiting for you" });
-  const row = waitingRegion.getByRole("row").filter({ hasText: ownedRisk.title });
+  const row = waitingRegion.getByRole("listitem").filter({ hasText: ownedRisk.title });
   await expect(row.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
   const acceptLink = row.getByRole("link", { name: ownedRisk.title, exact: true });
   await expect(acceptLink).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");

@@ -23,8 +23,11 @@ export type PolicyRecordTarget = {
   canonicalPath: boolean;
 };
 
+/** The register's two views: every policy, or the policies the active frameworks ask for (`?tab=required`). */
+export type PolicyListTab = "all" | "required";
+
 export type PoliciesRoute =
-  | { kind: "list"; q: string }
+  | { kind: "list"; q: string; tab: PolicyListTab }
   | { kind: "record"; target: PolicyRecordTarget };
 
 /** Parses canonical `/policies/$policyId` and legacy `/policies?policy=<id>` view searches. */
@@ -33,7 +36,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   const policyIds = params.getAll("policyId");
   const legacyPolicies = params.getAll("policy");
   if (policyIds.length === 0 && legacyPolicies.length === 0) {
-    return { kind: "list", q: params.get("q") ?? "" };
+    return { kind: "list", q: params.get("q") ?? "", tab: params.get("tab") === "required" ? "required" : "all" };
   }
   const canonicalPath = policyIds.length === 1 && legacyPolicies.length === 0;
   const rawId = canonicalPath
@@ -57,11 +60,12 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   };
 }
 
-/** View search string for the Policies register (`/policies`), preserving an active search query. */
-export function policyListSearch(q?: string): string {
+/** View search string for the Policies register (`/policies`), preserving an active search query and the view. */
+export function policyListSearch(q?: string, tab: PolicyListTab = "all"): string {
   const params = new URLSearchParams({ view: "policies" });
   const trimmed = q?.trim() ?? "";
   if (trimmed) params.set("q", trimmed);
+  if (tab === "required") params.set("tab", "required");
   return `?${params}`;
 }
 

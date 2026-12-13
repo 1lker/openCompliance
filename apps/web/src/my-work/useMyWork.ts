@@ -6,6 +6,7 @@ import { myWorkKeys, myWorkQuery } from "./queries";
 import {
   loadMyWorkPage,
   MyWorkScopeError,
+  workGroupKeys,
   workItemKey,
   type MyWork,
   type WorkGroup,
@@ -18,10 +19,13 @@ export type MyWorkStatus = "loading" | "ready" | "error" | "unavailable";
 /** Loading/error status of a single group's page request. */
 export type GroupPageStatus = "ready" | "loading" | "error";
 
-type PageCursorEntry = {
+export type PageCursorEntry = {
   cursor: string;
   startIndex: number;
 };
+
+/** The pages the address names: for each group past its first page, the cursors that lead to it. */
+export type GroupPages = Partial<Record<WorkGroupKey, readonly PageCursorEntry[]>>;
 
 type GroupPagingState = {
   /** Cursors that produced `shownGroup`; empty means page 1 (served by `GET /api/my-work`). */
@@ -30,6 +34,8 @@ type GroupPagingState = {
   requestedCursors: PageCursorEntry[];
   shownGroup: WorkGroup;
   status: GroupPageStatus;
+  /** The address named this page and nothing of it has been read yet. */
+  isRestoring: boolean;
 };
 
 export type GroupPageView = {
@@ -37,9 +43,17 @@ export type GroupPageView = {
   startIndex: number;
   group: WorkGroup;
   status: GroupPageStatus;
+  /** The address names a later page of this group that has not been read yet; the rows shown are not that page. */
+  isRestoring: boolean;
 };
 
 const EMPTY_KINDS: readonly WorkKind[] = [];
+const NO_PAGES: GroupPages = {};
+
+function sameCursors(left: readonly PageCursorEntry[], right: readonly PageCursorEntry[]): boolean {
+  return left.length === right.length
+    && left.every((entry, index) => entry.cursor === right[index]!.cursor && entry.startIndex === right[index]!.startIndex);
+}
 const titleIdPrefix = "my-work-item-";
 
 /** The element ID of a row's title link, so focus can move to the first row after a page change. */
@@ -61,11 +75,17 @@ export function useMyWork({
   onAccessChange,
   scope = "mine",
   kinds = EMPTY_KINDS,
+  pages = NO_PAGES,
+  onPagesChange,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
+  /** The later pages the address names. The address is the one place the page lives, so Back, reload and a refresh keep it. */
+  pages?: GroupPages;
+  /** Asks the screen to put the pages it names into the address. */
+  onPagesChange?: (next: GroupPages) => void;
 }) {
   const queryClient = useQueryClient();
   const sessionPrefix = useMemo(() => myWorkKeys.all(access), [access]);
@@ -162,18 +182,24 @@ export function useMyWork({
   const refetchRef = useRef(query.refetch);
   refetchRef.current = query.refetch;
 
-  const load = useCallback((): Promise<void> => {
-    abortGroupRequests();
-    setGroupPaging({});
-    groupCache.current.clear();
-    return unavailable ? Promise.resolve() : refetchRef.current().then(() => undefined);
-  }, [abortGroupRequests, unavailable]);
+  const pagesKey = JSON.stringify(pages);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const onPagesChangeRef = useRef(onPagesChange);
+  onPagesChangeRef.current = onPagesChange;
+  const groupPagingRef = useRef(groupPaging);
+  groupPagingRef.current = groupPaging;
+  /** Groups whose page the member just changed: the first row of the new page takes focus once it is read. */
+  const focusAfterLoad = useRef(new Set<WorkGroupKey>());
+  /** The group whose page 1 is on its way back, so its first row takes focus once it shows. */
+  const focusFirstOnReturn = useRef<WorkGroupKey | undefined>(undefined);
 
   const fetchGroupCursor = useCallback((
     key: WorkGroupKey,
     targetCursors: PageCursorEntry[],
     fallbackCursors: PageCursorEntry[],
     fallbackGroup: WorkGroup,
+    isRestoring = false,
   ) => {
     const entry = targetCursors.at(-1);
     if (!entry) return;
@@ -191,6 +217,7 @@ export function useMyWork({
         requestedCursors: targetCursors,
         shownGroup: cached ?? fallbackGroup,
         status: "loading",
+        isRestoring: isRestoring && !cached,
       },
     }));
 
@@ -200,7 +227,7 @@ export function useMyWork({
           if (controller.signal.aborted) return;
           groupCache.current.set(cacheKey, page.group);
           const first = page.group.items[0];
-          setFocusRow(first ? workItemKey(first) : undefined);
+          if (focusAfterLoad.current.delete(key)) setFocusRow(first ? workItemKey(first) : undefined);
           setGroupPaging((current) => ({
             ...current,
             [key]: {
@@ -208,6 +235,7 @@ export function useMyWork({
               requestedCursors: targetCursors,
               shownGroup: page.group,
               status: "ready",
+              isRestoring: false,
             },
           }));
         },
@@ -220,6 +248,17 @@ export function useMyWork({
             }
             return;
           }
+          focusAfterLoad.current.delete(key);
+          if (err instanceof ApiError && err.status === 400) {
+            // An address that names a page the queue cannot place starts the group again on its first page.
+            const { [key]: _dropped, ...rest } = pagesRef.current;
+            setGroupPaging((current) => {
+              const { [key]: _gone, ...others } = current;
+              return others;
+            });
+            onPagesChangeRef.current?.(rest);
+            return;
+          }
           setGroupPaging((current) => ({
             ...current,
             [key]: {
@@ -227,6 +266,7 @@ export function useMyWork({
               requestedCursors: targetCursors,
               shownGroup: fallbackGroup,
               status: "error",
+              isRestoring: false,
             },
           }));
         },
@@ -238,9 +278,58 @@ export function useMyWork({
       });
   }, [access, kinds, scope, withdraw]);
 
+  /** Reads the queue again and then each later page the address names, keeping the rows on screen until the new ones arrive. */
+  const load = useCallback(async (): Promise<void> => {
+    if (unavailable) return;
+    groupCache.current.clear();
+    await refetchRef.current();
+    const root = latest.current;
+    if (!root) return;
+    for (const key of workGroupKeys) {
+      const chain = pagesRef.current[key];
+      if (!chain || chain.length === 0) continue;
+      const current = groupPagingRef.current[key];
+      fetchGroupCursor(
+        key,
+        [...chain],
+        current?.shownCursors ?? [],
+        current?.shownGroup ?? root.groups[key],
+      );
+    }
+  }, [fetchGroupCursor, unavailable]);
+
+  // The address is the single source of the pages: whatever it names is read, wherever the change came from (the member paging, Back, a reload).
+  useEffect(() => {
+    if (!data) return;
+    for (const key of workGroupKeys) {
+      const requested = pages[key] ?? [];
+      const current = groupPagingRef.current[key];
+      if (requested.length === 0) {
+        if (current) {
+          groupControllers.current.get(key)?.abort();
+          groupControllers.current.delete(key);
+          setGroupPaging((existing) => {
+            const { [key]: _gone, ...others } = existing;
+            return others;
+          });
+        }
+        continue;
+      }
+      if (current && sameCursors(current.requestedCursors, requested)) continue;
+      fetchGroupCursor(
+        key,
+        [...requested],
+        current?.shownCursors ?? [],
+        current?.shownGroup ?? data.groups[key],
+        !current && !focusAfterLoad.current.has(key),
+      );
+    }
+    // `pages` is read through `pagesKey`: a new object with the same cursors must not read again.
+  }, [data, pagesKey, fetchGroupCursor]);
+
   const goToGroupPage = useCallback((key: WorkGroupKey, targetPage: number) => {
     const root = latest.current;
-    if (!root || isFetchingRef.current || targetPage < 1) return;
+    if (!root || isFetchingRef.current || targetPage < 1 || !onPagesChangeRef.current) return;
     const baseGroup = root.groups[key];
     const current = groupPaging[key];
     if (current?.status === "loading") return;
@@ -249,18 +338,12 @@ export function useMyWork({
     const shownPage = shownCursors.length + 1;
     const shownGroup = current?.shownGroup ?? baseGroup;
     const shownStart = shownCursors.at(-1)?.startIndex ?? 1;
+    const { [key]: _current, ...others } = pagesRef.current;
 
+    focusFirstOnReturn.current = undefined;
     if (targetPage === 1) {
-      groupControllers.current.get(key)?.abort();
-      groupControllers.current.delete(key);
-      setGroupPaging((existing) => {
-        if (!(key in existing)) return existing;
-        const next = { ...existing };
-        delete next[key];
-        return next;
-      });
-      const first = baseGroup.items[0];
-      if (first) setFocusRow(workItemKey(first));
+      if (shownPage > 1) focusFirstOnReturn.current = key;
+      onPagesChangeRef.current(others);
       return;
     }
 
@@ -271,15 +354,16 @@ export function useMyWork({
         cursor: nextCursor,
         startIndex: shownStart + shownGroup.items.length,
       };
-      fetchGroupCursor(key, [...shownCursors, nextEntry], shownCursors, shownGroup);
+      focusAfterLoad.current.add(key);
+      onPagesChangeRef.current({ ...others, [key]: [...shownCursors, nextEntry] });
       return;
     }
 
     if (targetPage < shownPage) {
-      const targetCursors = shownCursors.slice(0, targetPage - 1);
-      fetchGroupCursor(key, targetCursors, shownCursors, shownGroup);
+      focusAfterLoad.current.add(key);
+      onPagesChangeRef.current({ ...others, [key]: shownCursors.slice(0, targetPage - 1) });
     }
-  }, [fetchGroupCursor, groupPaging]);
+  }, [groupPaging]);
 
   const retryGroupPage = useCallback((key: WorkGroupKey) => {
     const root = latest.current;
@@ -291,12 +375,14 @@ export function useMyWork({
   const groupView = useCallback((key: WorkGroupKey): GroupPageView | undefined => {
     if (!data) return undefined;
     const current = groupPaging[key];
+    const requested = pages[key] ?? [];
     if (!current) {
       return {
         page: 1,
         startIndex: 1,
         group: data.groups[key],
         status: "ready",
+        isRestoring: requested.length > 0 && !focusAfterLoad.current.has(key),
       };
     }
     return {
@@ -304,8 +390,10 @@ export function useMyWork({
       startIndex: current.shownCursors.at(-1)?.startIndex ?? 1,
       group: current.shownGroup,
       status: current.status,
+      isRestoring: current.isRestoring,
     };
-  }, [data, groupPaging]);
+    // `pages` is read through `pagesKey`.
+  }, [data, groupPaging, pagesKey]);
 
   useEffect(() => {
     const reload = () => {
@@ -314,6 +402,15 @@ export function useMyWork({
     document.addEventListener("visibilitychange", reload);
     return () => document.removeEventListener("visibilitychange", reload);
   }, [load]);
+
+  // The queue's own rows are page 1: once the group shows them again, focus the first.
+  useEffect(() => {
+    const key = focusFirstOnReturn.current;
+    if (!key || !data || groupPaging[key]) return;
+    focusFirstOnReturn.current = undefined;
+    const first = data.groups[key].items[0];
+    if (first) setFocusRow(workItemKey(first));
+  }, [data, groupPaging]);
 
   useEffect(() => {
     if (!focusRow) return;

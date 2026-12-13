@@ -9,7 +9,7 @@ import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReass
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { viewForPath } from "../routes/paths";
+import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
@@ -17,7 +17,7 @@ import { readLibrary } from "../starter-controls/transport";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { Page, PageFailure, Region, SelectionToolbarFrame } from "../ui/layout";
+import { Page, PageFailure, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -34,10 +34,10 @@ import {
   setPolicyRecordHandoff,
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
-import PolicyRegister, { type PolicyOwnerOption } from "./PolicyRegister";
-import { parsePoliciesRoute, policyListSearch, policyRecordSearch } from "./policyRoute";
+import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption } from "./PolicyRegister";
+import { parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyListTab } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
-import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
+import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
@@ -78,6 +78,7 @@ export default function PolicyLibrary({
 }) {
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
+  const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
   const [stateFilter, setStateFilter] = useState<PolicyState[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
@@ -95,7 +96,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(policyListSearch(committed), { replace: true, settled: true });
+      onNavigateSearch(policyListSearch(committed, routeTab), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -111,6 +112,8 @@ export default function PolicyLibrary({
   });
   const { records } = vm;
   const canManagePolicies = reachesSection(access, "managePolicies");
+  /** The Required view is the policy manager's; anyone else sees every policy. */
+  const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
   const isAutoHeight = useIsAutoHeightViewport();
   const narrow = useIsNarrow();
@@ -252,8 +255,8 @@ export default function PolicyLibrary({
     hasRowHighlight: false,
   });
   const tablePlugins = useMemo(
-    () => (canBulkReassign ? { selection } : undefined),
-    [canBulkReassign, selection],
+    () => (canBulkReassign && !narrow ? { selection } : undefined),
+    [canBulkReassign, narrow, selection],
   );
 
   const rowRef = useCallback((id: string) => (link: HTMLAnchorElement | null) => {
@@ -275,12 +278,12 @@ export default function PolicyLibrary({
 
   useLayoutEffect(() => {
     if (!returnFocusId || focusedReturn.current || vm.creating) return;
-    if (!records.page || (canManagePolicies && requiredState.status === "loading")) return;
+    if (!records.page || (tab === "required" && requiredState.status === "loading")) return;
     focusedReturn.current = true;
     clearOpenedPolicy(sessionKey, returnFocusId);
     const row = rows.current.get(returnFocusId);
     (row ?? newButton.current)?.focus();
-  }, [canManagePolicies, records.page, requiredState.status, returnFocusId, sessionKey, vm.creating]);
+  }, [tab, records.page, requiredState.status, returnFocusId, sessionKey, vm.creating]);
 
   useLayoutEffect(() => {
     if (!vm.creating && wasCreating.current) {
@@ -296,7 +299,7 @@ export default function PolicyLibrary({
     setOwnerFilter([]);
     setReviewFilter([]);
     setPeekId(null);
-    onNavigateSearch(policyListSearch(""), { replace: true, settled: true });
+    onNavigateSearch(policyListSearch("", tab), { replace: true, settled: true });
   };
 
   function openBulkReassign() {
@@ -381,7 +384,7 @@ export default function PolicyLibrary({
     );
   }
   const initialWaiting = !hasLoadedOnce && !hasAnyFilter && !records.page && (
-    records.status === "loading" || (canManagePolicies && requiredState.status === "loading")
+    records.status === "loading" || (tab === "required" && requiredState.status === "loading")
   );
   if (initialWaiting) return <WorkspacePending view="policies" />;
 
@@ -439,6 +442,56 @@ export default function PolicyLibrary({
         )}
       />
     </SelectionToolbarFrame>
+  ) : undefined;
+
+  const showFilters = records.page !== undefined
+    && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
+  const countText = !records.page
+    ? undefined
+    : cursor !== null
+      ? `Showing ${policies.length} policies`
+      : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+  const counts = requiredCounts(requiredState);
+  const viewEnd = tab === "all" ? (showFilters ? (
+    <PolicyFilterBar
+      query={searchBox.draft}
+      activeQuery={activeQuery}
+      stateFilter={stateFilter}
+      ownerFilter={ownerFilter}
+      reviewFilter={reviewFilter}
+      ownerOptions={ownerOptions}
+      count={countText}
+      onQueryChange={searchBox.onChange}
+      onQueryKeyDown={searchBox.onKeyDown}
+      onStateFilterChange={(next) => { setPeekId(null); setStateFilter(next); }}
+      onOwnerFilterChange={(next) => { setPeekId(null); setOwnerFilter(next); }}
+      onReviewFilterChange={(next) => { setPeekId(null); setReviewFilter(next); }}
+      onRecentlySavedEnd={clearSaved}
+    />
+  ) : undefined) : counts && counts.listed > 0 ? (
+    <Text type="supporting" color="secondary" hasTabularNumbers>
+      {counts.missing > 0 ? `${counts.missing} missing of ${counts.listed}` : `${counts.listed} required`}
+    </Text>
+  ) : undefined;
+  const viewTabs = canManagePolicies ? (["all", "required"] as const).map((id) => ({
+    id,
+    label: id === "all" ? "All" : "Required",
+    href: hrefForViewSearch(policyListSearch(activeQuery, id)),
+  })) : [];
+  const viewsRow = viewTabs.length > 0 || viewEnd ? (
+    <ViewTabs
+      label="Policy views"
+      tabs={viewTabs}
+      currentId={tab}
+      onSelect={(id) => {
+        setPeekId(null);
+        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all"), { replace: false, settled: true });
+      }}
+      end={viewEnd}
+    />
+  ) : undefined;
+  const toolbar = viewsRow || (tab === "all" && !isAutoHeight && selectionToolbar) ? (
+    <SelectionToolbarSlot filterBar={viewsRow} selectionToolbar={tab === "all" ? selectionToolbar : undefined} />
   ) : undefined;
 
   const skippedBanner = skippedNotice ? (
@@ -587,10 +640,11 @@ export default function PolicyLibrary({
       type="register"
       description="Policy versions with their approvals, effective dates and review dates."
       actions={headerActions}
+      toolbar={toolbar}
       overlays={overlays}
     >
-      {canManagePolicies && (
-        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
+      {tab === "required" ? (
+        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
           createdFromRow={createdFromRow}
@@ -603,27 +657,18 @@ export default function PolicyLibrary({
             setStarterEntry(entryId);
           }}
           onRetry={required.refetch} />
-      )}
-      {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
-      {(!canManagePolicies || requiredState.status !== "loading") && (
-        <Region title="All policies" headingId="all-policies-heading">
+      ) : (
+        <>
           {(records.page || hasAnyFilter || hasLoadedOnce) && (
             <PolicyRegister
               policies={policies}
               hasPage={records.page !== undefined}
               searching={records.status === "loading" && !records.page}
-              hasOlder={cursor !== null}
               query={searchBox.draft}
               activeQuery={activeQuery}
               stateFilter={stateFilter}
               ownerFilter={ownerFilter}
               reviewFilter={reviewFilter}
-              ownerOptions={ownerOptions}
-              onQueryChange={searchBox.onChange}
-              onQueryKeyDown={searchBox.onKeyDown}
-              onStateFilterChange={(next) => { setPeekId(null); setStateFilter(next); }}
-              onOwnerFilterChange={(next) => { setPeekId(null); setOwnerFilter(next); }}
-              onReviewFilterChange={(next) => { setPeekId(null); setReviewFilter(next); }}
               onClearFilters={handleClearFilters}
               canOpen={vm.canChoose}
               canManage={canManagePolicies}
@@ -646,12 +691,12 @@ export default function PolicyLibrary({
               status={records.status}
               hasOlder={cursor !== null}
               disabled={vm.writing || vm.creating}
-              headingLevel={3}
+              headingLevel={2}
               description={policiesLoadFailed ? loadFailureDescription : undefined}
               load={() => void records.load(cursor)}
             />
           )}
-        </Region>
+        </>
       )}
     </Page>
   );

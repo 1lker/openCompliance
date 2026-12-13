@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProcessingActivityRecordPath, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { AreaNav } from "../ui/layout";
+import { AreaNav, ViewTabs } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -51,6 +51,24 @@ function PrivacyTabs({
       }))}
     />
   );
+}
+
+/**
+ * The Privacy sections row of a list page (tabs.md, toolbar.md): the member's allowed sections as plain text tabs,
+ * with the open list's search, filters and count at the right end of the same row. A member who may open one section
+ * gets no tabs and the row holds only `end`. List pages pass it to a nested `PageHostProvider` as `areaTabs`.
+ */
+export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactNode }) {
+  const { access } = useWorkspaceRoute();
+  const tabs = useMemo(
+    () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []).map((tab) => ({
+      id: tab.view,
+      label: tab.label,
+      href: workspaceHref(tab.view),
+    })),
+    [access],
+  );
+  return <ViewTabs label="Privacy sections" tabs={tabs} currentId={view} end={end} />;
 }
 
 /**

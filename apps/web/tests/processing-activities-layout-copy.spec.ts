@@ -168,6 +168,7 @@ test("workspace whose only processing activity is retired keeps filters on retir
     await expect(retryButton).toBeVisible();
     await expect(main.getByRole("alert")).toHaveCount(0);
     await expect(await revealFilterCombobox(page, "Lifecycle status")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(searchBox).toBeVisible();
     await expect(main.getByRole("heading", { level: 2 })).toBeVisible();
 

@@ -11,7 +11,7 @@ import { ControlScopeError } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, PageFailure, Region, TightStack } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
@@ -144,12 +144,18 @@ function CollectionWindowSection({
   );
 }
 
+/**
+ * `home` reports a failed read to Home's one banner; `connector` is the GitHub page, which has no such banner, so the
+ * region carries its own failure and has no link back to the page it is on.
+ */
 export default function RecordedGitHubCoverage({
   access,
   onAccessChange,
+  placement = "home",
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  placement?: "home" | "connector";
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
@@ -225,7 +231,7 @@ export default function RecordedGitHubCoverage({
     };
   }, [load]);
 
-  // A failed read is the page's one banner; its Retry reads the coverage again and this section keeps what it showed.
+  // On Home a failed read is the page's one banner; its Retry reads the coverage again and this section keeps what it showed.
   const failedRead = state.kind === "error";
   const retryRead = useCallback(() => load(true), [load]);
   useHomeRead("githubCoverage", { failed: failedRead, hasResult: Boolean(coverage), retry: retryRead });
@@ -235,14 +241,20 @@ export default function RecordedGitHubCoverage({
 
   const links = (
     <>
-      {!lacksViewCapability(access, "github") && (
+      {placement === "home" && !lacksViewCapability(access, "github") && (
         <Link href={workspaceHref("github")} hasUnderline>
           GitHub connection
         </Link>
       )}
-      <Link href="#github-schedule-heading" hasUnderline>
-        GitHub schedule
-      </Link>
+      {placement === "home" ? (
+        <Link href="#github-schedule-heading" hasUnderline>
+          GitHub schedule
+        </Link>
+      ) : (
+        <Link href="#github-runs-heading" hasUnderline>
+          Run history
+        </Link>
+      )}
     </>
   );
   const refreshAction = (
@@ -258,12 +270,12 @@ export default function RecordedGitHubCoverage({
   return (
     <Region
       title="Recorded GitHub coverage"
-      mark={{ kind: "connector", id: "github" }}
+      mark={placement === "home" ? { kind: "connector", id: "github" } : undefined}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
       meta={coverage && metaLine([
         <>As of <CheckTimestamp value={coverage.asOf} /></>,
-        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+        placement === "home" && failedRead && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<>{links}{refreshAction}</>}
     >
@@ -279,7 +291,19 @@ export default function RecordedGitHubCoverage({
           title={<Heading level={3}>Recorded GitHub coverage unavailable</Heading>}
         />
       )}
-      {failedRead && !coverage && <Text color="secondary">Not available</Text>}
+      {failedRead && !coverage && (
+        placement === "connector"
+          ? <PageFailure kind="load" title="Could not load the recorded GitHub coverage" onRetry={retryRead} />
+          : <Text color="secondary">Not available</Text>
+      )}
+      {failedRead && coverage && placement === "connector" && (
+        <PageFailure
+          kind="refresh"
+          title="Could not refresh the recorded GitHub coverage"
+          loadedAt={loadedAt}
+          onRetry={retryRead}
+        />
+      )}
       {coverage && (
         <ContentStack aria-busy={state.kind === "loading"}>
           <CoverageFacts result={coverage} />

@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import type { RetentionBlocker } from "../evidence-retention/types";
 import {
   canonicalOrLegacyViewForPath,
   hrefForViewSearch,
@@ -293,6 +294,8 @@ export function selectWorkspaceChecks(
   requested: Check | undefined;
   selected: Check | undefined;
   selectedRetentionDueAt: string | null;
+  /** Active holders of `selected` from its detail read; absent when that read carried none. */
+  selectedBlockers: RetentionBlocker[] | undefined;
   /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
   openingId: string | null;
   /** The detail read for the check in the URL answered 404. */
@@ -319,6 +322,7 @@ export function selectWorkspaceChecks(
   const selectedRetentionDueAt = selected
     ? (evidence?.selectedRetentionDueAt ?? checks.find((entry) => entry.id === selected.id)?.retentionDueAt ?? null)
     : null;
+  const selectedBlockers = selected && evidence?.selected?.id === selected.id ? evidence.selectedBlockers : undefined;
   const unavailable = requestedId !== null && detailRead && opened === undefined && !detailFailed;
   const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
   const failedCheckId = detailFailed ? evidence.openedId : null;
@@ -328,6 +332,7 @@ export function selectWorkspaceChecks(
     requested,
     selected,
     selectedRetentionDueAt,
+    selectedBlockers,
     openingId,
     unavailable,
     detailFailed,

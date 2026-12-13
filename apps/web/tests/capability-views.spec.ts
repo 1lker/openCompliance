@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
@@ -13,6 +14,7 @@ import {
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -347,7 +349,7 @@ async function signedInAs(page: Page, access: WorkspaceAccess) {
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation", exact: true });
   }
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -744,20 +746,19 @@ test("a contributor who signs in with a code at the start page lands on their wo
   expect(called).toEqual([]);
 });
 
-test("My work offers Program overview only to a member who may open it", async ({ page }) => {
-  for (const [access, offered] of [[contributor, 0], [administrator, 0], [complianceManager, 1]] as const) {
+test("My work's header offers no Program overview link to any member, since Home is one rail item away", async ({ page }) => {
+  for (const access of [contributor, administrator, complianceManager]) {
     await page.unrouteAll();
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(0);
   }
 });
 
 const managementReads = [
   /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
-  /\/api\/workspace\/readiness\/needs-attention(?:\?|$)/,
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/, /\/api\/workspace\/setup-checklist(?:\?|$)/,
 ];
@@ -802,7 +803,7 @@ test("Home names no GitHub connection to a control owner, who cannot open it", a
   } }));
   const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "No checks recorded yet", exact: true })).toBeVisible();
+  await expect(page.getByText("No checks recorded yet")).toBeVisible();
   await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
   expect(called).toEqual([]);
 });
@@ -836,27 +837,64 @@ const managerAndAdministrator: WorkspaceAccess = {
   capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
 };
 
-for (const [access, administers] of [[complianceManager, false], [managerAndAdministrator, true]] as const) {
-  test(`Home shows GitHub's schedule to a ${access.presets?.join(", ")} with ${administers ? "its" : "none of its"} administration`, async ({ page }) => {
-    await signedInAs(page, access);
-    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
-    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
-      access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
-      latestCheckedAt: null, recentChecks: [],
-    } }));
-    await githubConnected(page, access);
-    await page.goto("/");
-    const schedule = page.getByRole("region", { name: "GitHub schedule" });
-    await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
-    const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
-    await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
-    const shown = administers ? 1 : 0;
-    await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
-    await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
-    await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+test("Home shows GitHub's schedule to a compliance_manager with none of its administration", async ({ page }) => {
+  const access = complianceManager;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await githubConnected(page, access);
+  await page.goto("/");
+  const schedule = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(0);
+  await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+});
+
+test("GitHub's schedule and coverage are on the GitHub page for a member who administers the workspace, not on Home", async ({ page }) => {
+  const access = managerAndAdministrator;
+  await signedInAs(page, access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 1, passed: 1, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: "2026-12-03T09:00:00Z",
+    recentChecks: [{ id: "chk-1", title: "Change approval", repository: "northwind/payments", checkedAt: "2026-12-03T09:00:00Z", status: "passed" }],
+  } }));
+  await routeGitHubPage(page, () => ({ workspaceId: access.workspaceId, memberId: access.memberId }));
+  await githubConnected(page, access);
+  const homeReads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (githubReads.some((pattern) => pattern.test(pathname))) homeReads.push(pathname);
   });
-}
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Coverage", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recorded GitHub coverage" })).toHaveCount(0);
+  expect(homeReads).toEqual([]);
+
+  await page.goto("/github");
+  // The schedule is a fact with its actions beside it; its runs are their own region.
+  const facts = page.getByRole("region", { name: "Connection", exact: true });
+  const history = page.getByRole("region", { name: "Run history", exact: true });
+  await expect(history.getByRole("heading", { name: "Run history" })).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+  await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
+  await expect(facts.getByRole("button", { name: "Disable schedule" })).toHaveCount(1);
+  await expect(history.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  // The coverage region is on the GitHub page, so it names no link back to it.
+  await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "Run history", exact: true })).toHaveCount(1);
+});
 
 test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {
   const insufficient = {
@@ -1275,7 +1313,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
-  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1304,13 +1342,13 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // Policies list stays read-only (no New policy / Start from template).
   await page.goto("/policies");
-  await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New policy" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
 
   // 3. Check exception decision from My work -> CheckPeek -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
   await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
@@ -1328,7 +1366,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
