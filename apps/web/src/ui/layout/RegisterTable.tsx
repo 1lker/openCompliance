@@ -92,9 +92,10 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
   tableRef?: Ref<HTMLTableElement>;
   /**
-   * The register is one column of two-line rows (`RowSummary`) at every width. Its header row names
-   * nothing the rows do not show (list-row spec): without select-all it takes no height; with
-   * select-all it keeps the checkbox and hides the column's label.
+   * The register is one column of two-line rows (`RowSummary`) at every width, optionally followed by
+   * one figure column (a `ProgressFigure`). Its header row names nothing the rows do not show
+   * (list-row spec): without select-all it takes no height; with select-all it keeps the checkbox and
+   * hides the columns' labels.
    */
   isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
@@ -564,7 +565,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
     );
   }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
-  const oneColumn = activeColumns.length === 1 && (narrow || isOneColumnList);
+  // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words.
+  const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
   const hidesHeaderRow = oneColumn && !plugins;
   const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
   const density = kind === "log" ? "compact" : "balanced";
