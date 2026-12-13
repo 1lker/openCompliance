@@ -37,6 +37,16 @@ type ProviderDisplay = {
    * (null while the guide has no section for it, so the link opens the guide's top).
    */
   setup: { view: WorkspaceView | null; href: string | null; label: string; guideAnchor: string | null };
+  /**
+   * Short reason shown on Tests when this provider's test is disabled; omit for standard
+   * connectors, which read `<label> is not connected`.
+   */
+  disabledTestReason?: string;
+  /**
+   * Guidance shown on a control's Automated test section when this source is not connected;
+   * omit for standard connectors.
+   */
+  connectControlPrompt?: string;
 };
 
 function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string | null): ProviderDisplay["setup"] {
@@ -282,6 +292,8 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "HR roster, screening and training imports",
     category: "people",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
+    disabledTestReason: "Needs HR roster and imports",
+    connectControlPrompt: "Connect an HR system and import records to run this test.",
   },
 };
 

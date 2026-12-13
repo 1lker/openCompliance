@@ -142,6 +142,12 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
   return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
 }
 
+/** Why a disabled test does not run: its provider's custom reason, or `<label> is not connected`. */
+export function disabledReason(entry: TestCatalogEntry): string {
+  const provider = providerDisplay[entry.provider];
+  return provider.disabledTestReason ?? `${provider.label} is not connected`;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,
@@ -158,13 +164,10 @@ export function EntryState({
         return <Text color="secondary">Shared evidence</Text>;
       }
     } else {
-      const provider = providerDisplay[entry.provider];
       return (
         <TightStack>
           <LifecycleText kind="test" state="disabled" />
-          <Text color="secondary">
-            {provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports"}
-          </Text>
+          <Text color="secondary">{disabledReason(entry)}</Text>
         </TightStack>
       );
     }

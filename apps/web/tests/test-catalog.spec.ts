@@ -1102,3 +1102,85 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   expect(demoReads).toBe(0);
 });
+
+test("a screenless connector other than people joins shows its own disconnected state on Tests without HR roster text or people-joins requests", async ({ page }) => {
+  const sophosDisabled: Entry = {
+    ruleId: "sophos-central-sensor-coverage",
+    title: "Sophos Central endpoint protection coverage of managed computers",
+    provider: "sophos_central",
+    version: "sophos-central-sensor-coverage@1",
+    permissions: ["Service Principal Read-Only"],
+    resourceScope: "Managed computers matched against one Sophos Central tenant.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.8", title: "Controls to prevent or detect malicious software" },
+    ],
+    howToFix: "Install the Sophos Central endpoint agent and configure API credentials.",
+    versions: [{
+      version: "sophos-central-sensor-coverage@1",
+      checks: "Lists every endpoint in the Sophos Central tenant and joins them against the workspace device roster.",
+      passesWhen: "Every in-scope managed computer matches a healthy Sophos Central endpoint within the configured window.",
+      failsWhen: "An in-scope managed computer has no sensor, a stale sensor, or an unhealthy sensor.",
+      insufficientWhen: "The listing or device roster is unreadable or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening before starting.",
+      passesWhen: "Every recent joiner has an accepted screening completed on or before start date.",
+      failsWhen: "A recent joiner has a rejected or late screening.",
+      insufficientWhen: "The HR roster or screening import is missing or incomplete.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+
+  let peopleJoinsReads = 0;
+  await mockCatalog(page, operator, [sophosDisabled, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    peopleJoinsReads += 1;
+    return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const sophosRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: sophosDisabled.title }),
+  });
+  await expect(sophosRow).toContainText("Sophos Central is not connected");
+  await expect(sophosRow).not.toContainText("Needs HR roster and imports");
+
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+
+  await testsTable.getByRole("link", { name: sophosDisabled.title }).click();
+  const peek = page.getByRole("dialog", { name: sophosDisabled.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Not connected");
+  await expect(peek).toContainText("Runs appear here once Sophos Central is connected and collects its first result.");
+  await expect(peek).not.toContainText("Needs HR roster and imports");
+
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+  expect(peopleJoinsReads).toBe(0);
+});
