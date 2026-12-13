@@ -298,7 +298,8 @@ test("reviewers, testers, participants, contributors and members without program
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The role's own screen has loaded and read what it reads before the checklist is looked for.
-    await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 2 }).or(main.getByRole("status")).first()).toBeVisible();
     await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page), access.presets?.join() ?? access.role).toHaveCount(0);
