@@ -7,14 +7,11 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import AssignTaskDrawer, { SEVERITY_LABEL, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
-import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
-import type { Classification } from "../evidence-documents/transport";
+import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
+import type { Classification, DocumentLimits } from "../evidence-documents/transport";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import {
-  assignFindingRemediation,
-  loadFindingDueDates,
   loadFindingRemediationTasks,
   recordRemediationFix,
   sendBackRemediationFix,
@@ -23,18 +20,18 @@ import {
 } from "../remediation/remediationTransport";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, PageFailure, Region, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
+import { AssignFindingRemediationDrawer } from "./AssignFindingRemediationDrawer";
 import { RecordFixDrawer } from "./RecordFixDrawer";
 
 type LoadState =
@@ -42,15 +39,16 @@ type LoadState =
   | { kind: "error" }
   | { kind: "ready"; tasks: RemediationTaskRecord[] };
 
-const FINDING_ASSIGN_COPY: AssignCopy = {
-  openTitle: "Assign remediation",
-  subtitle: "The assignee records a fix document, and program management verifies it.",
-  severityDescription: "Sets the default due date, counted from the finding's first confirmed report.",
-};
-
 export interface FindingRemediationSectionProps {
   findingId: string;
+  findingTitle: string;
+  /** The remediation owner the finding names, filled in when a task is assigned. */
+  remediationOwner: PersonRecord | null;
+  /** Whether a report has confirmed the finding. */
+  isConfirmed: boolean;
   isResolved: boolean;
+  /** The workspace's document limits, or null when private storage is not set up. */
+  fileLimits: DocumentLimits | null;
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }
@@ -62,7 +60,11 @@ export interface FindingRemediationSectionProps {
  */
 export function FindingRemediationSection({
   findingId,
+  findingTitle,
+  remediationOwner,
+  isConfirmed,
   isResolved,
+  fileLimits,
   access,
   onAccessChange,
 }: FindingRemediationSectionProps) {
@@ -78,7 +80,6 @@ export function FindingRemediationSection({
   const [sendBackError, setSendBackError] = useState("");
   const [actionError, setActionError] = useState("");
 
-  const assignRequestRef = useRef<{ key: string; id: string } | null>(null);
   const loadControllerRef = useRef<AbortController | null>(null);
   const mountedControllerRef = useRef<AbortController | null>(null);
 
@@ -109,7 +110,6 @@ export function FindingRemediationSection({
   useEffect(() => {
     const controller = new AbortController();
     mountedControllerRef.current = controller;
-    assignRequestRef.current = null;
     setAssignOpen(false);
     setFixOpen(false);
     setFixBusy(false);
@@ -135,6 +135,9 @@ export function FindingRemediationSection({
   const isOpen = task?.status === "open";
   const isFixed = task?.status === "fixed";
   const isVerified = task?.status === "verified";
+  // A fix sent back reopens the task; the reason stays in its history.
+  const lastEvent = task ? task.history[task.history.length - 1] : undefined;
+  const sentBackAt = lastEvent?.kind === "returned" ? lastEvent.recordedAt : null;
 
   // Separation of duties: the member who recorded the fix cannot verify it while another member manages the program.
   const canVerify = Boolean(task && isFixed && manages && (!isFixer || task.fixerMayVerify));
@@ -158,48 +161,10 @@ export function FindingRemediationSection({
     });
   }, []);
 
-  const handleDueDates = useCallback(async (signal: AbortSignal) => {
-    try {
-      return await loadFindingDueDates(findingId, signal);
-    } catch (failure) {
-      if (isAuthError(failure)) {
-        onAccessChange(failure);
-      }
-      return null;
-    }
-  }, [findingId, onAccessChange]);
-
-  const handleAssign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
-    const mountedSignal = mountedControllerRef.current?.signal;
-    if (!mountedSignal || mountedSignal.aborted) return "failed";
-    const key = JSON.stringify([findingId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
-    if (assignRequestRef.current?.key !== key) {
-      assignRequestRef.current = { key, id: createRequestId("req") };
-    }
-    try {
-      const saved = await assignFindingRemediation(
-        access,
-        {
-          requestId: assignRequestRef.current.id,
-          findingId,
-          ...choice,
-        },
-        withRequestTimeout(mountedSignal),
-      );
-      if (mountedSignal.aborted) return null;
-      assignRequestRef.current = null;
-      updateTask(saved);
-      toast.done(task ? "Owner changed." : "Remediation assigned.");
-      return null;
-    } catch (failure) {
-      if (mountedSignal.aborted) return null;
-      if (isAuthError(failure)) {
-        onAccessChange(failure);
-        return "failed";
-      }
-      return failureOf(failure);
-    }
-  }, [access, findingId, onAccessChange, task, toast, updateTask]);
+  const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
+    updateTask(saved);
+    toast.done(task ? "Owner changed." : "Remediation assigned.");
+  }, [task, toast, updateTask]);
 
   async function handleVerify() {
     const mountedSignal = mountedControllerRef.current?.signal;
@@ -314,18 +279,11 @@ export function FindingRemediationSection({
     }
   }
 
+  // One primary step: assign the task, record its fix, or verify the recorded fix. Send back and Replace fix stay
+  // visible beside it as secondary choices.
   const hasActionButtons = tasks !== undefined && (canVerify || canSendBack || canRecordFix || canAssignButton);
   const sectionActions = hasActionButtons ? (
     <>
-      {canVerify && (
-        <Button
-          label="Verify fix"
-          variant="secondary"
-          isLoading={verifying}
-          isDisabled={verifying}
-          onClick={() => void handleVerify()}
-        />
-      )}
       {canSendBack && (
         <Button
           label="Send back"
@@ -340,7 +298,7 @@ export function FindingRemediationSection({
       {canRecordFix && (
         <Button
           label={isFixed ? "Replace fix" : "Record fix"}
-          variant="secondary"
+          variant={isFixed ? "secondary" : "primary"}
           isDisabled={verifying}
           onClick={() => {
             setFixError("");
@@ -348,10 +306,19 @@ export function FindingRemediationSection({
           }}
         />
       )}
+      {canVerify && (
+        <Button
+          label="Verify fix"
+          variant="primary"
+          isLoading={verifying}
+          isDisabled={verifying}
+          onClick={() => void handleVerify()}
+        />
+      )}
       {canAssignButton && (
         <Button
           label={task ? "Assign owner" : "Assign remediation"}
-          variant="secondary"
+          variant="primary"
           onClick={() => setAssignOpen(true)}
         />
       )}
@@ -411,7 +378,14 @@ export function FindingRemediationSection({
 
             <Facts placement="page">
               <MetadataListItem label="Status">
-                <RemediationStatusText status={task.status} />
+                {isOpen && sentBackAt ? (
+                  <TightStack>
+                    <RemediationStatusText status={task.status} />
+                    <Text type="supporting" color="secondary">Fix sent back <DateText value={sentBackAt} /></Text>
+                  </TightStack>
+                ) : (
+                  <RemediationStatusText status={task.status} />
+                )}
               </MetadataListItem>
               {isOpen && (
                 <MetadataListItem label="Owner">
@@ -475,15 +449,16 @@ export function FindingRemediationSection({
 
       <OverlayPresence value={canAssign && assignOpen ? { task: isOpen ? task ?? null : null } : null}>
         {(active) => (
-          <AssignTaskDrawer
-            isOpen
+          <AssignFindingRemediationDrawer
             access={access}
+            findingId={findingId}
+            findingTitle={findingTitle}
+            remediationOwner={remediationOwner}
+            isConfirmed={isConfirmed}
             task={active.task}
             onClose={() => setAssignOpen(false)}
-            onAssign={handleAssign}
-            loadDueDates={handleDueDates}
+            onAssigned={handleAssigned}
             onAccessChange={onAccessChange}
-            copy={FINDING_ASSIGN_COPY}
           />
         )}
       </OverlayPresence>
@@ -493,6 +468,7 @@ export function FindingRemediationSection({
           <RecordFixDrawer
             isOpen
             isReplacing={mode === "replace"}
+            fileLimits={fileLimits}
             busy={fixBusy}
             error={fixError}
             onSubmit={(input) => void handleRecordFix(input)}

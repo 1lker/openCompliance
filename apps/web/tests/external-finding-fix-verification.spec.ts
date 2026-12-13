@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { person } from "./support/people";
+import { chosenPerson } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const contributor: WorkspaceAccess = {
@@ -491,4 +492,85 @@ test("send-back recovers from server failure, reloads on conflict, and revalidat
   await dialog.getByLabel("Reason").fill("Unauthorized retry.");
   await dialog.getByRole("button", { name: "Send back", exact: true }).click();
   await expect.poll(() => sessions).toBeGreaterThan(seenSessions);
+});
+
+test("a confirmed finding waits on its owner in My work and opens Assign remediation over the queue with the owner filled in", async ({ page }) => {
+  const writes: Array<Record<string, unknown>> = [];
+  let assigned = false;
+  const findingRow = {
+    kind: "finding",
+    primaryAction: "assign_remediation",
+    id: FINDING_ID,
+    parentId: null,
+    revision: null,
+    checkId: null,
+    evidenceRevisionDigest: null,
+    title: TASK_TITLE,
+    detail: "Written scope of the penetration test.",
+    dueOn: null,
+    waitingSince: "2026-12-02",
+    count: 1,
+    owner: mia,
+    ownerActive: true,
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const queue = workQueue(complianceManager, []);
+    return route.fulfill({ json: {
+      ...queue,
+      asked: ["finding", "remediation_task"],
+      groups: { ...queue.groups, waiting: assigned ? emptyGroup : { total: 1, items: [findingRow], nextCursor: null } },
+    } });
+  });
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
+    access: complianceManager,
+    memberIds: ["mia", "cara"],
+    members: [{ memberId: "mia", displayName: "Mia Chen" }, { memberId: "cara", displayName: "Cara Diaz" }],
+    nextAfter: null,
+  } }));
+  await page.route("**/api/remediations/due-dates?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect([query.get("sourceKind"), query.get("sourceId")]).toEqual(["external_finding", FINDING_ID]);
+    return route.fulfill({ json: {
+      discoveredOn: "2026-12-01", today: "2026-12-06",
+      defaults: [
+        { severity: "critical", dueOn: "2026-12-16" }, { severity: "high", dueOn: "2026-12-31" },
+        { severity: "medium", dueOn: "2027-03-01" }, { severity: "low", dueOn: "2027-05-30" },
+      ],
+    } });
+  });
+  await page.route(/\/api\/remediations$/, (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    assigned = true;
+    return route.fulfill({ json: externalFindingTask({ owner: mia }) });
+  });
+
+  await page.goto("/my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const row = waiting.getByRole("listitem").filter({ hasText: TASK_TITLE });
+  // The row names the step the finding asks for, and keeps the scope on the finding's record.
+  await expect(row.getByText("Assign remediation", { exact: true })).toBeVisible();
+  await expect(row.getByText("Waiting since 2 Dec 2026")).toBeVisible();
+  await expect(row.getByText("Written scope of the penetration test.")).toHaveCount(0);
+
+  await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign remediation" });
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/\/my-work/);
+  await expect(drawer).toContainText(TASK_TITLE);
+  await expect(chosenPerson(drawer, "Owner")).toHaveAccessibleName(/Mia Chen/);
+
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await drawer.getByRole("button", { name: "Assign remediation", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    workspaceId: "northwind", memberId: "mia", sourceKind: "external_finding", sourceId: FINDING_ID,
+    ownerMemberId: "mia", severity: "high", dueOn: "2026-12-31",
+  });
+  await expect(notifications(page).getByText("Remediation assigned.")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
 });

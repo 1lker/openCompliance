@@ -6,6 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -55,14 +56,17 @@ type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; va
 /**
  * Owner, severity and due date of a remediation task. The due date starts at the severity's
  * default, which the server computes; another date needs a reason. Severity and due date are
- * chosen once, when the task is recorded.
+ * chosen once, when the task is recorded. A new task starts with the owner its record already
+ * names (`suggestedOwner`); a recorded task's owner can only be changed to someone else.
  */
 export default function AssignTaskDrawer({
-  isOpen, access, task, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
+  isOpen, access, task, suggestedOwner = null, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
 }: {
   isOpen: boolean;
   access: WorkspaceAccess;
   task: AssignableTask | null;
+  /** The person the record already names to own its fix, filled in for a new task. */
+  suggestedOwner?: PersonRecord | null;
   onClose: () => void;
   onAssign: (choice: Assignment) => Promise<WriteFailure | null>;
   loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;
@@ -80,6 +84,7 @@ export default function AssignTaskDrawer({
   const [recorded, setRecorded] = useState(false);
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
+  const initialOwner = task ? (task.owner && !task.unowned ? task.owner.id : "") : suggestedOwner?.id ?? "";
 
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
@@ -90,7 +95,7 @@ export default function AssignTaskDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    setOwner(task?.owner && !task.unowned ? task.owner.id : "");
+    setOwner(initialOwner);
     setSeverity(task?.severity ?? undefined);
     setDue(undefined);
     setReason("");
@@ -99,7 +104,7 @@ export default function AssignTaskDrawer({
     const controller = new AbortController();
     readDefaults(controller.signal);
     return () => controller.abort();
-  }, [isOpen, task, fixedDue, readDefaults]);
+  }, [isOpen, task, fixedDue, initialOwner, readDefaults]);
 
   // The title names what the drawer was opened for, so it does not change while the drawer closes.
   useEffect(() => {
@@ -120,6 +125,7 @@ export default function AssignTaskDrawer({
   }
 
   const missing = !owner ? "Choose an owner."
+    : existingTask && owner === initialOwner ? "Choose a different owner."
     : !existingTask && !severity ? "Choose a severity."
       : !existingTask && !due ? "Choose a due date."
         : differs && !reason.trim() ? "Give a reason for the different date."
@@ -144,7 +150,7 @@ export default function AssignTaskDrawer({
       ? `Severity was fixed when the ${itemNoun} was recorded.`
       : `Due date was fixed when the ${itemNoun} was recorded.`;
   const dueDescription = copy.dueDescription ?? "UTC, today or later. Fixed once the task is recorded.";
-  const isDirty = owner !== (task?.owner && !task.unowned ? task.owner.id : "") || severity !== (task?.severity ?? undefined)
+  const isDirty = owner !== initialOwner || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
   const title = recorded ? "Change owner" : copy.openTitle;
   return (
@@ -153,7 +159,7 @@ export default function AssignTaskDrawer({
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-        knownPeople={task?.owner ? [task.owner] : undefined} />
+        knownPeople={task?.owner ? [task.owner] : suggestedOwner ? [suggestedOwner] : undefined} />
       {existingTask ? (
         (task?.severity || fixedDue) && (
           <TightStack>

@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { TITLE_MAX } from "../src/shared/limits";
 import { routeChecks } from "./support/checkRoutes";
-import { memberPage } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const authPath = "**/api/authentication";
@@ -284,7 +284,7 @@ test("report history page 2 keeps header status, anchors retest checks to page 1
   // 2026-10-18 is after rev 1 (2026-10-15) but before rev 2 (2026-10-20), so client validation must reject it.
   await retestDrawer.getByRole("radio", { name: /^Still open/ }).check();
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
-  await retestDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-003.pdf");
+  await retestDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-003.pdf");
   await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest3);
   await retestDrawer.getByLabel(/Report summary/i).fill("Regression observed after ingress failover.");
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
@@ -888,4 +888,61 @@ test("search and status filters query the server across pages so a page-2 match 
   await expect(searchBox).toBeVisible();
   await expect(searchBox).toHaveValue(expectedNormalized);
   expect(requestedParams.at(-1)).toEqual({ after: null, q: expectedNormalized, status: null });
+});
+
+test("an operator assigns a confirmed finding's remediation from its record with the finding's owner filled in", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  const confirmed: Finding = { ...findingBeta, remediationOwner: oskar };
+  const report: Report = { ...reportRev1, findingId: confirmed.id };
+  let tasks: MockRemediationTask[] = [];
+  const writes: Array<Record<string, unknown>> = [];
+
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/external-findings") {
+      await route.fulfill({ json: { findings: [confirmed], nextAfter: null } });
+      return;
+    }
+    await route.fulfill({ json: { ...confirmed, reports: [report], nextBeforeRevision: null, reportFileLimits: null } });
+  });
+  await page.route(/\/api\/remediations(\/|\?|$)/, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/remediations/due-dates") {
+      expect([url.searchParams.get("sourceKind"), url.searchParams.get("sourceId")]).toEqual(["external_finding", confirmed.id]);
+      await route.fulfill({ json: {
+        discoveredOn: report.assessedOn, today: "2026-10-20",
+        defaults: [
+          { severity: "critical", dueOn: "2026-10-29" }, { severity: "high", dueOn: "2026-10-29" },
+          { severity: "medium", dueOn: "2026-12-28" }, { severity: "low", dueOn: "2027-03-28" },
+        ],
+      } });
+      return;
+    }
+    if (url.pathname === "/api/remediations" && request.method() === "POST") {
+      writes.push(request.postDataJSON() as Record<string, unknown>);
+      const saved = makeTask({ id: "rem-beta", sourceId: confirmed.id, title: confirmed.title, owner: oskar });
+      tasks = [saved];
+      await route.fulfill({ json: saved });
+      return;
+    }
+    await route.fulfill({ json: { tasks } });
+  });
+
+  await page.goto(`/audits/findings?finding=${confirmed.id}&tab=remediation`);
+  const section = page.getByRole("region", { name: "Remediation", exact: true });
+  await section.getByRole("button", { name: "Assign remediation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign remediation" });
+  await expect(drawer).toContainText(confirmed.title);
+  await expect(chosenPerson(drawer, "Owner")).toHaveAccessibleName(/Oskar Two/);
+  await expect(drawer.getByText("counted from the original report's assessment date", { exact: false })).toBeVisible();
+
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await drawer.getByRole("button", { name: "Assign remediation", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    sourceKind: "external_finding", sourceId: confirmed.id, ownerMemberId: "operator-2", severity: "high", dueOn: "2026-10-29",
+  });
+  await expect(notifications(page).getByText("Remediation assigned.")).toBeVisible();
 });
