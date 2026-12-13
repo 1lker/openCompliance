@@ -280,3 +280,24 @@ test("a custom rule's Create API token link opens the form with the push scope a
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ name: "Backup script", scopes: ["push_results"], customRules: [backups.id] });
 });
+
+test("a custom rule's Create API token link chooses that rule when it is past the first page of rules", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, [backups, rotation]);
+  const reads = await mockRules(page, (after) => (after === null
+    ? { rules: [backups], nextAfter: backups.id }
+    : { rules: [rotation], nextAfter: null }));
+  await page.goto(`/settings/api-tokens?create=push_results&rule=${encodeURIComponent(rotation.id)}`);
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  // The rule is chosen without asking for more rules.
+  await expect(ruleBox(drawer, rotation)).toBeChecked();
+  await expect(ruleBox(drawer, backups)).not.toBeChecked();
+  expect(reads).toEqual([null, backups.id]);
+  await expect(drawer.getByRole("button", { name: "Load more custom rules" })).toHaveCount(0);
+
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Key rotation script");
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  await expect(page.getByRole("alertdialog", { name: "New API token" })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ name: "Key rotation script", scopes: ["push_results"], customRules: [rotation.id] });
+});

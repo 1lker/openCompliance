@@ -118,15 +118,21 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
     enabled: pushes && !rulesOutOfScope,
   });
   const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
-  // The linked rule is chosen once, when it is among the rules read; an unknown rule leaves the choice to the person.
+  // The linked rule is chosen once, when it is among the rules read. Until then the next page is read on its own, so a
+  // rule past the first page is chosen too; an unknown rule leaves the choice to the person.
   const linkedRule = useRef(preset?.rule);
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = rules;
   useEffect(() => {
     const rule = linkedRule.current;
-    if (!rule || !ruleChoices.some((choice) => choice.id === rule)) return;
-    linkedRule.current = undefined;
-    setInitialRules([rule]);
-    setCustomRules((current) => (current.includes(rule) ? current : [...current, rule]));
-  }, [ruleChoices]);
+    if (!rule) return;
+    if (ruleChoices.some((choice) => choice.id === rule)) {
+      linkedRule.current = undefined;
+      setInitialRules([rule]);
+      setCustomRules((current) => (current.includes(rule) ? current : [...current, rule]));
+    } else if (pushes && !rulesOutOfScope && hasNextPage && !isFetching && !isFetchNextPageError) {
+      readRulesByHand(fetchNextPage);
+    }
+  }, [ruleChoices, pushes, rulesOutOfScope, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, readRulesByHand]);
   // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
     : rulesOutOfScope ? "The custom rules cannot be read for this token."
