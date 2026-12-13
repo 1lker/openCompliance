@@ -435,7 +435,6 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability="Email and webhook notifications"
           consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
           access={access}
-          headingLevel={3}
           inSetupCheck={false}
         />
       </SettingsGroup>
