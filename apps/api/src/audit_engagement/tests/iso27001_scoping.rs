@@ -94,6 +94,28 @@ async fn req(
     (status, value)
 }
 
+/// Records one implementation status on a fresh SoA draft, so the draft has a decision to approve.
+async fn decide_soa_entry(app: &Router, cookie: &str, workspace: &str, member: &str, soa_id: &str) {
+    let (s, decided) = req(
+        app,
+        Method::PUT,
+        &format!("{ISO_SOA}/{soa_id}"),
+        cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": member,
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.1",
+                "applicable": true,
+                "implementationStatus": "implemented"
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{decided}");
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
@@ -180,6 +202,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             "entries": [{
                 "annexACode": "A.5.1",
                 "applicable": true,
+                "implementationStatus": "implemented",
                 "linkedControlIds": [c_soa_id]
             }]
         })),
@@ -212,6 +235,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v2_draft}");
     let v2_id = v2_draft["version"]["id"].as_str().unwrap().to_owned();
+    decide_soa_entry(&app, &operator, &workspace, "operator", &v2_id).await;
     let (s, _) = req(
         &app,
         Method::POST,
@@ -219,7 +243,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         &approver,
         Some(json!({
             "workspaceId": workspace, "memberId": "approver", "requestId": "app-v2",
-            "expectedRevision": 1
+            "expectedRevision": 2
         })),
     )
     .await;
@@ -1065,6 +1089,14 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     .await;
     assert_eq!(s, StatusCode::CREATED, "{f_soa_draft}");
     let foreign_soa_id = f_soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    decide_soa_entry(
+        &app,
+        &foreign_operator,
+        &other_workspace,
+        "foreign-op",
+        &foreign_soa_id,
+    )
+    .await;
     let (s, f_soa_app) = req(
         &app,
         Method::POST,
@@ -1074,7 +1106,7 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             "workspaceId": other_workspace,
             "memberId": "foreign-op",
             "requestId": "foreign-soa-app",
-            "expectedRevision": 1,
+            "expectedRevision": 2,
             "singleOperator": true
         })),
     )
@@ -1337,6 +1369,7 @@ async fn engagement_selection_cap_allows_soa_replace_at_limit() {
         .await;
         assert_eq!(s, StatusCode::CREATED, "{draft}");
         let id = draft["version"]["id"].as_str().unwrap().to_owned();
+        decide_soa_entry(&app, &operator, &workspace, "operator", &id).await;
         let (s, approved) = req(
             &app,
             Method::POST,
@@ -1346,7 +1379,7 @@ async fn engagement_selection_cap_allows_soa_replace_at_limit() {
                 "workspaceId": workspace,
                 "memberId": "approver",
                 "requestId": format!("cap-app-{idx}"),
-                "expectedRevision": 1
+                "expectedRevision": 2
             })),
         )
         .await;

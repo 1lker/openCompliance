@@ -401,6 +401,7 @@ define_error_codes! {
     Iso27001SoaDraftAlreadyExists => "iso27001_soa_draft_already_exists",
     Iso27001SoaIncomplete => "iso27001_soa_incomplete",
     Iso27001SoaJustificationRequired => "iso27001_soa_justification_required",
+    Iso27001SoaNoDecisions => "iso27001_soa_no_decisions",
     Iso27001SoaNotApproved => "iso27001_soa_not_approved",
     Iso27001SoaNotDraft => "iso27001_soa_not_draft",
     ItemAlreadyCancelled => "item_already_cancelled",
