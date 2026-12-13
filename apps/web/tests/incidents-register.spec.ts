@@ -802,7 +802,7 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toHaveCount(0);
 });
 
-test("orders incidents on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+test("orders incidents on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", { tag: "@tablet" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const requests: URLSearchParams[] = [];
   await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
