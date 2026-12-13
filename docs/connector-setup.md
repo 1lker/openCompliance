@@ -1008,8 +1008,9 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_WORKSPACE` | The workspace that receives the results |
 | `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
 | `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
-| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials impersonate (preferred) |
-| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation: a service account key file on the server, for hosts without Application Default Credentials |
+| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials (or the host identity when `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`) impersonate (preferred) |
+| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation or host identity: a service account key file on the server |
+| `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY` | Set to `true` (or `1`) on a Google Cloud host to authenticate via the host metadata server (`metadata.google.internal`) instead of an Application Default Credentials file. May be paired with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` to impersonate that account from the host identity, or used alone; cannot be combined with `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` |
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
@@ -1022,7 +1023,7 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS` | Optional comma-separated restricting Cloud Functions `IngressSettings` values (`ALLOW_INTERNAL_ONLY`, `ALLOW_INTERNAL_AND_GCLB`) treated as not reachable from the internet; `ALLOW_ALL` and `INGRESS_SETTINGS_UNSPECIFIED` are refused; default `ALLOW_INTERNAL_ONLY` |
 | `OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS` | Optional positive integer minimum retained automated backups required on primary Cloud SQL instances; leave unset to check only that automated backups are enabled (no default) |
 
-Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters are configured per workspace on each test's **Settings** page below, not as deployment environment variables. The schedule is not a setting: an operator sets it on the Google Cloud screen.
+Set exactly one of the projects or the organization, and configure one credential mode (`OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` with an Application Default Credentials file, `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`, `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`, or `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` paired with `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`). The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters are configured per workspace on each test's **Settings** page below, not as deployment environment variables. The schedule is not a setting: an operator sets it on the Google Cloud screen.
 
 ### Essential Eight per-workspace test settings
 
@@ -1153,7 +1154,7 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project my-project
 ```
 
-This writes `~/.config/gcloud/application_default_credentials.json`. The server reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, otherwise the metadata server of a Google Cloud runtime. With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
+This writes `~/.config/gcloud/application_default_credentials.json`. By default, `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, and never falls back silently to the host metadata server. To use the Google Cloud runtime's host metadata identity explicitly, set `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true` (either with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` so the host identity impersonates it, or without it to read directly as the host's service identity). With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
 
 ```sh
 export OPEN_COMPLIANCE_GCP_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
@@ -1167,7 +1168,7 @@ docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yam
 Start from an installation with shared OIDC sign-in configured and the settings above in place.
 
 1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
-2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. It checks every permission the tests need with `testIamPermissions` for each project and names any that are missing; `POST /api/connectors/google-cloud/verify` also returns `identity` (and `sourceIdentity` when impersonating) in the API response, though the **Google Cloud** screen does not display those fields yet. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
 3. Choose **Run now**. It reads every project once.
 4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
 5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.
@@ -1348,12 +1349,13 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | The workspace the checks are recorded in |
 | `OPEN_COMPLIANCE_AZURE_TENANT_ID` | The directory (tenant) ID. A listed subscription of another tenant is refused and its tests record insufficient evidence |
 | `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
-| `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Leave it out to use the Azure CLI login on the server host |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Required with a secret or certificate file unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. With Docker Compose, set it in `.env` to the host file path and add `compose.azure.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_secret`) or `compose.azure-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_certificate`). The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI` | Set to `true` (or `1`) to sign in with the host's Azure CLI login (`az login`) instead of an app registration. Cannot be combined with `OPEN_COMPLIANCE_AZURE_CLIENT_ID`, `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE`, or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` |
 
 Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) — and, for the two RBAC user checks, a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) — with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
 
-**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions (and Microsoft Graph `User.Read.All` directory read access for the two RBAC user checks).
+**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set the workspace, tenant, subscriptions, and `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` (leaving out client ID, secret file, and certificate file). The server asks the signed-in CLI for each token and never uses the host CLI unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set. Your own account needs Reader on the subscriptions (and Microsoft Graph `User.Read.All` directory read access for the two RBAC user checks).
 
 ### Test parameters
 
@@ -1441,7 +1443,7 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 ### Check it works
 
 1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
-2. Choose **Verify connection**. It checks both Azure Resource Manager subscription permissions and Microsoft Graph `User.Read.All` tenant admin consent: it gets tokens from the credential source in use, confirms each subscription is readable and in the configured tenant, reads the identity's effective ARM permissions there, probes Microsoft Graph for `User.Read.All` consent (needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and names each missing permission. The **Setup check** reports the same check as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Microsoft Entra ID `GroupMember.ReadBasic.All` (needed to resolve group-assigned roles in `azure-backup-vault-rbac-controls` and `azure-event-log-immutability-and-access-protection` when an allowlist is configured) is checked when the tests run (**Run now** and scheduled runs) through the Microsoft Entra ID connector. Verify connection refuses a connector disconnected on **Connectors**.
+2. Choose **Verify connection**. It checks both Azure Resource Manager subscription permissions and Microsoft Graph `User.Read.All` tenant admin consent: it gets tokens from the credential source in use, confirms each subscription is readable and in the configured tenant, reads the identity's effective ARM permissions there, probes Microsoft Graph for `User.Read.All` consent (needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and names each missing permission (`POST /api/connectors/azure/verify` also returns `identity` — the signed-in CLI user or service principal ID — in the API response, though the **Azure connection** screen does not display it yet). The **Setup check** reports the same check as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Microsoft Entra ID `GroupMember.ReadBasic.All` (needed to resolve group-assigned roles in `azure-backup-vault-rbac-controls` and `azure-event-log-immutability-and-access-protection` when an allowlist is configured) is checked when the tests run (**Run now** and scheduled runs) through the Microsoft Entra ID connector. Verify connection refuses a connector disconnected on **Connectors**.
 3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
 4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
 5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.
@@ -3168,6 +3170,57 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 | `OPEN_COMPLIANCE_SNYK_ORG_ID` | Optional | Canonical Snyk organization UUID to pin one organization; omit to discover all accessible organizations |
 
 With Docker Compose, `compose.yaml` forwards all four variables and `compose.snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Open Compliance stores test settings independently per rule, so configure `scan_window_days` (and optional `in_scope_repositories`, if overriding automatic discovery) on **both** `snyk.repositories-monitored` and `snyk.critical-high-within-sla`, plus `critical_days` and `high_days` on `snyk.critical-high-within-sla`, under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.
+
+## Sophos Central setup
+
+The Sophos Central connector connects to one Sophos Central tenant through a read-only OAuth2 client-credentials service principal and runs one read-only check:
+
+- **Sophos Central endpoint protection coverage of managed computers** (`sophos-central-sensor-coverage@1`, `CC6.8`, `A.8.1`, `A.8.7`, `3.1.5.1`) — lists every endpoint in the tenant (`GET /endpoint/v1/endpoints`), joins them against the workspace's composed fleet device roster, and checks that each managed computer matches a healthy endpoint (`health.overall == "good"`) whose `lastSeenAt` timestamp falls within the operator's window.
+
+It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, `GET https://api.central.sophos.com/whoami/v1`, and `GET <dataRegion>/endpoint/v1/endpoints`) and writes nothing to Sophos Central. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create API credentials (read-only role)
+
+1. In Sophos Central, go to **Global Settings** > **Access Control** (API Credentials Management).
+2. Create credentials using the narrowest built-in read-only role: **`Service Principal Read-Only`** (sufficient to call `/whoami/v1` and `/endpoint/v1/endpoints`). Do not grant `Service Principal Admin` or `Service Principal Super Admin` (a narrower `Service Principal Audit Log` role exists for audit logs only and cannot list endpoints).
+3. Copy the **Client ID** and **Client Secret**.
+
+> **Credential expiry:** Sophos Central removes expired API credentials without alert, so rotate credentials proactively and monitor Setup check and connector health.
+
+Each run exchanges the client ID and secret (`scope=token`, `grant_type=client_credentials`) at `https://id.sophos.com/api/v2/oauth2/token`, discovers the tenant ID and official regional API host (`apiHosts.dataRegion`, matching `https://api-<region>.central.sophos.com`) from `https://api.central.sophos.com/whoami/v1`, and pages through `<dataRegion>/endpoint/v1/endpoints?pageSize=500` with `X-Tenant-ID`. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+
+### Connect the server
+
+Store only the client secret in a regular file on the server readable by UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the secret needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID` | The Sophos Central API client ID (no whitespace). |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE` | The server file holding the Sophos Central API client secret. |
+
+An operator starts a manual run with `POST /api/connectors/sophos-central/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/sophos-central/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `sophos_central` in connector inventory stops runs immediately while keeping historical runs, checks, and receipts readable and replayable.
+
+### Device roster prerequisite and test settings
+
+This connector reads no device management system directly. Each run reads the composed fleet device roster across every active device connector recorded for the workspace (Rippling, Microsoft Intune, Jamf Pro, Kandji, JumpCloud). If no device connector is connected or any active device roster is incomplete, `sophos-central-sensor-coverage@1` records `insufficient_evidence`.
+
+Configure parameters on the test's **Settings** page under **Tests**:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Sophos Central endpoint's `lastSeenAt` timestamp for its sensor to count as reporting. | None (unset until an operator sets it) |
+| Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Maximum number of managed computers lacking a serial number before the join stays undecided (`0` allows none). | None (unset until an operator sets it) |
+| Excluded serial numbers | `excludedSerialNumbers` (`excluded_serial_numbers`) | Serial numbers of managed computers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
+
+### Errors, health and replay
+
+- HTTP `403` (missing `Service Principal Read-Only` role or non-tenant credential) records `insufficient_evidence`, names `Service Principal Read-Only`, and marks connection health degraded (`missing_permission`).
+- Invalid or expired credentials (`401` on token exchange or `/endpoint/v1/endpoints`, or unreadable secret file) mark connection health revoked (`reason: None`).
+- Failed pages, pagination gaps, rate limits beyond retry budget, or untrusted `dataRegion` hosts record `insufficient_evidence` (never a pass).
+- Every run stores a full receipt and portable check (`sophos-central-sensor-coverage@1`, mapped to `malware-protection`) that replay offline to the same outcome.
+
+Sources: [Sophos Central Getting Started (Tenant)](https://developer.sophos.com/getting-started-tenant/) and [Sophos Central API Credentials](https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/GlobalSettings/AccessControl/APICredentials/index.html).
 
 ## People joins setup
 

@@ -6,6 +6,8 @@ import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
+import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { auditsListTabs } from "./audits/AuditsShell";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -448,33 +450,34 @@ export default function AuditEngagements({
   );
 
   return (
-    <Page
-      type="register"
-      toolbar={filterBar}
-      notice={notices}
-      overlays={overlays}
-    >
-      {engagements.length === 0 && page === 1 && !hasMore ? (
-        !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
-          <EngagementsSkeleton />
-        ) : hasActiveFilters ? (
-          filteredEmptyState
+    <PageHostProvider areaTabs={auditsListTabs(access, "engagements", filterBar)}>
+      <Page
+        type="register"
+        notice={notices}
+        overlays={overlays}
+      >
+        {engagements.length === 0 && page === 1 && !hasMore ? (
+          !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
+            <EngagementsSkeleton />
+          ) : hasActiveFilters ? (
+            filteredEmptyState
+          ) : (
+            emptyState
+          )
         ) : (
-          emptyState
-        )
-      ) : (
-        <EngagementList
-          access={access}
-          engagements={engagements}
-          activePeekId={requestedPeekId}
-          after={requestedAfter}
-          page={page}
-          hasMore={hasMore}
-          loadingPage={loadingPage}
-          onPeekEngagement={openPeek}
-          onPageChange={goToPage}
-        />
-      )}
-    </Page>
+          <EngagementList
+            access={access}
+            engagements={engagements}
+            activePeekId={requestedPeekId}
+            after={requestedAfter}
+            page={page}
+            hasMore={hasMore}
+            loadingPage={loadingPage}
+            onPeekEngagement={openPeek}
+            onPageChange={goToPage}
+          />
+        )}
+      </Page>
+    </PageHostProvider>
   );
 }

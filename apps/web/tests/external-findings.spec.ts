@@ -6,6 +6,7 @@ import type { Finding, FindingDetails, Report } from "../src/external-findings/t
 import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -120,7 +121,7 @@ async function openFindingRecord(page: Page, title: string) {
 
 async function returnToFindingsList(
   page: Page,
-  expectedHeading: "Audits" | "External findings" = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings",
+  expectedHeading: "Audits" | "External findings" = "Audits",
 ) {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
   await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
@@ -243,7 +244,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
@@ -471,6 +472,10 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
   await expect(retestDrawer.getByLabel(/External document reference/i)).toHaveValue("");
+  // The retest opens with no outcome picked.
+  for (const outcome of [/^Resolved/, /^Still open/, /^Inconclusive/]) {
+    await expect(retestDrawer.getByRole("radio", { name: outcome })).not.toBeChecked();
+  }
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
@@ -483,8 +488,15 @@ test("tester records original report then retest with validation, requestId stab
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
-  // Server 409 retest_precedes_prior_assessment handled cleanly.
+  // With a valid date but no outcome chosen, nothing is sent and the form says what to choose.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
+  const submissionsBeforeOutcome = reportSubmissions.length;
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expectGroupUnanswered(retestDrawer.getByRole("radiogroup", { name: /^Retest outcome/ }));
+  expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
+
+  // Server 409 retest_precedes_prior_assessment handled cleanly.
+  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
   postBehavior = "409_precedes";
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByRole("alert").filter({

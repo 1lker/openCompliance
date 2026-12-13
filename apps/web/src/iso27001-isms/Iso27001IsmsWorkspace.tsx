@@ -317,7 +317,8 @@ export default function Iso27001IsmsWorkspace({
   );
 
   const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
-  const pageTitle = embeddedInFramework ? SECTION_TITLES[route.section] : "ISO 27001 ISMS";
+  // Inside the framework page the pack's title and mark come from the host, with the section as its current tab.
+  const pageTitle = embeddedInFramework ? undefined : "ISO 27001 ISMS";
   const pageDescription = embeddedInFramework
     ? (route.section === "overview" ? ISO27001_DESCRIPTION : undefined)
     : ISO27001_DESCRIPTION;

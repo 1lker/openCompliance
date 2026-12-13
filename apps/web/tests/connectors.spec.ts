@@ -9,6 +9,7 @@ import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
 import { coverage as sampleCoverage, mockConnectorCoverage, nothingConnected } from "./support/connectorCoverage";
 import { dismissToasts, notifications } from "./support/toast";
+import { revealFilterCombobox } from "./support/filterBar";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
@@ -990,10 +991,10 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins has no standalone connection screen yet, so it renders plain text with no /connectors self-link.
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  // People joins and Sophos Central have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - 2);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.size).toBe(contractProviders.length - 2);
   expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
@@ -1091,7 +1092,7 @@ test("every connector page a row links to needs the capability that Connectors n
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
     if (href === null) {
-      expect(provider).toBe("people_joins");
+      expect(["people_joins", "sophos_central"]).toContain(provider);
       continue;
     }
     const view = viewForPath(href);
@@ -1127,7 +1128,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - 1);
+  expect(hrefs).toHaveLength(contractProviders.length - 2);
   expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
@@ -1198,9 +1199,11 @@ async function peekFactOf(page: Page, name: string, label: string) {
 async function secretFact(page: Page, name: string) {
   return peekFactOf(page, name, "Secret reference");
 }
-/** A tab of the status row above the list. */
-const statusTab = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Connector status" }).getByRole("link", { name, exact: true });
+/** Picks a value in the Status filter above the list, from the Filters popover when the row folded it there. */
+async function chooseStatus(page: Page, name: string) {
+  await (await revealFilterCombobox(page, /^Status/)).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
 async function closePeek(page: Page) {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1286,14 +1289,14 @@ test("only a read that failed says Not available for its secret reference, and R
 test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
   await mockConnectorCoverage(page, everyConnectorCoverage());
   const texts: string[] = [];
-  for (const credentialSource of ["application_default", "key_file"] as const) {
+  for (const credentialSource of ["application_default", "host_identity", "key_file"] as const) {
     await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
     const secret = await secretFact(page, "Google Cloud");
     await expect(secret).toHaveText(/\S/);
     texts.push((await secret.innerText()).trim());
   }
-  // Each source reads differently, and neither reads as a missing or unknown value.
-  expect(new Set(texts).size).toBe(2);
+  // Each source reads differently, and none reads as a missing or unknown value.
+  expect(new Set(texts).size).toBe(3);
   for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
 });
 
@@ -1443,7 +1446,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  await expect(links).toHaveCount(contractProviders.length - 2);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
@@ -1741,7 +1744,7 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
 });
 
-test("People joins reports local HR roster and import sources without a self-link, inner-sidebar entry, or header mark on Connectors", async ({ page }) => {
+test("People joins reports local HR roster and import sources without a self-link or header mark on Connectors", async ({ page }) => {
   await openInventory(page, [github], { peopleJoins: peopleJoinsReady });
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Connectors", level: 1 }) });
   await expect(header.locator("[data-mark]")).toHaveCount(0);
@@ -1753,18 +1756,8 @@ test("People joins reports local HR roster and import sources without a self-lin
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");
   await expect(row.locator("time[datetime='2026-12-04T06:15:00Z']")).toHaveCount(1);
 
-  // People joins has no standalone screen, so Connectors navigation lists only standalone-screen connections.
-  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
-  await expect(innerNav).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("href", "/connectors");
-  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/github");
-  await expect(innerNav.getByText("People joins")).toHaveCount(0);
-
-  // When only People joins is verified (no standalone-screen connector connected), the Connections group stays omitted.
   await openInventory(page, [], { peopleJoins: peopleJoinsReady });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "done");
-  await expect(innerNav.getByText("Connections", { exact: true })).toHaveCount(0);
-  await expect(innerNav.getByText("People joins")).toHaveCount(0);
 
   await openInventory(page, [github], { peopleJoins: noPeopleJoins });
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "plain");
@@ -1803,7 +1796,7 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
 });
 
-test("pins active and zero-setup connectors first, filters by status and category, inspects coverage in place, and keeps compact navigation consistent", async ({ page }) => {
+test("pins active and zero-setup connectors first, filters by status and category, and inspects coverage in place", async ({ page }) => {
   await mockConnectorCoverage(page, sampleCoverage());
   await openInventory(page, [{ ...github, health: "healthy" }, google]);
 
@@ -1831,44 +1824,15 @@ test("pins active and zero-setup connectors first, filters by status and categor
   await expect(peek).toHaveCount(0);
 
   // Filter by status and category, then clear.
-  await statusTab(page, "Needs attention").click();
+  await chooseStatus(page, "Needs attention");
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(connectorRow(page, "Google Workspace")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Category" }).click();
+  await (await revealFilterCombobox(page, /^Category/)).click();
   await page.getByRole("option", { name: "Cloud & hosting", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
-
-  // Below 1024 px, the labelled Connectors navigation picker stays available on an unconfigured connector page
-  // both with zero connected connectors and with one connected connector.
-  await page.setViewportSize({ width: 768, height: 1024 });
-  for (const connectedList of [[], [github]] as const) {
-    await page.unrouteAll({ behavior: "wait" });
-    await mockSession(page, operator);
-    await routeOwnReads(page);
-    await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: connectedList } }));
-    await page.route("**/api/connectors/aws", (route) => route.fulfill({
-      json: {
-        access: operator,
-        configured: false,
-        accountId: null,
-        roleName: null,
-        regions: [],
-        health: "not_configured",
-        disconnected: false,
-        running: false,
-        schedule: null,
-        latestRun: null,
-        tests: [],
-      },
-    }));
-    await page.goto("/aws");
-    await expect(page.getByRole("heading", { name: "AWS", level: 1 })).toBeVisible();
-    await expect(page.getByText("Connectors navigation", { exact: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: /^Connectors navigation/ })).toBeVisible();
-  }
 });
 
 test("aligns pin order and Status filter with Health for secret problems, disconnected inventory rows, and revoked own-read connections", async ({ page }) => {
@@ -1891,21 +1855,21 @@ test("aligns pin order and Status filter with Health for secret problems, discon
   // Needs attention rows (secret problem + revoked own read) pin first, then healthy connected, then ready rows alphabetically.
   expect(firstSixNames).toEqual(["GitHub", "Slack", "Google Workspace", "Email domains", "Okta", "People joins"]);
 
-  await statusTab(page, "Needs attention").click();
+  await chooseStatus(page, "Needs attention");
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(connectorRow(page, "GitHub")).toBeVisible();
   await expect(connectorRow(page, "Slack")).toBeVisible();
   await expect(connectorRow(page, "Google Workspace")).toHaveCount(0);
   await expect(connectorRow(page, "Okta")).toHaveCount(0);
 
-  await statusTab(page, "Connected").click();
+  await chooseStatus(page, "Connected");
   await expect(table.getByRole("row")).toHaveCount(4);
   await expect(connectorRow(page, "GitHub")).toBeVisible();
   await expect(connectorRow(page, "Slack")).toBeVisible();
   await expect(connectorRow(page, "Google Workspace")).toBeVisible();
   await expect(connectorRow(page, "Okta")).toHaveCount(0);
 
-  await statusTab(page, "Not connected").click();
+  await chooseStatus(page, "Not connected");
   await expect(connectorRow(page, "Okta")).toBeVisible();
   await expect(connectorRow(page, "GitHub")).toHaveCount(0);
   await expect(connectorRow(page, "Slack")).toHaveCount(0);

@@ -961,7 +961,7 @@ test("comma-separated governance filter URLs unwind peek history cleanly on clos
     route.fulfill({ json: { access: operator, nonconformity: { ...openNc, ...makeNonconformityDetail(openNc) } } }));
 
   await page.goto("/audits/internal");
-  await expect(page.getByRole("heading", { name: "Internal audits", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
   await page.goto("/audits/internal?section=corrective-actions&status=open,action_completed");
   const table = page.getByRole("table", { name: "Corrective actions" });

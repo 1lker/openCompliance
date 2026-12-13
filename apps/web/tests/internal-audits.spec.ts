@@ -16,6 +16,7 @@ import {
   routeEvidenceCandidates,
 } from "./support/engagementPicker";
 import { memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const secondOperator: WorkspaceAccess = { workspaceId: "northwind", memberId: "lena-fischer", role: "operator" };
@@ -940,7 +941,7 @@ test("corrective action refuses same-person effectiveness review and closes once
 
   const blockedDrawer = page.getByRole("dialog", { name: "Record effectiveness review" });
   await expect(blockedDrawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toBeVisible();
-  await expect(blockedDrawer.getByRole("button", { name: "Verify and close" })).toHaveAttribute("aria-disabled", "true");
+  await expect(blockedDrawer.getByRole("button", { name: "Record review", exact: true })).toHaveAttribute("aria-disabled", "true");
   await blockedDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(blockedDrawer).toHaveCount(0);
 
@@ -982,9 +983,16 @@ test("corrective action refuses same-person effectiveness review and closes once
   await page.getByRole("button", { name: "Record effectiveness review" }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record effectiveness review" });
   await expect(drawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toHaveCount(0);
+  // It opens with no outcome picked, so even with notes written the review cannot be recorded.
+  await expect(drawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await drawer.getByLabel("Effectiveness review notes").fill(
     "Verified 100% of contractor deactivations over 30 days revoked sessions within 2 minutes.",
   );
+  const recordReview = drawer.getByRole("button", { name: "Record review", exact: true });
+  await expectBlockedWithReason(drawer, recordReview);
+  await recordReview.dispatchEvent("click");
+  expect(reviewWrites).toHaveLength(0);
+  await drawer.getByRole("radio", { name: /^Effective/ }).check();
   await drawer.getByRole("button", { name: "Verify and close" }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -1198,7 +1206,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     nonconformityIds: [ncItem.id],
   })]);
 
-  await engagementNav.getByRole("link", { name: "Governance records", exact: true }).click();
+  await engagementNav.getByRole("link", { name: /^Governance records/ }).click();
   const pinnedSection = page.getByRole("region", { name: /Internal audits, management reviews and corrective actions/ });
   await expect(pinnedSection.getByRole("link", { name: auditItem.title })).toBeVisible();
   await expect(pinnedSection.getByRole("link", { name: reviewItem.title })).toBeVisible();
@@ -1227,7 +1235,7 @@ test("reviewers inspect selected governance records read-only without requesting
     route.fulfill({ json: { access: reviewer, audit: sharedAudit } }));
 
   await page.goto("/internal-audits");
-  await expect(page.getByRole("heading", { level: 1, name: "Internal audits", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan internal audit" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More internal audit actions" })).toHaveCount(0);
   await expect(page.getByText(sharedAudit.title)).toBeVisible();
@@ -2685,7 +2693,7 @@ test("Audits inner sidebar lists all five sections and switches governance secti
     route.fulfill({ json: { access: operator, nonconformities: [], total: 0, nextBefore: null } }));
 
   await page.goto("/audits/internal");
-  await expect(page.getByRole("heading", { level: 1, name: "Internal audits", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
   const auditsNav = page.getByRole("navigation", { name: "Audits sections", exact: true });
   await expect(auditsNav).toBeVisible();
@@ -2719,11 +2727,11 @@ test("Audits inner sidebar lists all five sections and switches governance secti
 
   await auditsNav.getByRole("link", { name: "Management reviews", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("reviews");
-  await expect(page.getByRole("heading", { level: 1, name: "Management reviews", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute("aria-current", "page");
 
   await auditsNav.getByRole("link", { name: "Corrective actions", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("corrective-actions");
-  await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
 });

@@ -656,6 +656,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1399,6 +1400,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1628,6 +1630,7 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
