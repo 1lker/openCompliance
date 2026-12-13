@@ -940,7 +940,7 @@ test("register opens without an inline detail panel, shows finding statuses, and
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const table = page.getByRole("table", { name: "Findings", exact: true });
-  await expect(table.getByRole("columnheader", { name: "Status", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding1.title) })).toContainText("Still open");
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding2.title) })).toContainText("Resolved");
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding3.title) })).toContainText("Awaiting original report");
