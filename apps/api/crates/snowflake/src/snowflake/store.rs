@@ -201,6 +201,7 @@ pub(crate) fn receipt_rule_decided(
         let recorded = match recorded_leavers_outcome {
             "passed" => Outcome::Passed,
             "failed" => Outcome::Failed,
+            "not_applicable" => Outcome::NotApplicable,
             _ => return false,
         };
         let replayed = receipt.replay_leavers(&current_settings.leavers);

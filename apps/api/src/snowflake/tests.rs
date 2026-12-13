@@ -66,6 +66,32 @@ async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (Sta
     )
 }
 
+async fn post_raw(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
 async fn export_check(
     deployment: &Router,
     cookie: &str,
@@ -166,6 +192,51 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
         get(&deployment, "/api/connectors/snowflake", &other_operator).await;
     assert_eq!(other_status, StatusCode::OK);
     assert_eq!(other_body["configured"], false);
+
+    // Cross-workspace POST /runs and POST /schedule must return 404 byte-identical to unconfigured.
+    let unconfigured = app(&pool, None);
+    let runs_body = json!({ "workspaceId": other_workspace, "memberId": "sam" });
+    let (cross_runs_status, cross_runs_bytes) = post_raw(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &other_operator,
+        runs_body.clone(),
+    )
+    .await;
+    let (unconf_runs_status, unconf_runs_bytes) = post_raw(
+        &unconfigured,
+        "/api/connectors/snowflake/runs",
+        &other_operator,
+        runs_body,
+    )
+    .await;
+    assert_eq!(cross_runs_status, StatusCode::NOT_FOUND);
+    assert_eq!(unconf_runs_status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_runs_bytes, unconf_runs_bytes);
+
+    let sched_body = json!({
+        "workspaceId": other_workspace,
+        "memberId": "sam",
+        "intervalHours": 6,
+        "enabled": true,
+    });
+    let (cross_sched_status, cross_sched_bytes) = post_raw(
+        &deployment,
+        "/api/connectors/snowflake/schedule",
+        &other_operator,
+        sched_body.clone(),
+    )
+    .await;
+    let (unconf_sched_status, unconf_sched_bytes) = post_raw(
+        &unconfigured,
+        "/api/connectors/snowflake/schedule",
+        &other_operator,
+        sched_body,
+    )
+    .await;
+    assert_eq!(cross_sched_status, StatusCode::NOT_FOUND);
+    assert_eq!(unconf_sched_status, StatusCode::NOT_FOUND);
+    assert_eq!(cross_sched_bytes, unconf_sched_bytes);
 
     // 2. Setup text and role purposes listed without exposing private key.
     let (st, conn) = get(&deployment, "/api/connectors/snowflake", &operator).await;
@@ -457,4 +528,330 @@ async fn snowflake_live_setup_probe_validates_key_file_without_secret_leak() {
     // Isolated from other workspaces.
     let p_other = live::snowflake::probes(&ready, Scope::Workspace("other")).await;
     assert_eq!(p_other[0].code, "not_enabled");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snowflake_not_applicable_leavers_persists_and_counts_as_decided_coverage() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = write_test_key_file(&dir);
+    let fake = FakeSnowflake::start().await;
+    let config = Config::with_origin_for_test(
+        &workspace,
+        ACCOUNT,
+        USER,
+        ROLE,
+        WAREHOUSE,
+        fake.origin(),
+        key_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, days) in [(LEAVER_GRACE_DAYS.key, 0), (MAX_ROSTER_AGE_DAYS.key, 7)] {
+        let (st, _) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", LEAVERS_RULE.id),
+            &operator,
+            json!({ "state": "operator", "value": { "kind": "days", "days": days } }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    // Complete HR roster with zero departed employees -> leavers outcome is not_applicable.
+    let roster = Roster {
+        sources: vec![],
+        as_of: Utc::now() - ChronoDuration::hours(1),
+        complete: true,
+        conflicts: vec![],
+        people: vec![Person {
+            id: "p-alice".to_owned(),
+            status: Status::Active,
+            source_status: "active".to_owned(),
+            start_date: None,
+            end_date: None,
+            work_email: Some("alice@example.com".to_owned()),
+            manager_id: None,
+            department: None,
+            title: None,
+            sources: vec![],
+            country: None,
+            candidate_id: None,
+            screening: None,
+        }],
+    };
+    {
+        let mut conn_db = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn_db, &workspace, Provider::Rippling, &roster)
+            .await
+            .unwrap();
+    }
+
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 1).await;
+
+    let (st, conn) = get(&deployment, "/api/connectors/snowflake", &operator).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(conn["latestRun"]["outcome"], "passed");
+    assert_eq!(conn["latestRun"]["tests"][1]["ruleId"], LEAVERS_RULE.id);
+    assert_eq!(conn["latestRun"]["tests"][1]["outcome"], "not_applicable");
+
+    let stored_leavers_outcome: String = sqlx::query_scalar(
+        "SELECT leavers_outcome FROM snowflake_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_leavers_outcome, "not_applicable");
+
+    let decided_valid = {
+        let mut conn_db = pool.acquire().await.unwrap();
+        super::rule_scope_decided(&mut conn_db, &workspace, ACCOUNT, LEAVERS_RULE.id)
+            .await
+            .unwrap()
+    };
+    assert!(decided_valid);
+
+    // Clearing max_roster_age_days changes replay outcome to insufficient_evidence -> not decided.
+    let (st, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            LEAVERS_RULE.id, MAX_ROSTER_AGE_DAYS.key
+        ),
+        &operator,
+        json!({ "state": "cleared" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let decided_unset = {
+        let mut conn_db = pool.acquire().await.unwrap();
+        super::rule_scope_decided(&mut conn_db, &workspace, ACCOUNT, LEAVERS_RULE.id)
+            .await
+            .unwrap()
+    };
+    assert!(!decided_unset);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snowflake_ops_metrics_reports_nonzero_lag_completion_failures_and_due_schedules() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = write_test_key_file(&dir);
+    let fake = FakeSnowflake::start().await;
+    let config = Config::with_origin_for_test(
+        &workspace,
+        ACCOUNT,
+        USER,
+        ROLE,
+        WAREHOUSE,
+        fake.origin(),
+        key_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    for (key, days) in [(LEAVER_GRACE_DAYS.key, 0), (MAX_ROSTER_AGE_DAYS.key, 7)] {
+        let (st, _) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", LEAVERS_RULE.id),
+            &operator,
+            json!({ "state": "operator", "value": { "kind": "days", "days": days } }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    let left_on = (Utc::now() - ChronoDuration::days(5)).date_naive();
+    let roster = Roster {
+        sources: vec![],
+        as_of: Utc::now() - ChronoDuration::hours(1),
+        complete: true,
+        conflicts: vec![],
+        people: vec![Person {
+            id: "p-leaver".to_owned(),
+            status: Status::Leaver,
+            source_status: "terminated".to_owned(),
+            start_date: None,
+            end_date: Some(left_on),
+            work_email: Some("absent@example.com".to_owned()),
+            manager_id: None,
+            department: None,
+            title: None,
+            sources: vec![],
+            country: None,
+            candidate_id: None,
+            screening: None,
+        }],
+    };
+    {
+        let mut conn_db = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn_db, &workspace, Provider::Rippling, &roster)
+            .await
+            .unwrap();
+    }
+
+    // 1. One complete run.
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 1).await;
+
+    // 2. One incomplete run.
+    fake.set_users(ScriptedResult::sql_error(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "090001",
+        "42501",
+        "Object 'SNOWFLAKE.ACCOUNT_USAGE.USERS' does not exist or not authorized",
+    ));
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 2).await;
+
+    // 3. Overdue enabled schedule.
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 6,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    sqlx::query(
+        "UPDATE snowflake_check_schedules
+         SET next_due_at = statement_timestamp() - interval '10 minutes', lease_until = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let metrics_state = crate::AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ROUTER_ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let snapshot = open_compliance_views::ops_metrics::collect(&metrics_state)
+        .await
+        .unwrap();
+    let sf_metrics = snapshot
+        .connectors
+        .iter()
+        .find(|item| item.provider == Provider::Snowflake)
+        .expect("Provider::Snowflake missing from ops_metrics snapshots");
+    assert!(sf_metrics.last_complete_collection_timestamp_seconds > 0.0);
+    assert!(sf_metrics.failed_runs_total >= 1);
+    assert!(sf_metrics.due_schedules >= 1);
+    assert!(sf_metrics.scheduler_lag_seconds >= 300.0);
+    assert!(snapshot.due_work.connector_schedules >= sf_metrics.due_schedules);
+    let rendered = open_compliance_views::ops_metrics::render(&snapshot);
+    assert!(rendered.contains("open_compliance_scheduler_lag_seconds{connector=\"snowflake\"}"));
+    assert!(
+        rendered.contains("open_compliance_connector_failed_runs_total{connector=\"snowflake\"}")
+    );
+
+    // 4. Disconnecting excludes this workspace's overdue schedule from due_schedules.
+    let due_before = sf_metrics.due_schedules;
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/inventory/snowflake/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let after_disconnect = open_compliance_views::ops_metrics::collect(&metrics_state)
+        .await
+        .unwrap();
+    let sf_after = after_disconnect
+        .connectors
+        .iter()
+        .find(|item| item.provider == Provider::Snowflake)
+        .unwrap();
+    assert!(sf_after.due_schedules < due_before);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn snowflake_unavailable_role_check_reports_null_for_all_four_permissions() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = write_test_key_file(&dir);
+    let fake = FakeSnowflake::start().await;
+    let server_err = ScriptedResult {
+        status: StatusCode::INTERNAL_SERVER_ERROR,
+        body: json!({ "message": "upstream failure" }),
+    };
+    fake.set_roles(server_err.clone());
+    fake.set_users(server_err.clone());
+    fake.set_grants(server_err.clone());
+    fake.set_login_history(server_err);
+
+    let config = Config::with_origin_for_test(
+        &workspace,
+        ACCOUNT,
+        USER,
+        ROLE,
+        WAREHOUSE,
+        fake.origin(),
+        key_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 1).await;
+
+    let (st, conn) = get(&deployment, "/api/connectors/snowflake", &operator).await;
+    assert_eq!(st, StatusCode::OK);
+    let perms = conn["permissions"].as_array().unwrap();
+    assert_eq!(perms.len(), 4);
+    for perm in perms {
+        assert_eq!(
+            perm["granted"],
+            Value::Null,
+            "permission {} should be null when QUERY_ROLE_CHECK failed with HTTP 500",
+            perm["permission"]
+        );
+    }
 }

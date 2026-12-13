@@ -513,9 +513,117 @@ fn is_sso_factor(factor: Option<&str>) -> bool {
     };
     let upper = raw.trim().to_ascii_uppercase();
     upper == "SAML2"
+        || upper == "SAML2_ASSERTION"
         || upper == "OAUTH_ACCESS_TOKEN"
         || upper == "FEDERATED_AUTHENTICATION"
         || upper.contains("SSO")
+}
+
+/// Separates live (`DELETED_ON IS NULL`) rows from Snowflake's 365-day retained soft-deleted rows.
+/// Never allows a historical deleted row to overwrite a non-deleted row; preserves distinct
+/// non-deleted rows by `user_id` so an active failing account cannot be dropped, and collapses
+/// purely historical deleted duplicates deterministically by `(deleted_on, user_id)`.
+fn select_mfa_users(users: &[SnowflakeUser]) -> Vec<(String, &SnowflakeUser)> {
+    let mut by_name: BTreeMap<String, Vec<&SnowflakeUser>> = BTreeMap::new();
+    for u in users {
+        by_name
+            .entry(u.name.trim().to_ascii_uppercase())
+            .or_default()
+            .push(u);
+    }
+    let mut selected = Vec::new();
+    for (upper_name, group) in by_name {
+        let mut live_by_id: BTreeMap<&str, &SnowflakeUser> = BTreeMap::new();
+        for u in group.iter().copied().filter(|u| u.deleted_on.is_none()) {
+            live_by_id
+                .entry(u.user_id.as_str())
+                .and_modify(|existing| {
+                    if u.is_active() && !existing.is_active() {
+                        *existing = u;
+                    }
+                })
+                .or_insert(u);
+        }
+        if !live_by_id.is_empty() {
+            for u in live_by_id.into_values() {
+                selected.push((upper_name.clone(), u));
+            }
+        } else if let Some(latest_deleted) = group
+            .into_iter()
+            .max_by(|a, b| (a.deleted_on, &a.user_id).cmp(&(b.deleted_on, &b.user_id)))
+        {
+            selected.push((upper_name, latest_deleted));
+        }
+    }
+    selected
+}
+
+/// Drops historical soft-deleted (`DELETED_ON IS NOT NULL`) rows whenever a non-deleted row exists
+/// for the same normalized email and collapses purely historical deleted duplicates per email,
+/// while preserving distinct non-deleted accounts sharing an email as ambiguous.
+fn select_leaver_accounts(users: &[SnowflakeUser]) -> Vec<SnowflakeAccount<'_>> {
+    let mut by_email: BTreeMap<String, Vec<&SnowflakeUser>> = BTreeMap::new();
+    let mut without_email: Vec<&SnowflakeUser> = Vec::new();
+    for u in users {
+        match u
+            .email
+            .as_deref()
+            .map(shared_leavers::normalize_email)
+            .filter(|em| !em.is_empty())
+        {
+            Some(email) => by_email.entry(email).or_default().push(u),
+            None => without_email.push(u),
+        }
+    }
+
+    let mut accounts = Vec::new();
+    for (_email, group) in by_email {
+        let mut live_by_id: BTreeMap<&str, &SnowflakeUser> = BTreeMap::new();
+        for u in group.iter().copied().filter(|u| u.deleted_on.is_none()) {
+            live_by_id
+                .entry(u.user_id.as_str())
+                .and_modify(|existing| {
+                    if u.is_active() && !existing.is_active() {
+                        *existing = u;
+                    }
+                })
+                .or_insert(u);
+        }
+        if !live_by_id.is_empty() {
+            accounts.extend(live_by_id.into_values().map(SnowflakeAccount));
+        } else if let Some(latest_deleted) = group
+            .into_iter()
+            .max_by(|a, b| (a.deleted_on, &a.user_id).cmp(&(b.deleted_on, &b.user_id)))
+        {
+            accounts.push(SnowflakeAccount(latest_deleted));
+        }
+    }
+
+    if !without_email.is_empty() {
+        let mut no_email_by_name: BTreeMap<String, Vec<&SnowflakeUser>> = BTreeMap::new();
+        for u in without_email {
+            no_email_by_name
+                .entry(u.name.trim().to_ascii_uppercase())
+                .or_default()
+                .push(u);
+        }
+        for (_name, group) in no_email_by_name {
+            let mut live_by_id: BTreeMap<&str, &SnowflakeUser> = BTreeMap::new();
+            for u in group.iter().copied().filter(|u| u.deleted_on.is_none()) {
+                live_by_id.entry(u.user_id.as_str()).or_insert(u);
+            }
+            if !live_by_id.is_empty() {
+                accounts.extend(live_by_id.into_values().map(SnowflakeAccount));
+            } else if let Some(latest_deleted) = group
+                .into_iter()
+                .max_by(|a, b| (a.deleted_on, &a.user_id).cmp(&(b.deleted_on, &b.user_id)))
+            {
+                accounts.push(SnowflakeAccount(latest_deleted));
+            }
+        }
+    }
+
+    accounts
 }
 
 fn index_grants(grants: &[RoleGrant]) -> BTreeMap<String, Vec<String>> {
@@ -592,12 +700,9 @@ pub(crate) fn assess_mfa(inputs: &Inputs) -> (MfaAssessment, MfaJudgedInputs) {
     let logins_by_user = index_logins(&inputs.collection.login_history);
     let roster_by_email = index_roster_by_email(inputs.roster.as_ref());
 
-    let mut deduped: BTreeMap<String, &SnowflakeUser> = BTreeMap::new();
-    for u in &inputs.collection.users {
-        deduped.insert(u.name.trim().to_ascii_uppercase(), u);
-    }
+    let selected = select_mfa_users(&inputs.collection.users);
 
-    let mut evaluated_users = Vec::with_capacity(deduped.len());
+    let mut evaluated_users = Vec::with_capacity(selected.len());
     let mut admin_holders = Vec::new();
     let mut active_human_users = 0usize;
     let mut mfa_or_sso_users = 0usize;
@@ -605,7 +710,7 @@ pub(crate) fn assess_mfa(inputs: &Inputs) -> (MfaAssessment, MfaJudgedInputs) {
     let mut service_users = 0usize;
     let mut disabled_users = 0usize;
 
-    for (upper_name, u) in deduped {
+    for (upper_name, u) in selected {
         let roles = grants_by_user.get(&upper_name).cloned().unwrap_or_default();
         let admin_roles: Vec<String> = roles.iter().filter(|r| is_admin_role(r)).cloned().collect();
         if !admin_roles.is_empty() {
@@ -685,8 +790,13 @@ pub(crate) fn assess_mfa(inputs: &Inputs) -> (MfaAssessment, MfaJudgedInputs) {
         });
     }
 
-    evaluated_users
-        .sort_by(|a, b| (a.standing.priority(), &a.name).cmp(&(b.standing.priority(), &b.name)));
+    evaluated_users.sort_by(|a, b| {
+        (a.standing.priority(), &a.name, &a.user_id).cmp(&(
+            b.standing.priority(),
+            &b.name,
+            &b.user_id,
+        ))
+    });
     let total_users = evaluated_users.len();
     let judged = MfaJudgedInputs {
         complete_coverage: true,
@@ -855,6 +965,11 @@ pub fn mfa_result(
         }
     };
 
+    let mut name_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for user in &assessment.evaluated_users {
+        *name_counts.entry(user.name.as_str()).or_default() += 1;
+    }
+
     let build_with_users = |keep: usize| {
         let mut observations = base_observations.clone();
         for user in &assessment.evaluated_users[..keep] {
@@ -876,8 +991,18 @@ pub fn mfa_result(
                 (Some(id), Some(st)) => format!("; roster: {id} ({st})"),
                 _ => String::new(),
             };
+            let key = if name_counts.get(user.name.as_str()).copied().unwrap_or(0) > 1 {
+                format!(
+                    "user-{}-{}-{}",
+                    user.standing.priority(),
+                    user.name,
+                    user.user_id
+                )
+            } else {
+                format!("user-{}-{}", user.standing.priority(), user.name)
+            };
             observations.push(Observation {
-                key: format!("user-{}-{}", user.standing.priority(), user.name),
+                key,
                 label: format!("User {}", user.name),
                 detail: format!(
                     "type: {}; state: {state}; auth: {auth}; last login: {}; roles: {roles_text}{roster_text}.",
@@ -921,7 +1046,7 @@ impl shared_leavers::Account for SnowflakeAccount<'_> {
     type Inactive = &'static str;
 
     fn id(&self) -> &str {
-        &self.0.name
+        &self.0.user_id
     }
 
     fn emails(&self) -> impl Iterator<Item = &str> {
@@ -1044,12 +1169,7 @@ pub(crate) fn assess_leavers(
 
     let grace = shared_leavers::grace_days(settings);
     let today = inputs.observed_at.date_naive();
-    let accounts: Vec<SnowflakeAccount<'_>> = inputs
-        .collection
-        .users
-        .iter()
-        .map(SnowflakeAccount)
-        .collect();
+    let accounts = select_leaver_accounts(&inputs.collection.users);
     let evaluation = shared_leavers::evaluate_with_conflicts(
         &accounts,
         &snap.roster.people,
@@ -1219,12 +1339,7 @@ pub fn leavers_result(
 
     let grace = shared_leavers::grace_days(settings);
     let today = observed_at.date_naive();
-    let accounts: Vec<SnowflakeAccount<'_>> = inputs
-        .collection
-        .users
-        .iter()
-        .map(SnowflakeAccount)
-        .collect();
+    let accounts = select_leaver_accounts(&inputs.collection.users);
     let complete_snap = inputs.roster.as_ref().filter(|s| {
         sf_coverage.state() == CoverageState::Complete
             && inputs.hr_roster_conflicts.is_empty()
@@ -1650,5 +1765,195 @@ mod tests {
             r3.mfa_assessment.coverage_reasons,
             vec![CoverageReason::OutOfLicence]
         );
+    }
+
+    #[test]
+    fn passwordless_saml2_assertion_sso_passes_mfa_rule() {
+        let now = ts("2026-12-12T12:00:00Z");
+        let mut sso_user = base_user("BOB", Some("bob@example.com"), false, false);
+        sso_user.has_password = false;
+
+        let mut collection = full_collection(vec![sso_user]);
+        collection.login_history.push(LoginEvent {
+            user_name: "BOB".to_owned(),
+            event_timestamp: ts("2026-12-11T08:00:00Z"),
+            first_authentication_factor: Some("SAML2_ASSERTION".to_owned()),
+            second_authentication_factor: None,
+        });
+
+        let inputs = Inputs {
+            observed_at: now,
+            roster: None,
+            hr_roster_conflicts: vec![],
+            collection,
+        };
+        let receipt = Receipt::new("ACME-PROD", inputs.clone(), &RuleSettings::defaults());
+        assert_eq!(receipt.mfa_assessment.outcome, Outcome::Passed);
+        assert_eq!(receipt.mfa_assessment.evaluated_users.len(), 1);
+        assert_eq!(
+            receipt.mfa_assessment.evaluated_users[0].standing,
+            UserMfaStanding::SsoVerified
+        );
+
+        let check = mfa_result(
+            "ws-1",
+            "ACME-PROD",
+            "ACME-PROD",
+            &inputs,
+            &receipt.mfa_assessment,
+            now,
+        );
+        let bundle = portable::export("ws-1", &check).unwrap();
+        assert_eq!(
+            bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+            ContractOutcome::Passed
+        );
+    }
+
+    #[test]
+    fn mfa_rule_preserves_live_user_over_historical_deleted_row_in_both_orders() {
+        let now = ts("2026-12-12T12:00:00Z");
+        let mut deleted = base_user("ALICE", Some("alice@example.com"), true, false);
+        deleted.user_id = "100".to_owned();
+        deleted.deleted_on = Some(ts("2026-06-01T00:00:00Z"));
+
+        let mut live_mfa_off = base_user("ALICE", Some("alice@example.com"), false, false);
+        live_mfa_off.user_id = "200".to_owned();
+
+        for rows in [
+            vec![live_mfa_off.clone(), deleted.clone()],
+            vec![deleted.clone(), live_mfa_off.clone()],
+        ] {
+            let receipt = Receipt::new(
+                "ACME-PROD",
+                Inputs {
+                    observed_at: now,
+                    roster: None,
+                    hr_roster_conflicts: vec![],
+                    collection: full_collection(rows),
+                },
+                &RuleSettings::defaults(),
+            );
+            assert_eq!(receipt.mfa_assessment.outcome, Outcome::Failed);
+            assert_eq!(receipt.mfa_assessment.active_human_users, 1);
+            assert_eq!(receipt.mfa_assessment.failing_users, 1);
+            assert_eq!(receipt.mfa_assessment.evaluated_users.len(), 1);
+            assert_eq!(receipt.mfa_assessment.evaluated_users[0].user_id, "200");
+        }
+
+        // Two distinct live rows with the same name must both be evaluated so a failing row
+        // cannot be dropped.
+        let mut live_mfa_on = base_user("ALICE", Some("alice@example.com"), true, false);
+        live_mfa_on.user_id = "201".to_owned();
+        let receipt = Receipt::new(
+            "ACME-PROD",
+            Inputs {
+                observed_at: now,
+                roster: None,
+                hr_roster_conflicts: vec![],
+                collection: full_collection(vec![live_mfa_off, live_mfa_on]),
+            },
+            &RuleSettings::defaults(),
+        );
+        assert_eq!(receipt.mfa_assessment.outcome, Outcome::Failed);
+        assert_eq!(receipt.mfa_assessment.evaluated_users.len(), 2);
+        assert_eq!(receipt.mfa_assessment.failing_users, 1);
+    }
+
+    #[test]
+    fn leavers_rule_ignores_historical_deleted_rows_in_both_orders_and_keeps_live_duplicates_ambiguous()
+    {
+        let now = ts("2026-12-12T12:00:00Z");
+        let settings = RuleSettings {
+            leavers: leaver_settings(),
+        };
+
+        // 1. Historical deleted row + currently active account past grace -> Failed in both orders.
+        let mut deleted_bob = base_user("BOB_OLD", Some("bob@example.com"), true, false);
+        deleted_bob.user_id = "100".to_owned();
+        deleted_bob.deleted_on = Some(ts("2026-02-01T00:00:00Z"));
+        let mut active_bob = base_user("BOB", Some("bob@example.com"), true, false);
+        active_bob.user_id = "200".to_owned();
+
+        for rows in [
+            vec![active_bob.clone(), deleted_bob.clone()],
+            vec![deleted_bob.clone(), active_bob.clone()],
+        ] {
+            let inputs = Inputs {
+                observed_at: now,
+                roster: Some(sample_roster(now, Status::Leaver, "bob@example.com")),
+                hr_roster_conflicts: vec![],
+                collection: full_collection(rows),
+            };
+            let receipt = Receipt::new("ACME-PROD", inputs.clone(), &settings);
+            assert_eq!(receipt.leavers_assessment.outcome, Outcome::Failed);
+            assert_eq!(receipt.leavers_assessment.leavers_active_past_grace, 1);
+            assert_eq!(receipt.leavers_assessment.leavers_undecided, 0);
+            let check = leavers_result(
+                "ws-1",
+                "ACME-PROD",
+                "ACME-PROD",
+                &inputs,
+                &settings.leavers,
+                now,
+            );
+            assert_eq!(check.outcome(), ContractOutcome::Failed);
+            let bundle = portable::export("ws-1", &check).unwrap();
+            assert_eq!(
+                bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+                ContractOutcome::Failed
+            );
+        }
+
+        // 2. Two historical deleted rows for the same leaver (zero live rows) -> Passed in both orders.
+        let mut deleted_carol_1 = base_user("CAROL_1", Some("carol@example.com"), true, false);
+        deleted_carol_1.user_id = "300".to_owned();
+        deleted_carol_1.deleted_on = Some(ts("2026-02-01T00:00:00Z"));
+        let mut deleted_carol_2 = base_user("CAROL_2", Some("carol@example.com"), true, false);
+        deleted_carol_2.user_id = "301".to_owned();
+        deleted_carol_2.deleted_on = Some(ts("2026-06-01T00:00:00Z"));
+
+        for rows in [
+            vec![deleted_carol_1.clone(), deleted_carol_2.clone()],
+            vec![deleted_carol_2.clone(), deleted_carol_1.clone()],
+        ] {
+            let inputs = Inputs {
+                observed_at: now,
+                roster: Some(sample_roster(now, Status::Leaver, "carol@example.com")),
+                hr_roster_conflicts: vec![],
+                collection: full_collection(rows),
+            };
+            let receipt = Receipt::new("ACME-PROD", inputs.clone(), &settings);
+            assert_eq!(receipt.leavers_assessment.outcome, Outcome::Passed);
+            assert_eq!(receipt.leavers_assessment.leavers_inactive_or_absent, 1);
+            assert_eq!(receipt.leavers_assessment.leavers_undecided, 0);
+            let check = leavers_result(
+                "ws-1",
+                "ACME-PROD",
+                "ACME-PROD",
+                &inputs,
+                &settings.leavers,
+                now,
+            );
+            assert_eq!(check.outcome(), ContractOutcome::Passed);
+        }
+
+        // 3. Two genuine non-deleted accounts sharing a leaver's email remain Ambiguous.
+        let mut live_dave_1 = base_user("DAVE_1", Some("dave@example.com"), true, false);
+        live_dave_1.user_id = "400".to_owned();
+        let mut live_dave_2 = base_user("DAVE_2", Some("dave@example.com"), true, false);
+        live_dave_2.user_id = "401".to_owned();
+        let inputs = Inputs {
+            observed_at: now,
+            roster: Some(sample_roster(now, Status::Leaver, "dave@example.com")),
+            hr_roster_conflicts: vec![],
+            collection: full_collection(vec![live_dave_1, live_dave_2]),
+        };
+        let receipt = Receipt::new("ACME-PROD", inputs, &settings);
+        assert_eq!(
+            receipt.leavers_assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(receipt.leavers_assessment.leavers_undecided, 1);
     }
 }

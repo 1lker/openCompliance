@@ -397,14 +397,19 @@ async fn read_connection(
             perm.granted = c.role_check.object_viewer;
         }
         if let Some(perm) = permissions.get_mut(3) {
-            perm.granted = if c.role_check_error == Some(SourceError::Authentication) {
-                None
+            perm.granted = if c
+                .missing_roles
+                .iter()
+                .any(|r| r == PRIVILEGE_WAREHOUSE_USAGE)
+            {
+                Some(false)
+            } else if c.role_check.security_viewer.is_some()
+                || c.role_check.governance_viewer.is_some()
+                || c.role_check.object_viewer.is_some()
+            {
+                Some(true)
             } else {
-                Some(
-                    !c.missing_roles
-                        .iter()
-                        .any(|r| r == PRIVILEGE_WAREHOUSE_USAGE),
-                )
+                None
             };
         }
 
