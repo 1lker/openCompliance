@@ -81,7 +81,7 @@ function catalogueSearch(q: string, state: StateFilter, peekPack?: string): stri
 /** The list column, and the readiness figure column beside it on wide screens. */
 const COLUMN_WIDTHS = {
   title: proportional(3.2, { minWidth: 0 }),
-  readiness: proportional(1.5, { minWidth: 0 }),
+  readiness: proportional(1.2, { minWidth: 0 }),
 } as const;
 
 const STATUS_OPTIONS: { value: Exclude<StateFilter, "all">; label: string }[] = [

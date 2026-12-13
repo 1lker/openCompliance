@@ -1369,7 +1369,8 @@ test("an error toast closes with the screen that raised it", async ({ page }) =>
   await notifications(page).getByRole("button", { name: "Undo" }).click();
   await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
   await page.getByRole("link", { name: iso.name }).click();
-  await expect(page).toHaveURL(/pack=shipped/);
+  await page.getByRole("dialog", { name: iso.name }).getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(/[?&]pack=shipped/);
   await expect(toastCount(page)).toHaveCount(0);
 });
 
