@@ -4,7 +4,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
-import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblems } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { NativeDateTimeInput } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -62,9 +62,9 @@ export default function ExceptionForm({
   const [risk, setRisk] = useState<RiskChoice>();
   const [reasonCode, setReasonCode] = useState<ExceptionReasonCode>();
   const [reason, setReason] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<ProposalField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<ProposalField>>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
-  const serverError = useServerError(error, problem);
+  const serverError = useServerError(error, problems);
   const expiryId = useId();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -76,26 +76,22 @@ export default function ExceptionForm({
     || control !== undefined || risk !== undefined;
 
   function clear(field: ProposalField) {
-    setProblem((current) => (current?.field === field ? null : current));
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
+  /** Checks every field at once, so one submit shows each missing answer under its field. */
   function submit() {
     if (busy) return;
     const rationale = normalizeReason(reason);
     const expiresAt = parseUtcExpiry(expiry);
-    const next: FieldProblem<ProposalField> | null = !members.has(ownerMemberId)
-      ? { field: "owner", message: "Choose an active operator as the exception owner." }
-      : !reasonCode
-        ? { field: "reasonCode", message: "Choose why the exception is proposed." }
-        : !rationale
-          ? { field: "rationale", message: RATIONALE_ERROR }
-          : !expiresAt
-            ? { field: "expiry", message: "Enter a valid UTC date and time." }
-            : latest && expiry.slice(0, 16) > latest
-              ? { field: "expiry", message: beyondMaximumText(maximumMonths ?? null) }
-              : null;
-    setProblem(next);
-    if (next || !reasonCode || !rationale || !expiresAt) {
+    const next: FieldProblems<ProposalField> = {};
+    if (!members.has(ownerMemberId)) next.owner = "Choose an active operator as the exception owner.";
+    if (!reasonCode) next.reasonCode = "Choose why the exception is proposed.";
+    if (!rationale) next.rationale = RATIONALE_ERROR;
+    if (!expiresAt) next.expiry = "Enter a valid UTC date and time.";
+    else if (latest && expiry.slice(0, 16) > latest) next.expiry = beyondMaximumText(maximumMonths ?? null);
+    setProblems(next);
+    if (hasFieldProblems(next) || !reasonCode || !rationale || !expiresAt) {
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -127,9 +123,9 @@ export default function ExceptionForm({
       <PersonPicker access={access} role="operator" label="Exception owner" value={ownerMemberId}
         onChange={(value) => { setOwner(value); clear("owner"); }}
         onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isDisabled={busy}
-        status={fieldStatus(problem, "owner")} />
+        status={fieldStatus(problems, "owner")} />
       <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy}
-        status={fieldStatus(problem, "reasonCode")}
+        status={fieldStatus(problems, "reasonCode")}
         onChange={(value) => {
           if (isExceptionReasonCode(value)) {
             setReasonCode(value);
@@ -145,18 +141,18 @@ export default function ExceptionForm({
         onChange={(value) => { setReason(value); clear("rationale"); }}
         onBlur={() => {
           if (reason !== "" && !normalizeReason(reason)) {
-            setProblem((current) => current ?? { field: "rationale", message: RATIONALE_ERROR });
+            setProblems((current) => (current.rationale ? current : { ...current, rationale: RATIONALE_ERROR }));
           }
         }}
-        rows={3} isDisabled={busy} status={fieldStatus(problem, "rationale")} />
-      <Field label="Expires at (UTC)" inputID={expiryId} isDisabled={busy} status={fieldStatus(problem, "expiry")}
+        rows={3} isDisabled={busy} status={fieldStatus(problems, "rationale")} />
+      <Field label="Expires at (UTC)" inputID={expiryId} isDisabled={busy} status={fieldStatus(problems, "expiry")}
         description={latestExpiresAt
           ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
             formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
           : undefined}>
         <NativeDateTimeInput id={expiryId} value={expiry}
           onChange={(event) => { setExpiry(event.target.value); clear("expiry"); }}
-          max={latest} required disabled={busy} aria-invalid={problem?.field === "expiry" || undefined} />
+          max={latest} required disabled={busy} aria-invalid={problems.expiry ? true : undefined} />
       </Field>
       <CompensatingControlPicker access={access} pinned={control} disabled={busy}
         onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />

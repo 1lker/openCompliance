@@ -445,7 +445,7 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(historic.getByRole("link")).toHaveCount(0);
   await expect(historic.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button", { name: /^People/ }).click();

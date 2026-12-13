@@ -458,7 +458,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   // 1. Admin assigns the operator (Priya Shah) to the in-force policy.
   await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
   await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(assignDrawer).toBeVisible();
   await assignDrawer.getByRole("button", { name: /^People/ }).click();

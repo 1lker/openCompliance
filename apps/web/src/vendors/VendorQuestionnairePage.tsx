@@ -777,7 +777,6 @@ function LoadedQuestionnairePage({
               ? reviewDocumentUploadSubtitle
               : reviewDocumentPickerSubtitle}
             size="wide"
-            controlSize="lg"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
             onSubmit={documentPicker.uploadUnavailable ? undefined : () => void confirmDocument()}

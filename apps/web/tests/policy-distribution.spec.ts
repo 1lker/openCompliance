@@ -488,7 +488,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
     page.getByRole("table", { name: "Round history" }),
   ).toContainText("Issued round 1");
 
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
 
@@ -827,7 +827,7 @@ test("policy distribution overlays restore keyboard focus to their invoking trig
     const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
     await expect(recipientsTable).toContainText("Elena Rostova");
 
-    const assignButton = page.getByRole("button", { name: "Assign", exact: true });
+    const assignButton = page.getByRole("button", { name: "Assign policy", exact: true });
     await assignButton.click();
     const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
     await expect(assignDrawer).toBeVisible();
@@ -1113,7 +1113,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   await expect(page.getByRole("heading", { name: "No distribution rounds yet" })).toBeVisible();
 
   // Assign Round 1 via header button (sets preferredRoundId="801").
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await assignDrawer.getByRole("button", { name: /^Audience groups/ }).click();
   await page.getByRole("option", { name: /Engineering/ }).click();
@@ -1805,7 +1805,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(dirDrawer).toHaveCount(0);
 
   // 2. PolicyAssignDrawer: seeded page-2 group never shows 0 people, loads page 2 groups, searches active people, preserves page-1 selection.
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(assignDrawer).toBeVisible();
   await expect(assignDrawer).toContainText("Group: Security");
@@ -1889,7 +1889,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
 
   holdAssignSubmit = true;
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   await expect(assignDrawer).toBeVisible();
   const assignSubmitBtn = assignDrawer.getByRole("button", { name: "Assign policy", exact: true });
   await expect(assignSubmitBtn).toBeEnabled();

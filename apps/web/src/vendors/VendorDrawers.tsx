@@ -112,7 +112,7 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, missing, is
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
-    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
+    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
       disabledReason={missing ?? undefined} error={error ?? undefined} formRef={formRef} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
@@ -761,7 +761,6 @@ export function ReviewDrawer({
       title={pickerTitle}
       subtitle={pickerSubtitle}
       size="wide"
-      controlSize="lg"
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}

@@ -219,10 +219,10 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(first).toHaveAttribute("aria-expanded", "false");
   await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
 
-  // Controls tab also leaves no closed Link policy drawer in the DOM.
+  // Controls tab also leaves no closed Link controls drawer in the DOM.
   await page.getByRole("button", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Link policy", includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Link controls", includeHidden: true })).toHaveCount(0);
 
   // Returning via breadcrumb restores focus to the opened policy row.
   await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
