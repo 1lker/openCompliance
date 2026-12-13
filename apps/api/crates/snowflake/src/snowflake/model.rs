@@ -66,19 +66,35 @@ pub fn normalize_identifier(raw: &str) -> Option<String> {
 }
 
 /// Extracts the uppercase account locator segment expected in Snowflake `KEYPAIR_JWT` `iss`/`sub`
-/// claims (for example `XY12345` from `xy12345.us-east-1`, or `ACME-PROD` from `acme-prod`).
+/// claims (for example `XY12345` from `xy12345.us-east-1`, or `MY-ORG-MY-ACCT` from
+/// `my_org-my_acct`), replacing underscores with hyphens to match [`canonical_base_url`].
 pub fn account_locator(normalized_account: &str) -> String {
     normalized_account
         .split('.')
         .next()
         .unwrap_or(normalized_account)
+        .replace('_', "-")
         .to_ascii_uppercase()
 }
 
 /// Derives the canonical HTTPS Snowflake SQL API base URL (`https://<account>.snowflakecomputing.com`)
-/// from a validated account identifier.
+/// from a validated account identifier, rejecting empty or leading/trailing-hyphen DNS labels.
 pub fn canonical_base_url(normalized_account: &str) -> Option<Url> {
     let host_label = normalized_account.to_ascii_lowercase().replace('_', "-");
+    if host_label.is_empty()
+        || host_label.len() > 230
+        || host_label.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    {
+        return None;
+    }
     let raw = format!("https://{host_label}.snowflakecomputing.com");
     let parsed = Url::parse(&raw).ok()?;
     if parsed.scheme() != "https" || parsed.host_str().is_none() {

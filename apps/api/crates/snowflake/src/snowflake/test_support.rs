@@ -188,6 +188,10 @@ impl FakeSnowflake {
         #[derive(Deserialize)]
         struct StmtBody {
             statement: String,
+            #[serde(default)]
+            database: Option<String>,
+            #[serde(default)]
+            parameters: Option<Value>,
         }
 
         let handle = |State(state): State<Arc<Mutex<ServerState>>>,
@@ -273,7 +277,21 @@ impl FakeSnowflake {
 
             let guard = state.lock().unwrap();
             let res = if body.statement.contains("IS_DATABASE_ROLE_IN_SESSION") {
-                guard.roles_response.clone()
+                match guard.roles_response.clone() {
+                    // Emulate real Snowflake: IS_DATABASE_ROLE_IN_SESSION('<string_literal>')
+                    // evaluates to FALSE for database-qualified literals or wrong session database.
+                    Some(r)
+                        if r.status == StatusCode::OK
+                            && (body.database.as_deref() != Some("SNOWFLAKE")
+                                || body.statement.contains("'SNOWFLAKE.")) =>
+                    {
+                        Some(ScriptedResult::ok_table(
+                            &["SECURITY_VIEWER", "GOVERNANCE_VIEWER", "OBJECT_VIEWER"],
+                            vec![vec![json!("false"), json!("false"), json!("false")]],
+                        ))
+                    }
+                    other => other,
+                }
             } else if body.statement.contains("ACCOUNT_USAGE.USERS") {
                 guard.users_response.clone()
             } else if body.statement.contains("ACCOUNT_USAGE.GRANTS_TO_USERS") {
@@ -283,8 +301,36 @@ impl FakeSnowflake {
             } else {
                 None
             };
+            let tzhtzm = body.parameters.as_ref().is_some_and(|params| {
+                ["TIMESTAMP_LTZ_OUTPUT_FORMAT", "TIMESTAMP_OUTPUT_FORMAT"]
+                    .iter()
+                    .filter_map(|k| params.get(*k).and_then(Value::as_str))
+                    .any(|fmt| fmt.contains("TZHTZM"))
+            });
             match res {
-                Some(r) => (r.status, Json(r.body)),
+                Some(mut r) => {
+                    if tzhtzm
+                        && r.status == StatusCode::OK
+                        && let Some(rows) = r.body.get_mut("data").and_then(Value::as_array_mut)
+                    {
+                        for row in rows {
+                            if let Some(cells) = row.as_array_mut() {
+                                for cell in cells {
+                                    if let Some(s) = cell.as_str()
+                                        && let Ok(dt) = DateTime::parse_from_rfc3339(s)
+                                    {
+                                        *cell = json!(
+                                            dt.with_timezone(&Utc)
+                                                .format("%Y-%m-%dT%H:%M:%S%.3f+0000")
+                                                .to_string()
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    (r.status, Json(r.body))
+                }
                 None => (
                     StatusCode::UNPROCESSABLE_ENTITY,
                     Json(json!({ "message": "unexpected SQL statement" })),

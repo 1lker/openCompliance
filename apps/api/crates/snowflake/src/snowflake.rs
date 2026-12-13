@@ -292,15 +292,15 @@ pub async fn observe_latest(
             Some(Failure::KeyUnreadable),
         ),
         Ok(secret) => {
-            if client::mint_bearer_token_from_buffer(
+            let minted = client::mint_bearer_token_from_buffer(
                 &config.account,
                 &config.user,
                 &secret,
                 started_at.timestamp(),
-            )
-            .is_err()
-            {
-                (
+            );
+            drop(secret);
+            match minted {
+                Err(_) => (
                     CollectionOutput {
                         role_check_error: Some(SourceError::Authentication),
                         users_error: Some(SourceError::Authentication),
@@ -309,31 +309,32 @@ pub async fn observe_latest(
                         ..CollectionOutput::default()
                     },
                     Some(Failure::KeyUnreadable),
-                )
-            } else {
-                drop(secret);
-                let out = config
-                    .client
-                    .collect(
-                        &config.account,
-                        &config.user,
-                        &config.role,
-                        &config.warehouse,
-                        &config.private_key_file,
-                        deadline,
-                    )
-                    .await;
-                let failure = match out.role_check_error {
-                    Some(SourceError::Authentication) => Some(Failure::AuthenticationFailed),
-                    Some(SourceError::RateLimit) => Some(Failure::RateLimited),
-                    Some(SourceError::SourceUnavailable)
-                        if out.users_error == Some(SourceError::SourceUnavailable) =>
+                ),
+                Ok(token) => {
+                    let out = config
+                        .client
+                        .collect_with_token(&config.role, &config.warehouse, &token, deadline)
+                        .await;
+                    drop(token);
+                    let errors = [
+                        out.role_check_error,
+                        out.users_error,
+                        out.grants_error,
+                        out.login_history_error,
+                    ];
+                    let failure = if errors.contains(&Some(SourceError::Authentication)) {
+                        Some(Failure::AuthenticationFailed)
+                    } else if errors.contains(&Some(SourceError::RateLimit)) {
+                        Some(Failure::RateLimited)
+                    } else if out.role_check_error == Some(SourceError::SourceUnavailable)
+                        && out.users_error == Some(SourceError::SourceUnavailable)
                     {
                         Some(Failure::Unavailable)
-                    }
-                    _ => None,
-                };
-                (out, failure)
+                    } else {
+                        None
+                    };
+                    (out, failure)
+                }
             }
         }
     };

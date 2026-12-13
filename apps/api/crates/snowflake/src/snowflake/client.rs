@@ -21,9 +21,10 @@ use tokio::time::Instant;
 use url::Url;
 
 use super::model::{
-    CollectionOutput, LoginEvent, ROLE_GOVERNANCE_VIEWER, ROLE_OBJECT_VIEWER, ROLE_SECURITY_VIEWER,
-    RoleCheckState, RoleGrant, SnowflakeUser, SnowflakeUserType, SourceError, VIEW_GRANTS_TO_USERS,
-    VIEW_LOGIN_HISTORY, VIEW_USERS, account_locator, validate_base_url,
+    CollectionOutput, LoginEvent, PRIVILEGE_WAREHOUSE_USAGE, ROLE_GOVERNANCE_VIEWER,
+    ROLE_OBJECT_VIEWER, ROLE_SECURITY_VIEWER, RoleCheckState, RoleGrant, SnowflakeUser,
+    SnowflakeUserType, SourceError, VIEW_GRANTS_TO_USERS, VIEW_LOGIN_HISTORY, VIEW_USERS,
+    account_locator, validate_base_url,
 };
 use crate::{
     http_support::{
@@ -36,11 +37,12 @@ use crate::{
 
 const JWT_LIFETIME_SECS: i64 = 3600;
 const ASYNC_POLL_LIMIT: usize = 32;
+const MAX_STATEMENT_HANDLE_LEN: usize = 128;
 
 const QUERY_ROLE_CHECK: &str = "SELECT \
-    IS_DATABASE_ROLE_IN_SESSION('SNOWFLAKE.SECURITY_VIEWER') AS SECURITY_VIEWER, \
-    IS_DATABASE_ROLE_IN_SESSION('SNOWFLAKE.GOVERNANCE_VIEWER') AS GOVERNANCE_VIEWER, \
-    IS_DATABASE_ROLE_IN_SESSION('SNOWFLAKE.OBJECT_VIEWER') AS OBJECT_VIEWER";
+    IS_DATABASE_ROLE_IN_SESSION('SECURITY_VIEWER') AS SECURITY_VIEWER, \
+    IS_DATABASE_ROLE_IN_SESSION('GOVERNANCE_VIEWER') AS GOVERNANCE_VIEWER, \
+    IS_DATABASE_ROLE_IN_SESSION('OBJECT_VIEWER') AS OBJECT_VIEWER";
 
 const QUERY_USERS: &str = "SELECT \
     USER_ID, NAME, LOGIN_NAME, DISPLAY_NAME, EMAIL, TYPE, \
@@ -167,24 +169,37 @@ impl SnowflakeClient {
         private_key_file: &Path,
         deadline: Instant,
     ) -> CollectionOutput {
-        let mut out = CollectionOutput::default();
         let token = match mint_bearer_token(account, user, private_key_file, Utc::now().timestamp())
             .await
         {
             Ok(token) => token,
             Err(err) => {
-                out.role_check_error = Some(err);
-                out.users_error = Some(err);
-                out.grants_error = Some(err);
-                out.login_history_error = Some(err);
-                return out;
+                return CollectionOutput {
+                    role_check_error: Some(err),
+                    users_error: Some(err),
+                    grants_error: Some(err),
+                    login_history_error: Some(err),
+                    ..CollectionOutput::default()
+                };
             }
         };
+        self.collect_with_token(role, warehouse, &token, deadline)
+            .await
+    }
+
+    pub(crate) async fn collect_with_token(
+        &self,
+        role: &str,
+        warehouse: &str,
+        token: &RedactedHeaderToken,
+        deadline: Instant,
+    ) -> CollectionOutput {
+        let mut out = CollectionOutput::default();
 
         // 1. Check narrowest read-only database roles held in session.
         out.statements_executed.insert(QUERY_ROLE_CHECK.to_owned());
         match self
-            .execute_sql(QUERY_ROLE_CHECK, role, warehouse, &token, deadline)
+            .execute_sql(QUERY_ROLE_CHECK, role, warehouse, token, deadline)
             .await
         {
             Ok(table) => {
@@ -196,7 +211,7 @@ impl SnowflakeClient {
             }
             Err(err) => {
                 if err == SourceError::MissingPermission {
-                    out.missing_roles.push("USAGE on warehouse".to_owned());
+                    out.missing_roles.push(PRIVILEGE_WAREHOUSE_USAGE.to_owned());
                 }
                 out.role_check_error = Some(err);
                 if err == SourceError::Authentication {
@@ -211,7 +226,7 @@ impl SnowflakeClient {
         // 2. Read ACCOUNT_USAGE.USERS.
         out.statements_executed.insert(QUERY_USERS.to_owned());
         match self
-            .execute_sql(QUERY_USERS, role, warehouse, &token, deadline)
+            .execute_sql(QUERY_USERS, role, warehouse, token, deadline)
             .await
         {
             Ok(table) => match parse_users(&table) {
@@ -236,7 +251,7 @@ impl SnowflakeClient {
         out.statements_executed
             .insert(QUERY_GRANTS_TO_USERS.to_owned());
         match self
-            .execute_sql(QUERY_GRANTS_TO_USERS, role, warehouse, &token, deadline)
+            .execute_sql(QUERY_GRANTS_TO_USERS, role, warehouse, token, deadline)
             .await
         {
             Ok(table) => match parse_grants(&table) {
@@ -260,7 +275,7 @@ impl SnowflakeClient {
         out.statements_executed
             .insert(QUERY_LOGIN_HISTORY.to_owned());
         match self
-            .execute_sql(QUERY_LOGIN_HISTORY, role, warehouse, &token, deadline)
+            .execute_sql(QUERY_LOGIN_HISTORY, role, warehouse, token, deadline)
             .await
         {
             Ok(table) => match parse_login_history(&table) {
@@ -317,7 +332,8 @@ impl SnowflakeClient {
             database: "SNOWFLAKE",
             schema: "ACCOUNT_USAGE",
             parameters: json!({
-                "TIMESTAMP_OUTPUT_FORMAT": "YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZHTZM",
+                "TIMESTAMP_OUTPUT_FORMAT": "YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM",
+                "TIMESTAMP_LTZ_OUTPUT_FORMAT": "YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM",
                 "TIMEZONE": "UTC"
             }),
         };
@@ -369,11 +385,9 @@ impl SnowflakeClient {
                 .statement_handle
                 .as_deref()
                 .ok_or(SourceError::SourceUnavailable)?;
+            let base_part_url = self.statement_url(handle)?;
             for partition in 1..partition_count {
-                let mut part_url = self
-                    .base_url
-                    .join(&format!("/api/v2/statements/{handle}"))
-                    .map_err(|_| SourceError::SourceUnavailable)?;
+                let mut part_url = base_part_url.clone();
                 part_url
                     .query_pairs_mut()
                     .append_pair("partition", &partition.to_string());
@@ -400,16 +414,22 @@ impl SnowflakeClient {
         Ok(ResultTable { columns, rows })
     }
 
+    fn statement_url(&self, handle: &str) -> Result<Url, SourceError> {
+        if !is_valid_statement_handle(handle) {
+            return Err(SourceError::SourceUnavailable);
+        }
+        self.base_url
+            .join(&format!("/api/v2/statements/{handle}"))
+            .map_err(|_| SourceError::SourceUnavailable)
+    }
+
     async fn poll_statement(
         &self,
         handle: &str,
         token: &RedactedHeaderToken,
         deadline: Instant,
     ) -> Result<StatementOutcome, SourceError> {
-        let poll_url = self
-            .base_url
-            .join(&format!("/api/v2/statements/{handle}"))
-            .map_err(|_| SourceError::SourceUnavailable)?;
+        let poll_url = self.statement_url(handle)?;
         for attempt in 0..ASYNC_POLL_LIMIT {
             let delay = backoff_delay(self.backoff_unit, attempt.min(4) as u32);
             let now = Instant::now();
@@ -686,12 +706,14 @@ pub fn key_pem_valid(pem: &str) -> bool {
 /// Computes the base64-encoded SHA-256 digest of the RSA SubjectPublicKeyInfo (`SPKI`) DER from a
 /// PEM-encoded RSA private key (`PKCS#8` or `PKCS#1`).
 pub(crate) fn rsa_spki_fingerprint_b64(pem: &str) -> Option<String> {
-    let (is_pkcs8, der) = decode_rsa_pem(pem)?;
+    let (is_pkcs8, mut der) = decode_rsa_pem(pem)?;
     let keypair = if is_pkcs8 {
-        KeyPair::from_pkcs8(&der).ok()?
+        KeyPair::from_pkcs8(&der).ok()
     } else {
-        KeyPair::from_der(&der).ok()?
+        KeyPair::from_der(&der).ok()
     };
+    open_compliance_core::secret_wipe::wipe_bytes(&mut der);
+    let keypair = keypair?;
     let spki = wrap_pkcs1_pub_as_spki(keypair.public().as_ref());
     let digest = Sha256::digest(&spki);
     Some(BASE64_STANDARD.encode(digest))
@@ -716,11 +738,13 @@ fn decode_rsa_pem(pem: &str) -> Option<(bool, Vec<u8>)> {
     };
     let start = trimmed.find(begin)? + begin.len();
     let stop = trimmed[start..].find(end)? + start;
-    let b64: String = trimmed[start..stop]
+    let mut b64: String = trimmed[start..stop]
         .chars()
         .filter(|ch| !ch.is_ascii_whitespace())
         .collect();
-    let der = BASE64_STANDARD.decode(b64).ok()?;
+    let decoded = BASE64_STANDARD.decode(&b64).ok();
+    open_compliance_core::secret_wipe::wipe_string(&mut b64);
+    let der = decoded?;
     Some((is_pkcs8, der))
 }
 
@@ -800,34 +824,92 @@ fn cell_bool(val: Option<&Value>) -> Option<bool> {
     }
 }
 
+fn is_valid_statement_handle(handle: &str) -> bool {
+    !handle.is_empty()
+        && handle.len() <= MAX_STATEMENT_HANDLE_LEN
+        && handle
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn parse_bool_cell(val: Option<&Value>, null_default: bool) -> Result<bool, ()> {
+    match val {
+        None | Some(Value::Null) => Ok(null_default),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(null_default),
+        other => cell_bool(other).ok_or(()),
+    }
+}
+
+fn optional_cell_timestamp(val: Option<&Value>) -> Result<Option<DateTime<Utc>>, ()> {
+    match val {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        other => cell_timestamp(other).map(Some).ok_or(()),
+    }
+}
+
+fn parse_epoch_timestamp(ts: &str) -> Option<DateTime<Utc>> {
+    if let Some((secs_str, frac_str)) = ts.split_once('.') {
+        if frac_str.is_empty() || !frac_str.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let secs = secs_str.parse::<i64>().ok()?;
+        let mut padded = frac_str.chars().take(9).collect::<String>();
+        while padded.len() < 9 {
+            padded.push('0');
+        }
+        let nanos = padded.parse::<u32>().ok()?;
+        return DateTime::from_timestamp(secs, nanos);
+    }
+    if let Ok(val) = ts.parse::<i128>() {
+        if val.abs() >= 1_000_000_000_000_000 {
+            let secs = i64::try_from(val.div_euclid(1_000_000_000)).ok()?;
+            let nanos = u32::try_from(val.rem_euclid(1_000_000_000)).ok()?;
+            return DateTime::from_timestamp(secs, nanos);
+        }
+        if val.abs() <= 253_402_300_799 {
+            let secs = i64::try_from(val).ok()?;
+            return DateTime::from_timestamp(secs, 0);
+        }
+    }
+    None
+}
+
 fn cell_timestamp(val: Option<&Value>) -> Option<DateTime<Utc>> {
     let raw = cell_str(val)?;
     if let Ok(dt) = DateTime::parse_from_rfc3339(&raw) {
         return Some(dt.with_timezone(&Utc));
     }
-    if let Ok(dt) = DateTime::parse_from_str(&raw, "%Y-%m-%d %H:%M:%S%.f %z") {
-        return Some(dt.with_timezone(&Utc));
-    }
-    if let Ok(dt) = DateTime::parse_from_str(&raw, "%Y-%m-%d %H:%M:%S %z") {
-        return Some(dt.with_timezone(&Utc));
-    }
-    if let Ok(naive) = NaiveDateTime::parse_from_str(&raw, "%Y-%m-%d %H:%M:%S%.f") {
-        return Some(naive.and_utc());
-    }
-    // Snowflake SQL API default epoch seconds string (e.g. "1733918400.123000000").
-    if let Some((secs_str, frac_str)) = raw.split_once('.') {
-        if let Ok(secs) = secs_str.parse::<i64>() {
-            let mut padded = frac_str.chars().take(9).collect::<String>();
-            while padded.len() < 9 {
-                padded.push('0');
-            }
-            let nanos = padded.parse::<u32>().unwrap_or(0);
-            return DateTime::from_timestamp(secs, nanos);
+    for fmt in [
+        "%Y-%m-%dT%H:%M:%S%.f%z",
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%d %H:%M:%S%.f %z",
+        "%Y-%m-%d %H:%M:%S %z",
+        "%Y-%m-%d %H:%M:%S%.f%z",
+        "%Y-%m-%d %H:%M:%S%z",
+    ] {
+        if let Ok(dt) = DateTime::parse_from_str(&raw, fmt) {
+            return Some(dt.with_timezone(&Utc));
         }
-    } else if let Ok(secs) = raw.parse::<i64>() {
-        return DateTime::from_timestamp(secs, 0);
     }
-    None
+    for fmt in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S"] {
+        if let Ok(naive) = NaiveDateTime::parse_from_str(&raw, fmt) {
+            return Some(naive.and_utc());
+        }
+    }
+    // Snowflake SQL API default epoch numeric strings:
+    // - TIMESTAMP_LTZ / TIMESTAMP_NTZ: "<secs>.<frac>" or integer epoch seconds / nanoseconds
+    // - TIMESTAMP_TZ: "<secs>.<frac> <offset>" where timezone_minutes = offset - 1440 (0..=2880)
+    let ts_part = if let Some((ts, tz)) = raw.split_once(' ') {
+        let tz_offset: i32 = tz.parse().ok()?;
+        if !(0..=2880).contains(&tz_offset) {
+            return None;
+        }
+        ts
+    } else {
+        raw.as_str()
+    };
+    parse_epoch_timestamp(ts_part)
 }
 
 fn parse_role_check(table: &ResultTable) -> RoleCheckState {
@@ -845,6 +927,7 @@ fn parse_users(table: &ResultTable) -> Result<Vec<SnowflakeUser>, ()> {
     if table.col("NAME").is_none()
         || table.col("HAS_MFA").is_none()
         || table.col("DISABLED").is_none()
+        || table.col("HAS_PASSWORD").is_none()
     {
         return Err(());
     }
@@ -858,13 +941,13 @@ fn parse_users(table: &ResultTable) -> Result<Vec<SnowflakeUser>, ()> {
         let display_name = cell_str(cell(table, row, "DISPLAY_NAME"));
         let email = cell_str(cell(table, row, "EMAIL"));
         let user_type = SnowflakeUserType::parse(cell_str(cell(table, row, "TYPE")).as_deref());
-        let disabled = cell_bool(cell(table, row, "DISABLED")).unwrap_or(false);
-        let deleted_on = cell_timestamp(cell(table, row, "DELETED_ON"));
-        let has_mfa = cell_bool(cell(table, row, "HAS_MFA")).unwrap_or(false);
-        let ext_authn_duo = cell_bool(cell(table, row, "EXT_AUTHN_DUO")).unwrap_or(false);
-        let bypass_mfa_until = cell_timestamp(cell(table, row, "BYPASS_MFA_UNTIL"));
-        let has_password = cell_bool(cell(table, row, "HAS_PASSWORD")).unwrap_or(false);
-        let last_success_login = cell_timestamp(cell(table, row, "LAST_SUCCESS_LOGIN"));
+        let disabled = parse_bool_cell(cell(table, row, "DISABLED"), false)?;
+        let deleted_on = optional_cell_timestamp(cell(table, row, "DELETED_ON"))?;
+        let has_mfa = parse_bool_cell(cell(table, row, "HAS_MFA"), false)?;
+        let ext_authn_duo = parse_bool_cell(cell(table, row, "EXT_AUTHN_DUO"), false)?;
+        let bypass_mfa_until = optional_cell_timestamp(cell(table, row, "BYPASS_MFA_UNTIL"))?;
+        let has_password = parse_bool_cell(cell(table, row, "HAS_PASSWORD"), true)?;
+        let last_success_login = optional_cell_timestamp(cell(table, row, "LAST_SUCCESS_LOGIN"))?;
         users.push(SnowflakeUser {
             user_id,
             name,
@@ -1364,6 +1447,456 @@ mod tests {
         assert!(
             out.unreadable_views
                 .contains(&VIEW_LOGIN_HISTORY.to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn keypair_jwt_replaces_underscores_with_hyphens_in_account_claims() {
+        let pair = test_rsa_keypair();
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("rsa_key.p8");
+        std::fs::write(&key_path, &pair.pkcs8_pem).unwrap();
+
+        let expected_fp = BASE64_STANDARD.encode(Sha256::digest(&pair.public_spki_der));
+        let token = mint_bearer_token(
+            "my_org-my_acct",
+            "open_compliance",
+            &key_path,
+            1_700_000_000,
+        )
+        .await
+        .expect("token");
+        let hdr = token.header_value().unwrap();
+        let raw_jwt = hdr.to_str().unwrap().strip_prefix("Bearer ").unwrap();
+
+        #[derive(Deserialize)]
+        struct Claims {
+            iss: String,
+            sub: String,
+        }
+        let mut val = Validation::new(Algorithm::RS256);
+        val.validate_exp = false;
+        let decoded = decode::<Claims>(
+            raw_jwt,
+            &DecodingKey::from_rsa_pem(pair.public_pem.as_bytes()).unwrap(),
+            &val,
+        )
+        .unwrap();
+        assert_eq!(decoded.claims.sub, "MY-ORG-MY-ACCT.OPEN_COMPLIANCE");
+        assert_eq!(
+            decoded.claims.iss,
+            format!("MY-ORG-MY-ACCT.OPEN_COMPLIANCE.SHA256:{expected_fp}")
+        );
+    }
+
+    #[tokio::test]
+    async fn role_check_uses_relative_database_role_names_and_tzh_colon_tzm_parameters() {
+        let pair = test_rsa_keypair();
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("key.p8");
+        std::fs::write(&key_path, &pair.pkcs8_pem).unwrap();
+
+        let seen_requests = Arc::new(tokio::sync::Mutex::new(Vec::<Value>::new()));
+        let seen_ref = seen_requests.clone();
+
+        let app = Router::new().route(
+            "/api/v2/statements",
+            post(move |Json(body): Json<Value>| {
+                let seen_ref = seen_ref.clone();
+                async move {
+                    seen_ref.lock().await.push(body.clone());
+                    let stmt = body["statement"].as_str().unwrap_or("");
+                    let db = body["database"].as_str().unwrap_or("");
+                    if stmt.contains("IS_DATABASE_ROLE_IN_SESSION") {
+                        let valid = db == "SNOWFLAKE"
+                            && stmt.contains("IS_DATABASE_ROLE_IN_SESSION('SECURITY_VIEWER')")
+                            && stmt.contains("IS_DATABASE_ROLE_IN_SESSION('GOVERNANCE_VIEWER')")
+                            && stmt.contains("IS_DATABASE_ROLE_IN_SESSION('OBJECT_VIEWER')")
+                            && !stmt.contains("'SNOWFLAKE.");
+                        let flag = if valid { "true" } else { "false" };
+                        return (
+                            StatusCode::OK,
+                            Json(json!({
+                                "resultSetMetaData": {
+                                    "rowType": [
+                                        {"name": "SECURITY_VIEWER"},
+                                        {"name": "GOVERNANCE_VIEWER"},
+                                        {"name": "OBJECT_VIEWER"}
+                                    ],
+                                    "partitionInfo": [{"rowCount": 1}]
+                                },
+                                "data": [[flag, flag, flag]]
+                            })),
+                        );
+                    }
+                    if stmt.contains("ACCOUNT_USAGE.USERS") {
+                        return (
+                            StatusCode::OK,
+                            Json(json!({
+                                "resultSetMetaData": {
+                                    "rowType": [
+                                        {"name": "USER_ID"},
+                                        {"name": "NAME"},
+                                        {"name": "LOGIN_NAME"},
+                                        {"name": "DISPLAY_NAME"},
+                                        {"name": "EMAIL"},
+                                        {"name": "TYPE"},
+                                        {"name": "DISABLED"},
+                                        {"name": "DELETED_ON"},
+                                        {"name": "HAS_MFA"},
+                                        {"name": "EXT_AUTHN_DUO"},
+                                        {"name": "BYPASS_MFA_UNTIL"},
+                                        {"name": "HAS_PASSWORD"},
+                                        {"name": "LAST_SUCCESS_LOGIN"}
+                                    ],
+                                    "partitionInfo": [{"rowCount": 1}]
+                                },
+                                "data": [[
+                                    "1", "ALICE", "ALICE", "Alice", "alice@example.com", "PERSON",
+                                    "false", null, "true", "false", null, "true",
+                                    "2026-12-10T09:00:00.000+00:00"
+                                ]]
+                            })),
+                        );
+                    }
+                    if stmt.contains("ACCOUNT_USAGE.GRANTS_TO_USERS") {
+                        return (
+                            StatusCode::OK,
+                            Json(json!({
+                                "resultSetMetaData": {
+                                    "rowType": [
+                                        {"name": "ROLE"},
+                                        {"name": "GRANTEE_NAME"},
+                                        {"name": "GRANTED_TO"}
+                                    ],
+                                    "partitionInfo": [{"rowCount": 0}]
+                                },
+                                "data": []
+                            })),
+                        );
+                    }
+                    (
+                        StatusCode::OK,
+                        Json(json!({
+                            "resultSetMetaData": {
+                                "rowType": [
+                                    {"name": "USER_NAME"},
+                                    {"name": "EVENT_TIMESTAMP"},
+                                    {"name": "FIRST_AUTHENTICATION_FACTOR"},
+                                    {"name": "SECOND_AUTHENTICATION_FACTOR"}
+                                ],
+                                "partitionInfo": [{"rowCount": 1}]
+                            },
+                            "data": [["ALICE", "2026-12-10T09:00:00.000+0000", "SAML2_ASSERTION", null]]
+                        })),
+                    )
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let client = SnowflakeClient::new(Url::parse(&format!("http://{addr}")).unwrap(), true)
+            .unwrap()
+            .with_backoff_unit(Duration::from_millis(1));
+        let out = client
+            .collect(
+                "ACME-PROD",
+                "OPEN_COMPLIANCE",
+                "OPEN_COMPLIANCE_READER",
+                "COMPLIANCE_WH",
+                &key_path,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .await;
+
+        assert!(out.role_check.has_all_required());
+        assert_eq!(out.role_check_error, None);
+        assert_eq!(out.login_history_error, None);
+        assert_eq!(out.login_history.len(), 1);
+
+        let requests = seen_requests.lock().await;
+        assert_eq!(requests.len(), 4);
+        for req in requests.iter() {
+            assert_eq!(req["database"], "SNOWFLAKE");
+            assert_eq!(
+                req["parameters"]["TIMESTAMP_OUTPUT_FORMAT"],
+                "YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM"
+            );
+            assert_eq!(
+                req["parameters"]["TIMESTAMP_LTZ_OUTPUT_FORMAT"],
+                "YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM"
+            );
+        }
+    }
+
+    #[test]
+    fn cell_timestamp_parses_snowflake_formats_and_rejects_malformed_values() {
+        let expected = DateTime::parse_from_rfc3339("2026-12-10T09:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(
+            cell_timestamp(Some(&json!("2026-12-10T09:00:00.000+0000"))),
+            Some(expected)
+        );
+        assert_eq!(
+            cell_timestamp(Some(&json!("2026-12-10T09:00:00+0000"))),
+            Some(expected)
+        );
+        assert_eq!(
+            cell_timestamp(Some(&json!("2026-12-10T09:00:00.000+00:00"))),
+            Some(expected)
+        );
+        assert_eq!(
+            cell_timestamp(Some(&json!("1765357200000000000"))),
+            DateTime::from_timestamp(1_765_357_200, 0)
+        );
+        assert_eq!(
+            cell_timestamp(Some(&json!("1616173619.123000000 1500"))),
+            DateTime::from_timestamp(1_616_173_619, 123_000_000)
+        );
+        assert_eq!(
+            cell_timestamp(Some(&json!("1616173619.123 1500"))),
+            DateTime::from_timestamp(1_616_173_619, 123_000_000)
+        );
+        assert_eq!(cell_timestamp(Some(&json!("123.notdigits"))), None);
+        assert_eq!(
+            cell_timestamp(Some(&json!("1616173619.000000000 badtz"))),
+            None
+        );
+        assert_eq!(cell_timestamp(Some(&json!("not-a-timestamp"))), None);
+    }
+
+    #[test]
+    fn parse_users_fails_closed_on_malformed_timestamps_and_missing_or_malformed_booleans() {
+        let full_cols: Vec<String> = [
+            "USER_ID",
+            "NAME",
+            "LOGIN_NAME",
+            "DISPLAY_NAME",
+            "EMAIL",
+            "TYPE",
+            "DISABLED",
+            "DELETED_ON",
+            "HAS_MFA",
+            "EXT_AUTHN_DUO",
+            "BYPASS_MFA_UNTIL",
+            "HAS_PASSWORD",
+            "LAST_SUCCESS_LOGIN",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+
+        let base_row = || {
+            vec![
+                json!("1"),
+                json!("ALICE"),
+                json!("ALICE"),
+                json!("Alice"),
+                json!("alice@example.com"),
+                json!("PERSON"),
+                json!("false"),
+                Value::Null,
+                json!("true"),
+                json!("false"),
+                Value::Null,
+                json!("true"),
+                json!("2026-12-10T09:00:00.000+00:00"),
+            ]
+        };
+
+        // Malformed non-null BYPASS_MFA_UNTIL, DELETED_ON, LAST_SUCCESS_LOGIN must fail closed.
+        for (idx, label) in [
+            (7usize, "DELETED_ON"),
+            (10usize, "BYPASS_MFA_UNTIL"),
+            (12usize, "LAST_SUCCESS_LOGIN"),
+        ] {
+            let mut row = base_row();
+            row[idx] = json!("not-a-timestamp");
+            let table = ResultTable {
+                columns: full_cols.clone(),
+                rows: vec![row],
+            };
+            assert!(
+                parse_users(&table).is_err(),
+                "malformed non-null {label} must return Err(())"
+            );
+        }
+
+        // Missing HAS_PASSWORD column must fail closed.
+        let mut cols_no_pw = full_cols.clone();
+        cols_no_pw.remove(11);
+        let mut row_no_pw = base_row();
+        row_no_pw.remove(11);
+        assert!(
+            parse_users(&ResultTable {
+                columns: cols_no_pw,
+                rows: vec![row_no_pw],
+            })
+            .is_err()
+        );
+
+        // Unparseable non-null boolean cells must fail closed.
+        for (idx, label) in [
+            (6usize, "DISABLED"),
+            (8usize, "HAS_MFA"),
+            (9usize, "EXT_AUTHN_DUO"),
+            (11usize, "HAS_PASSWORD"),
+        ] {
+            let mut row = base_row();
+            row[idx] = json!("unexpected-bool");
+            let table = ResultTable {
+                columns: full_cols.clone(),
+                rows: vec![row],
+            };
+            assert!(
+                parse_users(&table).is_err(),
+                "unparseable non-null {label} must return Err(())"
+            );
+        }
+
+        // NULL HAS_PASSWORD fails closed to true (prevents false SsoVerified for PERSON users),
+        // while SERVICE users with NULL HAS_PASSWORD still parse cleanly.
+        let mut null_pw_person = base_row();
+        null_pw_person[11] = Value::Null;
+        let mut null_pw_service = base_row();
+        null_pw_service[1] = json!("SVC_ETL");
+        null_pw_service[5] = json!("SERVICE");
+        null_pw_service[11] = Value::Null;
+        let parsed = parse_users(&ResultTable {
+            columns: full_cols,
+            rows: vec![null_pw_person, null_pw_service],
+        })
+        .expect("NULL HAS_PASSWORD should parse fail-closed");
+        assert!(parsed[0].has_password);
+        assert!(parsed[1].user_type.is_service());
+    }
+
+    #[tokio::test]
+    async fn rejects_malformed_and_traversal_statement_handles() {
+        let pair = test_rsa_keypair();
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("key.p8");
+        std::fs::write(&key_path, &pair.pkcs8_pem).unwrap();
+
+        let escaped_hits = Arc::new(AtomicUsize::new(0));
+        let escaped_ref = escaped_hits.clone();
+        let statement_hits = Arc::new(AtomicUsize::new(0));
+        let stmt_ref = statement_hits.clone();
+
+        let app = Router::new()
+            .route(
+                "/api/v2/statements",
+                post(move |Json(body): Json<Value>| async move {
+                    let stmt = body["statement"].as_str().unwrap_or("");
+                    if stmt.contains("IS_DATABASE_ROLE_IN_SESSION") {
+                        return (
+                            StatusCode::ACCEPTED,
+                            Json(json!({ "statementHandle": "../../other-endpoint" })),
+                        );
+                    }
+                    if stmt.contains("ACCOUNT_USAGE.USERS") {
+                        return (
+                            StatusCode::OK,
+                            Json(json!({
+                                "statementHandle": "abc?partition=99#",
+                                "resultSetMetaData": {
+                                    "rowType": [{"name": "NAME"}],
+                                    "partitionInfo": [{"rowCount": 1}, {"rowCount": 1}]
+                                },
+                                "data": [["ALICE"]]
+                            })),
+                        );
+                    }
+                    if stmt.contains("ACCOUNT_USAGE.GRANTS_TO_USERS") {
+                        return (
+                            StatusCode::ACCEPTED,
+                            Json(json!({ "statementHandle": "" })),
+                        );
+                    }
+                    (
+                        StatusCode::ACCEPTED,
+                        Json(json!({ "statementHandle": "a".repeat(129) })),
+                    )
+                }),
+            )
+            .route(
+                "/api/v2/statements/{*rest}",
+                get(move || {
+                    let stmt_ref = stmt_ref.clone();
+                    async move {
+                        stmt_ref.fetch_add(1, Ordering::SeqCst);
+                        (StatusCode::OK, Json(json!({ "data": [] })))
+                    }
+                }),
+            )
+            .fallback(move || {
+                let escaped_ref = escaped_ref.clone();
+                async move {
+                    escaped_ref.fetch_add(1, Ordering::SeqCst);
+                    (StatusCode::OK, Json(json!({ "leaked": true })))
+                }
+            });
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let client = SnowflakeClient::new(Url::parse(&format!("http://{addr}")).unwrap(), true)
+            .unwrap()
+            .with_backoff_unit(Duration::from_millis(1));
+        let out = client
+            .collect(
+                "ACME-PROD",
+                "OPEN_COMPLIANCE",
+                "OPEN_COMPLIANCE_READER",
+                "COMPLIANCE_WH",
+                &key_path,
+                Instant::now() + Duration::from_secs(5),
+            )
+            .await;
+
+        assert_eq!(out.role_check_error, Some(SourceError::SourceUnavailable));
+        assert_eq!(out.users_error, Some(SourceError::SourceUnavailable));
+        assert_eq!(out.grants_error, Some(SourceError::SourceUnavailable));
+        assert_eq!(out.login_history_error, Some(SourceError::SourceUnavailable));
+        assert_eq!(escaped_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(statement_hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn canonical_base_url_rejects_malformed_dns_labels() {
+        use super::super::model::canonical_base_url;
+
+        for bad in [
+            ".ACME..PROD-",
+            "..",
+            ".FOO",
+            "FOO.",
+            "-FOO",
+            "FOO-",
+            "_FOO",
+            "FOO_",
+        ] {
+            assert!(
+                canonical_base_url(bad).is_none(),
+                "expected canonical_base_url({bad:?}) to be None"
+            );
+        }
+        assert_eq!(
+            canonical_base_url("MY_ORG-MY_ACCT").unwrap().as_str(),
+            "https://my-org-my-acct.snowflakecomputing.com/"
+        );
+        assert_eq!(
+            canonical_base_url("XY12345.US-EAST-1").unwrap().as_str(),
+            "https://xy12345.us-east-1.snowflakecomputing.com/"
         );
     }
 }

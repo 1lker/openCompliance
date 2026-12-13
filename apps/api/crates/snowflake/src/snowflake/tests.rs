@@ -1,6 +1,5 @@
 use axum::http::StatusCode;
 use chrono::{Duration as ChronoDuration, NaiveDate, Utc};
-use serde_json::json;
 
 use super::{
     Config, Failure, RuleSettings, observe_latest,
@@ -12,7 +11,7 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::Provider,
+    connector_contract::{Provider, health::HealthState},
     hr_roster::{Latest, Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
@@ -232,5 +231,40 @@ async fn end_to_end_mfa_on_off_leaver_and_unreadable_view_and_no_key_in_receipt_
     .unwrap();
     assert_eq!(loaded.role(), "OPEN_COMPLIANCE_READER");
     assert_eq!(loaded.account(), "ACME-PROD");
-    assert!(json!(loaded.account()).as_str().is_some());
+}
+
+#[tokio::test]
+async fn observe_latest_reports_auth_and_rate_limit_failures_from_subsequent_statements() {
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = write_test_key_file(&dir);
+    let server = FakeSnowflake::start().await;
+    let config = Config::with_origin_for_test(
+        "ws-sf",
+        ACCOUNT,
+        USER,
+        ROLE,
+        WAREHOUSE,
+        server.origin(),
+        key_path,
+    );
+    let settings = leaver_settings();
+    let deadline = super::deadline();
+
+    // QUERY_ROLE_CHECK succeeds, but QUERY_USERS returns 401 -> AuthenticationFailed + Revoked.
+    server.set_users(ScriptedResult {
+        status: StatusCode::UNAUTHORIZED,
+        body: serde_json::json!({ "code": "390144", "message": "JWT token is invalid" }),
+    });
+    let auth_fail = observe_latest(&config, Latest::None, &settings, deadline).await;
+    assert_eq!(auth_fail.failure, Some(Failure::AuthenticationFailed));
+    assert_eq!(auth_fail.health.state, HealthState::Revoked);
+
+    // QUERY_ROLE_CHECK succeeds, but QUERY_USERS returns 429 -> RateLimited + Degraded.
+    server.set_users(ScriptedResult {
+        status: StatusCode::TOO_MANY_REQUESTS,
+        body: serde_json::json!({ "message": "rate limited" }),
+    });
+    let rate_fail = observe_latest(&config, Latest::None, &settings, deadline).await;
+    assert_eq!(rate_fail.failure, Some(Failure::RateLimited));
+    assert_eq!(rate_fail.health.state, HealthState::Degraded);
 }
