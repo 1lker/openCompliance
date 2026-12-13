@@ -107,9 +107,9 @@ function joinParts(parts: readonly string[]): string {
 }
 
 /**
- * Prowler scans register (`/prowler-scans`): DESIGN.md pattern 1 (Astryx `table-filter` register
- * with frameless `Facts`, newest-first cursor-paged scan list, import `FormDrawer`, and settings
- * shown on the register and edited in a `FormDrawer`).
+ * Prowler scans register (`/connectors/prowler-scans`): DESIGN.md pattern 1, as two link tabs: Scans, a newest-first
+ * cursor-paged list of one-column rows with the import `FormDrawer`, and Import settings, frameless `Facts` edited in
+ * a `FormDrawer`.
  */
 export function ProwlerScansPage({
   access,
@@ -161,7 +161,8 @@ export function ProwlerScansPage({
   }
 
   // One column of two-line rows (list-row spec): the report with its state at the end of the title line, over its
-  // account, Prowler version and failures, with the time it was observed in the end slot of that line.
+  // failures (first, so a phone's cut line keeps them), account and Prowler version, with the time it was observed in
+  // the end slot of that line.
   const columns: TableColumn<ProwlerScanImportSummary>[] = [
     {
       key: "report",
@@ -178,12 +179,12 @@ export function ProwlerScansPage({
           meta={(
             <InlineFacts>
               <InlineFact>
+                {scan.findingCount} {scan.findingCount === 1 ? "finding" : "findings"}, {scan.failedCount} failed
+              </InlineFact>
+              <InlineFact>
                 AWS <MachineText as="span" type="supporting" color="secondary">{scan.accountId}</MachineText>
               </InlineFact>
               <InlineFact>Prowler {scan.scannerVersion}</InlineFact>
-              <InlineFact>
-                {scan.findingCount} {scan.findingCount === 1 ? "finding" : "findings"}, {scan.failedCount} failed
-              </InlineFact>
             </InlineFacts>
           )}
           date={<DateText value={scan.observedAt} withTime />}
