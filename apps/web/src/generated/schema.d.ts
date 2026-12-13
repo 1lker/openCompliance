@@ -10270,14 +10270,10 @@ export interface components {
             overdueInternalAudits: components["schemas"]["AttentionGroup"];
             /** @description Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists. */
             overdueManagementReviews: components["schemas"]["AttentionGroup"];
-            /** @description Open distribution rounds of in-force policies with at least one overdue recipient. */
-            overduePolicyAcknowledgements: components["schemas"]["AttentionGroup"];
             /** @description Open remediation tasks whose due date is before today in UTC. */
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
-            /** @description Open distribution rounds of in-force policies whose periodic renewal date has arrived. */
-            policyAcknowledgementRenewalsDue: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
@@ -10292,7 +10288,7 @@ export interface components {
             vendorReviewsOverdue: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
-        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "policy_acknowledgement" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
             /** @description True when the remediation task's connector is currently disconnected. */
@@ -32263,7 +32259,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -32361,7 +32357,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal";
         /**
          * @description Which slice of open work the queue reads.
          * @enum {string}

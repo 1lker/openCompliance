@@ -9,7 +9,6 @@ import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 import HomeRecentActivity from "./HomeRecentActivity";
-import OverduePolicyAcknowledgements from "./OverduePolicyAcknowledgements";
 import SetupChecklist from "./SetupChecklist";
 
 /**
@@ -59,13 +58,6 @@ export default function OperatorHome({
           !lacksViewCapability(access, "activity") && (
             <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           )
-        )}
-        {!isDemoWorkspace && reachesSection(access, "needsAttention") && (
-          <OverduePolicyAcknowledgements
-            key={`overdue-policies:${sessionKey}`}
-            access={access}
-            onAccessChange={onAccessChange}
-          />
         )}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />

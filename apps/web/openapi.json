@@ -66450,9 +66450,7 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits",
-          "overduePolicyAcknowledgements",
-          "policyAcknowledgementRenewalsDue"
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -66479,10 +66477,6 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
-          "overduePolicyAcknowledgements": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
-          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -66490,10 +66484,6 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
-          },
-          "policyAcknowledgementRenewalsDue": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -66529,7 +66519,6 @@
           "remediation",
           "exception",
           "policy",
-          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -145945,7 +145934,9 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "send_reminders",
+          "start_renewal"
         ]
       },
       "WorkGroup": {
@@ -146204,7 +146195,9 @@
           "vulnerability",
           "change_record",
           "security_incident",
-          "incident_follow_up"
+          "incident_follow_up",
+          "policy_acknowledgements_overdue",
+          "policy_acknowledgement_renewal"
         ]
       },
       "WorkScope": {

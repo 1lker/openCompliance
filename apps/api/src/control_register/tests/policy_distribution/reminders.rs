@@ -45,11 +45,13 @@ async fn pending_person_becomes_overdue_day_after_due_date_and_appears_in_overvi
         "pending"
     );
 
-    let (status, att_today) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
-    assert_eq!(status, StatusCode::OK, "{att_today}");
     assert_eq!(
-        att_today["groups"]["overduePolicyAcknowledgements"]["total"],
-        0
+        owner_work(&f, "policy_acknowledgements_overdue").await,
+        Vec::<Value>::new()
+    );
+    assert_eq!(
+        owner_work(&f, "policy_acknowledgement_renewal").await,
+        Vec::<Value>::new()
     );
 
     let (status, work_today) = call(&f.app, MY_WORK, Some(&p1_cookie), None).await;
@@ -119,21 +121,18 @@ async fn pending_person_becomes_overdue_day_after_due_date_and_appears_in_overvi
         "overdue"
     );
 
-    let (status, att_overdue) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
-    assert_eq!(status, StatusCode::OK, "{att_overdue}");
-    let overdue_group = &att_overdue["groups"]["overduePolicyAcknowledgements"];
-    assert_eq!(overdue_group["total"], 1);
-    assert_eq!(overdue_group["rows"][0]["id"], policy_id);
-    assert_eq!(
-        overdue_group["rows"][0]["recordKind"],
-        "policy_acknowledgement"
-    );
-    assert_eq!(overdue_group["rows"][0]["revision"], 1);
-    assert_eq!(overdue_group["rows"][0]["since"], yesterday_str);
-    assert_eq!(
-        att_overdue["groups"]["policyAcknowledgementRenewalsDue"]["total"],
-        1
-    );
+    let chase = owner_work(&f, "policy_acknowledgements_overdue").await;
+    assert_eq!(chase.len(), 1, "{chase:?}");
+    assert_eq!(chase[0]["id"], policy_id);
+    assert_eq!(chase[0]["primaryAction"], "send_reminders");
+    assert_eq!(chase[0]["revision"], 1);
+    assert_eq!(chase[0]["dueOn"], yesterday_str);
+    assert_eq!(chase[0]["detail"], "1 overdue");
+    let renewals = owner_work(&f, "policy_acknowledgement_renewal").await;
+    assert_eq!(renewals.len(), 1, "{renewals:?}");
+    assert_eq!(renewals[0]["id"], policy_id);
+    assert_eq!(renewals[0]["primaryAction"], "start_renewal");
+    assert_eq!(renewals[0]["dueOn"], today_str);
 
     let (status, work_overdue) = call(&f.app, MY_WORK, Some(&p1_cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work_overdue}");
@@ -161,12 +160,92 @@ async fn pending_person_becomes_overdue_day_after_due_date_and_appears_in_overvi
         "{status}: {retired}"
     );
 
-    let (status, att_retired) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
-    assert_eq!(status, StatusCode::OK, "{att_retired}");
     assert_eq!(
-        att_retired["groups"]["overduePolicyAcknowledgements"]["total"],
-        0
+        owner_work(&f, "policy_acknowledgements_overdue").await,
+        Vec::<Value>::new()
     );
+    assert_eq!(
+        owner_work(&f, "policy_acknowledgement_renewal").await,
+        Vec::<Value>::new()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_policy_owner_is_asked_to_chase_an_overdue_round_and_the_team_queue_lists_it() {
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let yesterday = today - Days::new(1);
+    let (policy_id, _) = f
+        .publish_v1(
+            "owner-chase",
+            "Acceptable Use Policy",
+            "Use company systems for company work.",
+        )
+        .await;
+    f.participant("p1").await;
+    let colleague = sign_in(&f.pool, &f.app, &f.workspace, "colleague", Role::Operator).await;
+    let (status, round) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "owner-chase-round",
+            "trigger": "initial",
+            "memberIds": ["p1"],
+            "dueOn": today.format("%Y-%m-%d").to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{round}");
+    let round_id = round["round"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    for table in [
+        "policy_distribution_recipients",
+        "policy_acknowledgement_assignments",
+    ] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET due_on = $3 WHERE workspace_id = $1 AND round_id = $2"
+        ))
+        .bind(&f.workspace)
+        .bind(round_id)
+        .bind(yesterday)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+
+    let kind = "kind=policy_acknowledgements_overdue";
+    let owned = open_work(&f, &f.operator, kind).await;
+    assert_eq!(owned.len(), 1, "{owned:?}");
+    assert_eq!(owned[0]["id"], policy_id);
+    assert_eq!(open_work(&f, &colleague, kind).await, Vec::<Value>::new());
+    let team = open_work(&f, &colleague, &format!("{kind}&scope=everyone")).await;
+    assert_eq!(team.len(), 1, "{team:?}");
+    assert_eq!(team[0]["id"], policy_id);
+
+    let (status, changed) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/owner"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "owner-chase-handover",
+            "ownerMemberId": "colleague",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{changed}");
+    let handed_over = open_work(&f, &colleague, kind).await;
+    assert_eq!(handed_over.len(), 1, "{handed_over:?}");
+    assert_eq!(handed_over[0]["id"], policy_id);
+    assert_eq!(open_work(&f, &f.operator, kind).await, Vec::<Value>::new());
 }
 
 #[tokio::test]

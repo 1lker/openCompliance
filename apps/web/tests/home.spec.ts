@@ -887,59 +887,33 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   expect(verifications).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
 
-test("lists overdue policy acknowledgements and renewals due on Home with direct links to the filtered tab", async ({ page }) => {
+test("lists the owner's overdue policy acknowledgements and renewals due in Needs attention, linked to the policy's acknowledgements", async ({ page }) => {
   await routeWorkspace(page, operator);
-  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) => route.fulfill({
-    json: {
-      access: operator,
-      asOf: "2026-12-03T09:30:00Z",
-      limitPerGroup: 10,
-      groups: {
-        overduePolicyAcknowledgements: {
-          total: 1,
-          partial: false,
-          rows: [{
-            id: "49",
-            label: "Acceptable use policy",
-            recordKind: "policy_acknowledgement",
-            revision: 2,
-            since: "2026-11-25",
-            ownerMemberId: operator.memberId,
-            ownerActive: true,
-            owner: person(operator.memberId, "Priya Shah"),
-            checkId: null,
-            evidenceRevisionDigest: null,
-            scopeEntries: [],
-          }],
-        },
-        policyAcknowledgementRenewalsDue: {
-          total: 1,
-          partial: false,
-          rows: [{
-            id: "12",
-            label: "Information security policy",
-            recordKind: "policy_acknowledgement",
-            revision: 1,
-            since: "2026-12-01",
-            ownerMemberId: operator.memberId,
-            ownerActive: true,
-            owner: person(operator.memberId, "Priya Shah"),
-            checkId: null,
-            evidenceRevisionDigest: null,
-            scopeEntries: [],
-          }],
-        },
-      },
-    },
-  }));
+  const overdue = item({
+    kind: "policy_acknowledgements_overdue", primaryAction: "send_reminders", id: "49", revision: 2,
+    title: "Acceptable use policy", detail: "1 overdue", dueOn: "2026-11-25",
+  });
+  const renewal = item({
+    kind: "policy_acknowledgement_renewal", primaryAction: "start_renewal", id: "12", revision: 1,
+    title: "Information security policy", dueOn: "2026-12-01",
+  });
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+    ...myWork,
+    asked: [...myWork.asked, "policy_acknowledgements_overdue", "policy_acknowledgement_renewal"],
+    groups: { ...myWork.groups, overdue: group([...myWork.groups.overdue.items, overdue, renewal]) },
+  } }));
+  const attentionReads: string[] = [];
+  page.on("request", (request) => {
+    if (/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/.test(request.url())) attentionReads.push(request.url());
+  });
   await page.goto("/");
 
-  const section = page.getByRole("region", { name: "Overdue policy acknowledgements", exact: true });
-  await expect(section).toBeVisible();
-  await expect(section.getByRole("link", { name: "Acceptable use policy", exact: true }))
-    .toHaveAttribute("href", "/policies?policy=49&tab=acknowledgements&status=overdue");
-  await expect(section.getByRole("link", { name: "Information security policy", exact: true }))
-    .toHaveAttribute("href", "/policies?policy=12&tab=acknowledgements");
+  await expect(queueRows(page).filter({ hasText: overdue.title }).getByRole("link", { name: overdue.title, exact: true }))
+    .toHaveAttribute("href", "/policies/49?tab=acknowledgements&status=overdue");
+  await expect(queueRows(page).filter({ hasText: renewal.title }).getByRole("link", { name: renewal.title, exact: true }))
+    .toHaveAttribute("href", "/policies/12?tab=acknowledgements");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).not.toContainText(["Overdue policy acknowledgements"]);
+  expect(attentionReads).toEqual([]);
 });
 
 test("omits setup work items from Needs attention for program management while keeping them for members without the setup checklist", async ({ page }) => {
