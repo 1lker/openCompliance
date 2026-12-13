@@ -248,10 +248,12 @@ export default function IncidentsRegister({
         route.severities,
         route.states,
         nextMode,
+        route.sort,
         null,
+        1,
       ]);
       markSaved(saved.id, expectedScopeKey);
-      updateRoute({ mode: nextMode, before: null, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
+      updateRoute({ mode: nextMode, before: null, page: 1, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
     } else {
       markSaved(saved.id);
     }
