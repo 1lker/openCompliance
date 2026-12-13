@@ -100,7 +100,7 @@ export default function AcceptanceDecisionForm({
   }
 
   return (
-    <FormDrawer title="Decide acceptance" size="wide"
+    <FormDrawer title="Decide acceptance"
       submitLabel="Save acceptance decision" isSubmitting={busy} isSubmitDisabled={Boolean(conflict)}
       error={conflict ? "" : serverError.shown} onFormChange={serverError.edited} formRef={form}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>

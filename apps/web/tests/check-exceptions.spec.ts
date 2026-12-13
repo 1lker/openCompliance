@@ -219,6 +219,31 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   expect(writes).toEqual(["2037-12-02T13:15:00.000Z", "2037-12-04T13:15:00.000Z"]);
 });
 
+test("one submit of an empty proposal flags every missing field", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const writes: unknown[] = [];
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, null) });
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ status: 201, json: envelope(operator, proposal) });
+  });
+
+  await page.goto(route);
+  await governance(page).getByRole("button", { name: "Propose exception", exact: true }).press("Enter");
+  const form = proposalDrawer(page);
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Propose exception" }).click();
+  await expect(fieldError(form, "Choose an active operator as the exception owner.")).toBeVisible();
+  await expect(fieldError(form, "Choose why the exception is proposed.")).toBeVisible();
+  await expect(fieldError(form, "Enter a rationale of up to 2,000 characters.")).toBeVisible();
+  await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
+  expect(writes).toHaveLength(0);
+
+  await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].shortLabel }).check();
+  await expect(fieldError(form, "Choose why the exception is proposed.")).toHaveCount(0);
+  await expect(fieldError(form, "Enter a rationale of up to 2,000 characters.")).toBeVisible();
+});
+
 test("an internal approver decides while Failed and the legacy disposition remain visible", async ({ page }) => {
   await mockWorkspace(page, () => approver, () => digest, true);
   const compensated = { ...proposal, compensatingControl: pinnedControl };

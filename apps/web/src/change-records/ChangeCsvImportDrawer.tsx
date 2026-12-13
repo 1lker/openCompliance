@@ -68,12 +68,12 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
   not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvPreview,
 };
 
 const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
   request_id_reused: "This import request could not be reused. Try importing again.",
   not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvImport,
 };
@@ -108,6 +108,11 @@ type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen
  * (DESIGN.md 1.6 & 1.7, Acceptance 5). Step 1 uploads or pastes CSV and previews new,
  * duplicate, and invalid rows; Step 2 commits idempotently with zero duplicate creation.
  */
+/** The server's row error ("unknown category 'x'") as a sentence, the way every other message on the screen reads. */
+function sentenceCase(message: string): string {
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
 export function ChangeCsvImportDrawer({
   isOpen,
   access,
@@ -175,7 +180,7 @@ function ChangeCsvImportDrawerContent({
   const { desktopColumns, narrowColumns } = useMemo(() => {
     const detailText = (row: PreviewTableRow) => (
       row.status === "invalid"
-        ? (row.error ?? "Invalid row")
+        ? (row.error ? sentenceCase(row.error) : "Invalid row")
         : row.status === "duplicate"
           ? "Already imported; will be skipped"
           : "Will be imported"

@@ -467,10 +467,10 @@ test(
 
       await page.getByRole("button", { name: "Controls", exact: true }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
-      const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
+      const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
+      await linkControlsDrawer.getByRole("button", { name: "Link controls", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 
       await page.getByRole("button", { name: "Submit for review", exact: true }).click();
@@ -572,8 +572,8 @@ test(
           && response.status() === 200,
       );
       await (assignInMenu
-        ? page.getByRole("menuitem", { name: "Assign", exact: true })
-        : page.getByRole("button", { name: "Assign", exact: true })
+        ? page.getByRole("menuitem", { name: "Assign policy", exact: true })
+        : page.getByRole("button", { name: "Assign policy", exact: true })
       ).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });

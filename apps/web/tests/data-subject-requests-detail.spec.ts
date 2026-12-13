@@ -437,7 +437,7 @@ test(
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
 
     // Step 1: pause and resume for identity-verification wait while identity is pending
-    await openHeaderAction(page, "Pause clock for ID wait");
+    await openHeaderAction(page, "Pause clock for identity verification");
     const pauseDialog = page.getByRole("dialog", { name: "Pause clock for identity verification" });
     await pauseDialog.getByLabel(/^Paused on/).fill("2026-02-03");
     await pauseDialog.getByRole("textbox", { name: /^Wait note/ }).fill("Awaiting account email reply.");
@@ -469,7 +469,7 @@ test(
       verifiedOn: "2026-02-07",
     });
     await page.getByRole("button", { name: /^More actions for DSR-/ }).click();
-    await expect(page.getByRole("menuitem", { name: "Pause clock for ID wait", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Pause clock for identity verification", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     // Step 3: update workflow steps

@@ -878,15 +878,11 @@ pub async fn change_state(
     .await
     .map_err(errors::database_input)?;
 
-    let summary = format!(
-        "State changed from {} to {}",
-        current_state.as_str(),
-        input.state.as_str()
-    );
+    let summary = state_change_summary(current_state, input.state);
     let body = input
         .reason
         .clone()
-        .unwrap_or_else(|| format!("Incident moved to {}.", input.state.as_str()));
+        .unwrap_or_else(|| format!("Incident moved to {}.", input.state.label()));
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -1998,14 +1994,7 @@ pub async fn close(
         .map_err(errors::database_input)?;
     }
 
-    let closure_body = if input.follow_up_items.is_empty() {
-        "Incident closed with closing review recorded.".to_owned()
-    } else {
-        format!(
-            "Incident closed with closing review and {} follow-up item(s).",
-            input.follow_up_items.len()
-        )
-    };
+    let closure_text = closure_body(input.follow_up_items.len());
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -2015,7 +2004,7 @@ pub async fn close(
         TimelineEntryKind::Closure,
         Some(super::types::CsfFunction::Identify),
         "Incident closed",
-        &closure_body,
+        &closure_text,
         "close",
         &input.request_id,
         &digest,
@@ -2617,4 +2606,47 @@ pub async fn update_settings(
         access: member,
         settings,
     }))
+}
+
+/// The timeline summary of a state change, in the words the incident record shows.
+fn state_change_summary(from: IncidentState, to: IncidentState) -> String {
+    format!("Status changed from {} to {}", from.label(), to.label())
+}
+
+/// The timeline body of a closure: one follow-up item, or a count of them.
+fn closure_body(follow_ups: usize) -> String {
+    match follow_ups {
+        0 => "Incident closed with closing review recorded.".to_owned(),
+        1 => "Incident closed with closing review and 1 follow-up item.".to_owned(),
+        count => format!("Incident closed with closing review and {count} follow-up items."),
+    }
+}
+
+#[cfg(test)]
+mod timeline_wording_tests {
+    use super::*;
+
+    #[test]
+    fn a_state_change_names_both_states_as_the_record_shows_them() {
+        assert_eq!(
+            state_change_summary(IncidentState::Open, IncidentState::Contained),
+            "Status changed from Open to Contained"
+        );
+    }
+
+    #[test]
+    fn a_closure_counts_follow_up_items_in_plain_words() {
+        assert_eq!(
+            closure_body(0),
+            "Incident closed with closing review recorded."
+        );
+        assert_eq!(
+            closure_body(1),
+            "Incident closed with closing review and 1 follow-up item."
+        );
+        assert_eq!(
+            closure_body(3),
+            "Incident closed with closing review and 3 follow-up items."
+        );
+    }
 }

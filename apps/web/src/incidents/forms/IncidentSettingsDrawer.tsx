@@ -328,9 +328,6 @@ export function IncidentSettingsDrawer({
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
             Severity tiers
           </Heading>
-          <Text color="secondary">
-            Customize tier labels, criteria, and optional internal response targets in minutes.
-          </Text>
 
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;

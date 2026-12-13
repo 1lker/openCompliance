@@ -112,6 +112,17 @@ impl IncidentState {
         }
     }
 
+    /// The state as the web app names it, for sentences the server writes into the timeline.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open",
+            Self::Investigating => "Investigating",
+            Self::Contained => "Contained",
+            Self::Resolved => "Resolved",
+            Self::Closed => "Closed",
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "open" => Some(Self::Open),

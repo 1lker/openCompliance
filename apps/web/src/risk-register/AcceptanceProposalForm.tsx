@@ -10,7 +10,7 @@ import { isControlDate } from "../controls/transport";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
-import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
 import { ContentStack, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason } from "./acceptance";
@@ -40,12 +40,9 @@ export function focusFirstInvalid(form: HTMLFormElement | null) {
   }
 }
 
-function reviewOnProblem(value: DateValue, rejected: boolean): FieldProblem<ProposalField> | null {
+function reviewOnProblem(value: DateValue, rejected: boolean): string | undefined {
   const today = new Date().toISOString().slice(0, 10);
-  if (rejected || !isControlDate(value) || value <= today) {
-    return { field: "reviewOn", message: REVIEW_ON_ERROR };
-  }
-  return null;
+  return rejected || !isControlDate(value) || value <= today ? REVIEW_ON_ERROR : undefined;
 }
 
 /**
@@ -76,7 +73,7 @@ export default function AcceptanceProposalForm({
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
   const committedDate = useRef<{ value: DateValue; rejected: boolean }>({ value: undefined, rejected: false });
-  const [problem, setProblem] = useState<FieldProblem<ProposalField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<ProposalField>>({});
   const [serverField, setServerField] = useState<FieldProblem<AcceptanceField> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -90,25 +87,26 @@ export default function AcceptanceProposalForm({
   useEffect(() => {
     if (focusInvalid) focusFirstInvalid(form.current);
   }, [focusInvalid]);
-  const serverError = useServerError(error, problem);
-  const shownProblem: FieldProblem<ProposalField> | null = problem ?? serverField;
+  const serverError = useServerError(error, problems);
+  const shownProblem: FieldProblems<ProposalField> | FieldProblem<AcceptanceField> | null = hasFieldProblems(problems) ? problems : serverField;
   const recordingOwnerSignOff = canAcceptResidual && includeOwnerSignOff;
 
   function clear(field: ProposalField) {
-    setProblem((current) => (current?.field === field ? null : current));
+    setProblems((current) => clearFieldProblem(current, field));
     setServerField((current) => (current?.field === field ? null : current));
   }
 
+  /** Checks every field at once, so one submit shows each missing answer under its field. */
   function submit() {
     if (busy || conflict) return;
     const rationale = normalizeAcceptanceReason(reason);
-    const next: FieldProblem<ProposalField> | null = !reasonCode
-      ? { field: "reasonCode", message: "Choose why the risk is accepted." }
-      : !rationale
-        ? { field: "rationale", message: RATIONALE_ERROR }
-        : reviewOnProblem(reviewOn, dateRejected);
-    setProblem(next);
-    if (next || !reasonCode || !rationale || !reviewOn) {
+    const next: FieldProblems<ProposalField> = {};
+    if (!reasonCode) next.reasonCode = "Choose why the risk is accepted.";
+    if (!rationale) next.rationale = RATIONALE_ERROR;
+    const reviewOnMessage = reviewOnProblem(reviewOn, dateRejected);
+    if (reviewOnMessage) next.reviewOn = reviewOnMessage;
+    setProblems(next);
+    if (hasFieldProblems(next) || !reasonCode || !rationale || !reviewOn) {
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -123,7 +121,6 @@ export default function AcceptanceProposalForm({
       subtitle={recordingOwnerSignOff
         ? `Records your owner sign-off and proposes accepting revision ${risk.revision}`
         : `Proposes accepting risk revision ${risk.revision} for an approver to decide`}
-      size="wide"
       submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
       isSubmitting={busy}
       isSubmitDisabled={Boolean(conflict)}
@@ -141,7 +138,6 @@ export default function AcceptanceProposalForm({
       {canAcceptResidual && (
         <CheckboxInput
           label="Record my owner sign-off on this residual risk"
-          description={`Records your acceptance as risk owner for revision ${risk.revision}.`}
           value={includeOwnerSignOff}
           isDisabled={busy}
           onChange={setIncludeOwnerSignOff}
@@ -176,7 +172,7 @@ export default function AcceptanceProposalForm({
         onChange={(value) => { setReason(value); clear("rationale"); }}
         onBlur={() => {
           if (reason !== "" && !normalizeAcceptanceReason(reason)) {
-            setProblem((current) => current ?? { field: "rationale", message: RATIONALE_ERROR });
+            setProblems((current) => (current.rationale ? current : { ...current, rationale: RATIONALE_ERROR }));
           }
         }}
         status={fieldStatus(shownProblem, "rationale")} />
@@ -197,7 +193,7 @@ export default function AcceptanceProposalForm({
           const { value, rejected } = committedDate.current;
           if (rejected || value !== undefined) {
             const next = reviewOnProblem(value, rejected);
-            if (next) setProblem((current) => current ?? next);
+            if (next) setProblems((current) => (current.reviewOn ? current : { ...current, reviewOn: next }));
           }
         }}
         status={fieldStatus(shownProblem, "reviewOn") ?? (dateRejected ? { type: "error", message: REVIEW_ON_ERROR } : undefined)} />

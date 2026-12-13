@@ -6,7 +6,7 @@ import { createRequestId } from "../../shared/requestId";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
 import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
 
-export const RESPONSE_PHASE_HELPER = "Optional lifecycle stage for reporting and audit timelines.";
+export const RESPONSE_PHASE_HELPER = "Lifecycle stage for reporting and audit timelines.";
 
 /** Maps an active incident status to its default response phase so the two pickers stay aligned. */
 export function defaultCsfFunctionForState(state: Exclude<IncidentState, "closed">): CsfFunction {
