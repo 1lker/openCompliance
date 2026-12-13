@@ -138,19 +138,19 @@ function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
           ariaDescribedBy={`${statusId} ${factsId}`}
         />
       )}
-      status={<span id={statusId}><PolicyStatus state={policy.currentState} revision={stateRevision(policy)} /></span>}
+      status={<PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
+      statusId={statusId}
       meta={(
-        <span id={factsId}>
-          <InlineFacts
-            items={[
-              <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
-              inForceText(policy),
-              policy.inForceRevision !== null
-                && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
-            ]}
-          />
-        </span>
+        <InlineFacts
+          items={[
+            <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+            inForceText(policy),
+            policy.inForceRevision !== null
+              && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
+          ]}
+        />
       )}
+      metaId={factsId}
     />
   );
 }

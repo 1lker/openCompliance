@@ -541,7 +541,7 @@ test("a policy shows the controls it supports with their requirements and keeps 
 
 test("a failed required-policies load shows a titled error banner and Retry loads the table", async ({ page }) => {
   await fixture(page, { requiredFailsOnce: true });
-  await expect(page.getByRole("alert").getByRole("heading", { level: 2, name: "Could not load the required policies." })).toBeVisible();
+  await expect(page.getByRole("alert").getByRole("heading", { level: 2, name: "Could not load the required policies" })).toBeVisible();
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
