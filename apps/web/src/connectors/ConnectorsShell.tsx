@@ -110,6 +110,7 @@ export default function ConnectorsShell({
   return (
     <PageHostProvider
       title={isTabbedView ? "Connectors" : undefined}
+      mark={isTabbedView ? null : undefined}
       areaTabs={isTabbedView ? <AreaNav label="Connectors sections" currentId={view} items={tabs} /> : null}
       areaBreadcrumbs={areaBreadcrumbs}
     >
