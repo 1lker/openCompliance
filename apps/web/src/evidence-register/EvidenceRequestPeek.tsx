@@ -12,6 +12,8 @@ import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from 
 import EvidenceRequestReviewForm from "../controls/EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
+  closedRequestMessage,
+  coveredBeforeAnswer,
   evidenceRequestKeys,
   readEvidenceRequest,
   readReviewSubject,
@@ -200,12 +202,12 @@ export default function EvidenceRequestPeek({
       toast.done("Evidence submitted.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
+      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
         setAction(undefined);
         void detail.refetch();
-        toast.failed(code === "evidence_request_already_submitted"
-          ? "Evidence is already submitted."
-          : "Only the assigned member can submit evidence.");
+        toast.failed(code === "evidence_request_assignee_required"
+          ? "Only the assigned member can submit evidence."
+          : closedRequestMessage(code === "evidence_request_covered"));
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -233,10 +235,10 @@ export default function EvidenceRequestPeek({
       toast.done("Evidence request reassigned.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_not_open") {
+      if (code === "evidence_request_not_open" || code === "evidence_request_covered") {
         setAction(undefined);
         void detail.refetch();
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(code === "evidence_request_covered"));
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_request_assignee_role_not_allowed") {
@@ -274,7 +276,7 @@ export default function EvidenceRequestPeek({
       setAction(undefined);
       const skipped = outcome.skipped[0];
       if (skipped?.reason === "not_open") {
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
         toast.done("The request already had that due date.");
       } else {

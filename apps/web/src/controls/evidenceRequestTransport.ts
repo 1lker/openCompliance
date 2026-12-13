@@ -51,8 +51,9 @@ export type RequestRelation = "parent" | "followUp";
 /** Query keys for individual evidence request details (e.g. `EvidenceRequestPeek`), scoped to the signed-in session. */
 export const evidenceRequestKeys = {
   all: (access: WorkspaceAccess) => ["evidence-request", ...sessionScopeKey(access)] as const,
+  control: (access: WorkspaceAccess, controlId: string) => [...evidenceRequestKeys.all(access), controlId] as const,
   detail: (access: WorkspaceAccess, controlId: string, id: string) =>
-    [...evidenceRequestKeys.all(access), controlId, id] as const,
+    [...evidenceRequestKeys.control(access, controlId), id] as const,
 };
 
 function requestsPath(controlId: string) {
@@ -83,10 +84,10 @@ function decodePerson(value: unknown, memberId: string): PersonRecord | undefine
 
 function decodePeriod(value: unknown): EvidenceRequest["period"] {
   if (value == null) return undefined;
-  const { start, end, reassignedFromMemberId } = record(value);
-  if (!isControlDate(start) || !isControlDate(end) || start > end
+  const { start, end, reassignedFromMemberId, covered } = record(value);
+  if (!isControlDate(start) || !isControlDate(end) || start > end || typeof covered !== "boolean"
     || !(reassignedFromMemberId === null || isValidMemberId(reassignedFromMemberId))) throw new ControlScopeError();
-  return { start, end, reassignedFromMemberId };
+  return { start, end, reassignedFromMemberId, covered };
 }
 
 const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
@@ -208,9 +209,22 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
   return { ...base, status, submission: decoded, ...(decision && { review: decision }) };
 }
 
-/** Whether the request waits for its assignee: nothing submitted yet, or the last submission came back to them. */
+/**
+ * Whether the request waits for its assignee: nothing submitted yet, or the last submission came back to them, and
+ * evidence does not cover the period it asks for yet.
+ */
 export function awaitsSubmission(request: EvidenceRequest) {
-  return request.status === "open" || request.status === "returned";
+  return (request.status === "open" || request.status === "returned") && !request.period?.covered;
+}
+
+/** Whether evidence on the control covers the period the request asks for before its assignee answered, which closes it. */
+export function coveredBeforeAnswer(request: EvidenceRequest) {
+  return (request.status === "open" || request.status === "returned") && Boolean(request.period?.covered);
+}
+
+/** What a refused change to a request that no longer waits for evidence says: evidence covered its period, or a submission answered it. */
+export function closedRequestMessage(covered: boolean) {
+  return covered ? "Already covered by other evidence." : "Evidence is already submitted.";
 }
 
 /** Operators and participants each read requests through their own role; any other role holds no requests. */
