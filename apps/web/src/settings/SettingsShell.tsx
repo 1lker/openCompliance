@@ -78,7 +78,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
       liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
-      initialSheetLevel={behind ? "list" : "section"}
+      initialSheetLevel={behind?.openedAtList ? "list" : "section"}
       onClose={close}
     >
       <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS} titleSize="section">

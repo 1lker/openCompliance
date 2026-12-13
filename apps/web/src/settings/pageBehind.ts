@@ -1,5 +1,5 @@
 import { copyShellMain, type PageCopy } from "../ui/SettingsDialog";
-import { isSettingsDialogPath } from "./sections";
+import { isSettingsDialogPath, isSettingsRootPath } from "./sections";
 
 /**
  * The page Settings opened over: where closing the dialog returns, and a still copy of what that page showed, drawn
@@ -11,6 +11,8 @@ export type PageBehind = {
   readonly href: string;
   /** Still copy of that page's content; absent when the page could not be read. */
   readonly copy: PageCopy | null;
+  /** Whether the person asked for Settings itself rather than one of its sections, so a phone sheet starts on the list. */
+  readonly openedAtList: boolean;
 };
 
 let pageBehind: PageBehind | null = null;
@@ -33,5 +35,7 @@ export function notePageBehindNavigation(
     return;
   }
   if (!from || isSettingsDialogPath(from.pathname)) return;
-  pageBehind = { href: from.href, copy: copyShellMain() };
+  // Settings' own address moves on to its first section from the same page: that step keeps what the first one noted.
+  const openedAtList = isSettingsRootPath(to.pathname) || (pageBehind?.href === from.href && pageBehind.openedAtList);
+  pageBehind = { href: from.href, copy: copyShellMain(), openedAtList };
 }

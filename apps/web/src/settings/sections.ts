@@ -131,3 +131,9 @@ export function isSettingsDialogPath(pathname: string): boolean {
   if (PAGE_SECTION_PATHS.has(path)) return false;
   return path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
 }
+
+/** Whether a path is Settings' own address, which names no section (the Settings item links there). */
+export function isSettingsRootPath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return path === SETTINGS_PATH;
+}

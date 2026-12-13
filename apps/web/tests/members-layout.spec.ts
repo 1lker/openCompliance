@@ -162,9 +162,9 @@ test(
     await routeMembers(page, [owner, reviewer, duplicateOne, duplicateTwo]);
     const table = page.getByRole("table", { name: "Workspace members" });
     const width = page.viewportSize()!.width;
-    // Stacked (a box under 640 px, such as the Settings pane at tablet width), the first cell also holds the status sentence.
-    const showsColumns = await table.evaluate((element) =>
-      [...element.querySelectorAll(":scope > tbody > tr:first-child > td")].filter((cell) => cell.getClientRects().length > 0).length > 1);
+    // Stacked (a box under 640 px, such as the Settings pane at tablet width), the register has no Status column and
+    // its first cell also holds the status sentence.
+    const showsColumns = await table.getByRole("columnheader", { name: "Status", exact: true }).isVisible();
 
     // Single-fact supporting line: Olivia Operator (olivia@example.test).
     const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });

@@ -128,8 +128,8 @@ export type SettingsDialogProps = {
   /** A live page drawn dimmed and inert behind the dialog when there is no page it opened over; none behind the sheet. */
   liveBehind?: ReactNode;
   /**
-   * Which level a full-screen sheet (below 640 px) opens on: the section list when Settings was opened from a page,
-   * the section itself when its address was loaded directly.
+   * Which level a full-screen sheet (below 640 px) opens on: the section list when Settings itself was opened from a
+   * page, the section itself when a link or a loaded address named that section.
    */
   initialSheetLevel: "list" | "section";
   /** Closes the dialog: the ×, Escape, or a press on the dimmed area. */
