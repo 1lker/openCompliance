@@ -487,7 +487,7 @@ test(
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
       sessionGate = null;
       betaPolicyGate.release.resolve();
-      await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
     }
 

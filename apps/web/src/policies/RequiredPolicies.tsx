@@ -79,7 +79,7 @@ function LinkedPolicyFact({ policy }: { policy: PolicyStanding }) {
   if (policy.inForceRevision === null) {
     return <PolicyStatus state={policy.state} revision={policy.currentRevision} size="supporting" />;
   }
-  return <PolicyNextReview policy={policy} prefix="Review" size="supporting" />;
+  return <PolicyNextReview policy={policy} prefix="Next review" size="supporting" />;
 }
 
 function RowStatus({ row }: { row: RequiredPolicy | undefined }) {
@@ -107,7 +107,6 @@ function rowAction(item: ListedRow, { actionLabel, canAct, onAct, onAddStarter }
       label={label}
       aria-label={`${label}: ${rowTitleOf(item)}`}
       variant="ghost"
-      size="sm"
       isDisabled={!canAct}
       onClick={(event) => {
         if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);

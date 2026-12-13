@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
@@ -67,18 +67,21 @@ function PolicyTitleLink({
   isCurrent,
   onSelect,
   linkRef,
+  ariaDescribedBy,
 }: {
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
   onSelect: (policy: Policy) => void;
   linkRef: Ref<HTMLAnchorElement>;
+  ariaDescribedBy: string;
 }) {
   return (
     <Link
       ref={linkRef}
       href={policyRecordHref(policy.id)}
       aria-current={isCurrent ? "true" : undefined}
+      aria-describedby={ariaDescribedBy}
       aria-disabled={disabled ? "true" : undefined}
       onClick={(event) => {
         if (disabled) {
@@ -108,6 +111,48 @@ function inForceText(policy: Policy) {
   return policy.currentState === "in_force"
     ? `Revision ${policy.inForceRevision}`
     : `Revision ${policy.inForceRevision} in force`;
+}
+
+/**
+ * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
+ * the revision in force and the next review. The title link is described by the state and that line.
+ */
+function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
+  policy: Policy;
+  disabled: boolean;
+  isCurrent: boolean;
+  onSelect: (policy: Policy) => void;
+  linkRef: Ref<HTMLAnchorElement>;
+}) {
+  const statusId = useId();
+  const factsId = useId();
+  return (
+    <RowSummary
+      title={(
+        <PolicyTitleLink
+          policy={policy}
+          disabled={disabled}
+          isCurrent={isCurrent}
+          onSelect={onSelect}
+          linkRef={linkRef}
+          ariaDescribedBy={`${statusId} ${factsId}`}
+        />
+      )}
+      status={<span id={statusId}><PolicyStatus state={policy.currentState} revision={stateRevision(policy)} /></span>}
+      meta={(
+        <span id={factsId}>
+          <InlineFacts
+            items={[
+              <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+              inForceText(policy),
+              policy.inForceRevision !== null
+                && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
+            ]}
+          />
+        </span>
+      )}
+    />
+  );
 }
 
 export default function PolicyRegister({
@@ -141,27 +186,12 @@ export default function PolicyRegister({
     {
       key: "title", header: "Policy", width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
-        <RowSummary
-          title={(
-            <PolicyTitleLink
-              policy={policy}
-              disabled={!canOpen}
-              isCurrent={peekId === policy.id}
-              onSelect={narrow ? onOpen : onPeek}
-              linkRef={rowRef(policy.id)}
-            />
-          )}
-          status={<PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
-          meta={(
-            <InlineFacts
-              items={[
-                <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
-                inForceText(policy),
-                policy.inForceRevision !== null
-                  && <PolicyNextReview key="review" policy={policy} prefix="Review" size="supporting" />,
-              ]}
-            />
-          )}
+        <PolicyRow
+          policy={policy}
+          disabled={!canOpen}
+          isCurrent={peekId === policy.id}
+          onSelect={narrow ? onOpen : onPeek}
+          linkRef={rowRef(policy.id)}
         />
       ),
     },

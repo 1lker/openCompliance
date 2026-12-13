@@ -393,9 +393,8 @@ async function settleLayout(page: Page) {
 }
 
 test("at 1440 px a register keeps its columns and leaves at least the design's gap between neighbouring columns' text", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openPolicies(page, { wrapping: true });
-  const table = page.getByRole("table", { name: "Required by the active frameworks" });
+  await openIso27001(page, "overview");
+  const table = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await settleLayout(page);
 
@@ -408,44 +407,38 @@ test("at 1440 px a register keeps its columns and leaves at least the design's g
   ).toBeGreaterThanOrEqual(gap - 0.5);
 });
 
-test("while a register shows columns, a person's name, Revision 1 and a separator with the text before it each stay on one line", async ({ page }) => {
+test("on the policy lists, a person's name, Revision 1 and a separator with the text before it each stay on one line", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPolicies(page);
-  const required = page.getByRole("table", { name: "Required by the active frameworks" });
   const policies = page.getByRole("table", { name: "Policies", exact: true });
-  await expect(required.locator("tbody tr")).toHaveCount(2);
   await expect(policies.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Policy views" }).getByRole("link", { name: "Required", exact: true }).click();
+  const required = page.getByRole("table", { name: "Required by the active frameworks" });
+  await expect(required.locator("tbody tr")).toHaveCount(2);
 
   for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await settleLayout(page);
-
-    const requiredReport = await measurePhrases(required, ["Revision 1", "In force"]);
-    const policiesReport = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
+    const requiredReport = await measurePhrases(required, ["Revision 1"]);
     const requiredSeparators = await auditSeparators(required);
-    const policiesSeparators = await auditSeparators(policies);
-
-    if (width === 1440) {
-      expect(requiredReport.columns, "Required policies must keep columns at 1440 px").toBeGreaterThan(1);
-      expect(policiesReport.columns, "Policies register must keep columns at 1440 px").toBeGreaterThan(1);
-    }
-
     expect(requiredSeparators.wrappedVisibleDots, `Required policies visible wrapped "·" at ${width} px`).toBe(0);
     expect(requiredSeparators.unclippedWrappedStatusDots, `Required policies unclipped wrapped status "·" at ${width} px`).toBe(0);
     expect(requiredSeparators.lopsidedSingleLineDots, `Required policies lopsided "·" spacing at ${width} px`).toEqual([]);
+    expect(requiredReport.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
+  }
+
+  await page.getByRole("navigation", { name: "Policy views" }).getByRole("link", { name: "All", exact: true }).click();
+  await expect(policies.locator("tbody tr")).toHaveCount(1);
+  for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settleLayout(page);
+    const policiesReport = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
+    const policiesSeparators = await auditSeparators(policies);
     expect(policiesSeparators.wrappedVisibleDots, `Policies register visible wrapped "·" at ${width} px`).toBe(0);
     expect(policiesSeparators.unclippedWrappedStatusDots, `Policies register unclipped wrapped status "·" at ${width} px`).toBe(0);
     expect(policiesSeparators.lopsidedSingleLineDots, `Policies register lopsided "·" spacing at ${width} px`).toEqual([]);
-
-    if (requiredReport.columns > 1) {
-      expect(requiredReport.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
-      expect(requiredReport.linesByPhrase["In force"], `Required policies status badge split at ${width} px`).toBe(1);
-    }
-
-    if (policiesReport.columns > 1) {
-      expect(policiesReport.linesByPhrase["Priya Shah"], `Policies register owner split at ${width} px`).toBe(1);
-      expect(policiesReport.linesByPhrase["Revision 1"], `Policies register Revision 1 split at ${width} px`).toBe(1);
-    }
+    expect(policiesReport.linesByPhrase["Priya Shah"], `Policies register owner split at ${width} px`).toBe(1);
+    expect(policiesReport.linesByPhrase["Revision 1"], `Policies register Revision 1 split at ${width} px`).toBe(1);
   }
 });
 
