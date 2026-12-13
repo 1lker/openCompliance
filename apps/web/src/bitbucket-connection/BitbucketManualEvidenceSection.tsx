@@ -403,7 +403,6 @@ export function ManualEvidenceDrawer({
         label="Outcome"
         value={outcome ?? undefined}
         isDisabled={busy}
-        status={submitted && outcomeError ? { type: "error", message: outcomeError } : undefined}
         options={[
           { value: "passed", label: "Passed" },
           { value: "failed", label: "Failed" },
