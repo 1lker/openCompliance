@@ -856,6 +856,125 @@ test("records an exercise separately so real incident totals stay excluded", asy
   await expect(page.getByRole("dialog", { name: "Edit exercise", exact: true })).toBeVisible();
 });
 
+/** A sorted register whose page 2 is open; a record made there is listed first on page 1 of its own tab. */
+async function mockSortedRegister(page: Page) {
+  const created: IncidentDetail[] = [];
+  const reads: URLSearchParams[] = [];
+  const pageOne = makeSecurityDetail({ id: "231", reference: "INC-0024", title: "Phished support account", severity: "critical" });
+  const pageTwo = makeSecurityDetail({ id: "230", reference: "INC-0023", title: "Stale firewall exception", severity: "low" });
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      const params = new URL(req.url()).searchParams;
+      reads.push(params);
+      const mode = params.get("exercises") ?? "exclude";
+      const mine = created.filter((record) => record.isExercise === (mode === "only"));
+      const onPageTwo = params.get("page") === "2";
+      const rows = mode === "only" ? (onPageTwo ? [] : mine) : onPageTwo ? [pageTwo] : [...mine, pageOne];
+      return route.fulfill({
+        json: { ...makePage(rows, mode), total: mode === "only" ? mine.length : 31 + mine.length, hasMore: mode === "only" ? false : !onPageTwo },
+      });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      const record = makeSecurityDetail({
+        id: "301",
+        reference: body.isExercise ? "EX-0001" : "INC-0030",
+        title: String(body.title),
+        description: String(body.description),
+        isExercise: Boolean(body.isExercise),
+        severity: body.severity as IncidentDetail["severity"],
+      });
+      created.unshift(record);
+      return route.fulfill({ status: 201, json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: record } });
+    }
+    return route.fallback();
+  });
+  await page.route(/\/api\/incidents\/301$/, (route) => {
+    const record = created.find((item) => item.id === "301");
+    return record
+      ? route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: record } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  return { reads };
+}
+
+/** Records every row that gets the one-time saved-row highlight, so a test can see it came and which row it was. */
+async function watchSavedRowHighlight(page: Page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    const marked: string[] = [];
+    const note = (element: Element) => {
+      if (element.getAttribute("data-oc-recently-saved") === "true") marked.push((element.textContent ?? "").trim());
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes") note(record.target as Element);
+        for (const added of record.addedNodes) {
+          if (!(added instanceof Element)) continue;
+          note(added);
+          added.querySelectorAll('[data-oc-recently-saved="true"]').forEach(note);
+        }
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-oc-recently-saved"] });
+    Object.assign(window, { __savedRowHighlights: marked });
+  });
+  return () => page.evaluate(() => (window as unknown as { __savedRowHighlights: string[] }).__savedRowHighlights.slice());
+}
+
+test("an incident recorded from page 2 of a sorted register lands on page 1 with its row highlighted", async ({ page }) => {
+  await routeBaseSession(page);
+  const { reads } = await mockSortedRegister(page);
+
+  await page.goto("/incidents?sort=severity_desc&page=2");
+  await expect(page.getByRole("link", { name: "Stale firewall exception" })).toBeVisible();
+  const highlighted = await watchSavedRowHighlight(page);
+
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Leaked staging credentials");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Staging credentials were pasted into a public ticket.");
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0030 recorded.")).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "severity_desc"
+    && !url.searchParams.has("page")
+    && !url.searchParams.has("mode")
+    && url.searchParams.get("peek") === "incident:301");
+  await expect(page.getByRole("link", { name: "Leaked staging credentials" })).toBeVisible();
+  expect(reads.at(-1)?.get("sort")).toBe("severity_desc");
+  expect(reads.at(-1)?.get("page")).toBeNull();
+  await expect.poll(async () => (await highlighted()).some((text) => text.includes("Leaked staging credentials"))).toBe(true);
+});
+
+test("an exercise recorded from page 2 of a sorted register lands on page 1 of Exercises with its row highlighted", async ({ page }) => {
+  await routeBaseSession(page);
+  const { reads } = await mockSortedRegister(page);
+
+  await page.goto("/incidents?sort=severity_desc&page=2");
+  await expect(page.getByRole("link", { name: "Stale firewall exception" })).toBeVisible();
+  const highlighted = await watchSavedRowHighlight(page);
+
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q1 restore tabletop");
+  await drawer.getByRole("checkbox", { name: /Mark as an incident or recovery exercise/ }).check();
+  const exerciseDrawer = page.getByRole("dialog", { name: "Record exercise", exact: true });
+  await exerciseDrawer.getByRole("textbox", { name: /^Description/ }).fill("Walk through a backup restore.");
+  await exerciseDrawer.getByRole("button", { name: "Record exercise", exact: true }).click();
+
+  await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("mode") === "exercises"
+    && url.searchParams.get("sort") === "severity_desc"
+    && !url.searchParams.has("page")
+    && url.searchParams.get("peek") === "incident:301");
+  await expect(page.getByRole("link", { name: "Q1 restore tabletop" })).toBeVisible();
+  expect(reads.at(-1)?.get("exercises")).toBe("only");
+  expect(reads.at(-1)?.get("page")).toBeNull();
+  await expect.poll(async () => (await highlighted()).some((text) => text.includes("Q1 restore tabletop"))).toBe(true);
+});
+
 test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
   await routeBaseSession(page);
   let current = makeSecurityDetail();

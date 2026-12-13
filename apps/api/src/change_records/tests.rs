@@ -16,6 +16,8 @@ use crate::{
     capabilities::{Preset, UNCHANGED_INTERNAL_MEMBER},
 };
 
+mod sort;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const CHANGES: &str = "/api/changes";
 const V1_CHANGES: &str = "/api/v1/changes";

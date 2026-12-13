@@ -31,6 +31,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { personFact } from "../ui/Person";
 import { OwnerField } from "../ui/people/OwnerField";
+import { SortMenu } from "../ui/SortMenu";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -49,6 +50,7 @@ import {
   hasActiveVulnerabilityFilters,
   parseVulnerabilityRegisterRoute,
   serializeRegisterFrom,
+  VULNERABILITY_SORT_OPTIONS,
   vulnerabilityFullRecordHref,
   vulnerabilityRegisterHref,
   type VulnerabilityRegisterRoute,
@@ -124,7 +126,12 @@ export default function VulnerabilitiesView({
   }
   pageCursorsRef.current.byPage.set(route.page, route.before);
 
-  const list = useVulnerabilityList(access, route.filters, route.before, onAccessChange);
+  const sort = route.filters.sort;
+  const listFilters = useMemo(
+    () => (route.filters.sort ? { ...route.filters, page: route.page } : route.filters),
+    [route.filters, route.page],
+  );
+  const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange);
   // Read workspace policy on demand when the create or policy drawer opens.
   const [formModal, setFormModal] = useState<"create" | Vulnerability | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -136,11 +143,13 @@ export default function VulnerabilitiesView({
   const currentData = list.current;
   const rows = pageData?.vulnerabilities ?? [];
   const nextBefore = currentData?.nextBefore ?? null;
+  const hasMore = sort ? (currentData?.hasMore ?? false) : nextBefore !== null;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
   const isEmptyRegister = Boolean(
     currentData && !hasFilters && route.page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
   );
   const showListChrome = hasFilters
+    || Boolean(sort)
     || route.page > 1
     || Boolean(pageData && (!currentData || currentData.summary.total > 0 || currentData.vulnerabilities.length > 0));
   const secondaryFilterCount = [
@@ -185,7 +194,7 @@ export default function VulnerabilitiesView({
 
   const clearFilters = () => {
     setSearchDraft("");
-    navigateRoute({ filters: {}, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ filters: sort ? { sort } : {}, before: null, page: 1, peekId: null }, true);
   };
 
   const goToFirstPage = () => {
@@ -207,6 +216,9 @@ export default function VulnerabilitiesView({
   const getPageHref = (targetPage: number): string => {
     if (targetPage <= 1) {
       return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: 1, peekId: null });
+    }
+    if (sort) {
+      return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: targetPage, peekId: null });
     }
     if (targetPage > route.page && nextBefore) {
       return vulnerabilityRegisterHref({ filters: route.filters, before: nextBefore, page: targetPage, peekId: null });
@@ -331,7 +343,7 @@ export default function VulnerabilitiesView({
             countText,
             <Link
               key="open-past-due"
-              href={vulnerabilityRegisterHref({ filters: { timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              href={vulnerabilityRegisterHref({ filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
               color="inherit"
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -436,10 +448,19 @@ export default function VulnerabilitiesView({
     ? <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
     : undefined;
 
+  const sortControl = (
+    <SortMenu
+      options={VULNERABILITY_SORT_OPTIONS}
+      value={sort ?? "newest"}
+      onChange={(value) => updateFilters({ sort: value === "newest" ? undefined : value })}
+    />
+  );
+
   const toolbar = stacked ? (
     <FilterBar
       label="Filter vulnerabilities"
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+      endContent={sortControl}
     >
       {searchInput}
       <Collapsible
@@ -458,7 +479,7 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   ) : (
-    <FilterBar label="Filter vulnerabilities" count={countFacts}>
+    <FilterBar label="Filter vulnerabilities" count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
       <ContentStack>{foundDateFields}</ContentStack>
@@ -643,12 +664,12 @@ export default function VulnerabilitiesView({
               isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
-              pagination={(route.page > 1 || nextBefore !== null) ? (
+              pagination={(route.page > 1 || hasMore) ? (
                 <Pagination
                   variant="none"
                   label="Vulnerability pages"
                   page={route.page}
-                  hasMore={nextBefore !== null}
+                  hasMore={hasMore}
                   onChange={() => undefined}
                   getPageHref={getPageHref}
                   isDisabled={!list.settled}

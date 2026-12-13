@@ -102,6 +102,7 @@ async function mockFilteredRegister(page: Page, vendors: Vendor[] = allVendors) 
       vendors: matching,
       total: matching.length,
       nextBefore: null,
+      hasMore: false,
       owners: [omar, priya],
     };
     return route.fulfill({ json: pageData });
@@ -395,14 +396,14 @@ test("pages with Pagination using getPageHref links and offers a first-page link
       return route.fulfill({
         json: {
           access: operator, tiering, vendors: emptySecondPage ? [] : [vault],
-          total: 35, nextBefore: null, owners: [omar, priya],
+          total: 35, nextBefore: null, hasMore: false, owners: [omar, priya],
         } satisfies VendorPage,
       });
     }
     return route.fulfill({
       json: {
         access: operator, tiering, vendors: [courier, payroll],
-        total: 35, nextBefore: "9", owners: [omar, priya],
+        total: 35, nextBefore: "9", hasMore: true, owners: [omar, priya],
       } satisfies VendorPage,
     });
   });
@@ -440,7 +441,7 @@ test("Retry keeps previously loaded vendor rows visible when a refresh fails and
     return route.fulfill({
       json: {
         access: operator, tiering, vendors: [courier, payroll],
-        total: 2, nextBefore: null, owners: [priya],
+        total: 2, nextBefore: null, hasMore: false, owners: [priya],
       } satisfies VendorPage,
     });
   });
@@ -520,7 +521,7 @@ test("a peek whose detail read fails with 500 shows a retryable error banner and
   // Direct peek URL without a list summary also shows the error banner on 500 and recovers on Retry.
   detailFails = true;
   await page.route(listPath, (route) => route.fulfill({
-    json: { access: operator, tiering, vendors: [courier], total: 1, nextBefore: null, owners: [priya] } satisfies VendorPage,
+    json: { access: operator, tiering, vendors: [courier], total: 1, nextBefore: null, hasMore: false, owners: [priya] } satisfies VendorPage,
   }));
   await page.goto("/vendors?peek=vendor%3A9");
   const directPeek = page.getByRole("dialog");
@@ -584,4 +585,52 @@ test("switching vendors while the side peek stays open moves focus to the new he
   await page.keyboard.press("k");
   await expect(page.getByRole("dialog", { name: "Courier Mail" })).toBeVisible();
   await expect(page).toHaveURL(/peek=vendor(%3A|:)12/);
+});
+
+test("orders vendors on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+  await routeBase(page);
+  const queries: URLSearchParams[] = [];
+  await page.route(listPath, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    const sorted = query.get("sort") === "name_asc";
+    const secondPage = query.get("page") === "2";
+    const vendors = secondPage ? [vault] : sorted ? [courier, payroll] : [payroll, courier];
+    return route.fulfill({
+      json: {
+        access: operator, tiering, vendors, total: 35,
+        nextBefore: sorted ? null : "12", hasMore: !secondPage, owners: [omar, priya],
+      } satisfies VendorPage,
+    });
+  });
+
+  await page.goto("/vendors?status=in_use");
+  const table = page.getByRole("table", { name: "Vendors" });
+  await expect(table.getByRole("link", { name: "Courier Mail" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Name (A–Z)", exact: true }).click();
+  await expect(page).toHaveURL(/\/vendors\?status=in_use&sort=name_asc$/);
+  expect(queries.at(-1)?.get("sort")).toBe("name_asc");
+  expect(queries.at(-1)?.get("status")).toBe("in_use");
+  await expect(page.getByRole("button", { name: "Sort: Name (A–Z)", exact: true })).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "Vendor pages" });
+  const next = nav.getByRole("link", { name: /next/i });
+  await expect(next).toHaveAttribute("href", "/vendors?status=in_use&sort=name_asc&page=2");
+  await next.click();
+  await expect(table.getByRole("link", { name: "Docs Vault" })).toBeVisible();
+  expect(queries.at(-1)?.get("page")).toBe("2");
+  expect(queries.at(-1)?.get("before")).toBeNull();
+
+  // The order survives a reload, and newest first leaves the address without an order or page.
+  await page.reload();
+  await expect(table.getByRole("link", { name: "Docs Vault" })).toBeVisible();
+  expect(queries.at(-1)?.get("sort")).toBe("name_asc");
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL(/\/vendors\?status=in_use$/);
+  await expect(table.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
+  expect(queries.at(-1)?.get("sort")).toBeNull();
+  expect(queries.at(-1)?.get("page")).toBeNull();
 });

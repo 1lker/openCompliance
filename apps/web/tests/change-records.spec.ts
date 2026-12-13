@@ -208,6 +208,7 @@ async function mockChangeRoutes(
       changes: ChangeRecord[];
       total: number;
       nextAfter: string | null;
+      hasMore?: boolean;
       status?: number;
     };
     settings?: ChangeSettings;
@@ -255,6 +256,7 @@ async function mockChangeRoutes(
         changes: result.changes,
         total: result.total,
         nextAfter: result.nextAfter,
+        hasMore: result.hasMore ?? result.nextAfter !== null,
         settings: options.settings ?? defaultSettings,
       },
     });
@@ -1201,4 +1203,99 @@ test("a linked document that no longer exists opens as not found, not as a denie
   await expect(docPeek.getByRole("heading", { level: 3, name: "Document not found" })).toBeVisible();
   await expect(docPeek.getByRole("alert")).toHaveCount(0);
   await expect(docPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
+test("orders changes on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+  await mockSession(page, operator);
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      if (params.get("sort") === "title_asc") {
+        return params.get("page") === "2"
+          ? { changes: [secondPageChange], total: 3, nextAfter: null, hasMore: false }
+          : { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: null, hasMore: true };
+      }
+      return { changes: [awaitingApprovalOtherRequester, unapprovedNormalChange], total: 3, nextAfter: "101" };
+    },
+  });
+  const firstRow = page.locator("tbody tr").first();
+
+  await page.goto("/changes");
+  await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title (A–Z)", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc" && !url.searchParams.has("page"));
+  expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
+  expect(listRequests.at(-1)?.get("after")).toBeNull();
+  // The rows keep the server's order, not newest first.
+  await expect(firstRow).toContainText(unapprovedNormalChange.title);
+
+  const pagination = page.getByRole("navigation", { name: "Change register pages" });
+  await pagination.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc"
+    && url.searchParams.get("page") === "2"
+    && !url.searchParams.has("after"));
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("page")).toBe("2");
+  expect(listRequests.at(-1)?.get("after")).toBeNull();
+
+  // The order survives a reload, and newest first leaves the address without an order or page.
+  await page.reload();
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL("/changes");
+  await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
+  expect(listRequests.at(-1)?.get("sort")).toBeNull();
+  expect(listRequests.at(-1)?.get("page")).toBeNull();
+});
+
+test("a cached first page of a sorted list keeps its Next link when the page is read again after a visit to the second", async ({ page }) => {
+  await mockSession(page, operator);
+  let firstPageReads = 0;
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      if (params.get("page") === "2") {
+        return { changes: [secondPageChange], total: 3, nextAfter: null, hasMore: false };
+      }
+      firstPageReads += 1;
+      // The read that follows Back fails, so the page on screen is the one the cache holds.
+      if (firstPageReads > 1) return { changes: [], total: 0, nextAfter: null, status: 500 };
+      return { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: null, hasMore: true };
+    },
+  });
+  const pagination = page.getByRole("navigation", { name: "Change register pages" });
+
+  await page.goto("/changes?sort=title_asc");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await pagination.getByRole("link", { name: /next/i }).click();
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  await expect(pagination.getByRole("link", { name: /next/i })).toHaveCount(0);
+
+  await pagination.getByRole("link", { name: /previous/i }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc" && !url.searchParams.has("page"));
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect.poll(() => firstPageReads).toBe(2);
+  expect(listRequests.at(-1)?.get("page")).toBeNull();
+  await expect(pagination.getByRole("link", { name: /next/i })).toBeVisible();
+});
+
+test("a sorted page past the end of the list says there is nothing on it and links to the first page", async ({ page }) => {
+  await mockSession(page, operator);
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => params.get("page") === "9"
+      ? { changes: [], total: 3, nextAfter: null, hasMore: false }
+      : { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: null, hasMore: true },
+  });
+
+  await page.goto("/changes?sort=title_asc&page=9");
+  await expect(page.getByRole("heading", { name: "No changes on this page", exact: true })).toBeVisible();
+  await expect(page.getByText("No changes recorded yet")).toHaveCount(0);
+  expect(listRequests.at(-1)?.get("page")).toBe("9");
+
+  await page.getByRole("link", { name: "Go to the first page", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc" && !url.searchParams.has("page"));
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("page")).toBeNull();
 });

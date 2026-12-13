@@ -48,7 +48,9 @@ pub use requests::{
     AnswerTierQuestions, ApproveVendor, ChangeVendorOwner, CreateVendor, EditVendor, ListQuery,
     OffboardVendor, ReopenVendor, StartVendorUse,
 };
-pub use types::{Tier, VendorDetail, VendorPage, VendorResponse, VendorRevisionPage, VendorView};
+pub use types::{
+    Tier, VendorDetail, VendorPage, VendorResponse, VendorRevisionPage, VendorSort, VendorView,
+};
 
 pub(crate) use queries::today;
 pub(crate) use requests::VendorRevisionBinding;
@@ -80,20 +82,40 @@ impl TryFrom<String> for ReviewState {
     }
 }
 
+impl VendorSort {
+    fn order_sql(self) -> String {
+        match self {
+            Self::Newest => "v.vendor_id DESC".to_owned(),
+            Self::NameAsc => "lower(v.name) ASC, v.name ASC, v.vendor_id DESC".to_owned(),
+            Self::NameDesc => "lower(v.name) DESC, v.name DESC, v.vendor_id DESC".to_owned(),
+            Self::NextReviewAsc => format!(
+                "{} ASC NULLS LAST, v.vendor_id DESC",
+                attention::review_due_on("v")
+            ),
+            Self::NextReviewDesc => format!(
+                "{} DESC NULLS LAST, v.vendor_id DESC",
+                attention::review_due_on("v")
+            ),
+        }
+    }
+}
+
 #[utoipa::path(
     get, path = "/api/vendors", operation_id = "listVendors",
     params(
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)"),
         ("search" = Option<String>, Query, description = "Text the vendor name contains, ignoring case"),
         ("view" = Option<VendorView>, Query, description = "all, or subprocessors: vendors marked as subprocessors that are in use"),
         ("catalogVendorId" = Option<String>, Query, description = "Starter catalog vendor ID to match exactly"),
         ("status" = Option<String>, Query, description = "Comma-separated statuses: proposed, approved, in_use, ended"),
         ("tier" = Option<String>, Query, description = "Comma-separated tiers: low, medium, high, or none for untiered vendors"),
-        ("owner" = Option<String>, Query, description = "Comma-separated owner member IDs")
+        ("owner" = Option<String>, Query, description = "Comma-separated owner member IDs"),
+        ("sort" = inline(Option<VendorSort>), Query, description = "Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
     ),
     responses(
-        (status = 200, description = "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements", body = VendorPage),
-        (status = 400, description = "Invalid page cursor, view, filter or catalog vendor ID", body = ApiError),
+        (status = 200, description = "Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements", body = VendorPage),
+        (status = 400, description = "Invalid page cursor, view, filter, catalog vendor ID, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read the vendor register", body = ApiError),
         (status = 404, description = "Vendor register unavailable in this workspace", body = ApiError),
@@ -108,7 +130,18 @@ pub async fn list(
 ) -> Result<Json<VendorPage>, AppError> {
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let page = query.page.as_deref().map(positive_id).transpose()?;
+    if before.is_some() && (page.is_some() || sort != VendorSort::Newest) {
+        return Err(invalid());
+    }
+    let offset = match page {
+        Some(number) => (number - 1)
+            .checked_mul(PAGE_SIZE as i64)
+            .ok_or_else(invalid)?,
+        None => 0,
+    };
     let search = query
         .search
         .as_deref()
@@ -150,9 +183,10 @@ pub async fn list(
     let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_current v {joins}
          WHERE {filter} AND ($10::bigint IS NULL OR v.vendor_id<$10)
-         ORDER BY v.vendor_id DESC LIMIT $11",
+         ORDER BY {order} LIMIT $11 OFFSET $13",
         vendor_fields("$12"),
-        joins = vendor_joins()
+        joins = vendor_joins(),
+        order = sort.order_sql(),
     ))
     .bind(&member.workspace_id)
     .bind(search)
@@ -166,6 +200,7 @@ pub async fn list(
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(due_soon_days(window))
+    .bind(offset)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -190,12 +225,13 @@ pub async fn list(
     .into_iter()
     .map(|sqlx::types::Json(person)| person)
     .collect();
-    let next_before = if vendors.len() > PAGE_SIZE {
+    let has_more = vendors.len() > PAGE_SIZE;
+    if has_more {
         vendors.truncate(PAGE_SIZE);
-        vendors.last().map(|vendor| vendor.id.clone())
-    } else {
-        None
-    };
+    }
+    let next_before = (has_more && sort == VendorSort::Newest)
+        .then(|| vendors.last().map(|vendor| vendor.id.clone()))
+        .flatten();
     tx.commit().await.map_err(errors::database_unavailable)?;
     let mut page = VendorPage {
         access: member,
@@ -203,6 +239,7 @@ pub async fn list(
         vendors,
         total,
         next_before,
+        has_more,
         owners,
     };
     people::as_seen_by(page.access.role, [&mut page]);

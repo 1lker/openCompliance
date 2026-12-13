@@ -474,7 +474,9 @@ export async function listChanges(
   if (filters.category) params.set("category", filters.category);
   if (filters.systemId) params.set("systemId", filters.systemId);
   if (filters.source) params.set("source", filters.source);
+  if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
   if (filters.after) params.set("after", filters.after);
+  else if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   const url = params.size > 0 ? `${CHANGES_PATH}?${params}` : CHANGES_PATH;
   const payload = await requestChangeJson(url, access, { signal });
   if (!Array.isArray(payload.changes) || !isNonNegativeSafeInteger(payload.total)) {
@@ -485,10 +487,17 @@ export async function listChanges(
     : typeof payload.nextAfter === "string" && payload.nextAfter.length > 0
       ? payload.nextAfter
       : (() => { throw new Error("Invalid nextAfter cursor"); })();
+  // A payload without the field reads whether more follow from the cursor.
+  const hasMore = payload.hasMore === undefined
+    ? nextAfter !== null
+    : typeof payload.hasMore === "boolean"
+      ? payload.hasMore
+      : (() => { throw new Error("Invalid hasMore flag"); })();
   return {
     changes: payload.changes.map(decodeChangeRecord),
     total: payload.total,
     nextAfter,
+    hasMore,
     settings: decodeChangeSettings(payload.settings),
   };
 }

@@ -977,3 +977,87 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   expect(historyCalls).toBe(5);
 });
+
+test("orders vulnerabilities on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const queries: URLSearchParams[] = [];
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    if (params.get("sort") === "due_asc") {
+      const secondPage = params.get("page") === "2";
+      return route.fulfill({
+        json: {
+          access: operator,
+          vulnerabilities: secondPage ? [fixedLateFinding] : [openPastDueFinding],
+          nextBefore: null,
+          hasMore: !secondPage,
+          summary: defaultSummary,
+        },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, vulnerabilities: [fixedLateFinding], nextBefore: null, hasMore: false, summary: defaultSummary },
+    });
+  });
+
+  await page.goto("/vulnerabilities?severity=high");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await expect(table).toContainText(fixedLateFinding.title);
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?severity=high&sort=due_asc$/);
+  await expect(table).toContainText(openPastDueFinding.title);
+  expect(queries.at(-1)?.get("sort")).toBe("due_asc");
+  expect(queries.at(-1)?.get("severity")).toBe("high");
+
+  const next = page.getByRole("navigation", { name: "Vulnerability pages" }).getByRole("link", { name: /next/i });
+  await expect(next).toHaveAttribute("href", "/vulnerabilities?severity=high&sort=due_asc&page=2");
+  await next.click();
+  await expect(table).toContainText(fixedLateFinding.title);
+  expect(queries.at(-1)?.get("page")).toBe("2");
+  expect(queries.at(-1)?.get("before")).toBeNull();
+
+  // Clearing filters keeps the order; newest first leaves the address without an order or page.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?sort=due_asc$/);
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities$/);
+  expect(queries.at(-1)?.get("sort")).toBeNull();
+  expect(queries.at(-1)?.get("page")).toBeNull();
+});
+
+test("the open past due link keeps the chosen order in its address, so opening it in a new tab stays in that order", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const queries: URLSearchParams[] = [];
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: params.get("timeliness") === "open_past_due" ? [openPastDueFinding] : [openPastDueFinding, fixedLateFinding],
+        nextBefore: null,
+        hasMore: false,
+        summary: defaultSummary,
+      },
+    });
+  });
+
+  await page.goto("/vulnerabilities?sort=due_asc");
+  const link = page.getByRole("link", { name: "1 open past due", exact: true });
+  await expect(link).toBeVisible();
+  const href = new URL((await link.getAttribute("href")) ?? "", "http://localhost");
+  expect(href.pathname).toBe("/vulnerabilities");
+  expect(href.searchParams.get("sort")).toBe("due_asc");
+  expect(href.searchParams.get("timeliness")).toBe("open_past_due");
+  expect(href.searchParams.has("page")).toBe(false);
+
+  await link.click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "due_asc"
+    && url.searchParams.get("timeliness") === "open_past_due");
+  expect(queries.at(-1)?.get("sort")).toBe("due_asc");
+  expect(queries.at(-1)?.get("timeliness")).toBe("open_past_due");
+});
