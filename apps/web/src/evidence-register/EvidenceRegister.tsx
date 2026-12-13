@@ -6,7 +6,6 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import {
-  pixel,
   proportional,
   TableSelectionToolbar,
   useTableSelection,
@@ -15,7 +14,6 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -48,27 +46,25 @@ import {
   FilterBar,
   InlineFacts,
   InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
-  RowHoverActions,
+  RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
-  TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { DueText } from "../ui/status/DueText";
 import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText } from "../ui/status/EvidenceRequestStateText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CreateRegisterRequestDrawer from "./CreateRegisterRequestDrawer";
 import DueDateDialog from "./DueDateDialog";
 import EvidenceRequestPeek from "./EvidenceRequestPeek";
+import { groupRequirements, shortRequirements } from "./requirements";
 import {
   capRegisterSearch,
   EMPTY_REGISTER_FILTERS,
@@ -113,114 +109,36 @@ function requestCount(count: number) {
   return `${count} ${count === 1 ? "request" : "requests"}`;
 }
 
-/** Groups mapped framework requirements by pack so the framework name shows once per pack instead of on every code. */
-function groupRequirements(requirements: RegisterRequest["requirements"]): string[] {
-  const grouped: Array<{ packId: string; framework: string; identifiers: string[] }> = [];
-  for (const requirement of requirements) {
-    const existing = grouped.find((entry) => entry.packId === requirement.packId);
-    if (existing) existing.identifiers.push(requirement.identifier);
-    else grouped.push({ packId: requirement.packId, framework: requirement.framework, identifiers: [requirement.identifier] });
-  }
-  return grouped.map((entry) => `${entry.framework} ${entry.identifiers.join(", ")}`);
-}
-
-/** Supporting facts shared by desktop and narrow rows: control, owner, grouped requirements, and (on narrow rows) submission date. */
-function requestMetaItems(request: RegisterRequest, includeSubmitted: boolean) {
-  const owner = request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL;
+/** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
+function requestMetaItems(request: RegisterRequest) {
   return [
     request.controlTitle,
-    owner,
-    ...groupRequirements(request.requirements),
-    includeSubmitted && request.lastSubmittedAt ? <>Submitted <DateText value={request.lastSubmittedAt} /></> : null,
+    request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
+    shortRequirements(request.requirements),
   ];
 }
 
-/** The request's prompt (opens in-place peek) over its muted supporting facts (control, owner, grouped framework requirements). */
-function RequestTitle({
-  request,
-  peekHref,
-  selected,
-  onOpenPeek,
-}: {
-  request: RegisterRequest;
-  peekHref: string;
-  selected: boolean;
-  onOpenPeek: () => void;
-}) {
-  return (
-    <ItemLines
-      lead={(
-        <Link
-          href={peekHref}
-          hasUnderline={false}
-          aria-current={selected ? "true" : undefined}
-          onClick={(event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            onOpenPeek();
-          }}
-        >
-          {request.prompt}
-        </Link>
-      )}
-      supporting={<InlineFacts items={requestMetaItems(request, false)} />}
-    />
-  );
+/** The same facts in full, shown on hover over the truncated line. */
+function requestMetaTitle(request: RegisterRequest) {
+  return [
+    request.controlTitle,
+    request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
+    ...groupRequirements(request.requirements),
+  ].join(", ");
 }
 
-function StateCell({ request }: { request: RegisterRequest }) {
-  return (
-    <TightStack>
-      <EvidenceRequestStateText state={request.state} />
-      {request.lastSubmittedAt && (
-        <Text type="supporting" color="secondary">
-          Submitted <DateText value={request.lastSubmittedAt} />
-        </Text>
-      )}
-    </TightStack>
-  );
-}
-
-/** Below 640 px a row has three layers (DESIGN.md 4.3): title + row menu, supporting line, then state & due date. */
-function NarrowRow({
-  request,
-  peekHref,
-  selected,
-  onOpenPeek,
-  menuItems,
-}: {
-  request: RegisterRequest;
-  peekHref: string;
-  selected: boolean;
-  onOpenPeek: () => void;
-  menuItems: MenuItem[];
-}) {
-  return (
-    <ItemLines>
-      <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
-        <Link
-          href={peekHref}
-          hasUnderline={false}
-          aria-current={selected ? "true" : undefined}
-          onClick={(event) => {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-            onOpenPeek();
-          }}
-        >
-          {request.prompt}
-        </Link>
-        {menuItems.length > 0 && (
-          <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={menuItems} />
-        )}
-      </InlineRow>
-      <InlineFacts items={requestMetaItems(request, true)} />
-      <InlineRow>
-        <EvidenceRequestStateText state={request.state} />
-        <DueText date={request.dueOn} state="none" prefix="Due" />
-      </InlineRow>
-    </ItemLines>
-  );
+/**
+ * The request's dates at the end of its muted line, under the state: the due date, after the last submission when
+ * there is one. The due date is in ink only while the request is overdue (waiting for a submission past it).
+ */
+function DueFact({ request }: { request: RegisterRequest }) {
+  const due = request.lastSubmittedAt
+    ? <>due <DateText value={request.dueOn} /></>
+    : <>Due <DateText value={request.dueOn} /></>;
+  const dueText = request.state === "overdue" ? <Text as="span" type="supporting" color="primary">{due}</Text> : due;
+  return request.lastSubmittedAt
+    ? <>Submitted <DateText value={request.lastSubmittedAt} />, {dueText}</>
+    : dueText;
 }
 
 /** A bulk or single-row dialog and the requests it was opened for: a refetch under it cannot change them. */
@@ -552,65 +470,43 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     return items;
   }
 
-  const narrowColumns: TableColumn<RegisterRequest>[] = [
-    {
-      key: "request",
-      header: "Request",
-      renderCell: (request) => {
-        const target = { controlId: request.controlId, id: request.id };
-        return (
-          <NarrowRow
-            request={request}
-            peekHref={hrefForViewSearch(registerSearch(filters, route.cursor, target))}
-            selected={peekKey === requestKey(request)}
-            onOpenPeek={() => openPeek(target)}
-            menuItems={rowMenuItems(request)}
-          />
-        );
-      },
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the prompt with its state and the "…" on the title
+  // line, over control, owner and requirement codes, with the due date at the end of that line, under the state. The
+  // whole row opens the peek; the "…" holds what the actions column held (submit, reassign, change due date).
   const columns: TableColumn<RegisterRequest>[] = [
     {
       key: "request",
       header: "Request",
-      width: proportional(5.45, { minWidth: 0 }),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
+        const items = rowMenuItems(request);
         return (
-          <RequestTitle
-            request={request}
-            peekHref={hrefForViewSearch(registerSearch(filters, route.cursor, target))}
-            selected={peekKey === requestKey(request)}
-            onOpenPeek={() => openPeek(target)}
+          <RowSummary
+            title={(
+              <Link
+                href={hrefForViewSearch(registerSearch(filters, route.cursor, target))}
+                color="inherit"
+                aria-current={peekKey === requestKey(request) ? "true" : undefined}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  openPeek(target);
+                }}
+              >
+                {request.prompt}
+              </Link>
+            )}
+            status={<EvidenceRequestStateText state={request.state} />}
+            meta={<InlineFacts items={requestMetaItems(request)} />}
+            metaTitle={requestMetaTitle(request)}
+            date={<DueFact request={request} />}
+            menu={items.length > 0
+              ? <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
+              : undefined}
+            keepsMenuSlot
           />
         );
-      },
-    },
-    {
-      key: "state",
-      header: "State",
-      width: proportional(1.35, { minWidth: 0 }),
-      renderCell: (request) => <StateCell request={request} />,
-    },
-    {
-      key: "dueOn",
-      header: "Due date",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (request) => <DueText date={request.dueOn} state="none" />,
-    },
-    {
-      key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
-      width: pixel(56),
-      align: "end",
-      renderCell: (request) => {
-        const items = rowMenuItems(request);
-        return items.length > 0 ? (
-          <RowHoverActions>
-            <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
-          </RowHoverActions>
-        ) : null;
       },
     },
   ];
@@ -735,26 +631,33 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     </>
   );
 
-  const filterToolbar = page ? (
+  // The Evidence tabs row with the register's filters at its right end; while requests are selected the selection
+  // toolbar takes the row's place (as on Controls).
+  const filterToolbar = (
     <SelectionToolbarSlot
       filterBar={(
-        <Filters
-          page={page}
-          filters={filters}
-          searchDraft={searchDraft}
-          narrow={narrow}
-          onSearchChange={(value) => setSearchDraft(capRegisterSearch(value))}
-          onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }), { settled: true })}
+        <EvidenceSections
+          current="requests"
+          hasDivider={false}
+          end={page ? (
+            <Filters
+              page={page}
+              filters={filters}
+              searchDraft={searchDraft}
+              narrow={narrow}
+              onSearchChange={(value) => setSearchDraft(capRegisterSearch(value))}
+              onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }), { settled: true })}
+            />
+          ) : null}
         />
       )}
       selectionToolbar={!isAutoHeight ? (toolbar || undefined) : undefined}
     />
-  ) : undefined;
+  );
 
   return (
     <Page
       type="register"
-      tabs={<EvidenceSections current="requests" hasDivider={false} />}
       toolbar={filterToolbar}
       primaryAction={canManage ? <Button label="Request evidence" variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
@@ -788,7 +691,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               data={rows}
               idKey={requestKey}
               columns={columns}
-              narrowColumns={narrowColumns}
+              isOneColumnList
               plugins={plugins}
               pagination={pagination}
             />
