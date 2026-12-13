@@ -190,7 +190,7 @@ test("subprocessor list is its own tab and a reviewer reads only vendors shared 
   await page.goto("/?view=vendors");
   await expect(page.getByRole("table", { name: "Vendors" }).getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
   await expect(page.getByRole("heading", { name: "No subprocessors in use" })).toBeVisible();
   expect(lists).toEqual(["all", "subprocessors"]);

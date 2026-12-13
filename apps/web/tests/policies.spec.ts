@@ -134,7 +134,7 @@ async function open(page: Page, title: string = draft.title) {
 
 test("the register hides search when empty and shows state, owner display name, overdue review and search when populated", async ({ page }) => {
   const { setPolicies } = await fixture(page, []);
-  await expect(page.getByRole("heading", { name: "No policies yet", level: 3 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No policies yet", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
 
@@ -659,7 +659,7 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   // Back from the Policies breadcrumb returns to the same record and open tab.
   await link.click();
   await expect(page).toHaveURL("/policies");
-  await expect(page.getByRole("heading", { name: "All policies", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL("/policies/49?tab=history");
@@ -669,7 +669,7 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   // Back again returns to the Policies list in one step because tab switches replace history.
   await page.goBack();
   await expect(page).toHaveURL("/policies");
-  await expect(page.getByRole("heading", { name: "All policies", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
 
   // A copied link opens the same policy record and tab directly.
   await page.goto(copiedLink);

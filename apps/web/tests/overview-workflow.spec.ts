@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
 import { routeChecks } from "./support/checkRoutes";
@@ -157,7 +158,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
-    const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+    const toggle = navigationToggle(page);
     await expect(toggle).toBeVisible();
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

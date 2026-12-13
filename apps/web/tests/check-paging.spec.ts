@@ -47,7 +47,7 @@ async function openWorkspace(page: Page) {
   return requests;
 }
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
+const checkRows = (page: Page) => page.getByRole("list", { name: "Checks", exact: true }).getByRole("link");
 
 /**
  * Holds the answer to the next request that matches until the test releases it. `reached` resolves
@@ -139,7 +139,7 @@ test("pages Evidence, opens off-page checks by URL, and falls back to the newest
   await expect(page.getByText("Pull request 900 was approved before it merged.")).toBeVisible();
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
-  await expect(page.getByRole("table", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
   expect(requests.some((url) => url.pathname === `/api/checks/${farId}`)).toBe(true);
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
 

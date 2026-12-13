@@ -111,7 +111,7 @@ export function FindingPeek({
           isCompact
           title="Finding unavailable"
           description="This finding could not be found or you do not have access to it."
-          headingLevel={2}
+          headingLevel={3}
         />
       ) : activeDetailState.kind === "error" ? (
         <PageFailure

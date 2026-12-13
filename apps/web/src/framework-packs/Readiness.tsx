@@ -22,6 +22,7 @@ import {
   InlineFacts,
   MachineText,
   PageFailure,
+  ProgressFigure,
   Region,
   RegisterTable,
   RowHoverActions,
@@ -59,6 +60,30 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
   if (length === "short") return `${figure.percent}% · ${figure.met} of ${figure.applicable}`;
   const dueSoon = figure.dueSoon > 0 ? ` · ${figure.dueSoon} due soon` : "";
   return `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met${dueSoon}`;
+}
+
+/**
+ * An active framework's readiness as one bar with its percentage and count ("0% · 0 of 33"): Home's framework tile, the
+ * framework list's rows and the framework peek all draw it through this, so the figure reads alike everywhere.
+ */
+export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
+  return (
+    <ProgressFigure
+      label="Ready"
+      isLabelHidden={isLabelHidden}
+      value={figure.met}
+      max={Math.max(figure.applicable, 1)}
+      facts={readinessFigureFacts(figure)}
+    />
+  );
+}
+
+/** The two facts under a readiness bar: the percentage and the count it is made of. */
+export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode, ReactNode] {
+  return [
+    <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{`${figure.met} of ${figure.applicable}`}</Text>,
+  ];
 }
 
 /** The one rule, kept short so the readiness header stays scannable. */

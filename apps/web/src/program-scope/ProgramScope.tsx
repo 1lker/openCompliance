@@ -448,6 +448,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const overlays = (
     <>
       <ScopeEntryDetail
+        access={access}
         isOpen={Boolean(selectedId) && !form && !correctingFirstDay}
         focusKey={selectedId}
         state={activeDetail}

@@ -1420,6 +1420,9 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
         first["frameworks"],
         json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
     );
+    assert_eq!(first["requirementRefs"], json!(["CC6.1"]));
+    // c3 is mapped only to the inactive pack, so it lists no requirement.
+    assert_eq!(all["controls"][2]["requirementRefs"], json!([]));
     assert_eq!(first["sectionCounts"]["frameworkRequirements"], 1);
     assert_eq!(first["sectionCounts"]["policies"], 1);
     assert_eq!(first["sectionCounts"]["openEvidenceRequests"], 1);

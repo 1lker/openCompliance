@@ -58,7 +58,8 @@ export default function EvidenceScreen() {
   const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
   const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
   const hasLegacyChecksView = Boolean(
-    session.selected
+    session.checks.length > 0
+    || session.selected
     || session.openingId !== null
     || session.detailFailed
     || hasActiveEvidenceFilters(filters)
@@ -111,6 +112,7 @@ export default function EvidenceScreen() {
         filters={filters}
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
+        retentionHolders={session.selectedBlockers}
         openingId={session.openingId ?? undefined}
         detailFailed={session.detailFailed}
         failedCheckId={session.failedCheckId ?? undefined}
@@ -120,7 +122,9 @@ export default function EvidenceScreen() {
         confirmedReview404={session.confirmedReview404}
         openDetail={session.requested !== undefined}
         restoreSelectionFocus={session.restoreSelectionFocus}
-        tabs={checksTabs}
+        tabs={(checkFilters) => (documentsAvailable || checkFilters
+          ? <EvidenceSections current="checks" hasDivider={false} showSections={documentsAvailable} end={checkFilters} />
+          : undefined)}
         onFocusRestored={session.clearSelectionFocus}
         onEvidenceSynced={session.syncReviewedEvidence}
         onReviewNotFound={session.handleReviewNotFound}

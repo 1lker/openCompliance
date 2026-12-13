@@ -148,10 +148,10 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await page.goto("/");
   await page.getByRole("region", { name: "Check results", exact: true })
     .getByRole("link", { name: "Failed: 2 of 6 checks", exact: true })
-    .click();
+    .press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === evidencePath
     && url.searchParams.get("result") === "failed");
-  const filteredChecks = page.getByRole("table", { name: "Checks", exact: true });
+  const filteredChecks = page.getByRole("list", { name: "Checks", exact: true });
   await expect(filteredChecks).toBeVisible();
   await expect(filteredChecks).toContainText(failedCheck.title);
   await expect(filteredChecks).toContainText("Service change approval");
@@ -163,7 +163,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence$/);
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
 });
 
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {
@@ -174,7 +174,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
   await expect(page.getByRole("heading", { name: approvedCheck.title, exact: true })).toBeVisible();
   await expect(page.getByText(approvedCheck.observations[0].source, { exact: true })).toBeVisible();
 
-  const checks = page.getByRole("table", { name: "Checks", exact: true });
+  const checks = page.getByRole("list", { name: "Checks", exact: true });
   await expect(checks.getByRole("button")).toHaveCount(0);
   const otherCheck = checks.getByRole("link", { name: incompleteLabel, exact: true });
   await expect(otherCheck).toHaveAttribute("href", `${evidencePath}?check=${incompleteCheck.id}`);
@@ -182,8 +182,8 @@ test("shows the selected check and exposes its evidence at this width", async ({
 
   await expect(otherCheck).toHaveAttribute("aria-current", "true");
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
-  const breadcrumbs = details.getByRole("navigation", { name: "Check navigation", exact: true });
-  await expect(breadcrumbs.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("href", evidencePath);
+  // Beside the list the check needs no way back to it.
+  await expect(details.getByRole("navigation", { name: "Check navigation", exact: true })).toHaveCount(0);
   await expect(details.getByRole("button", { name: "Back to checks" })).toHaveCount(0);
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
@@ -215,7 +215,7 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(namedDetails.locator(".oc-identifier", { hasText: /^3$/ })).toBeVisible();
   await expect(namedDetails.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
   await expect(namedDetails.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
-  await page.getByRole("table", { name: "Checks", exact: true })
+  await page.getByRole("list", { name: "Checks", exact: true })
     .getByRole("link", { name: `${older.title} ${older.repository}`, exact: true }).click();
   const olderDetails = page.getByRole("article", { name: older.title, exact: true });
   await expect(olderDetails).toContainText("GitHub records a review by a GitHub account whose login was not recorded as approved.");
@@ -240,7 +240,7 @@ test("opens a different check using the keyboard with visible focus", async ({ p
   await expect(page.getByRole("main")).toBeFocused();
 
   const firstCheck = page.getByRole("link", { name: approvedLabel, exact: true });
-  // The check filters and a scrollable table container sit before the first row in tab order.
+  // The check filters sit before the first row in tab order.
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Tab");
     if (await firstCheck.evaluate((link) => document.activeElement === link)) break;
@@ -417,7 +417,7 @@ test("renders a permission error without exposing evidence", async ({ page }) =>
   await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
   await expect(page.getByText("You do not have permission to view these checks.")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
 });
 
 test("reads demo evidence from the running server", async ({ page, baseURL }) => {
@@ -431,9 +431,9 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
   });
 
   await page.goto(evidencePath);
-  const checks = page.getByRole("table", { name: "Checks", exact: true });
+  const checks = page.getByRole("list", { name: "Checks", exact: true });
   await expect(checks.getByRole("link")).toHaveCount(3);
-  const incomplete = checks.getByRole("row").filter({
+  const incomplete = checks.getByRole("listitem").filter({
     has: page.locator('[data-variant="warning"]', { hasText: "Insufficient evidence" }),
   });
   await incomplete.getByRole("link").click();

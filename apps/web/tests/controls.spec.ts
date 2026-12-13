@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -49,7 +50,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation" });
   }
   return page.getByRole("navigation", { name: "Workspace navigation" });

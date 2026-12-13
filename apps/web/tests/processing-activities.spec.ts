@@ -821,7 +821,7 @@ test("shows workspace overdue count only when unfiltered and omits it when filte
   });
 
   await page.goto("/processing-activities");
-  const countLine = page.getByRole("status").filter({ hasText: /newest first/i });
+  const countLine = page.getByRole("search", { name: "Filter processing activities" }).getByRole("status").filter({ hasText: /activit/ });
   await expect(countLine).toContainText(/overdue/i);
 
   // Filter to Controller (billingActivity is not overdue): workspace-wide overdue count must not be shown.

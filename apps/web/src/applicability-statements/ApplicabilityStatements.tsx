@@ -3,7 +3,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -17,10 +16,12 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
-import { ContentStack, FilterBar, InlineFact, InlineFacts, ItemLines, Page, PageFailure, RegisterTable } from "../ui/layout";
+import {
+  ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs, type ViewTab,
+} from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
 import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -63,6 +64,8 @@ export type ApplicabilityStatementsHost = {
   listDocumentTitle: string;
   detailListLabel: string;
   routes: ApplicabilityStatementsRoutes;
+  /** The page's tabs; the list draws them in one row with its search and count at the right end. */
+  tabs?: { label: string; items: readonly ViewTab[]; currentId: string };
 };
 
 const STANDALONE_ROUTES: ApplicabilityStatementsRoutes = {
@@ -159,6 +162,21 @@ export default function ApplicabilityStatements({
   }, [urlQuery]);
 
   useRecordTitle(route.kind === "list" ? host?.listDocumentTitle : undefined);
+
+  /** The tabs row (tabs.md, toolbar.md): the host's tabs with the list's search and count at its right end. */
+  function withTabsRow(page: ReactNode, end?: ReactNode) {
+    if (!host?.tabs && !end) return page;
+    return (
+      <PageHostProvider
+        areaTabs={(
+          <ViewTabs label={host?.tabs?.label ?? "Applicability statements"} tabs={host?.tabs?.items ?? []}
+            currentId={host?.tabs?.currentId ?? ""} end={end} />
+        )}
+      >
+        {page}
+      </PageHostProvider>
+    );
+  }
 
   if (route.kind === "record") {
     const cached = route.statementId ? register.findCached(route.statementId) : undefined;
@@ -291,7 +309,7 @@ export default function ApplicabilityStatements({
   }
 
   if (register.unavailable) {
-    return (
+    return withTabsRow(
       <Page
         type="register"
         title={resolvedTitle}
@@ -305,13 +323,13 @@ export default function ApplicabilityStatements({
           headingLevel={2}
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      </Page>
+      </Page>,
     );
   }
 
   if (register.loading && !register.data) {
     if (host) {
-      return (
+      return withTabsRow(
         <Page
           type="register"
           title={resolvedTitle}
@@ -321,7 +339,7 @@ export default function ApplicabilityStatements({
           primaryAction={<Button label="New statement" variant="primary" isDisabled />}
         >
           <PageSkeleton kind="register" label="Loading applicability statements" rows={5} />
-        </Page>
+        </Page>,
       );
     }
     return <WorkspacePending view="applicability-statements" />;
@@ -348,84 +366,42 @@ export default function ApplicabilityStatements({
   const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
   const nextId = peekIndex >= 0 && peekIndex < visibleItems.length - 1 ? visibleItems[peekIndex + 1]?.id : undefined;
 
-  const narrowColumns: TableColumn<Statement>[] = [{
-    key: "statement",
-    header: "Statement",
-    width: proportional(1),
-    renderCell: (statement) => (
-      <ItemLines
-        lead={(
-          <Link
-            href={routes.pageHref(statement.id)}
-            hasUnderline
-            aria-current={currentStatementId === statement.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLeftClick(event)) return;
-              event.preventDefault();
-              openRecord(statement.id);
-            }}
-          >
-            {statement.title}
-          </Link>
-        )}
-        supporting={(
-          <InlineFacts>
-            <InlineFact>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</InlineFact>
-            <InlineFact>{personInSentence(statement.createdBy ?? statement.createdByMemberId)}</InlineFact>
-            <InlineFact><DateText value={statement.createdAt} withTime /></InlineFact>
-          </InlineFacts>
-        )}
-      />
-    ),
-  }];
-
-  const columns: TableColumn<Statement>[] = [
-    {
-      key: "statement",
-      header: "Statement",
-      width: proportional(2),
-      renderCell: (statement) => (
+  /** Title over how many controls and who recorded it; when, at the end of the meta line. */
+  const summary = (statement: Statement, opensPage: boolean) => (
+    <RowSummary
+      title={(
         <Link
-          href={peekHrefWithQuery(statement.id, committedQuery)}
-          hasUnderline
+          href={opensPage ? routes.pageHref(statement.id) : peekHrefWithQuery(statement.id, committedQuery)}
           aria-current={currentStatementId === statement.id ? "true" : undefined}
           onClick={(event) => {
             if (!isPlainLeftClick(event)) return;
             event.preventDefault();
-            openPeek(statement.id);
+            if (opensPage) openRecord(statement.id);
+            else openPeek(statement.id);
           }}
         >
           {statement.title}
         </Link>
-      ),
-    },
-    {
-      key: "controls",
-      header: "Controls",
-      width: proportional(1),
-      renderCell: (statement) => (
-        <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-      ),
-    },
-    {
-      key: "author",
-      header: "Recorded by",
-      width: proportional(1),
-      renderCell: (statement) => (
-        statement.createdBy
-          ? <Person person={statement.createdBy} />
-          : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>
-      ),
-    },
-    {
-      key: "recorded",
-      header: "Recorded",
-      width: proportional(1),
-      renderCell: (statement) => (
-        <Text><DateText value={statement.createdAt} withTime /></Text>
-      ),
-    },
-  ];
+      )}
+      meta={(
+        <InlineFacts
+          items={[
+            `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`,
+            personInSentence(statement.createdBy ?? statement.createdByMemberId),
+          ]}
+        />
+      )}
+      date={<DateText value={statement.createdAt} withTime />}
+    />
+  );
+
+  // On a phone the row opens the statement's page; wider, its peek.
+  const narrowColumns: TableColumn<Statement>[] = [{
+    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, true),
+  }];
+  const columns: TableColumn<Statement>[] = [{
+    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, false),
+  }];
 
   const overlays = (
     <>
@@ -500,7 +476,25 @@ export default function ApplicabilityStatements({
     />
   ) : undefined;
 
-  return (
+  const hasList = Boolean(register.data) && (items.length > 0 || register.page > 1);
+  const filters = hasList ? (
+    <FilterBar label="Filter applicability statements" count={countText}>
+      <TextInput
+        ref={searchInputRef}
+        label="Search applicability statements"
+        isLabelHidden
+        placeholder="Search statements"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        hasClear
+        value={searchDraft}
+        onChange={handleSearchChange}
+      />
+    </FilterBar>
+  ) : undefined;
+
+  return withTabsRow(
     <Page
       type="register"
       title={resolvedTitle}
@@ -527,20 +521,6 @@ export default function ApplicabilityStatements({
       {register.data && (
         items.length > 0 || register.page > 1 ? (
           <ContentStack>
-            <FilterBar label="Filter applicability statements" count={countText}>
-              <TextInput
-                ref={searchInputRef}
-                label="Search applicability statements"
-                isLabelHidden
-                placeholder="Search statements"
-                type="search"
-                enterKeyHint="search"
-                startIcon="search"
-                hasClear
-                value={searchDraft}
-                onChange={handleSearchChange}
-              />
-            </FilterBar>
             {visibleItems.length > 0 || !needle ? (
               <RegisterTable
                 kind="records"
@@ -548,6 +528,7 @@ export default function ApplicabilityStatements({
                 data={visibleItems}
                 columns={columns}
                 narrowColumns={narrowColumns}
+                isOneColumnList
                 idKey="id"
                 pagination={pagination}
               />
@@ -574,6 +555,7 @@ export default function ApplicabilityStatements({
           />
         )
       )}
-    </Page>
+    </Page>,
+    filters,
   );
 }

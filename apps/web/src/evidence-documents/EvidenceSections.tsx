@@ -1,7 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
+import type { ReactNode } from "react";
 import { hrefForViewSearch } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { AreaNav, type AreaNavItem } from "../ui/layout";
+import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { views } from "../workspace-nav";
 import { requestsSearch } from "../evidence-register/route";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -10,14 +11,21 @@ import { requestDocumentUpload, useDocumentUploadAvailable } from "./uploadReque
 
 /**
  * Area links between check results, private documents and the evidence requests inside Evidence.
- * The Requests link shows only to a member whose capabilities reach the register's read.
+ * The Requests link shows only to a member whose capabilities reach the register's read. With `end`, the row is the
+ * list's tabs row: the section's quiet filters sit at its right end, and without `showSections` they stand alone.
  */
 export function EvidenceSections({
   current,
   hasDivider = true,
+  end,
+  showSections = true,
 }: {
   current: "checks" | "documents" | "requests";
   hasDivider?: boolean;
+  /** The current section's filters, at the right end of the same row. */
+  end?: ReactNode;
+  /** False for a member who reads only checks: the row holds `end` and no section links. */
+  showSections?: boolean;
 }) {
   const { access } = useWorkspaceRoute();
   const items: AreaNavItem[] = [
@@ -26,6 +34,11 @@ export function EvidenceSections({
   ];
   if (access && reachesSection(access, "evidenceRegister")) {
     items.push({ id: "requests", label: "Requests", href: hrefForViewSearch(requestsSearch) });
+  }
+  if (end !== undefined) {
+    return (
+      <ViewTabs label="Evidence sections" tabs={showSections ? items : []} currentId={current} end={end} />
+    );
   }
   return (
     <AreaNav
