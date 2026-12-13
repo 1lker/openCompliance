@@ -319,8 +319,13 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
         assert_eq!(item["dueOn"], Value::Null);
     }
     // Home reads the same queue, so the follow-ups count there too.
+    // The two confirmed findings wait there as well, on their remediation owner.
     let (_, all) = call(&app, MY_WORK, Some(&priya), None).await;
-    assert_eq!(all["groups"]["waiting"]["total"], json!(2), "{all}");
+    let follow_ups = rows(&all, "waiting")
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "review_follow_up")
+        .count();
+    assert_eq!(follow_ups, 2, "{all}");
     // An operator is asked for auditor follow-ups, not for audit engagements: an empty queue
     // promises only work that reaches it.
     let operator_kinds = all["asked"].as_array().unwrap();
