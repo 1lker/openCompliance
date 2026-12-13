@@ -3,7 +3,7 @@ export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
-export { SecretCard, StatTile, Tile, TileGrid } from "./Grids";
+export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { Page, type PageProps, type PageType } from "./Page";

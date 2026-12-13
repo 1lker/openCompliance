@@ -73,10 +73,30 @@ export function StatTile(props: StatFigure & TileLink & {
     <Tile {...link}>
       {props.label}
       {props.progress
-        ? <ProgressBar label={props.progress.label} value={props.progress.value} max={props.progress.max} />
+        ? <ProgressFigure {...props.progress} facts={props.facts} />
         : props.value}
-      {props.facts && <InlineFacts items={props.facts} />}
+      {!props.progress && props.facts && <InlineFacts items={props.facts} />}
     </Tile>
+  );
+}
+
+/**
+ * One bar with at most two facts on one muted line under it ("0% · 0 of 33"): the figure of a stat tile, and the same
+ * figure wherever a list row or a peek shows that number, so a readiness bar reads alike on every screen. With
+ * `isLabelHidden` the bar's label names it for screen readers only, for a row that stays two lines high.
+ */
+export function ProgressFigure({ label, value, max, facts, isLabelHidden = false }: {
+  label: string;
+  value: number;
+  max: number;
+  facts?: readonly [ReactNode] | readonly [ReactNode, ReactNode];
+  isLabelHidden?: boolean;
+}) {
+  return (
+    <VStack gap={1}>
+      <ProgressBar label={label} value={value} max={max} isLabelHidden={isLabelHidden} />
+      {facts && <InlineFacts items={facts} />}
+    </VStack>
   );
 }
 
