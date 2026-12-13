@@ -5,7 +5,7 @@ import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
-import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, Tile, TileGrid } from "./ui/layout";
+import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, StatTile, TileGrid } from "./ui/layout";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
@@ -51,7 +51,7 @@ const resultWords: Record<CheckStatus, string> = {
   not_applicable: "Not applicable",
 };
 
-/** Check results as count tiles, each with the total it is part of, linking to the Evidence list filtered to that result. */
+/** Check results as stat tiles, each with the total it is part of; the whole tile opens the Evidence list filtered to that result. */
 export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | null; overview: Overview }) {
   const { total, failed, insufficientEvidence, passed } = overview;
   const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
@@ -65,22 +65,21 @@ export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | n
   const canOpenEvidence = !access || !isRoleRestricted(access, "evidence");
   return (
     <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
-      {counts.map(({ result, count }) => (
-        <Tile key={result}>
-          <ResultLabel result={result} count={count} />
-          {canOpenEvidence ? (
-            <Link
-              href={workspaceHref("evidence", { result })}
-              color="inherit"
-              label={`${resultWords[result]}: ${count} of ${total} ${noun}`}
-            >
-              <CountText count={count} total={total} noun={noun} />
-            </Link>
-          ) : (
-            <CountText count={count} total={total} noun={noun} />
-          )}
-        </Tile>
-      ))}
+      {counts.map(({ result, count }) => {
+        const label = <ResultLabel result={result} count={count} />;
+        const value = <CountText count={count} total={total} noun={noun} />;
+        return canOpenEvidence ? (
+          <StatTile
+            key={result}
+            label={label}
+            value={value}
+            href={workspaceHref("evidence", { result })}
+            linkLabel={`${resultWords[result]}: ${count} of ${total} ${noun}`}
+          />
+        ) : (
+          <StatTile key={result} label={label} value={value} />
+        );
+      })}
     </TileGrid>
   );
 }

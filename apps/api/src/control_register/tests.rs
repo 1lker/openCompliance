@@ -104,6 +104,7 @@ fn as_older_snapshot(control: &Value) -> Value {
     snapshot["latestCheck"] = Value::Null;
     snapshot["sectionCounts"] = Value::Null;
     snapshot["frameworks"] = json!([]);
+    snapshot["requirementRefs"] = json!([]);
     snapshot
 }
 

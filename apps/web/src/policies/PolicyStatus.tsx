@@ -27,3 +27,8 @@ export function InForceNote({ policy }: { policy: { state: PolicyState; inForceR
     </Text>
   );
 }
+
+/** Acknowledgements of the revision in force: "3 of 5 acknowledged", or that nobody is asked to acknowledge it. */
+export function acknowledgementText({ acknowledged, assigned }: { acknowledged: number; assigned: number }): string {
+  return assigned === 0 ? "No acknowledgements assigned" : `${acknowledged} of ${assigned} acknowledged`;
+}

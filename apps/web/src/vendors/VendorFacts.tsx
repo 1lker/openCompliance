@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -44,4 +45,42 @@ export function CertificateText({ vendor, showDocument = true }: { vendor: Vendo
     );
   }
   return due;
+}
+
+/**
+ * The next review as one fact of a register row's muted meta line, worded and ranked as Controls' rows: a late or near
+ * review is ranked by ink, not by a badge, and a vendor with no review date says so.
+ */
+export function ReviewFact({ vendor }: { vendor: Vendor }) {
+  const date = vendor.reviewState === "not_scheduled" ? null : vendor.nextReviewOn;
+  if (!date) return <>No review date</>;
+  if (vendor.reviewState === "overdue") {
+    return <Text type="supporting" color="primary">Review overdue, <DateText value={date} /></Text>;
+  }
+  if (vendor.reviewState === "due_soon") {
+    return <Text type="supporting" color="primary">Review due <DateText value={date} /></Text>;
+  }
+  return <>Review <DateText value={date} /></>;
+}
+
+/**
+ * The certificate in a register row's date slot, muted, with an expired or expiring certificate ranked by ink as the
+ * review is, and "No document" beside it when no document backs it. An ended vendor's certificate stays muted.
+ */
+export function CertificateFact({ vendor }: { vendor: Vendor }) {
+  const expiresOn = vendor.certificateExpiresOn;
+  if (!expiresOn) return <>No certificate</>;
+  const date = <DateText value={expiresOn} />;
+  const live = vendor.status !== "ended";
+  const fact = live && vendor.certificateState === "expired"
+    ? <Text type="supporting" color="primary">Certificate expired {date}</Text>
+    : live && vendor.certificateState === "expiring"
+      ? <Text type="supporting" color="primary">Certificate expires {date}</Text>
+      : vendor.certificateState === "expired"
+        ? <>Certificate expired {date}</>
+        : <>Certificate valid until {date}</>;
+  if (vendor.certificateDocumented === false) {
+    return <InlineFacts items={[fact, "No document"]} />;
+  }
+  return fact;
 }

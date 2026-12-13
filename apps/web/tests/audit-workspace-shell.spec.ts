@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseSectionPicker } from "./support/sectionPicker";
@@ -60,7 +61,7 @@ async function openNavigation(page: Page): Promise<Locator> {
     await expect(sidebar).toBeVisible();
     return sidebar;
   }
-  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const toggle = navigationToggle(page);
   await expect(toggle).toBeVisible();
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

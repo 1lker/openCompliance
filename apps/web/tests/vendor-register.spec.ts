@@ -124,9 +124,9 @@ test("ignores malformed URL parameters, filters vendors by search, status, tier 
   expect(initial.get("owner")).toBeNull();
   expect(initial.get("before")).toBeNull();
 
-  const tablist = page.getByRole("tablist", { name: "Vendor lists" });
-  await expect(tablist.getByRole("tab", { name: "All vendors", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(tablist.getByRole("tab", { name: "Subprocessors", exact: true })).toHaveAttribute("aria-selected", "false");
+  const lists = page.getByRole("navigation", { name: "Vendor lists" });
+  await expect(lists.getByRole("link", { name: "All vendors", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(lists.getByRole("link", { name: "Subprocessors", exact: true })).not.toHaveAttribute("aria-current", "page");
   await expect(page.getByText("4 vendors", { exact: true })).toBeVisible();
 
   await page.getByRole("combobox", { name: "Status" }).click();
@@ -347,10 +347,10 @@ test("keeps one page heading and waits for session verification before fetching 
   await expect(searchbox).toHaveValue("Ledger");
   await expect(searchbox).toBeFocused();
   await expect(page).toHaveURL(/q=Ledger/);
-  await page.getByRole("tab", { name: "Subprocessors", exact: true }).click();
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "Subprocessors", exact: true }).click();
   await expect(page).toHaveURL(/list=subprocessors/);
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "All vendors", exact: true }).click();
+  await page.getByRole("navigation", { name: "Vendor lists" }).getByRole("link", { name: "All vendors", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   await searchbox.fill("");
   await expect(payrollLink).toBeVisible();

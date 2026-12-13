@@ -54,9 +54,11 @@ export type ControlFieldChange =
 /** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
 export type Control = Omit<
   OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">,
-  "reviewState" | "freshness" | "latestCheck" | "frameworks" | "sectionCounts"
+  "reviewState" | "freshness" | "latestCheck" | "frameworks" | "sectionCounts" | "requirementRefs"
 > & {
   externalCode?: string | null;
+  /** Identifiers of the active requirements the control is mapped to, in pack order (`CC6.1`). */
+  requirementRefs?: string[];
   reviewState?: ReviewState | null;
   freshness?: ControlFreshness | null;
   health?: ControlHealth | null;
@@ -273,6 +275,8 @@ function isControl(value: unknown): value is Control {
     && (value.retirement == null || isControlRetirement(value.retirement))
     && (value.latestCheck == null || isControlLatestCheck(value.latestCheck))
     && (value.frameworks === undefined || (Array.isArray(value.frameworks) && value.frameworks.every(isControlFramework)))
+    && (value.requirementRefs === undefined
+      || (Array.isArray(value.requirementRefs) && value.requirementRefs.every((ref) => typeof ref === "string")))
     && (value.sectionCounts == null || isControlSectionCounts(value.sectionCounts));
 }
 

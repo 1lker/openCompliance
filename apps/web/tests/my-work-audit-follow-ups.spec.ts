@@ -52,7 +52,7 @@ test("an auditor's follow-up on an engagement waits for the operator in My work 
 
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const row = waiting.getByRole("row").filter({ hasText: "Weak TLS ciphers" });
+  const row = waiting.getByRole("listitem").filter({ hasText: "Weak TLS ciphers" });
   const link = row.getByRole("link", { name: followUp.title, exact: true });
   await expect(link).toBeVisible();
   await link.click();

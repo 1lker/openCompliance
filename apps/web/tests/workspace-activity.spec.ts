@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import { oktaRosterDecisionLabels, type OktaRosterDecisionRecord } from "../src/activity/transport";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -53,7 +54,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  if (compact) await navigationToggle(page).press("Enter");
   const navigation = compact
     ? page.getByRole("dialog", { name: "Navigation" })
     : page.getByRole("navigation", { name: "Workspace navigation" });
@@ -131,7 +132,7 @@ test("reads activity only after authorization and retries history by exact curso
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
-    await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+    await expect(navigationToggle(page)).toBeFocused();
   }
   const failedInitialReads = cursors.length;
   initialUnavailable = false;

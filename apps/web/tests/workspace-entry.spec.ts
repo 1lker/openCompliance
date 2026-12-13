@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -37,14 +38,14 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await page.goto("/");
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const navigationToggle = page.getByRole("button", { name: "Open navigation", exact: true });
-  const checks = page.getByRole("table", { name: "Checks", exact: true });
+  const menuToggle = navigationToggle(page);
+  const checks = page.getByRole("list", { name: "Checks", exact: true });
   const accessCode = page.getByLabel("Access code");
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
 
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);
-  await expect(navigationToggle).toHaveCount(0);
+  await expect(menuToggle).toHaveCount(0);
   await expect(checks).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
@@ -74,8 +75,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   const navigation = async () => {
     if ((page.viewportSize()?.width ?? 1440) < 1024) {
-      await expect(navigationToggle).toBeVisible();
-      await navigationToggle.click();
+      await expect(menuToggle).toBeVisible();
+      await menuToggle.click();
       const drawer = page.getByRole("dialog");
       await expect(drawer).toBeVisible();
       return drawer;
@@ -111,7 +112,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);
-  await expect(navigationToggle).toHaveCount(0);
+  await expect(menuToggle).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
 });

@@ -399,7 +399,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(needsWorkRow).toContainText("Needs work");
   await expect(needsWorkRow).not.toContainText("Current");
 
-  // 2. ControlPeek agrees on health (without repeating missing connection), omits Record sections,
+  // 2. ControlPeek agrees on health (without repeating missing connection), lists the record's sections,
   //    keeps footer to Open full record, and moves Edit control & Request evidence into header ⋯ (595-15, 595-16).
   await failingRow.getByRole("link", { name: failingControl.title }).click();
   const peek = page.getByRole("dialog", { name: failingControl.title, exact: true });
@@ -410,7 +410,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(peek).not.toContainText("Latest check");
   await expect(peek).not.toContainText("Insufficient evidence");
   await expect(peek).not.toContainText("Applicability");
-  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toBeVisible();
   await expect(peek.getByRole("link", { name: "Open connection" })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
   await expect(peek.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);

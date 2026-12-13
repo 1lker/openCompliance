@@ -7,6 +7,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,6 +24,7 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -89,7 +91,8 @@ const RATING_FILTER_OPTIONS: { value: RiskRatingFilter; label: string }[] = [
   { value: "not_assessed", label: "Not assessed" },
 ];
 
-const SORT_OPTIONS: { value: NonDefaultRiskSort; label: string }[] = [
+const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
   { value: "title_asc", label: "Title (A–Z)" },
   { value: "title_desc", label: "Title (Z–A)" },
   { value: "rating_desc", label: "Highest rating" },
@@ -295,8 +298,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     hasRowHighlight: false,
   });
   const tablePlugins = useMemo(
-    () => (canBulkReassign ? { selection } : undefined),
-    [canBulkReassign, selection],
+    () => (canBulkReassign && !narrow ? { selection } : undefined),
+    [canBulkReassign, narrow, selection],
   );
   const acceptanceHost: AcceptanceHost = {
     mutationSignal: records.mutationSignal,
@@ -591,8 +594,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const secondaryFilterCount = (ownerFilter ? 1 : 0)
     + (treatmentFilter ? 1 : 0)
     + (statusFilter ? 1 : 0)
-    + (ratingFilter ? 1 : 0)
-    + (sortOrder ? 1 : 0);
+    + (ratingFilter ? 1 : 0);
 
   const searching = loading && !records.page && (hasLoadedOnce || isFiltered || hasNonDefaultSort);
   if (!records.page && loading && !searching) return <WorkspacePending view="risk-register" />;
@@ -623,7 +625,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         isLabelHidden
         options={ownerOptions}
         value={ownerFilter ?? null}
-        placeholder="All owners"
+        placeholder="Owner"
         hasClear
         isOptional
         onChange={(value) => { clearSaved(); setOwnerFilter(value ?? undefined); }}
@@ -633,7 +635,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         isLabelHidden
         options={TREATMENT_FILTER_OPTIONS}
         value={treatmentFilter ?? null}
-        placeholder="All treatments"
+        placeholder="Treatment"
         hasClear
         isOptional
         onChange={(value) => { clearSaved(); setTreatmentFilter(parseTreatmentFilter(value)); }}
@@ -643,7 +645,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         isLabelHidden
         options={STATUS_FILTER_OPTIONS}
         value={statusFilter ?? null}
-        placeholder="All statuses"
+        placeholder="Status"
         hasClear
         isOptional
         onChange={(value) => { clearSaved(); setStatusFilter(parseStatusFilter(value)); }}
@@ -653,26 +655,28 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         isLabelHidden
         options={RATING_FILTER_OPTIONS}
         value={ratingFilter ?? null}
-        placeholder="All ratings"
+        placeholder="Rating"
         hasClear
         isOptional
         onChange={(value) => { clearSaved(); setRatingFilter(parseRatingFilter(value)); }}
       />
-      <Selector
-        label="Sort"
-        isLabelHidden
-        options={SORT_OPTIONS}
-        value={sortOrder ?? null}
-        placeholder="Newest first"
-        hasClear
-        isOptional
-        onChange={(value) => { clearSaved(); setSortOrder(parseSortOrder(value)); }}
-      />
     </>
   );
 
+  const sortControl = (
+    <SortMenu
+      options={SORT_OPTIONS}
+      value={sortOrder ?? "newest"}
+      onChange={(value) => { clearSaved(); setSortOrder(parseSortOrder(value)); }}
+    />
+  );
+
   const filterBar = showFilterBar ? (
-    <FilterBar label="Filter risks" count={countText}>
+    <FilterBar
+      label="Filter risks"
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      endContent={sortControl}
+    >
       <TextInput
         label="Search risks"
         isLabelHidden

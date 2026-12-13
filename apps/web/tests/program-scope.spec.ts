@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -7,6 +8,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
@@ -42,6 +44,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockEmptyScopeEvidence(page, operator);
 }
 
 async function mockControlRecord(page: Page) {
@@ -110,7 +113,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await page.goto("/?view=program-scope");
   const compact = page.viewportSize()!.width < 1024;
   await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  if (compact) await navigationToggle(page).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
   if (compact) {
@@ -337,7 +340,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
     active = restricted;
     await page.goto("/?view=program-scope");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    if (page.viewportSize()!.width < 1024) await navigationToggle(page).press("Enter");
     await expect(page.getByRole("link", { name: "Program scope", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
@@ -567,7 +570,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
 
   await page.goto("/?view=program-scope&entry=99");
   const missingPeek = page.getByRole("dialog", { name: "Scope entry" });
-  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
+  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 3 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
 

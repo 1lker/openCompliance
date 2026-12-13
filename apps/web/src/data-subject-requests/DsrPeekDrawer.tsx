@@ -112,7 +112,7 @@ export function DsrPeekDrawer({
     >
       {notFound ? (
         <EmptyState
-          headingLevel={2}
+          headingLevel={3}
           isCompact
           title="Request not found"
           description={

@@ -493,15 +493,15 @@ test("Page keeps standalone headerless empty pages centred at desktop width (IAN
 test("full-bleed Page tabs keep keyboard focus inside LayoutHeader without overflowing main (IAN-772)", async ({ page }) => {
   await mockOperatorWorkspace(page);
 
-  // Full-width register with full-bleed TabList (/vendors at 1440 px).
+  // Register tabs row with its filters at the right end (/vendors at 1440 px).
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/vendors");
-  const vendorTabs = page.getByRole("tablist", { name: "Vendor lists", exact: true });
-  const allVendorsTab = vendorTabs.getByRole("tab", { name: "All vendors", exact: true });
+  const vendorTabs = page.getByRole("navigation", { name: "Vendor lists", exact: true });
+  const allVendorsTab = vendorTabs.getByRole("link", { name: "All vendors", exact: true });
   await expect(allVendorsTab).toBeVisible();
   await allVendorsTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(vendorTabs.getByRole("tab", { name: "Subprocessors", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(vendorTabs.getByRole("link", { name: "Subprocessors", exact: true })).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => {

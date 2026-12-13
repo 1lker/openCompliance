@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ProcessingActivity, ProcessingActivitySummary } from "../src/processing-activities/types";
@@ -465,7 +466,7 @@ test(
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
 
     if (compact) {
-      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+      await navigationToggle(page).click();
       await expect(container).toBeVisible();
     } else {
       await expect(container).toBeVisible();
@@ -484,7 +485,7 @@ test(
     await expect.poll(async () => {
       return trustLink.evaluate((el, isCompactDrawer) => {
         const host = el.closest<HTMLElement>(
-          isCompactDrawer ? ".astryx-mobile-nav-drawer" : "nav.workspace-sidebar",
+          isCompactDrawer ? ".astryx-mobile-nav-drawer, .workspace-more-sheet" : "nav.workspace-sidebar",
         );
         if (!host) return null;
         let scroller: HTMLElement | null = el.parentElement;

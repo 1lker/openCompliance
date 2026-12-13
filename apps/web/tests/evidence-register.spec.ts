@@ -451,6 +451,11 @@ test("searches for a request, opens it in place over the list, and reassigns it 
     prompt: "Attach backup restore timing worksheet",
     dueOn: "2026-12-12",
     state: "stale",
+    requirements: [
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "A1.2" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "A1.3" },
+      { packId: "9", framework: "ISO/IEC 27001:2022", identifier: "A.8.13" },
+    ],
   });
   const queries = await mockRegister(page, () => [accessRow, backupRow]);
   await page.route("**/api/controls/42/evidence-requests/12", (route) => route.fulfill({
@@ -496,7 +501,9 @@ test("searches for a request, opens it in place over the list, and reassigns it 
   const list = table(page);
   await expect(list.getByRole("row")).toHaveCount(3);
   await expect(list.getByRole("row", { name: new RegExp(accessRow.prompt) }))
-    .toContainText("SOC 2 Security (Common Criteria) CC5.2, CC8.1");
+    .toContainText("CC5.2, CC8.1");
+  // Past the second code the row says how many more; the peek lists every code under its framework.
+  await expect(list.getByRole("row", { name: new RegExp(backupRow.prompt) })).toContainText("A1.2, A1.3 +1");
 
   await page.getByRole("searchbox", { name: "Search requests" }).fill("backup restore");
   await expect.poll(() => queries.at(-1)?.get("q")).toBe("backup restore");
@@ -507,6 +514,8 @@ test("searches for a request, opens it in place over the list, and reassigns it 
   const peek = page.getByRole("dialog", { name: backupRow.prompt, exact: true });
   await expect(peek).toBeVisible();
   await expect(page).toHaveURL(/\/evidence\?.*section=requests.*peek=request%3A42%3A12/);
+  await expect(peek).toContainText("SOC 2 Security (Common Criteria) A1.2, A1.3");
+  await expect(peek).toContainText("ISO/IEC 27001:2022 A.8.13");
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(list).toBeVisible();
   await peek.getByRole("button", { name: "Close", exact: true }).click();
