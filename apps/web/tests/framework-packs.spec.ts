@@ -855,6 +855,19 @@ test("an active framework's row opens its peek on a click or Enter, with the day
   await expect(page).toHaveURL(/pack=custom%2Fnorthwind-vendor-security%2F2026/);
 });
 
+test("on a phone an active framework's row opens its page, and one that is not active still opens its preview", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/frameworks");
+  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  await table.getByRole("link", { name: iso.name, exact: true }).click();
+  await expect(page.getByRole("dialog", { name: iso.name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await table.getByRole("link", { name: custom.name, exact: true }).click();
+  await expect(page).toHaveURL(/[?&]pack=custom%2Fnorthwind-vendor-security%2F2026/);
+});
+
 test("lists frameworks as a register with search, a status filter and a result count, and says so when the workspace refuses it", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });

@@ -31,6 +31,7 @@ import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -170,6 +171,7 @@ function resultCount(shown: number, total: number, active: number) {
 
 function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange" | "onAddStarter">) {
   const queryClient = useQueryClient();
+  const narrow = useIsNarrow();
   const packs = useQuery(packsQuery(access));
   const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
   const starterLibrary = useQuery({
@@ -333,7 +335,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           color="inherit"
           aria-current={peekedPack && packKey(peekedPack) === packKey(pack) ? "true" : undefined}
           onClick={(event) => {
-            if (!isPlainLinkClick(event)) return;
+            // On a phone an active framework opens its page, as a control opens its record there.
+            if (!isPlainLinkClick(event) || (narrow && pack.active)) return;
             event.preventDefault();
             openPreview(pack);
           }}
@@ -391,12 +394,12 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     }
     return <ReadinessFigure figure={pack.readiness} isLabelHidden />;
   };
-  const summary = (pack: PackSummary, narrow: boolean) => (
+  const summary = (pack: PackSummary, stacked: boolean) => (
     <RowSummary
       title={name(pack)}
       status={<PackStatus pack={pack} />}
       meta={meta(pack)}
-      date={narrow && pack.active && pack.readiness ? readinessWords(pack.readiness, "short") : undefined}
+      date={stacked && pack.active && pack.readiness ? readinessWords(pack.readiness, "short") : undefined}
       menu={rowAction(pack)}
     />
   );
