@@ -36,7 +36,6 @@ import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import { ProwlerImportDrawer } from "./ProwlerImportDrawer";
 import {
   accountSourceLabel,
-  formatByteSize,
   formatVersionRange,
   prowlerRegisterErrorMessage,
   type ProwlerImportSettings,
