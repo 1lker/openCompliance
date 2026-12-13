@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockOperatorWorkspace } from "./support/headerViews";
+import type { components } from "../src/generated/schema";
+import { mockOperatorWorkspace, operator } from "./support/headerViews";
+
+type MemberRow = components["schemas"]["MemberRow"];
+
+const priya: MemberRow = {
+  memberId: operator.memberId, displayName: "Priya Shah", contactEmail: "priya@example.test", role: "operator",
+  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  exampleRoster: false,
+};
+const marcus: MemberRow = { ...priya, memberId: "marcus", displayName: "Marcus Lee", role: "reviewer" };
 
 function railSettings(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Settings", exact: true });
@@ -12,6 +22,15 @@ function settingsDialog(page: Page) {
 /** The still copy of the page Settings opened over, drawn behind the dialog. */
 function pageBehind(page: Page) {
   return page.locator("[inert][aria-hidden=\"true\"]");
+}
+
+async function openMembers(page: Page) {
+  await mockOperatorWorkspace(page);
+  await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, signInMethod: "accessCode", members: [priya, marcus], nextAfter: null },
+  }));
+  await page.goto("/settings/members");
+  await expect(settingsDialog(page).getByRole("table", { name: "Workspace members" })).toBeVisible();
 }
 
 async function openControls(page: Page) {
@@ -81,11 +100,13 @@ test.describe("Settings dialog on a wide screen", () => {
     }
   });
 
-  test("an address loaded directly opens Settings, and closing goes to the workspace's start page", async ({ page }) => {
+  test("an address loaded directly opens Settings over the start page, and closing goes to that page", async ({ page }) => {
     await mockOperatorWorkspace(page);
     await page.goto("/settings/members");
     const dialog = settingsDialog(page);
     await expect(dialog.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+    // The member's start page is drawn behind the dialog, not an empty frame.
+    await expect(pageBehind(page).locator("h1")).toHaveText("Home");
     await expect(dialog.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Members", exact: true }))
       .toHaveAttribute("aria-current", "page");
 
@@ -96,14 +117,49 @@ test.describe("Settings dialog on a wide screen", () => {
     await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page).not.toHaveURL(/\/settings/);
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  });
+
+  test("a section's record opens inside the pane with a back row, leaving the list and the × uncovered", async ({ page }) => {
+    await openMembers(page);
+    const dialog = settingsDialog(page);
+    await dialog.getByRole("table", { name: "Workspace members" }).getByRole("link", { name: /Marcus Lee/ }).click();
+    await expect(page).toHaveURL(/peek=member%3Amarcus/);
+    const back = page.getByRole("button", { name: "Back to Members", exact: true });
+    await expect(back).toBeVisible();
+
+    const peek = page.getByRole("dialog", { name: /Marcus Lee/ });
+    const peekBox = (await peek.boundingBox())!;
+    const navBox = (await dialog.getByRole("navigation", { name: "Settings sections" }).boundingBox())!;
+    const dialogBox = (await dialog.boundingBox())!;
+    const close = dialog.getByRole("button", { name: "Close settings", exact: true });
+    const closeBox = (await close.boundingBox())!;
+    expect(peekBox.x).toBeGreaterThanOrEqual(navBox.x + navBox.width - 1);
+    expect(peekBox.x + peekBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width + 1);
+    expect(peekBox.y).toBeGreaterThanOrEqual(closeBox.y + closeBox.height);
+    expect(peekBox.y + peekBox.height).toBeLessThanOrEqual(dialogBox.y + dialogBox.height + 1);
+
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await expect(page).toHaveURL(/\/settings\/members$/);
+    await expect(dialog.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  });
+
+  test("a drawer opened over Settings draws no second scrim", async ({ page }) => {
+    await openMembers(page);
+    await settingsDialog(page).getByRole("button", { name: "Add member", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Add member" });
+    await expect(drawer).toBeVisible();
+    const scrim = await drawer.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor);
+    expect(scrim).toBe("rgba(0, 0, 0, 0)");
   });
 });
 
 test("on a phone Settings is a sheet: the list first, then the section with a back row", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 640, "The sheet applies below 640 px.");
   await openControls(page);
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-  await railSettings(page).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).last().click();
   const dialog = settingsDialog(page);
   const sections = dialog.getByRole("navigation", { name: "Settings sections" });
   await expect(sections.getByRole("link", { name: "Members", exact: true })).toBeVisible();

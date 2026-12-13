@@ -43,13 +43,18 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
   );
 }
 
-const ALL_SETTINGS_SECTIONS = [
+/** The sections that open in the Settings dialog, in list order. */
+const DIALOG_SECTIONS = [
   { label: "Workspace", path: "/settings/workspace", heading: "Workspace" },
   { label: "Members", path: "/settings/members", heading: "Members" },
-  { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Program scope", path: "/settings/program-scope", heading: "Program scope" },
+  { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
   { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
+] as const;
+
+/** The sections that open as their own page, from the foot of the list. */
+const PAGE_SECTIONS = [
   { label: "Import", path: "/settings/import", heading: "Import" },
   { label: "Activity log", path: "/settings/activity", heading: "Activity log" },
 ] as const;
@@ -78,7 +83,7 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("all 8 Settings sections open in the Settings dialog at their own URLs, with selected nav states and Back/Forward", async ({ page }) => {
+test("six Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");
@@ -88,15 +93,14 @@ test("all 8 Settings sections open in the Settings dialog at their own URLs, wit
   await expect(innerNav).toBeVisible();
   await expect(page.getByText("Access codes", { exact: true })).toBeVisible();
 
-  // Exact 8-section order and count in the dialog's section list.
+  // The list's order: the dialog's sections, then the two pages at its foot.
   const sectionLabels = (await innerNav.getByRole("link").allInnerTexts())
     .map((text) => text.trim())
     .filter(Boolean);
-  expect(sectionLabels).toEqual(ALL_SETTINGS_SECTIONS.map((section) => section.label));
-  expect(sectionLabels).toHaveLength(8);
+  expect(sectionLabels).toEqual([...DIALOG_SECTIONS, ...PAGE_SECTIONS].map((section) => section.label));
 
-  // Every section via the list: its address, its heading in the dialog, and the rail's Settings item selected.
-  for (const section of ALL_SETTINGS_SECTIONS) {
+  // Every dialog section via the list: its address, its heading in the dialog, and the rail's Settings item selected.
+  for (const section of DIALOG_SECTIONS) {
     const link = innerNav.getByRole("link", { name: section.label, exact: true });
     await expect(link).toBeVisible();
     if (new URL(page.url()).pathname !== section.path) {
@@ -108,6 +112,21 @@ test("all 8 Settings sections open in the Settings dialog at their own URLs, wit
     await expect(outerNav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
     // The dialog names Settings and the list names the section, so the pane carries no breadcrumb.
     await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
+  }
+
+  // Each page section leaves the dialog for its own page, whose Settings breadcrumb opens the dialog over it.
+  for (const section of PAGE_SECTIONS) {
+    await page.goto("/settings/workspace");
+    await innerNav.getByRole("link", { name: section.label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(section.path)}$`));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: section.heading, exact: true })).toBeVisible();
+    const location = page.getByRole("navigation", { name: "Page location", exact: true });
+    await expect(location.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
+    await location.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(dialog.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(section.path)}$`));
   }
 
   // Deep link + Browser Back/Forward across sections.

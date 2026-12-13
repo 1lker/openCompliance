@@ -74,6 +74,16 @@ for (const width of [768, 1440]) {
   });
 }
 
+test("in the Settings pane a member's last sign-in stays on one line under the status", async ({ page }) => {
+  await openMembers(page, 1440);
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Olivia Operator" });
+  const lastSignIn = row.getByText(/^Last sign-in /);
+  await expect(lastSignIn).toBeVisible();
+  const lines = await lastSignIn.evaluate((element) =>
+    Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
+  expect(lines).toBe(1);
+});
+
 test("at 1024 px beside the Settings sidebar, the member table switches to its narrow columns without remounting, preserving focus and an open row menu", async ({ page }) => {
   await openMembers(page, 1280);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
