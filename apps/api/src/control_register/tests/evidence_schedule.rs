@@ -1855,7 +1855,7 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
         .await,
         (
             StatusCode::CONFLICT,
-            json!({"error":"evidence_request_already_submitted"})
+            json!({"error":"evidence_request_covered"})
         )
     );
 }
@@ -2746,4 +2746,106 @@ async fn a_document_another_member_pins_for_the_period_closes_the_participants_r
     assert_eq!(row["id"], request.as_str(), "{register}");
     assert_eq!(row["awaitingSubmission"], false, "{row}");
     assert_ne!(row["state"], "overdue", "{row}");
+}
+
+/// A document the fixture operator owns, with one version, for the pins of a test.
+async fn seed_document(fixture: &Fixture, tag: &str) -> i64 {
+    let document: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,$2,'internal','operator','operator',$3)
+         RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .bind(format!("Access review {tag}"))
+    .bind(format!("doc-{tag}"))
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+             uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,128,'application/pdf','access-review.pdf','operator',$4)",
+    )
+    .bind(&fixture.workspace)
+    .bind(document)
+    .bind("e".repeat(64))
+    .bind(format!("ver-{tag}"))
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    document
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_document_dated_ahead_is_refused_like_a_submission_and_closes_no_request() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "pinned-ahead",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let (status, created) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/evidence-periods"),
+        Some(&fixture.operator),
+        Some(
+            json!({"workspaceId":fixture.workspace,"memberId":"operator",
+            "requestId":"ahead-period","expectedRevision":1,"periodStart":current.0}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let request = created["request"]["id"].as_str().unwrap().to_owned();
+    let detail = format!("{CONTROLS}/{control}/evidence-requests/{request}");
+    let document = seed_document(&fixture, "ahead").await;
+
+    // Two days ahead has begun nowhere, so a record of that day is refused, as on submit.
+    let ahead = fixture.today.checked_add_days(Days::new(2)).unwrap();
+    let (status, refused) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/document-pins"),
+        Some(&fixture.operator),
+        Some(
+            json!({"workspaceId":fixture.workspace,"memberId":"operator",
+            "requestId":"pin-ahead","expectedRevision":1,"documentId":document.to_string(),
+            "version":1,"evidenceOn":ahead}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        (status, refused),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"evidence_date_after_upload"})
+        )
+    );
+    let (status, pins) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/document-pins"),
+        Some(&fixture.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pins}");
+    assert!(pins["pins"].as_array().unwrap().is_empty(), "{pins}");
+    let period = period_starting(&fixture.periods(control, "").await, current.0);
+    assert_ne!(period["state"], "covered", "{period}");
+    let (status, read) = call(&fixture.app, &detail, Some(&fixture.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["request"]["period"]["covered"], false, "{read}");
+
+    // A pin dated today is evidence for the period, and answers the request.
+    pin_version(&fixture, control, document, "pin-today", fixture.today).await;
+    let period = period_starting(&fixture.periods(control, "").await, current.0);
+    assert_eq!(period["state"], "covered", "{period}");
+    let (_, read) = call(&fixture.app, &detail, Some(&fixture.operator), None).await;
+    assert_eq!(read["request"]["period"]["covered"], true, "{read}");
 }

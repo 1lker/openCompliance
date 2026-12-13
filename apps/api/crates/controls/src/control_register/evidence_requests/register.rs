@@ -337,7 +337,9 @@ fn register_sql() -> String {
               ON (pinned_revision.workspace_id,pinned_revision.control_id,pinned_revision.revision)
                = (request.workspace_id,request.control_id,request.later_control_revision)
             CROSS JOIN LATERAL (
-                SELECT {REQUEST_UNANSWERED} AS unanswered,{covered} AS covered
+                SELECT reply.unanswered,
+                       CASE WHEN reply.unanswered THEN {covered} ELSE FALSE END AS covered
+                FROM (SELECT {REQUEST_UNANSWERED} AS unanswered) reply
             ) answer
             WHERE request.workspace_id=$1
          ), filtered AS MATERIALIZED (

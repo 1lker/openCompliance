@@ -5,14 +5,14 @@ use utoipa::ToSchema;
 
 use super::review;
 use crate::{
-    AppError,
+    AppError, ErrorCode,
     access::Member,
     control_register::{
         TITLE_MAX,
         evidence_schedule::periods::{PersonRef, RequestPeriod},
         manual_evidence::{EvidenceDates, StoredEvidenceFile, validate_metadata},
     },
-    errors::invalid,
+    errors::{conflict, invalid},
     people::{self, NamesPeople},
     validation::{positive_id, text},
 };
@@ -278,13 +278,35 @@ impl EvidenceRequest {
             .map_or(&self.assignee_member_id, |moved| &moved.from.id)
     }
 
-    /// Whether the assignee may submit now: they have not answered it, and evidence does not
-    /// cover the period it asks for.
-    pub(super) fn awaiting_submission(&self) -> bool {
+    /// Whether the assignee has not answered it: nothing was submitted yet, or the reviewer
+    /// returned the latest submission.
+    fn unanswered(&self) -> bool {
         matches!(
             self.status,
             EvidenceRequestStatus::Open | EvidenceRequestStatus::Returned
-        ) && !self.period.as_ref().is_some_and(RequestPeriod::covered)
+        )
+    }
+
+    /// Whether evidence covers the period it asks for, before anyone answered it.
+    fn covered_before_answer(&self) -> bool {
+        self.unanswered() && self.period.as_ref().is_some_and(RequestPeriod::covered)
+    }
+
+    /// Whether the assignee may submit now: they have not answered it, and evidence does not
+    /// cover the period it asks for.
+    pub(super) fn awaiting_submission(&self) -> bool {
+        self.unanswered() && !self.covered_before_answer()
+    }
+
+    /// The refusal for a request that no longer waits for a submission: `evidence_request_covered`
+    /// when evidence covers its period before anyone answered it, `answered` when a submission
+    /// closed it.
+    pub(super) fn not_waiting(&self, answered: ErrorCode) -> AppError {
+        conflict(if self.covered_before_answer() {
+            ErrorCode::EvidenceRequestCovered
+        } else {
+            answered
+        })
     }
 }
 

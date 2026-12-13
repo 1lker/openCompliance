@@ -23066,6 +23066,16 @@
               }
             }
           },
+          "422": {
+            "description": "The evidence date is later than the upload (evidence_date_after_upload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Pin could not be recorded",
             "content": {
@@ -23693,6 +23703,16 @@
           },
           "409": {
             "description": "The item was retired or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The evidence date is later than the upload (evidence_date_after_upload)",
             "content": {
               "application/json": {
                 "schema": {
@@ -58864,7 +58884,7 @@
             }
           },
           "409": {
-            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted)",
+            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -89550,6 +89570,7 @@
           "evidence_request_already_submitted",
           "evidence_request_assignee_required",
           "evidence_request_assignee_role_not_allowed",
+          "evidence_request_covered",
           "evidence_request_not_open",
           "evidence_request_not_submitted",
           "evidence_review_not_independent",
