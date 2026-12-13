@@ -8,23 +8,22 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -43,7 +42,7 @@ import { ChangeCsvImportDrawer } from "./ChangeCsvImportDrawer";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { ChangeRecordPeek } from "./ChangeRecordPeek";
-import { ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
+import { ChangeRowStatus, changeScheduleFact } from "./ChangeStatusText";
 import {
   CHANGE_CATEGORIES,
   CHANGE_CATEGORY_SHORT_LABELS,
@@ -78,49 +77,6 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateValue(value: string): DateInputProps["value"] {
   return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
-}
-
-function renderStateCell(record: ChangeRecord) {
-  const needsEmergencyReviewNote =
-    record.changeType === "emergency"
-    && record.state === "implemented"
-    && record.approvedAt === null
-    && record.emergencyApprovalStatus !== "not_applicable";
-  if (needsEmergencyReviewNote) {
-    return (
-      <EmergencyApprovalStatusText
-        status={record.emergencyApprovalStatus}
-        dueAt={record.emergencyApprovalDueAt}
-        detail={record.emergencyApprovalDueAt
-          ? <>due <DateText value={record.emergencyApprovalDueAt} /></>
-          : undefined}
-      />
-    );
-  }
-  return (
-    <ChangeStateText
-      state={record.state}
-      implementedWithoutApproval={record.implementedWithoutApproval}
-    />
-  );
-}
-
-function renderNarrowTimeSummary(record: ChangeRecord) {
-  if (record.actualAt) {
-    return (
-      <Text type="supporting" color="secondary">
-        Actual <DateText value={record.actualAt} withTime />
-      </Text>
-    );
-  }
-  if (record.plannedAt) {
-    return (
-      <Text type="supporting" color="secondary">
-        Planned <DateText value={record.plannedAt} withTime />
-      </Text>
-    );
-  }
-  return null;
 }
 
 /**
@@ -307,126 +263,66 @@ export default function ChangeRegisterView({
   // DESIGN.md 1.6: hide the peek while a form drawer is open so two drawers are never visible at once.
   const formDrawerOpen = creating || importing || activeAction?.kind === "edit" || activeAction?.kind === "implement";
 
-  const renderChangeLinkCell = (record: ChangeRecord, supportingText: string) => {
-    const href = changePeekHref(route, record.id);
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (record: ChangeRecord) => {
     const isCurrent = route.peekId === record.id;
-    return (
-      <ItemLines>
-        <Link
-          href={href}
-          color="inherit"
-          aria-current={isCurrent ? "true" : undefined}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-            event.preventDefault();
-            openPeek(record.id, route.peekId !== null);
-          }}
-        >
+    if (narrow) {
+      return (
+        <Link href={changeRecordHref(record.id, "overview", registerFilters)} aria-current={isCurrent ? "true" : undefined}>
           {record.title}
         </Link>
-        <Text type="supporting" color="secondary">
-          {supportingText}
-        </Text>
-      </ItemLines>
+      );
+    }
+    return (
+      <Link
+        href={changePeekHref(route, record.id)}
+        aria-current={isCurrent ? "true" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openPeek(record.id, route.peekId !== null);
+        }}
+      >
+        {record.title}
+      </Link>
     );
   };
 
-  const narrowColumns: TableColumn<ChangeRecord>[] = [
-    {
-      key: "change",
-      header: "Change",
-      width: proportional(1),
-      renderCell: (record) => {
-        const href = narrow
-          ? changeRecordHref(record.id, "overview", registerFilters)
-          : changePeekHref(route, record.id);
-        const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
-        const narrowTime = renderNarrowTimeSummary(record);
-        return (
-          <ItemLines>
-            <Link
-              href={href}
-              color="inherit"
-              aria-current={route.peekId === record.id ? "true" : undefined}
-              onClick={narrow ? undefined : (event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                event.preventDefault();
-                openPeek(record.id, route.peekId !== null);
-              }}
-            >
-              {record.title}
-            </Link>
-            <InlineFacts>
-              <InlineFact>Change #{record.id}</InlineFact>
-              <InlineFact>{CHANGE_TYPE_LABELS[record.changeType]}</InlineFact>
-              <InlineFact>{requester}</InlineFact>
-              <InlineFact>{CHANGE_SOURCE_LABELS[record.source]}</InlineFact>
-            </InlineFacts>
-            <InlineFacts>
-              <InlineFact>{renderStateCell(record)}</InlineFact>
-              {narrowTime && <InlineFact>{narrowTime}</InlineFact>}
-            </InlineFacts>
-          </ItemLines>
-        );
-      },
-    },
-  ];
-
-  const renderScheduleCell = (record: ChangeRecord) => {
-    if (record.actualAt) {
-      return (
-        <ItemLines
-          lead={<Text><DateText value={record.actualAt} withTime /></Text>}
-          supporting={record.plannedAt ? (
-            <>Planned <DateText value={record.plannedAt} withTime /></>
-          ) : undefined}
-        />
-      );
-    }
-    if (record.plannedAt) {
-      return (
-        <ItemLines
-          lead={<Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>}
-          supporting="Planned"
-        />
-      );
-    }
-    return null;
-  };
-
-  const desktopColumns: TableColumn<ChangeRecord>[] = [
-    {
-      key: "change",
-      header: "Change",
-      width: proportional(3, { minWidth: 0 }),
-      renderCell: (record) => {
-        const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
-        return renderChangeLinkCell(
-          record,
-          `Change #${record.id}\u00a0· ${CHANGE_TYPE_LABELS[record.changeType]}\u00a0· ${requester}\u00a0· ${CHANGE_SOURCE_LABELS[record.source]}`,
-        );
-      },
-    },
-    {
-      key: "state",
-      header: "State",
-      width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (record) => renderStateCell(record),
-    },
-    {
-      key: "schedule",
-      header: "Schedule",
-      width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (record) => renderScheduleCell(record),
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over the change number, type and requester, with the change's one date at the end of that line, under the
+  // status.
+  const columns: TableColumn<ChangeRecord>[] = [{
+    key: "change",
+    header: "Change",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (record) => (
+      <RowSummary
+        title={titleLink(record)}
+        status={<ChangeRowStatus record={record} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `Change #${record.id}`,
+              CHANGE_TYPE_LABELS[record.changeType],
+              record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL,
+            ]}
+          />
+        )}
+        date={changeScheduleFact(record) ?? undefined}
+      />
+    ),
+  }];
 
   const isEmptyRegister = Boolean(
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
   );
   const showFilters = filtered || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  // The count is a plain number; "of" appears only when this page holds part of what matches.
+  const countNoun = list.total === 1 ? "change" : "changes";
   const countText = list.items && !isEmptyRegister
-    ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
+    ? list.total > rows.length
+      ? `${rows.length} of ${list.total} ${countNoun}`
+      : `${list.total} ${countNoun}`
     : undefined;
 
   const emergencyWindowHours = list.settings?.emergencyApprovalWindowHours ?? null;
@@ -474,7 +370,7 @@ export default function ChangeRegisterView({
       <Selector
         label="State"
         isLabelHidden
-        placeholder="Any state"
+        placeholder="State"
         hasClear
         value={route.state ?? null}
         options={stateOptions}
@@ -483,7 +379,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Type"
         isLabelHidden
-        placeholder="Any type"
+        placeholder="Type"
         hasClear
         value={route.type ?? null}
         options={typeOptions}
@@ -492,7 +388,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Category"
         isLabelHidden
-        placeholder="Any category"
+        placeholder="Category"
         hasClear
         value={route.category ?? null}
         options={categoryOptions}
@@ -501,7 +397,7 @@ export default function ChangeRegisterView({
       <Selector
         label="Source"
         isLabelHidden
-        placeholder="Any source"
+        placeholder="Source"
         hasClear
         value={route.source ?? null}
         options={sourceOptions}
@@ -683,7 +579,11 @@ export default function ChangeRegisterView({
 
   const registerToolbar = showFilters ? (
     narrow ? (
-      <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
+      <FilterBar
+        label="Filter changes"
+        count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+        endContent={toolbarEndContent}
+      >
         {searchInput}
         <Collapsible
           defaultIsOpen={false}
@@ -743,9 +643,8 @@ export default function ChangeRegisterView({
             aria-busy={list.busy}
             data={rows}
             idKey="id"
-            verticalAlign="middle"
-            columns={desktopColumns}
-            narrowColumns={narrowColumns}
+            columns={columns}
+            isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.after || list.nextAfter) ? (

@@ -1,4 +1,6 @@
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { DateText } from "../ui/DateText";
 import { ItemLines } from "../ui/layout";
 import { StatusMark, type StatusForm, type StatusTextSize } from "../ui/status/StatusMark";
 import {
@@ -6,7 +8,7 @@ import {
   CHANGE_STATE_LABELS,
   EMERGENCY_APPROVAL_STATUS_LABELS,
 } from "./constants";
-import type { ChangeOutcome, ChangeState, EmergencyApprovalStatus } from "./types";
+import type { ChangeOutcome, ChangeRecord, ChangeState, EmergencyApprovalStatus } from "./types";
 
 const STATE_FORMS: Record<ChangeState, Exclude<StatusForm, "badge">> = {
   draft: "plain",
@@ -94,4 +96,51 @@ export function EmergencyApprovalStatusText({
       size={size}
     />
   );
+}
+
+/** An implemented emergency change still waiting for its follow-up approval, whose review clock the row shows. */
+function awaitsEmergencyReview(record: ChangeRecord): boolean {
+  return record.changeType === "emergency"
+    && record.state === "implemented"
+    && record.approvedAt === null
+    && record.emergencyApprovalStatus !== "not_applicable";
+}
+
+/**
+ * A register row's one status mark, on one line in the end slot of the title line. An implemented emergency change
+ * shows its follow-up review state (its due time is the row's date); a closed change implemented without approval keeps
+ * the attention form, with "without approval" as the mark's detail, so the audit flag never leaves the row.
+ */
+export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
+  if (awaitsEmergencyReview(record)) {
+    return <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} detail={null} />;
+  }
+  if (record.implementedWithoutApproval && record.state !== "implemented_without_approval") {
+    return <StatusMark form="attention" label={CHANGE_STATE_LABELS[record.state]} detail="without approval" />;
+  }
+  return <ChangeStateText state={record.state} />;
+}
+
+/**
+ * The one date of a register row, under its status: the follow-up review's due time while an emergency change waits
+ * for it (in primary ink once the server says it is overdue), else when the change ran, else when it is planned;
+ * null when the change has no time yet, so the row keeps no empty date slot.
+ */
+export function changeScheduleFact(record: ChangeRecord): ReactNode {
+  if (awaitsEmergencyReview(record)) {
+    const dueAt = record.emergencyApprovalDueAt;
+    if (record.emergencyApprovalStatus === "overdue") {
+      return (
+        <Text type="supporting" color="primary">
+          {dueAt ? <>Review was due <DateText value={dueAt} withTime /></> : "Review overdue"}
+        </Text>
+      );
+    }
+    if (record.emergencyApprovalStatus === "pending") {
+      return dueAt ? <>Review due <DateText value={dueAt} withTime /></> : <>No review due time</>;
+    }
+  }
+  if (record.actualAt) return <>Actual <DateText value={record.actualAt} withTime /></>;
+  if (record.plannedAt) return <>Planned <DateText value={record.plannedAt} withTime /></>;
+  return null;
 }
