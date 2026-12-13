@@ -231,8 +231,8 @@ mod tests {
                 "oc-reader@northwind-ops.iam.gserviceaccount.com",
             ),
         ];
-        let with = |key: &str, value: &'static str| {
-            let mut settings: Vec<(&str, &str)> = base
+        let with = |key: &'static str, value: &'static str| {
+            let mut settings: Vec<(&'static str, &'static str)> = base
                 .iter()
                 .copied()
                 .filter(|(name, _)| *name != key)
