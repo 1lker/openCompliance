@@ -235,6 +235,32 @@ impl Member {
         self.reach(Capability::LegalHold) == Some(Reach::Workspace)
     }
 
+    /// Manages workspace members, connectors, and the workspace activity log.
+    pub fn has_workspace_administration(&self) -> bool {
+        self.reach(Capability::WorkspaceAdministration) == Some(Reach::Workspace)
+    }
+
+    /// Reads uploaded evidence documents and versions across the workspace.
+    pub fn reads_uploaded_documents(&self) -> bool {
+        self.reach(Capability::Contribution)
+            .is_some_and(|reach| reach >= Reach::OwnControls)
+    }
+
+    /// Reads all connector check receipts across the workspace.
+    pub fn reads_workspace_checks(&self) -> bool {
+        self.is_operator()
+    }
+
+    /// Reads workspace member records, directory accounts, HR rosters, and people imports.
+    pub fn reads_people_records(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
+    /// Reads the workspace activity log.
+    pub fn reads_activity_log(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
     /// Reads workspace-wide data subject request counts and pseudonymised status records.
     pub fn is_dsr_operator(&self) -> bool {
         self.role == Role::Operator

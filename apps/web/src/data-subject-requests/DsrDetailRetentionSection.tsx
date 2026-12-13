@@ -8,12 +8,13 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { readableEvidenceClasses } from "../evidence-retention/classScope";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
 import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
-import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
@@ -121,6 +122,7 @@ function AuditEventRow({ event }: { event: DsrAuditEvent }) {
 function DsrErasureDrawer({
   isOpen,
   access,
+  allowedClasses,
   request,
   onClose,
   onExecuted,
@@ -128,12 +130,21 @@ function DsrErasureDrawer({
 }: {
   isOpen: boolean;
   access: WorkspaceAccess;
+  allowedClasses: readonly DsrEvidenceClass[];
   request: DataSubjectRequestDetail;
   onClose: () => void;
   onExecuted: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [evidenceClass, setEvidenceClass] = useState<DsrEvidenceClass>("uploaded_documents");
+  const allowedOptions = useMemo(
+    () => EVIDENCE_CLASS_OPTIONS.filter((option) => allowedClasses.includes(option.value)),
+    [allowedClasses],
+  );
+  const defaultEvidenceClass: DsrEvidenceClass = allowedClasses.includes("uploaded_documents")
+    ? "uploaded_documents"
+    : (allowedClasses[0] ?? "uploaded_documents");
+
+  const [evidenceClass, setEvidenceClass] = useState<DsrEvidenceClass>(defaultEvidenceClass);
   const [recordId, setRecordId] = useState("");
   const [legalBasis, setLegalBasis] = useState("");
   const [blockedItems, setBlockedItems] = useState<readonly DsrErasureBlockedItem[]>([]);
@@ -147,26 +158,27 @@ function DsrErasureDrawer({
   useEffect(() => {
     if (!isOpen) return;
     setSessionKey((count) => count + 1);
-    setEvidenceClass("uploaded_documents");
+    setEvidenceClass(defaultEvidenceClass);
     setRecordId("");
     setLegalBasis("");
     setBlockedItems([]);
     setSubmitted(false);
     setWaitingForTarget(false);
     setError("");
-  }, [isOpen, request.id]);
+  }, [defaultEvidenceClass, isOpen, request.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  const activeEvidenceClass = allowedClasses.includes(evidenceClass) ? evidenceClass : defaultEvidenceClass;
   const trimmedRecordId = recordId.trim();
   const trimmedLegalBasis = legalBasis.trim();
   const requiresLegalBasis = blockedItems.length > 0;
 
-  const missingTargetMessage = evidenceClass === "people_records"
+  const missingTargetMessage = activeEvidenceClass === "people_records"
     ? "Choose a workspace member or enter the people record identifier."
-    : evidenceClass === "uploaded_documents"
+    : activeEvidenceClass === "uploaded_documents"
       ? "Choose an uploaded document version to erase."
-      : evidenceClass === "connector_receipts"
+      : activeEvidenceClass === "connector_receipts"
         ? "Choose a connector receipt to erase."
         : "Choose an activity log entry to erase.";
 
@@ -189,7 +201,7 @@ function DsrErasureDrawer({
 
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
     request.id,
-    evidenceClass,
+    activeEvidenceClass,
     trimmedRecordId,
     requiresLegalBasis ? trimmedLegalBasis : "",
   ]));
@@ -220,11 +232,11 @@ function DsrErasureDrawer({
         request.id,
         requestId,
         {
-          targets: [{ evidenceClass, recordId: trimmedRecordId }],
+          targets: [{ evidenceClass: activeEvidenceClass, recordId: trimmedRecordId }],
           ...(requiresLegalBasis
             ? {
                 retainedLegalBases: [
-                  { evidenceClass, recordId: trimmedRecordId, legalBasis: trimmedLegalBasis },
+                  { evidenceClass: activeEvidenceClass, recordId: trimmedRecordId, legalBasis: trimmedLegalBasis },
                 ],
               }
             : {}),
@@ -241,7 +253,10 @@ function DsrErasureDrawer({
       onExecuted(message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure)) {
+      const isRoleRefusal = failure instanceof ApiError
+        && failure.status === 403
+        && failure.code === "role_not_allowed";
+      if (isAuthError(failure) && !isRoleRefusal) {
         onAccessChange(failure);
         return;
       }
@@ -294,24 +309,24 @@ function DsrErasureDrawer({
 
       <Selector
         label="Evidence class"
-        value={evidenceClass}
-        options={EVIDENCE_CLASS_OPTIONS}
+        value={activeEvidenceClass}
+        options={allowedOptions}
         onChange={(next) => {
           if (next) {
             const nextClass = next as DsrEvidenceClass;
-            handleTargetChange(nextClass, nextClass === evidenceClass ? recordId : "");
+            handleTargetChange(nextClass, nextClass === activeEvidenceClass ? recordId : "");
           }
         }}
         isDisabled={busy}
       />
 
       <DsrErasureTargetField
-        key={`${sessionKey}-${evidenceClass}`}
+        key={`${sessionKey}-${activeEvidenceClass}`}
         access={access}
         open={isOpen}
-        evidenceClass={evidenceClass}
+        evidenceClass={activeEvidenceClass}
         value={recordId}
-        onChange={(next) => handleTargetChange(evidenceClass, next)}
+        onChange={(next) => handleTargetChange(activeEvidenceClass, next)}
         onWaitingChange={setWaitingForTarget}
         status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
         isDisabled={busy}
@@ -388,7 +403,11 @@ export function DsrDetailRetentionSection({
   const erasureTombstones = request.erasureTombstones ?? [];
   const erasureRetainedItems = request.erasureRetainedItems ?? [];
   const isErasureRequest = request.requestTypes.includes("erasure");
-  const canExecuteErasure = isErasureRequest && !closed && hasPrivacyAccess(access);
+  const allowedErasureClasses = useMemo(() => readableEvidenceClasses(access), [access]);
+  const canExecuteErasure = isErasureRequest
+    && !closed
+    && hasPrivacyAccess(access)
+    && allowedErasureClasses.length > 0;
   const showErasureSection = isErasureRequest
     && (canExecuteErasure || erasureTombstones.length > 0 || erasureRetainedItems.length > 0);
 
@@ -505,6 +524,7 @@ export function DsrDetailRetentionSection({
             <DsrErasureDrawer
               isOpen={erasureOpen}
               access={access}
+              allowedClasses={allowedErasureClasses}
               request={request}
               onClose={() => setErasureOpen(false)}
               onExecuted={(message) => {

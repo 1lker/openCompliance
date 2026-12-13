@@ -3139,6 +3139,10 @@ pub async fn execute_erasure(
     targets: &[ErasureTarget],
     retained_legal_bases: &[RetainedLegalBasisInput],
 ) -> Result<ExecuteErasureOutcome, AppError> {
+    for target in targets {
+        crate::evidence_retention::require_class_read_access(member, target.evidence_class)?;
+    }
+
     let header = sqlx::query_as::<_, (Option<DateTime<Utc>>, Vec<String>)>(
         "SELECT closed_at, request_types
          FROM data_subject_requests

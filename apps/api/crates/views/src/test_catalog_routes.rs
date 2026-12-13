@@ -25,7 +25,7 @@ use crate::{
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, render_connector, rippling, snyk, supabase,
+    pagerduty_connector, render_connector, rippling, snyk, sophos_central, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -74,6 +74,7 @@ pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
+pub(crate) type SophosCentralConfig = Option<Extension<Arc<sophos_central::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -104,6 +105,7 @@ pub struct PlatformConfigs {
     pub jira: JiraConfig,
     pub linear: LinearConfig,
     pub snyk: SnykConfig,
+    pub sophos_central: SophosCentralConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -234,6 +236,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             snyk: parts
                 .extensions
                 .get::<Arc<snyk::Config>>()
+                .cloned()
+                .map(Extension),
+            sophos_central: parts
+                .extensions
+                .get::<Arc<sophos_central::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -1134,6 +1141,41 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let (sophos_central, sophos_central_interval_hours) =
+        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
+            let state = match connector_inventory::collection_state(
+                tx,
+                workspace,
+                Provider::SophosCentral,
+                true,
+            )
+            .await
+            .map_err(errors::database_unavailable)?
+            {
+                CollectionState::Connected => {
+                    match health::current(tx, workspace, Provider::SophosCentral)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    }
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    HealthState::NotConfigured
+                }
+            };
+            let interval = if state != HealthState::NotConfigured {
+                sophos_central::interval_hours(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+            } else {
+                None
+            };
+            (state, interval)
+        } else {
+            (HealthState::NotConfigured, None)
+        };
     let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1178,6 +1220,7 @@ pub(crate) async fn sources(
             (Provider::Jira, jira),
             (Provider::Linear, linear),
             (Provider::Snyk, snyk),
+            (Provider::SophosCentral, sophos_central),
             (Provider::PeopleJoins, people_joins),
         ],
         github_installation,
@@ -1215,6 +1258,7 @@ pub(crate) async fn sources(
         jira_interval_hours,
         linear_interval_hours,
         snyk_interval_hours,
+        sophos_central_interval_hours,
     })
 }
 
