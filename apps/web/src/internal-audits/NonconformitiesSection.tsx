@@ -44,7 +44,7 @@ import {
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
-import { correctiveDueFact } from "./rowFacts";
+import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
@@ -337,7 +337,7 @@ export default function NonconformitiesSection({
           <InlineFacts
             items={[
               `NC-${nc.id}`,
-              `${SEVERITY_LABELS[nc.severity]} severity`,
+              <SeverityFact key="severity" severity={nc.severity} />,
               ownerFact(nc),
             ]}
           />

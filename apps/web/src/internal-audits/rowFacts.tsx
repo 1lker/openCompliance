@@ -1,7 +1,9 @@
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import type { InternalAudit, ManagementReview, Nonconformity } from "./types";
+import { StatusMark } from "../ui/status/StatusMark";
+import { SEVERITY_LABELS } from "./constants";
+import type { InternalAudit, ManagementReview, Nonconformity, Severity } from "./types";
 
 /** A date the server says was missed, in primary ink on the muted date line, as Changes and Incidents show theirs. */
 function missed(date: string): ReactNode {
@@ -26,4 +28,15 @@ export function reviewDateFact(review: ManagementReview): ReactNode {
 export function correctiveDueFact(nc: Nonconformity): ReactNode {
   if (nc.status !== "closed" && nc.overdue) return missed(nc.dueOn);
   return <>Due <DateText value={nc.dueOn} /></>;
+}
+
+/**
+ * A corrective action's severity on its row's meta line, ranked as Incidents and Vulnerabilities rank theirs: only
+ * Critical keeps a mark, High is primary ink, Medium and Low stay muted.
+ */
+export function SeverityFact({ severity }: { severity: Severity }) {
+  const label = `${SEVERITY_LABELS[severity]} severity`;
+  if (severity === "critical") return <StatusMark form="attention" label={label} />;
+  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
+  return <>{label}</>;
 }
