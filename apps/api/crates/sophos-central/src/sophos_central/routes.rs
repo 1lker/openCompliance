@@ -27,7 +27,7 @@ use crate::{
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
-    connector_inventory::{self, CollectionState},
+    connector_inventory::{self, CollectionState, ConnectedFence},
     errors,
 };
 
@@ -353,8 +353,14 @@ pub async fn run_now(
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = configured_for(&sophos, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
-    connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id)
+    let ConnectedFence::Connected(inventory_fence) =
+        connector_inventory::lock_connected_fence(&mut tx, &member.workspace_id, PROVIDER)
+            .await
+            .map_err(errors::database_unavailable)?
+    else {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    };
+    let claim = super::claim_now_with_fence(&mut tx, &member.workspace_id, inventory_fence)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::SophosCentralRunInProgress))?;
@@ -408,6 +414,9 @@ pub async fn configure_schedule(
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
+        connector_inventory::lock_provider(&mut tx, &member.workspace_id, PROVIDER)
+            .await
+            .map_err(errors::database_unavailable)?;
         connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
     }
     sqlx::query(

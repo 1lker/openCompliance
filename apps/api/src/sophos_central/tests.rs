@@ -9,18 +9,18 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, claim_due, deadline,
+    Config, PROVIDER, RunError, claim_due, claim_now, deadline,
     rules::{
         EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, Outcome,
         RULE, Receipt, SERVICE_PRINCIPAL_READ_ONLY_ROLE,
     },
-    run_scheduled, schedule,
+    run_now, run_scheduled,
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, ENDPOINTS_FIRST_PAGE, FakeSophos, Page, TENANT_ID,
         configured_settings, endpoint, endpoints_page, secret_file, whoami_body,
@@ -678,7 +678,7 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     assert_eq!(after_disc["disconnected"], true);
     assert_eq!(after_disc["latestRun"]["outcome"], "insufficient_evidence");
 
-    // Scheduled claim_due + run_scheduled returns RunError::Disconnected while disconnected.
+    // While disconnected, claim_due returns None without taking a lease or shifting next_due_at.
     sqlx::query(
         "UPDATE sophos_central_check_schedules
          SET next_due_at = statement_timestamp() - interval '1 minute'
@@ -688,17 +688,244 @@ async fn sophos_central_end_to_end_fixtures_offline_replay_and_disconnect() {
     .execute(&pool)
     .await
     .unwrap();
-    let claim = claim_due(&pool, &workspace)
+    let due_before: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM sophos_central_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        claim_due(&pool, &workspace).await.unwrap().is_none(),
+        "claim_due must return None while disconnected"
+    );
+    let due_after: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM sophos_central_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        due_after, due_before,
+        "claim_due must not shift next_due_at while disconnected"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn sophos_central_first_disconnect_and_reconnect_fence_block_stale_claims() {
+    let pool = pool().await;
+    let fake_sophos = FakeSophos::spawn().await;
+    let (_sophos_dir, sophos_secret) = secret_file();
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+
+    fake_sophos.set_whoami_responses(vec![Page::ok(whoami_body(
+        TENANT_ID,
+        fake_sophos.origin().as_ref(),
+    ))]);
+    fake_sophos.set_pages(
+        ENDPOINTS_FIRST_PAGE,
+        vec![Page::ok(endpoints_page(
+            vec![endpoint(
+                "ep-1",
+                Some("mac-01.corp.example"),
+                Some("SN-1"),
+                Some("good"),
+                Some(now - Duration::hours(1)),
+            )],
+            1,
+            1,
+            1,
+            None,
+        ))],
+    );
+
+    let config = Config::fixture(&workspace, fake_sophos.origin(), CLIENT_ID, sophos_secret);
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1. Confirm zero connector_inventory rows exist yet (first-ever disconnect scenario) and
+    //    take a pre-disconnect claim (inventory_fence == None).
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'sophos_central'",
+            &workspace,
+        )
+        .await,
+        0
+    );
+    let pre_disconnect_claim = {
+        let mut conn = pool.acquire().await.unwrap();
+        claim_now(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("initial claim before first disconnect")
+    };
+
+    // Hold the transaction-scoped provider advisory lock so a concurrent first-ever disconnect
+    // blocks until the in-flight commit transaction ends.
+    let mut lock_tx = pool.begin().await.unwrap();
+    crate::connector_inventory::lock_provider(&mut lock_tx, &workspace, PROVIDER)
         .await
-        .unwrap()
-        .expect("due claim");
-    let scheduled_res = run_scheduled(
-        &pool,
-        &Config::fixture(&workspace, fake_sophos.origin(), CLIENT_ID, secret_file().1),
-        &claim,
-        deadline(),
+        .unwrap();
+    let disconnect_dep = deployment.clone();
+    let disconnect_op = operator.clone();
+    let disconnect_ws = workspace.clone();
+    let disconnect_handle = tokio::spawn(async move {
+        post(
+            &disconnect_dep,
+            "/api/connectors/inventory/sophos_central/disconnect",
+            &disconnect_op,
+            json!({"workspaceId": disconnect_ws, "memberId": "priya"}),
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(
+        !disconnect_handle.is_finished(),
+        "first-ever Sophos Central disconnect must serialize on the provider advisory lock"
+    );
+    lock_tx.rollback().await.unwrap();
+    let (status, disconnect_body) = disconnect_handle.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{disconnect_body}");
+
+    // 2. Reconnect immediately so the connector is connected again with a new inventory fence.
+    let (status, reconnect_body) = post(
+        &deployment,
+        "/api/connectors/inventory/sophos_central/reconnect",
+        &operator,
+        json!({"workspaceId": workspace, "memberId": "priya"}),
     )
     .await;
-    assert!(matches!(scheduled_res, Err(RunError::Disconnected)));
-    let _ = schedule as fn(PgPool, std::sync::Arc<Config>) -> _;
+    assert_eq!(status, StatusCode::OK, "{reconnect_body}");
+
+    // The pre-disconnect claim MUST fail with RunError::Disconnected and commit zero rows,
+    // even though the connector is connected again.
+    let fenced = run_now(&pool, &config, &pre_disconnect_claim, deadline(), "priya").await;
+    assert!(
+        matches!(fenced, Err(RunError::Disconnected)),
+        "pre-disconnect claim must be fenced out after disconnect+reconnect, got {fenced:?}"
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM sophos_central_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'sophos_central'",
+            &workspace,
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM sophos_central_check_schedules
+             WHERE workspace_id = $1 AND lease_until IS NOT NULL",
+            &workspace,
+        )
+        .await,
+        0
+    );
+
+    // 3. A scheduled claim taken after reconnect, then invalidated by a second disconnect+reconnect,
+    //    is also fenced out; a fresh claim after the second reconnect succeeds.
+    let (status, sched_body) = post(
+        &deployment,
+        "/api/connectors/sophos-central/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sched_body}");
+    sqlx::query(
+        "UPDATE sophos_central_check_schedules
+         SET next_due_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stale_scheduled = claim_due(&pool, &workspace)
+        .await
+        .unwrap()
+        .expect("scheduled claim while connected");
+
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/inventory/sophos_central/disconnect",
+        &operator,
+        json!({"workspaceId": workspace, "memberId": "priya"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/inventory/sophos_central/reconnect",
+        &operator,
+        json!({"workspaceId": workspace, "memberId": "priya"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let stale_res = run_scheduled(&pool, &config, &stale_scheduled, deadline()).await;
+    assert!(
+        matches!(stale_res, Err(RunError::Disconnected)),
+        "stale scheduled claim must be fenced out after disconnect+reconnect, got {stale_res:?}"
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM sophos_central_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        0
+    );
+
+    sqlx::query(
+        "UPDATE sophos_central_check_schedules
+         SET next_due_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let fresh_claim = claim_due(&pool, &workspace)
+        .await
+        .unwrap()
+        .expect("fresh scheduled claim after reconnect");
+    run_scheduled(&pool, &config, &fresh_claim, deadline())
+        .await
+        .expect("fresh claim after reconnect should record");
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM sophos_central_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        1
+    );
 }
