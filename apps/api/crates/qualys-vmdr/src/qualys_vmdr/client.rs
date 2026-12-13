@@ -2,7 +2,7 @@
 //!
 //! Calls only:
 //! - `GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`
-//! - `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed`
+//! - `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`
 //!
 //! Strictly HTTP `GET` with redirects disabled (`Policy::none()`), `Authorization: Basic ...`
 //! marked sensitive and wiped on drop, and mandatory `X-Requested-With: Open Compliance`.
@@ -254,6 +254,34 @@ fn is_loopback_test_origin(url: &Url) -> bool {
         Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     }
+}
+
+/// Parses Qualys VM API v2's `X-RateLimit-ToWait-Sec` response header as a positive integer
+/// number of seconds. Returns `None` when absent, zero, or invalid so callers fall through to
+/// standard rate-limit headers or exponential backoff.
+pub(crate) fn ratelimit_towait_sec(headers: &header::HeaderMap) -> Option<Duration> {
+    let raw = headers.get("x-ratelimit-towait-sec")?.to_str().ok()?.trim();
+    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let secs = raw.parse::<u64>().ok()?;
+    (secs > 0).then(|| Duration::from_secs(secs))
+}
+
+async fn read_xml_error_class(
+    response: reqwest::Response,
+    deadline: Instant,
+    max_bytes: usize,
+) -> Option<XmlErrorClass> {
+    let body = http_support::read_bounded_body(response, deadline, max_bytes)
+        .await
+        .ok()?;
+    let text = std::str::from_utf8(&body).ok()?;
+    let (_, Some(inner)) = xml::root_element(text).ok()? else {
+        return None;
+    };
+    let resp = xml::optional_single_direct_child(inner, "RESPONSE").ok()??;
+    inspect_response_error(resp).ok()?
 }
 
 /// Checks a `<RESPONSE>` element for Qualys error `<CODE>`/`<TEXT>` before extracting data.
@@ -719,7 +747,8 @@ impl QualysClient {
     }
 
     fn wait_for_rate_limit(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        rate_limit_wait(headers, Utc::now())
+        ratelimit_towait_sec(headers)
+            .or_else(|| rate_limit_wait(headers, Utc::now()))
             .unwrap_or_else(|| backoff_delay(self.backoff_unit, retries))
     }
 
@@ -791,16 +820,8 @@ impl QualysClient {
                 StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
                 StatusCode::FORBIDDEN => return Err(FetchError::PermissionDenied),
                 StatusCode::BAD_REQUEST => {
-                    if let Ok(body) = http_support::read_bounded_body(
-                        response,
-                        deadline,
-                        self.max_response_body_bytes,
-                    )
-                    .await
-                        && let Ok(text) = std::str::from_utf8(&body)
-                        && let Ok((_, Some(inner))) = xml::root_element(text)
-                        && let Ok(Some(resp)) = xml::optional_single_direct_child(inner, "RESPONSE")
-                        && let Ok(Some(err_class)) = inspect_response_error(resp)
+                    if let Some(err_class) =
+                        read_xml_error_class(response, deadline, self.max_response_body_bytes).await
                     {
                         return Err(match err_class {
                             XmlErrorClass::Authentication => FetchError::Authentication,
@@ -810,6 +831,51 @@ impl QualysClient {
                         });
                     }
                     return Err(FetchError::Unavailable);
+                }
+                StatusCode::CONFLICT => {
+                    let headers = response.headers().clone();
+                    let towait = ratelimit_towait_sec(&headers);
+                    let has_towait_header = headers.contains_key("x-ratelimit-towait-sec");
+                    let xml_error =
+                        read_xml_error_class(response, deadline, self.max_response_body_bytes)
+                            .await;
+                    match xml_error {
+                        Some(XmlErrorClass::Authentication) => {
+                            return Err(FetchError::Authentication);
+                        }
+                        Some(XmlErrorClass::PermissionDenied) => {
+                            return Err(FetchError::PermissionDenied);
+                        }
+                        Some(XmlErrorClass::RateLimited) => {}
+                        Some(XmlErrorClass::Unavailable) => {
+                            if towait.is_none() {
+                                return Err(if rate_limited {
+                                    FetchError::RateLimited
+                                } else {
+                                    FetchError::Unavailable
+                                });
+                            }
+                        }
+                        None => {
+                            if towait.is_none() && !has_towait_header {
+                                return Err(if rate_limited {
+                                    FetchError::RateLimited
+                                } else {
+                                    FetchError::Unavailable
+                                });
+                            }
+                        }
+                    }
+                    rate_limited = true;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(FetchError::RateLimited);
+                    }
+                    let wait = self.wait_for_rate_limit(&headers, retries);
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(FetchError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
                 }
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
@@ -976,7 +1042,7 @@ impl QualysClient {
     }
 
     /// Reads all Confirmed and Potential VM detections via
-    /// `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed`,
+    /// `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`,
     /// following validated `<WARNING><CODE>1980</CODE><URL>...</URL></WARNING>` pagination links.
     pub async fn list_detections(
         &self,
@@ -990,6 +1056,7 @@ impl QualysClient {
                 ("action", "list"),
                 ("truncation_limit", &limit_text),
                 ("show_qds", "1"),
+                ("show_results", "0"),
                 ("status", "New,Active,Re-Opened,Fixed"),
             ],
         ) {

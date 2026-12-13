@@ -109,12 +109,16 @@ impl Page {
         let code = match status {
             StatusCode::UNAUTHORIZED => "2000",
             StatusCode::FORBIDDEN => "1901",
+            StatusCode::CONFLICT => "1965",
             StatusCode::TOO_MANY_REQUESTS => "1960",
             _ => "9999",
         };
         let text = match status {
             StatusCode::UNAUTHORIZED => "Bad Login/Password",
             StatusCode::FORBIDDEN => "Permission denied",
+            StatusCode::CONFLICT => {
+                "This API cannot be run again until the rate limit window resets."
+            }
             StatusCode::TOO_MANY_REQUESTS => "API rate limit exceeded",
             _ => "Qualys service error",
         };
@@ -144,11 +148,32 @@ impl Page {
 pub fn simple_return_xml(code: &str, text: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE SIMPLE_RETURN SYSTEM "https://qualysapi.qualys.com/api/2.0/simple_return.dtd">
 <SIMPLE_RETURN>
   <RESPONSE>
     <DATETIME>2026-12-10T12:00:00Z</DATETIME>
     <CODE>{code}</CODE>
     <TEXT>{text}</TEXT>
+  </RESPONSE>
+</SIMPLE_RETURN>"#
+    )
+}
+
+pub fn simple_return_with_item_xml(code: &str, text: &str, key: &str, value: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE SIMPLE_RETURN SYSTEM "https://qualysapi.qualys.com/api/2.0/simple_return.dtd">
+<SIMPLE_RETURN>
+  <RESPONSE>
+    <DATETIME>2026-12-10T12:00:00Z</DATETIME>
+    <CODE>{code}</CODE>
+    <TEXT>{text}</TEXT>
+    <ITEM_LIST>
+      <ITEM>
+        <KEY>{key}</KEY>
+        <VALUE>{value}</VALUE>
+      </ITEM>
+    </ITEM_LIST>
   </RESPONSE>
 </SIMPLE_RETURN>"#
     )
@@ -207,6 +232,7 @@ pub fn host_list_xml(hosts: &[String], next_url: Option<&str>) -> String {
     let list_body = hosts.join("\n");
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE HOST_LIST_OUTPUT SYSTEM "https://qualysapi.qualys.com/api/2.0/fo/asset/host/dtd/list/output.dtd">
 <HOST_LIST_OUTPUT>
   <RESPONSE>
     <DATETIME>2026-12-10T12:00:00Z</DATETIME>
@@ -318,6 +344,7 @@ pub fn detection_list_xml(host_blocks: &[String], next_url: Option<&str>) -> Str
     let list_body = host_blocks.join("\n");
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE HOST_LIST_VM_DETECTION_OUTPUT SYSTEM "https://qualysapi.qualys.com/api/2.0/fo/asset/host/vm/detection/dtd/output.dtd">
 <HOST_LIST_VM_DETECTION_OUTPUT>
   <RESPONSE>
     <DATETIME>2026-12-10T12:00:00Z</DATETIME>
@@ -746,6 +773,50 @@ impl FakeQualysVmdr {
         ]);
     }
 
+    /// Scenario 9b: Documented Qualys VM API v2 HTTP 409 Conflict rate limit (`CODE 1965` +
+    /// `X-RateLimit-ToWait-Sec`).
+    pub fn rate_limited_409_conflict(&self, wait_seconds: u64) {
+        self.clear_routes();
+        let wait_text = wait_seconds.to_string();
+        let body = simple_return_with_item_xml(
+            "1965",
+            "This API cannot be run again until the rate limit window resets.",
+            "SECONDS_TO_WAIT",
+            &wait_text,
+        );
+        self.set_hosts(vec![
+            Page::raw(StatusCode::CONFLICT, body.clone().into_bytes())
+                .header("X-RateLimit-Remaining", "0")
+                .header("X-RateLimit-ToWait-Sec", &wait_text),
+        ]);
+        self.set_detections(vec![
+            Page::raw(StatusCode::CONFLICT, body.into_bytes())
+                .header("X-RateLimit-Remaining", "0")
+                .header("X-RateLimit-ToWait-Sec", &wait_text),
+        ]);
+    }
+
+    /// Scenario 9c: Documented Qualys VM API v2 HTTP 409 Conflict concurrency limit (`CODE 1960`).
+    pub fn rate_limited_409_concurrency_1960(&self) {
+        self.clear_routes();
+        let body = simple_return_with_item_xml(
+            "1960",
+            "This API cannot be run again until 2 currently running API instances have finished.",
+            "CALLS_TO_FINISH",
+            "2",
+        );
+        self.set_hosts(vec![
+            Page::raw(StatusCode::CONFLICT, body.clone().into_bytes())
+                .header("X-Concurrency-Limit-Limit", "2")
+                .header("X-Concurrency-Limit-Running", "2"),
+        ]);
+        self.set_detections(vec![
+            Page::raw(StatusCode::CONFLICT, body.into_bytes())
+                .header("X-Concurrency-Limit-Limit", "2")
+                .header("X-Concurrency-Limit-Running", "2"),
+        ]);
+    }
+
     /// Scenario 10: Multi-page `<WARNING><CODE>1980</CODE><URL>...</URL></WARNING>` pagination.
     pub fn paginated_1980(&self) {
         self.clear_routes();
@@ -755,7 +826,7 @@ impl FakeQualysVmdr {
             self.origin
         );
         let next_dets = format!(
-            "{}api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed&id_min={HOST_PAGE2_ID}",
+            "{}api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed&id_min={HOST_PAGE2_ID}",
             self.origin
         );
         self.set_route(

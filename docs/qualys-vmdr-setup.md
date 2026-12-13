@@ -1,13 +1,13 @@
 # Qualys VMDR setup
 
-The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`) and host VM detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed`) from one configured official Qualys regional platform pod using read-only **Reader** API credentials (`Authorization: Basic` + `X-Requested-With: Open Compliance`). Each run evaluates two automated checks:
+The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`) and host VM detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`) from one configured official Qualys regional platform pod using read-only **Reader** API credentials (`Authorization: Basic` + `X-Requested-With: Open Compliance`). Each run evaluates two automated checks:
 
 - **In-scope hosts recently scanned by Qualys VMDR** (`qualys-vmdr.hosts-scanned@1`)
 - **Critical and high Qualys VMDR findings fixed within deadline** (`qualys-vmdr.critical-high-within-sla@1`)
 
 Each run also syncs open Confirmed and Potential detections (`New`, `Active`, `Re-Opened`, mapped by Qualys Detection Score `QDS` 90–100 / 70–89 / 40–69 / 1–39, falling back to Qualys `SEVERITY` 5 / 4 / 3 / 1–2; skipping `Info`, `Information Gathered`, and `Practice`) across the platform pod into Open Compliance's single vulnerabilities register (`vulnerabilities`).
 
-Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Policy::none()`), writes nothing to Qualys, parses XML with a fail-closed zero-dependency reader that immediately rejects `<!DOCTYPE` and `<!ENTITY` (XXE protection), never persists raw XML responses, and stores an offline-replayable receipt per run.
+Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Policy::none()`), writes nothing to Qualys, parses XML with a fail-closed zero-dependency reader that ignores Qualys's standard external prolog `<!DOCTYPE ... SYSTEM "...">` without fetching external URLs while rejecting internal DTD subsets (`[...]`) and any `<!ENTITY`/`<!ELEMENT`/`<!ATTLIST`/`<!NOTATION` declarations (XXE protection), never persists raw XML responses, and stores an offline-replayable receipt per run.
 
 ## Requirements
 
@@ -48,18 +48,18 @@ A Qualys administrator performs these steps once in the Qualys Administration / 
 | Qualys role / permission | Endpoints read | Why Open Compliance needs it |
 | --- | --- | --- |
 | `Reader` with API access enabled (scoped to all in-scope hosts; **never `Auditor`**) | `GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic` | Lists every host in scope with ID, IP, DNS, NetBIOS, OS, tracking method, and scan timestamps (`LAST_VM_SCANNED_DATE`, `LAST_VM_AUTH_SCANNED_DATE`, `LAST_VULN_SCAN_DATETIME`). |
-| `Reader` with API access enabled (scoped to all in-scope hosts; **never `Auditor`**) | `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed` | Lists per-host Confirmed and Potential detections with `UNIQUE_VULN_ID`, `QID`, `SEVERITY`, `QDS`, `STATUS`, `FIRST_FOUND_DATETIME`, `LAST_FOUND_DATETIME`, `LAST_FIXED_DATETIME`, `IS_IGNORED`, `IS_DISABLED`, and detection-side host scan timestamps (`LAST_SCAN_DATETIME`, merged to keep the latest scan timestamp per host). |
+| `Reader` with API access enabled (scoped to all in-scope hosts; **never `Auditor`**) | `GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed` | Lists per-host Confirmed and Potential detections (omitting verbose `<RESULTS>` scanner blobs via `show_results=0`) with `UNIQUE_VULN_ID`, `QID`, `SEVERITY`, `QDS`, `STATUS`, `FIRST_FOUND_DATETIME`, `LAST_FOUND_DATETIME`, `LAST_FIXED_DATETIME`, `IS_IGNORED`, `IS_DISABLED`, and detection-side host scan timestamps (`LAST_SCAN_DATETIME`, merged to keep the latest scan timestamp per host). |
 
 ## Pagination, XML hardening, and error classification
 
 - **Same-origin pagination (`CODE 1980`):** Qualys paginates truncated XML responses via `<WARNING><CODE>1980</CODE><URL>...</URL></WARNING>`. Before following any next-page URL, Open Compliance parses it and verifies exact scheme, host, port, and exact endpoint path (`/api/2.0/fo/asset/host/` or `/api/2.0/fo/asset/host/vm/detection/`), rejects cross-origin or duplicate/looping URLs, caps pages at `MAX_PAGES = 500` (`pagination_gap`), and caps every response body at `8 MiB` (`OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES`).
-- **Fail-closed XML parser:** Any payload containing `<!DOCTYPE` or `<!ENTITY` (case-insensitive), nesting deeper than 64 elements, or malformed/unclosed tags is rejected immediately as `source_unavailable` (`insufficient_evidence`).
+- **Fail-closed XML parser:** Allows and ignores at most one bare external prolog `<!DOCTYPE <NAME> SYSTEM "<url>">` before the root element (never fetching external URLs) while skipping `<!--...-->` comments and `<![CDATA[...]]>` sections. Any internal DTD subset (`[...]`), post-root `<!DOCTYPE`, `<!ENTITY`/`<!ELEMENT`/`<!ATTLIST`/`<!NOTATION` declaration outside CDATA/comments, nesting deeper than 64 elements, or malformed/unclosed tags is rejected immediately as `source_unavailable` (`insufficient_evidence`).
 - **Upstream ignores & disabled flags:** Qualys `IS_IGNORED=1` is recorded as informational audit metadata (`upstream_ignored = true` in `/vulnerabilities` with `upstream_ignored` / `upstream_unignored` history transitions) and **never** waives SLA without an approved Open Compliance dual-control `accepted` (unexpired) or `false_positive` disposition. `IS_DISABLED=1` is similarly informational only and never suppresses SLA or register sync.
 - **Error classification:**
   - HTTP `401` or Qualys authentication XML error -> `credentials_refused`, health `revoked`.
   - HTTP `403` or Qualys XML error code `1901` / permission text (including `Auditor` role refusal) -> `insufficient_evidence` (`missing_permission`), health `degraded`, naming `Reader (API access; never Auditor)`.
-  - HTTP `429` -> bounded retries respecting rate-limit headers/backoff; exhaustion records `insufficient_evidence` (`rate_limit`), health `degraded`.
-  - HTTP `5xx`, timeout, malformed XML, XXE/DOCTYPE payload, or cross-origin pagination URL -> `insufficient_evidence` (`source_unavailable`), health `degraded`.
+  - HTTP `409 Conflict` (with `X-RateLimit-ToWait-Sec` and/or XML error codes `1960`/`1965`) or HTTP `429` -> bounded retries respecting `X-RateLimit-ToWait-Sec`, standard rate-limit headers, and exponential backoff; exhaustion records `insufficient_evidence` (`rate_limit`), health `degraded`.
+  - HTTP `5xx`, timeout, malformed XML, forbidden internal DTD/ENTITY payload, or cross-origin pagination URL -> `insufficient_evidence` (`source_unavailable`), health `degraded`.
 
 ## Connect the server
 

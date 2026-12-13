@@ -1,6 +1,6 @@
 //! Qualys VMDR connector: read-only Reader-role API credentials read host inventory
 //! (`GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`) and host VM
-//! detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&status=New,Active,Re-Opened,Fixed`)
+//! detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`)
 //! from one configured official Qualys regional platform pod.
 
 pub mod client;

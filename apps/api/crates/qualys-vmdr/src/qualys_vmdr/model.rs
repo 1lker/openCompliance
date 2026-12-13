@@ -196,8 +196,8 @@ pub enum SourceError {
     /// Qualys refused access to an endpoint due to missing role/API permissions (HTTP 403 or XML
     /// code `1901` — including accounts configured with the `Auditor` role instead of `Reader`).
     PermissionDenied,
-    /// Qualys rate-limited requests (HTTP 429 or concurrency XML error) beyond retry budget or run
-    /// deadline.
+    /// Qualys rate-limited requests (HTTP 409 Conflict with `X-RateLimit-ToWait-Sec` / XML error
+    /// codes `1960` or `1965`, or HTTP 429) beyond retry budget or run deadline.
     RateLimited,
     /// Pagination stopped early due to a later-page failure, repeated cursor loop, empty `1980`
     /// URL, page cap exhaustion, or run deadline expiry mid-listing.
@@ -251,7 +251,9 @@ impl fmt::Display for SourceError {
             Self::PermissionDenied => {
                 "Qualys VMDR denied access (HTTP 403 / XML 1901); use a Reader account with API access enabled (never Auditor)"
             }
-            Self::RateLimited => "Qualys VMDR rate-limited collection requests (HTTP 429)",
+            Self::RateLimited => {
+                "Qualys VMDR rate-limited collection requests (HTTP 409 / 429)"
+            }
             Self::PaginationGap => {
                 "Qualys VMDR paginated XML listing ended before all pages were read"
             }

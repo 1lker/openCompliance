@@ -1,5 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
+use axum::http::StatusCode;
 use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 use open_compliance_core::access::AccessPolicy;
 use reqwest::header::{HeaderMap, HeaderValue};
@@ -10,12 +11,17 @@ use super::{
     Config, Failure, PASSWORD_FILE, PERM_READER_API, PLATFORM, QualysDetectionStatus,
     QualysDetectionType, QualysPlatform, QualysSeverity, QualysVmdrParameters, SourceError,
     USERNAME_FILE, WORKSPACE,
-    client::{BasicCredentials, HOST_LIST_PATH, QualysClient, ratelimit_reset, retry_after},
+    client::{
+        BasicCredentials, HOST_DETECTION_PATH, HOST_LIST_PATH, QualysClient, ratelimit_reset,
+        ratelimit_towait_sec, retry_after,
+    },
     is_official_origin, observe,
+    rules::scan_complete_for_feed,
     test_support::{
         DetectionSpec, FakeQualysVmdr, HOST_PAGE2_ID, HOST_WEB_ID, HostSpec, PASSWORD, Page,
         UNKNOWN_XML_SENTINEL, USERNAME, credential_files, credential_files_with,
         detection_host_xml, detection_list_xml, detection_xml, host_list_xml, host_xml,
+        simple_return_with_item_xml, simple_return_xml,
     },
 };
 use crate::{
@@ -264,6 +270,16 @@ fn rate_limit_helpers_parse_retry_after_and_reset() {
         rate_limit_wait(&headers, now),
         Some(Duration::from_secs(10))
     );
+    assert_eq!(ratelimit_towait_sec(&headers), None);
+    headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("5"));
+    assert_eq!(
+        ratelimit_towait_sec(&headers),
+        Some(Duration::from_secs(5))
+    );
+    headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("0"));
+    assert_eq!(ratelimit_towait_sec(&headers), None);
+    headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("bad"));
+    assert_eq!(ratelimit_towait_sec(&headers), None);
 }
 
 #[tokio::test]
@@ -295,6 +311,262 @@ async fn client_follows_1980_pagination_and_strips_raw_results_sentinel() {
     let reqs = fake.requests();
     assert!(reqs.iter().all(|(method, _)| method == "GET"));
     assert_eq!(reqs.len(), 4);
+    let det_req = reqs
+        .iter()
+        .find(|(_, path)| path.starts_with(HOST_DETECTION_PATH))
+        .expect("recorded detection request");
+    let det_query = det_req.1.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let params: HashMap<String, String> = url::form_urlencoded::parse(det_query.as_bytes())
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(params.get("show_results").map(String::as_str), Some("0"));
+    assert_eq!(params.get("show_qds").map(String::as_str), Some("1"));
+}
+
+#[tokio::test]
+async fn client_requests_show_results_zero_and_handles_cdata_doctype_in_results() {
+    let fake = FakeQualysVmdr::start().await;
+    fake.clear_routes();
+    let now = Utc::now();
+    fake.set_hosts(vec![Page::xml(host_list_xml(
+        &[host_xml(&HostSpec {
+            id: HOST_WEB_ID,
+            ip: "10.10.1.11",
+            dns: Some("prod-web-01.corp.example"),
+            netbios: None,
+            os: Some("Ubuntu 24.04 <!DOCTYPE banner>"),
+            tracking_method: "QAGENT",
+            last_vm_scanned: Some(now - ChronoDuration::hours(2)),
+            last_vm_auth_scanned: None,
+        })],
+        None,
+    ))]);
+    let det_with_html_doctype = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE HOST_LIST_VM_DETECTION_OUTPUT SYSTEM "https://qualysapi.qualys.com/api/2.0/fo/asset/host/vm/detection/dtd/output.dtd">
+<HOST_LIST_VM_DETECTION_OUTPUT>
+  <RESPONSE>
+    <DATETIME>2026-12-10T12:00:00Z</DATETIME>
+    <!-- keep-alive for HOST_LIST_VM_DETECTION_OUTPUT  -->
+    <HOST_LIST>
+      <HOST>
+        <ID>{HOST_WEB_ID}</ID>
+        <IP>10.10.1.11</IP>
+        <DNS><![CDATA[prod-web-01.corp.example]]></DNS>
+        <LAST_SCAN_DATETIME>{ts}</LAST_SCAN_DATETIME>
+        <DETECTION_LIST>
+          <DETECTION>
+            <UNIQUE_VULN_ID>9000111</UNIQUE_VULN_ID>
+            <QID>38611</QID>
+            <TYPE>Confirmed</TYPE>
+            <SEVERITY>5</SEVERITY>
+            <QDS severity="CRITICAL">95</QDS>
+            <STATUS>Active</STATUS>
+            <FIRST_FOUND_DATETIME>{ts}</FIRST_FOUND_DATETIME>
+            <LAST_FOUND_DATETIME>{ts}</LAST_FOUND_DATETIME>
+            <IS_IGNORED>0</IS_IGNORED>
+            <IS_DISABLED>0</IS_DISABLED>
+            <RESULTS><![CDATA[<!DOCTYPE html><!ENTITY xxe SYSTEM "file:///etc/passwd"><html>{UNKNOWN_XML_SENTINEL}</html>]]></RESULTS>
+          </DETECTION>
+        </DETECTION_LIST>
+      </HOST>
+    </HOST_LIST>
+  </RESPONSE>
+</HOST_LIST_VM_DETECTION_OUTPUT>"#,
+        ts = (now - ChronoDuration::hours(2)).format("%Y-%m-%dT%H:%M:%SZ"),
+    );
+    fake.set_detections(vec![Page::xml(det_with_html_doctype)]);
+
+    let (_dir, user_path, pass_path) = credential_files();
+    let config = Config::with_origin_for_test(
+        "northwind",
+        QualysPlatform::Us1,
+        fake.origin.clone(),
+        user_path,
+        pass_path,
+    );
+    fake.clear_requests();
+    let observed = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
+    assert_eq!(observed.failure, None);
+    assert_eq!(observed.health.state, HealthState::Verified);
+    assert_eq!(observed.inputs.hosts.len(), 1);
+    assert_eq!(
+        observed.inputs.hosts[0].os.as_deref(),
+        Some("Ubuntu 24.04 <!DOCTYPE banner>")
+    );
+    assert_eq!(observed.inputs.detections.len(), 1);
+    assert_eq!(observed.inputs.detections[0].qid, "38611");
+
+    let serialized = serde_json::to_string(&observed.inputs).unwrap();
+    assert!(!serialized.contains(UNKNOWN_XML_SENTINEL));
+    assert!(!serialized.contains("<!DOCTYPE html>"));
+
+    let det_req = fake
+        .requests()
+        .into_iter()
+        .find(|(_, path)| path.starts_with(HOST_DETECTION_PATH))
+        .expect("recorded detection request");
+    let query = det_req.1.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let params: HashMap<String, String> = url::form_urlencoded::parse(query.as_bytes())
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(params.get("action").map(String::as_str), Some("list"));
+    assert_eq!(
+        params.get("truncation_limit").map(String::as_str),
+        Some("1000")
+    );
+    assert_eq!(params.get("show_qds").map(String::as_str), Some("1"));
+    assert_eq!(params.get("show_results").map(String::as_str), Some("0"));
+    assert_eq!(
+        params.get("status").map(String::as_str),
+        Some("New,Active,Re-Opened,Fixed")
+    );
+}
+
+#[tokio::test]
+async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
+    let fake = FakeQualysVmdr::start().await;
+    let (_dir, user_path, pass_path) = credential_files();
+    let config = Config::with_origin_for_test(
+        "northwind",
+        QualysPlatform::Us1,
+        fake.origin.clone(),
+        user_path,
+        pass_path,
+    );
+    let now = Utc::now();
+    let ok_hosts = Page::xml(host_list_xml(
+        &[host_xml(&HostSpec {
+            id: HOST_WEB_ID,
+            ip: "10.10.1.11",
+            dns: Some("prod-web-01.corp.example"),
+            netbios: None,
+            os: Some("Ubuntu 24.04"),
+            tracking_method: "QAGENT",
+            last_vm_scanned: Some(now - ChronoDuration::hours(2)),
+            last_vm_auth_scanned: None,
+        })],
+        None,
+    ));
+
+    // 1. HTTP 409 Conflict with X-RateLimit-ToWait-Sec: 1 + XML CODE 1965 retries and succeeds.
+    fake.clear_routes();
+    fake.clear_requests();
+    let rate_limit_body = simple_return_with_item_xml(
+        "1965",
+        "This API cannot be run again for another 1 second.",
+        "SECONDS_TO_WAIT",
+        "1",
+    );
+    fake.set_hosts(vec![
+        Page::raw(StatusCode::CONFLICT, rate_limit_body.into_bytes())
+            .header("X-RateLimit-Remaining", "0")
+            .header("X-RateLimit-ToWait-Sec", "1"),
+        ok_hosts.clone(),
+    ]);
+    fake.set_detections(vec![Page::xml(detection_list_xml(&[], None))]);
+    let started = Instant::now();
+    let retried = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
+    let elapsed = started.elapsed();
+    assert_eq!(retried.failure, None);
+    assert_eq!(retried.health.state, HealthState::Verified);
+    assert_eq!(retried.inputs.hosts_error, None);
+    assert_eq!(retried.inputs.hosts.len(), 1);
+    assert!(
+        elapsed >= Duration::from_millis(900),
+        "expected X-RateLimit-ToWait-Sec: 1 sleep, got {elapsed:?}"
+    );
+    let host_hits = fake
+        .requests()
+        .iter()
+        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .count();
+    assert_eq!(host_hits, 2);
+
+    // 2. HTTP 409 Conflict with X-RateLimit-ToWait-Sec exceeding run deadline fails immediately as
+    //    RateLimited (without sleeping past deadline).
+    fake.rate_limited_409_conflict(60);
+    fake.clear_requests();
+    let short_deadline = Instant::now() + Duration::from_secs(2);
+    let wait_too_long = observe(&config, QualysVmdrParameters::default(), short_deadline).await;
+    assert_eq!(
+        wait_too_long.inputs.hosts_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        wait_too_long.health.reason,
+        Some(CoverageReason::RateLimit)
+    );
+    assert!(!scan_complete_for_feed(
+        &wait_too_long.inputs,
+        wait_too_long.failure
+    ));
+    let long_wait_host_hits = fake
+        .requests()
+        .iter()
+        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .count();
+    assert_eq!(long_wait_host_hits, 1);
+
+    // 3. Persistent HTTP 409 Conflict with XML CODE 1960 (concurrency limit, no ToWait header)
+    //    retries via backoff and exhausts to RateLimited.
+    fake.rate_limited_409_concurrency_1960();
+    fake.clear_requests();
+    let conc_exhausted = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
+    assert_eq!(
+        conc_exhausted.inputs.hosts_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        conc_exhausted.inputs.detections_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        conc_exhausted.health.reason,
+        Some(CoverageReason::RateLimit)
+    );
+    assert!(!scan_complete_for_feed(
+        &conc_exhausted.inputs,
+        conc_exhausted.failure
+    ));
+    let conc_host_hits = fake
+        .requests()
+        .iter()
+        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .count();
+    assert!(conc_host_hits > 1, "expected 409 CODE 1960 to retry");
+
+    // 4. Non-rate-limit HTTP 409 Conflict carrying XML CODE 1901 (Auditor) maps to
+    //    PermissionDenied without retrying as rate-limited.
+    fake.clear_routes();
+    fake.clear_requests();
+    let auditor_xml = simple_return_xml(
+        "1901",
+        "User role Auditor has no permission to view VM scanned hosts.",
+    );
+    fake.set_hosts(vec![
+        Page::raw(StatusCode::CONFLICT, auditor_xml.clone().into_bytes())
+            .header("X-RateLimit-ToWait-Sec", "0"),
+    ]);
+    fake.set_detections(vec![Page::raw(
+        StatusCode::CONFLICT,
+        auditor_xml.into_bytes(),
+    )]);
+    let perm_409 = observe(&config, QualysVmdrParameters::default(), long_deadline()).await;
+    assert_eq!(
+        perm_409.inputs.hosts_error,
+        Some(SourceError::PermissionDenied)
+    );
+    assert_eq!(
+        perm_409.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    let perm_host_hits = fake
+        .requests()
+        .iter()
+        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .count();
+    assert_eq!(perm_host_hits, 1);
 }
 
 #[tokio::test]

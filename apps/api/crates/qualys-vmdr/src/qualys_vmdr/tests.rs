@@ -393,6 +393,12 @@ async fn fixture_failure_modes_fail_closed_and_never_mark_scan_complete_for_feed
             None,
         ),
         (
+            "http_409_concurrency_1960",
+            FakeQualysVmdr::rate_limited_409_concurrency_1960 as fn(&FakeQualysVmdr),
+            HealthState::Degraded,
+            None,
+        ),
+        (
             "xxe_doctype",
             FakeQualysVmdr::xxe_doctype_payload as fn(&FakeQualysVmdr),
             HealthState::Degraded,
