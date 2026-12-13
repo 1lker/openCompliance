@@ -37769,7 +37769,7 @@
             }
           },
           "400": {
-            "description": "Incomplete SoA, excluded control missing justification, or invalid singleOperator flag",
+            "description": "Incomplete SoA, no decided Annex A control, excluded control missing justification, or invalid singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -90634,6 +90634,7 @@
           "iso27001_soa_draft_already_exists",
           "iso27001_soa_incomplete",
           "iso27001_soa_justification_required",
+          "iso27001_soa_no_decisions",
           "iso27001_soa_not_approved",
           "iso27001_soa_not_draft",
           "item_already_cancelled",

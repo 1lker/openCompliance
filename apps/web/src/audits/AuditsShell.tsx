@@ -1,18 +1,18 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { useIsCompact } from "../ui/breakpoints";
-import { InnerNavLayout, type InnerNavGroup } from "../ui/layout/InnerNavLayout";
+import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import {
   isAuditsDetailSearch,
   resolveActiveSectionId,
   sectionLabel,
   visibleAuditsSections,
+  type AuditsSectionId,
   type AuditsView,
 } from "./sections";
 
 export {
-  auditsRouteShowsInnerSidebar,
   firstAllowedAuditsHref,
   firstAllowedAuditsView,
   isAuditsDetailSearch,
@@ -21,22 +21,44 @@ export {
 } from "./sections";
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
-const EMPTY_GROUPS: readonly InnerNavGroup[] = [];
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Audits" }];
+
+/** The member's Audits sections as tab links, each at the address its view always had, and the open one. */
+function useAuditsTabs(view: AuditsView): { tabs: readonly AreaNavItem[]; currentId: AuditsSectionId } {
+  const { access, search } = useWorkspaceRoute();
+  return useMemo(() => ({
+    tabs: visibleAuditsSections(access).map((section) => ({ id: section.id, label: section.label, href: section.href })),
+    currentId: resolveActiveSectionId(view, search, access),
+  }), [access, search, view]);
+}
+
+function AuditsListTabs({ view, end }: { view: AuditsView; end?: ReactNode }) {
+  const { tabs, currentId } = useAuditsTabs(view);
+  return <ViewTabs label="Audits sections" tabs={tabs} currentId={currentId} end={end} />;
+}
+
+/**
+ * The Audits tabs row of a list page (tabs.md, toolbar.md): the member's sections as plain text tabs, with the open
+ * list's search, filters and count at the right end of the same row. A member who may open one section gets no tabs
+ * and the row holds only `end`; with neither there is no row. List pages pass it to a nested `PageHostProvider` as
+ * `areaTabs`.
+ */
+export function auditsListTabs(access: WorkspaceAccess, view: AuditsView, end: ReactNode): ReactNode {
+  const hasEnd = end !== undefined && end !== null && end !== false;
+  if (visibleAuditsSections(access).length < 2 && !hasEnd) return undefined;
+  return <AuditsListTabs view={view} end={hasEnd ? end : undefined} />;
+}
 
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
  * `Corrective actions`, `Access reviews`, and `External findings`):
- * - List views on desktop (`>= 1024 px`): Astryx inner sidebar (`InnerNavLayout`) when the member
- *   reaches more than one section, keeping each section's own `<h1>` and linkless `Audits / <Section>`
- *   breadcrumbs so no breadcrumb loops back onto itself.
- * - List views below `1024 px` with multiple sections: `"Audits"` page title, empty breadcrumbs, and
- *   an Astryx `Selector` section picker below `PageHeader` (matching `SettingsShell`).
- * - Single-section roles (Control owner, Tester): omits sidebar and picker, keeps the section's own
- *   title and non-link `Audits / <Section>` breadcrumb.
- * - Record details (`?engagement=`, `?audit=`, `?review=`, `?nonconformity=`, `?finding=`): omits the
- *   Audits inner sidebar (allowing engagement detail to mount its own section nav) and provides a
- *   linkless `Audits` breadcrumb prefix.
+ * - List views for a member who reaches more than one section: the page title is `"Audits"` and the
+ *   sections are tabs under it, each at the address its view always had; no breadcrumb. A list page
+ *   replaces these tabs with `auditsListTabs`, which adds its filters at the end of the same row.
+ * - Single-section roles (Control owner, Tester): no tabs; the section keeps its own title and a
+ *   non-link `Audits / <Section>` breadcrumb.
+ * - Record details (`?engagement=`, `?audit=`, `?review=`, `?nonconformity=`, `?finding=`): no area
+ *   tabs and a linkless `Audits` breadcrumb prefix, so the record's own tabs are its only row.
  */
 export default function AuditsShell({
   view,
@@ -45,67 +67,28 @@ export default function AuditsShell({
   view: AuditsView;
   children: ReactNode;
 }): ReactNode {
-  const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const isCompact = useIsCompact();
-
+  const { search } = useWorkspaceRoute();
+  const { tabs, currentId } = useAuditsTabs(view);
   const isDetail = useMemo(() => isAuditsDetailSearch(view, search), [search, view]);
-
-  const visibleSections = useMemo(() => visibleAuditsSections(access), [access]);
-  const activeId = useMemo(() => resolveActiveSectionId(view, search, access), [access, search, view]);
-  const activeLabel = useMemo(
-    () => visibleSections.find((item) => item.id === activeId)?.label ?? sectionLabel(activeId),
-    [activeId, visibleSections],
-  );
-
-  const navGroups = useMemo<readonly InnerNavGroup[]>(
-    () => [
-      {
-        id: "audits",
-        items: visibleSections.map((section) => ({
-          id: section.id,
-          label: section.label,
-          href: section.href,
-        })),
-      },
-    ],
-    [visibleSections],
-  );
-
-  const handleSelect = useCallback(
-    (id: string) => {
-      const selected = visibleSections.find((section) => section.id === id);
-      if (!selected || selected.id === activeId) return;
-      onNavigateSearch(selected.search);
-    },
-    [activeId, onNavigateSearch, visibleSections],
-  );
-
-  const compactTopLevel = !isDetail && isCompact && visibleSections.length > 1;
+  const isTabbedList = !isDetail && tabs.length > 1;
+  const activeLabel = tabs.find((tab) => tab.id === currentId)?.label ?? sectionLabel(currentId);
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => (isDetail
       ? DETAIL_BREADCRUMBS
-      : compactTopLevel
+      : isTabbedList
         ? EMPTY_BREADCRUMBS
         : [{ label: "Audits" }, { label: activeLabel }]),
-    [activeLabel, compactTopLevel, isDetail],
+    [activeLabel, isDetail, isTabbedList],
   );
 
   return (
-    <InnerNavLayout
-      label="Audits sections"
-      heading="Audits"
-      groups={isDetail ? EMPTY_GROUPS : navGroups}
-      activeId={activeId}
-      onSelect={handleSelect}
-      reportPresence={!isDetail}
+    <PageHostProvider
+      title={isTabbedList ? "Audits" : undefined}
+      areaTabs={isTabbedList ? <AreaNav label="Audits sections" currentId={currentId} items={tabs} /> : null}
+      areaBreadcrumbs={areaBreadcrumbs}
     >
-      <PageHostProvider
-        title={compactTopLevel ? "Audits" : undefined}
-        areaBreadcrumbs={areaBreadcrumbs}
-      >
-        {children}
-      </PageHostProvider>
-    </InnerNavLayout>
+      {children}
+    </PageHostProvider>
   );
 }

@@ -64,7 +64,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   access: WorkspaceAccess; control: Control; schedule: ControlReviewSchedule; busy: boolean; error: string;
   onClose: () => void; onSubmit: (choice: ReviewChoice) => void; onAccessChange: (error?: ApiError) => void;
 }) {
-  const [outcome, setOutcome] = useState<ControlReviewOutcome>("confirmed_unchanged");
+  const [outcome, setOutcome] = useState<ControlReviewOutcome | null>(null);
   const [note, setNote] = useState("");
   // With an interval the review sets the next one itself; without, the reviewer says when it is due.
   const asksForDate = schedule.intervalMonths === null;
@@ -75,15 +75,16 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const [severity, setSeverity] = useState<Severity | null>(null);
   const needsWork = outcome === "needs_work";
   const trimmed = note.trim();
-  const missing = !trimmed
-    ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
-    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters."
-      : asksForDate && dateRejected ? "Correct the next review date, or clear it."
-        : needsWork && !owner ? "Choose who owns the fix."
-          : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
+  const missing = outcome === null ? "Choose the outcome of this review."
+    : !trimmed
+      ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
+      : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters."
+        : asksForDate && dateRejected ? "Correct the next review date, or clear it."
+          : needsWork && !owner ? "Choose who owns the fix."
+            : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
 
   function submit() {
-    if (missing) return;
+    if (missing || outcome === null) return;
     onSubmit({
       outcome,
       note: trimmed,
@@ -96,8 +97,8 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     <FormDrawer title="Record review" subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
-      isDirty={Boolean(note) || outcome !== "confirmed_unchanged" || nextReview !== offeredDate(schedule)}>
-      <RadioList label="Outcome" value={outcome} isRequired isDisabled={busy}
+      isDirty={Boolean(note) || outcome !== null || nextReview !== offeredDate(schedule)}>
+      <RadioList label="Outcome" value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
           <RadioListItem key={item} value={item} label={OUTCOME_LABEL[item]} description={OUTCOME_DESCRIPTION[item]} />

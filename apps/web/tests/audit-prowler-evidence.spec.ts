@@ -1211,7 +1211,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   ]);
 
   await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
-    .getByRole("link", { name: "Selected evidence", exact: true })
+    .getByRole("link", { name: /^Selected evidence/ })
     .click();
 
   const pinned = page.getByRole("region", { name: "Pinned Prowler scanner results (2)", exact: true });

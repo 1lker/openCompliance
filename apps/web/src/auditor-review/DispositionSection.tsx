@@ -7,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
 import { engagementHref } from "../audit-engagements/helpers";
@@ -56,8 +56,9 @@ export function DispositionSection({
   ) => Promise<WriteOutcome>;
 }) {
   const people = useMemberPeople(viewer);
-  const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition>("accepted");
+  const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition | null>(null);
   const [rationale, setRationale] = useState("");
+  const submitReasonId = useId();
 
   const wasOpenRef = useRef(false);
   const staleBannerSnapshotRef = useRef<HTMLButtonElement>(null);
@@ -66,11 +67,11 @@ export function DispositionSection({
   useEffect(() => {
     if (formOpen && !wasOpenRef.current) {
       requestRef.current = { id: createRequestId(), attempts: 0 };
-      setSelectedDisposition(review.currentDisposition?.disposition ?? "accepted");
+      setSelectedDisposition(null);
       setRationale("");
     }
     wasOpenRef.current = formOpen;
-  }, [formOpen, review.currentDisposition?.disposition]);
+  }, [formOpen]);
 
   useEffect(() => {
     requestRef.current = undefined;
@@ -86,11 +87,14 @@ export function DispositionSection({
   const isReviewer = role === "reviewer";
   const hasCurrentRevisionDisposition = review.disposition !== "pending_review";
   const engagementReviews: readonly EngagementCheckReview[] = review.engagementReviews ?? [];
+  const submitReason = selectedDisposition === null
+    ? "Choose a disposition."
+    : !rationale.trim() ? "Add a rationale before saving a disposition." : undefined;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = rationale.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || selectedDisposition === null) return;
     const tracker = nextAttempt(requestRef);
     const outcome = await onSubmitDisposition(selectedDisposition, trimmed, tracker, () => {
       requestRef.current = undefined;
@@ -236,7 +240,7 @@ export function DispositionSection({
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Independent disposition"
-                  value={selectedDisposition}
+                  value={selectedDisposition ?? ""}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                   isRequired
                   isDisabled={busy}
@@ -261,24 +265,30 @@ export function DispositionSection({
                   isDisabled={busy}
                 />
               </FormLayout>
-              <Actions stretchBelow="narrow">
-                <Button
-                  type="submit"
-                  label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
-                  isLoading={busy}
-                  isDisabled={!rationale.trim() || busy}
-                />
-                <Button
-                  label="Cancel"
-                  variant="ghost"
-                  isDisabled={busy}
-                  onClick={() => {
-                    requestRef.current = undefined;
-                    onCloseForm();
-                    window.requestAnimationFrame(() => triggerRef.current?.focus());
-                  }}
-                />
-              </Actions>
+              <TightStack>
+                {submitReason && (
+                  <Text id={submitReasonId} type="supporting" color="secondary" role="status">{submitReason}</Text>
+                )}
+                <Actions stretchBelow="narrow">
+                  <Button
+                    type="submit"
+                    label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
+                    isLoading={busy}
+                    isDisabled={Boolean(submitReason) || busy}
+                    aria-describedby={submitReason ? submitReasonId : undefined}
+                  />
+                  <Button
+                    label="Cancel"
+                    variant="ghost"
+                    isDisabled={busy}
+                    onClick={() => {
+                      requestRef.current = undefined;
+                      onCloseForm();
+                      window.requestAnimationFrame(() => triggerRef.current?.focus());
+                    }}
+                  />
+                </Actions>
+              </TightStack>
             </ContentStack>
           </form>
         ) : null

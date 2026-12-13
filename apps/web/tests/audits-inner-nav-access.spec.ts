@@ -3,7 +3,6 @@ import type { WorkspaceAccess } from "../src/api";
 import { releasedTeam } from "./support/auditTeam";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
 
 const reviewer: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
@@ -74,14 +73,10 @@ const emptyMyWork = (access: WorkspaceAccess) => ({
 });
 
 async function selectAuditsSection(page: Page, label: string) {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-    await page
-      .getByRole("navigation", { name: "Audits sections", exact: true })
-      .getByRole("link", { name: label, exact: true })
-      .click();
-  } else {
-    await chooseSectionPicker(page, "Audits sections", label);
-  }
+  await page
+    .getByRole("navigation", { name: "Audits sections", exact: true })
+    .getByRole("link", { name: label, exact: true })
+    .click();
 }
 
 test(
@@ -324,10 +319,11 @@ test("control owner and contributor without program management see Corrective ac
 
     await page.goto("/audits");
     await expect(page).toHaveURL("/audits/internal");
-    await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
     // An internal member may be asked to review access, so Access reviews sits beside Corrective actions.
-    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true }).getByRole("link"))
-      .toHaveText(["Corrective actions", "Access reviews"]);
+    const sections = page.getByRole("navigation", { name: "Audits sections", exact: true });
+    await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
+    await expect(sections.getByRole("link")).toHaveText(["Corrective actions", "Access reviews"]);
+    await expect(sections.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator('nav[aria-label="Page location"] a[href="/audits"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Record nonconformity", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More internal audit actions", exact: true })).toHaveCount(0);
@@ -335,10 +331,11 @@ test("control owner and contributor without program management see Corrective ac
 
     // Querying another governance section still stays on Corrective actions without calling program-management endpoints.
     await page.goto("/audits/internal?section=reviews");
-    await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+    await expect(sections.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
 
     await page.goto("/audits/access-reviews");
-    await expect(page.getByRole("heading", { level: 1, name: "Access reviews", exact: true })).toBeVisible();
+    await expect(sections.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "No open access reviews", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start review", exact: true })).toHaveCount(0);
 
     await page.goto("/audits/engagements");

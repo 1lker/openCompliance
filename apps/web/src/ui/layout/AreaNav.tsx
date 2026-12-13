@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
 
@@ -6,6 +6,8 @@ export type AreaNavItem = {
   id: string;
   label: string;
   href: string;
+  /** After the label, as on a record tab: a small secondary count such as a section's open items. */
+  endContent?: ReactNode;
 };
 
 export type AreaNavProps = {
@@ -62,6 +64,7 @@ export function AreaNav({
                 } : undefined}
               >
                 {item.label}
+                {item.endContent !== undefined && item.endContent !== null && <>{" "}{item.endContent}</>}
               </a>
             </li>
           );

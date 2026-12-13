@@ -555,7 +555,7 @@ test("remounting evidence candidates picker on the same session with a cached 40
   await nav.getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Risks", exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Audits", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(dialog).toBeVisible();

@@ -163,9 +163,6 @@ export type RequestCache = {
   requestId: string;
 };
 
-/** The outcome a retest drawer opens with. */
-export const DEFAULT_RETEST_OUTCOME: RetestOutcome = "resolved";
-
 export const RETEST_OUTCOMES: ReadonlyArray<{
   value: RetestOutcome;
   label: string;
@@ -316,11 +313,11 @@ export function validateCreateFinding(
       : undefined;
   const testerError = !isValidId(normalizedTesterId)
     || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId))
-    ? "Select a provisioned tester from the workspace members list."
+    ? "Choose a tester."
     : undefined;
   const ownerError = !isValidId(normalizedOwnerId)
     || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId))
-    ? "Select a provisioned remediation owner from the workspace members list."
+    ? "Choose a remediation owner."
     : undefined;
 
   return {
@@ -349,6 +346,7 @@ export interface RecordReportValidation {
   docRefError?: string;
   docDigestError?: string;
   summaryError?: string;
+  retestOutcomeError?: string;
   isValid: boolean;
 }
 
@@ -380,6 +378,7 @@ export function validateRecordReport(
   summary: string,
   isRetest: boolean,
   latestAssessedOn?: string,
+  retestOutcome: RetestOutcome | null = null,
 ): RecordReportValidation {
   const { mode, documentReference, documentDigest } = document;
   const normalizedAssessedOn = assessedOn.trim();
@@ -388,22 +387,23 @@ export function validateRecordReport(
   const normalizedSummary = summary.trim();
 
   const assessedOnError = !isValidIsoDate(normalizedAssessedOn)
-    ? "Enter a valid UTC assessment date (YYYY-MM-DD)."
+    ? "Choose the assessment date."
     : isRetest && latestAssessedOn && normalizedAssessedOn < latestAssessedOn
       ? `Retest date must be on or after ${formatDate(latestAssessedOn)}.`
       : undefined;
   const fileError = mode === "file" ? reportFileError(document.file, document.limits) : undefined;
   const docRefError = mode === "custodian" && !isValidDocumentReference(normalizedDocRef)
-    ? "Use 1 to 160 characters from A-Z, a-z, 0-9, period, underscore, or hyphen."
+    ? "Use up to 160 letters, digits, dots, dashes or underscores."
     : undefined;
   const docDigestError = mode === "custodian" && !isValidDocumentDigest(normalizedDocDigest)
-    ? "Enter sha256: followed by 64 lowercase hexadecimal characters."
+    ? "Enter sha256: and 64 lowercase hex characters."
     : undefined;
   const summaryError = normalizedSummary.length === 0 || normalizedSummary.includes("\0")
     ? "Enter a report summary."
     : codePointLength(normalizedSummary) > TEXT_MAX
       ? "Summary must be 2,000 characters or fewer."
       : undefined;
+  const retestOutcomeError = isRetest && retestOutcome === null ? "Choose the retest outcome." : undefined;
 
   return {
     normalizedAssessedOn,
@@ -415,6 +415,7 @@ export function validateRecordReport(
     docRefError,
     docDigestError,
     summaryError,
-    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
+    retestOutcomeError,
+    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError && !retestOutcomeError,
   };
 }

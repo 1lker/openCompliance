@@ -72,7 +72,7 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 
 function validateField(
   field: ImplementationField,
-  state: { actualDate: string; actualTime: string; outcome: ChangeOutcome; notes: string },
+  state: { actualDate: string; actualTime: string; outcome: ChangeOutcome | null; notes: string },
   dateRejected: boolean,
 ): FieldProblem<ImplementationField> | null {
   switch (field) {
@@ -87,7 +87,9 @@ function validateField(
       }
       return null;
     case "outcome":
-      return CHANGE_OUTCOMES.includes(state.outcome) ? null : { field, message: "Choose an implementation outcome." };
+      return state.outcome !== null && CHANGE_OUTCOMES.includes(state.outcome)
+        ? null
+        : { field, message: "Choose an implementation outcome." };
     case "notes":
       return [...state.notes.trim()].length > CHANGE_TEXT_MAX
         ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
@@ -119,7 +121,7 @@ export function ChangeImplementationDrawer({
   const [actualDate, setActualDate] = useState(openedTime.date);
   const [actualTime, setActualTime] = useState(openedTime.time);
   const [dateRejected, setDateRejected] = useState(false);
-  const [outcome, setOutcome] = useState<ChangeOutcome>("successful");
+  const [outcome, setOutcome] = useState<ChangeOutcome | null>(null);
   const [notes, setNotes] = useState("");
   const [selectedDocs, setSelectedDocs] = useState<EvidenceDocument[]>([]);
   const [docSearch, setDocSearch] = useState("");
@@ -152,7 +154,7 @@ export function ChangeImplementationDrawer({
     setActualTime(now.time);
     setDateRejected(false);
     committedDateRef.current = { value: now.date, rejected: false };
-    setOutcome("successful");
+    setOutcome(null);
     setNotes("");
     setSelectedDocs([]);
     setDocSearch("");
@@ -241,7 +243,7 @@ export function ChangeImplementationDrawer({
     actualDate !== openedTime.date
     || actualTime !== openedTime.time
     || dateRejected
-    || outcome !== "successful"
+    || outcome !== null
     || notes !== ""
     || selectedDocs.length > 0
   );
@@ -252,7 +254,7 @@ export function ChangeImplementationDrawer({
 
   function validateOnBlur(
     field: ImplementationField,
-    override?: Partial<{ actualDate: string; actualTime: string; outcome: ChangeOutcome; notes: string }>,
+    override?: Partial<{ actualDate: string; actualTime: string; outcome: ChangeOutcome | null; notes: string }>,
     overrideDateRejected?: boolean,
   ) {
     const next = validateField(
@@ -275,6 +277,7 @@ export function ChangeImplementationDrawer({
         return;
       }
     }
+    if (outcome === null) return;
 
     setProblem(null);
     setErrorText("");
@@ -412,7 +415,7 @@ export function ChangeImplementationDrawer({
 
       <RadioList
         label="Outcome"
-        value={outcome}
+        value={outcome ?? ""}
         isDisabled={busy}
         status={fieldStatus(problem, "outcome")}
         onChange={(next) => {

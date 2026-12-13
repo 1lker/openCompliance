@@ -201,7 +201,7 @@ export function ManualEvidenceDrawer({
     todayUtc() as DateInputProps["value"],
   );
   const [custodianRef, setCustodianRef] = useState("");
-  const [outcome, setOutcome] = useState<BitbucketManualEvidenceOutcome>("passed");
+  const [outcome, setOutcome] = useState<BitbucketManualEvidenceOutcome | null>(null);
   const [sourceMode, setSourceMode] = useState<EvidenceSourceMode>("document");
   const [documentIdText, setDocumentIdText] = useState("");
   const [documentVersionText, setDocumentVersionText] = useState("");
@@ -244,6 +244,8 @@ export function ManualEvidenceDrawer({
       ? `Use up to ${TITLE_MAX} characters.`
       : undefined;
 
+  const outcomeError = outcome === null ? "Choose the outcome this evidence shows." : undefined;
+
   const docIdError = sourceMode === "document" && (parsedDocId === null || !Number.isSafeInteger(parsedDocId))
     ? "Enter a positive Evidence document ID."
     : undefined;
@@ -268,6 +270,7 @@ export function ManualEvidenceDrawer({
     ?? titleError
     ?? dateError
     ?? custodianError
+    ?? outcomeError
     ?? docIdError
     ?? docVersionError
     ?? digestError
@@ -280,7 +283,7 @@ export function ManualEvidenceDrawer({
     || trimmedDocVersion.length > 0
     || trimmedDigest.length > 0
     || trimmedNotes.length > 0
-    || outcome !== "passed";
+    || outcome !== null;
 
   function handleRepositoryChange(nextUuid: string) {
     setRepositoryUuid(nextUuid);
@@ -292,7 +295,7 @@ export function ManualEvidenceDrawer({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason || !dateString) return;
+    if (busy || disabledReason || !dateString || outcome === null) return;
     const payload: BitbucketManualEvidenceRequest = {
       ruleId,
       targetId: isWorkspaceRule ? bbWorkspace : repositoryUuid,
@@ -398,7 +401,7 @@ export function ManualEvidenceDrawer({
       />
       <Selector
         label="Outcome"
-        value={outcome}
+        value={outcome ?? undefined}
         isDisabled={busy}
         options={[
           { value: "passed", label: "Passed" },

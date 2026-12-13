@@ -14,7 +14,6 @@ import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
-import { predictsInnerSidebar } from "./routes/innerSidebarRoutes";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
@@ -241,7 +240,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { search, locationHref } = useWorkspaceRoute();
+  const { locationHref } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
@@ -409,10 +408,6 @@ export default function WorkspaceShell({
     <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
   );
 
-  // Predict inner-sidebar routes synchronously on render 1 until the mounted screen reports,
-  // so cold loads, redirects, and area sub-navigation hold collapsed state without bouncing.
-  const expectInnerSidebar = predictsInnerSidebar(view, search, locationHref, access);
-
   return (
     <WorkspaceShellFrame
       headingHref={headingHref}
@@ -421,7 +416,6 @@ export default function WorkspaceShell({
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}
-      expectInnerSidebar={expectInnerSidebar}
       onNavigate={onNavigate}
       overlays={(
         <OverlayPresence value={aboutOpen}>

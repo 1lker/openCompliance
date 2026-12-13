@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
-import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -188,44 +187,38 @@ function WorkspaceApp({
     content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register">
-          <PageFailure
-            kind="denied"
-            headingLevel={2}
-            title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
-            description={(
-              <>
-                {checkView
-                  ? "You do not have permission to view these checks."
-                  : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-                {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-              </>
-            )}
-          />
-        </Page>
-      </>
+      <Page type="register">
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+          description={(
+            <>
+              {checkView
+                ? "You do not have permission to view these checks."
+                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            </>
+          )}
+        />
+      </Page>
     );
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-          <ContentStack as="section" aria-label={errorTitle}>
-            <PageFailure
-              kind="load"
-              headingLevel={2}
-              title={errorTitle}
-              description={checkView
-                ? "The checks could not be retrieved. Try again."
-                : "Your workspace session could not be verified. Try again."}
-              onRetry={refresh}
-            />
-          </ContentStack>
-        </Page>
-      </>
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
+            description={checkView
+              ? "The checks could not be retrieved. Try again."
+              : "Your workspace session could not be verified. Try again."}
+            onRetry={refresh}
+          />
+        </ContentStack>
+      </Page>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;

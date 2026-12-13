@@ -73,11 +73,11 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
-  { name: "Audit engagements", path: viewPaths.engagements, title: "Audit engagements", primary: "New engagement" },
-  { name: "External findings", path: viewPaths.findings, title: "External findings", primary: "New finding" },
+  { name: "Audit engagements", path: viewPaths.engagements, title: "Audits", primary: "New engagement" },
+  { name: "External findings", path: viewPaths.findings, title: "Audits", primary: "New finding" },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
-    name: "Internal audits", path: viewPaths["internal-audits"], title: "Internal audits", primary: "Plan internal audit",
+    name: "Internal audits", path: viewPaths["internal-audits"], title: "Audits", primary: "Plan internal audit",
     actions: ["More internal audit actions", "Plan internal audit"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },

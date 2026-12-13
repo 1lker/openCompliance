@@ -239,7 +239,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await page.getByLabel(/^Title/i).fill("Picker finding");
   await page.getByRole("textbox", { name: /^Scope/i }).fill("Scope text");
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByText("Select a provisioned tester from the workspace members list.").first()).toBeVisible();
+  await expect(page.getByText("Choose a tester.").first()).toBeVisible();
   expect(findingRequests).toHaveLength(0);
 
   await page.getByRole("combobox", { name: /^Tester/ }).click();

@@ -149,17 +149,3 @@ export function isAuditsDetailSearch(view: AuditsView, search: string): boolean 
   }
   return Boolean(params.get("finding")?.trim());
 }
-
-/** True when this desktop Audits route renders an inner sidebar (either AuditsShell or EngagementDetailSheet). */
-export function auditsRouteShowsInnerSidebar(
-  view: AuditsView | "audits",
-  search: string,
-  access: WorkspaceAccess | undefined,
-): boolean {
-  if (!access || isRoleRestricted(access, view)) return false;
-  if (view === "audits") return visibleAuditsSections(access).length > 1;
-  if (isAuditsDetailSearch(view, search)) {
-    return view === "engagements" && access.role !== "tester";
-  }
-  return visibleAuditsSections(access).length > 1;
-}

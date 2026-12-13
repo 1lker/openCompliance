@@ -960,6 +960,7 @@ test("ignores a held session probe from an old exception digest after loading th
     await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
     const review = page.getByRole("region", { name: "Independent review" });
     await review.getByRole("button", { name: "Record disposition" }).click();
+    await review.getByRole("radio", { name: "Accepted" }).check();
     await review.getByRole("textbox", { name: /^Disposition rationale/ }).fill("Review the current approval evidence.");
     await review.getByRole("button", { name: "Save disposition" }).click();
     await review.getByRole("button", { name: "Reload latest revision" }).click();
