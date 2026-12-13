@@ -214,6 +214,16 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             "POST",
             "/program/risks/{id}/owner-acceptance",
         ),
+        (
+            WorkKind::PolicyAcknowledgementsOverdue,
+            "POST",
+            "/program/policies/{id}/distribution/rounds/{round_id}/remind",
+        ),
+        (
+            WorkKind::PolicyAcknowledgementRenewal,
+            "POST",
+            "/program/policies/{id}/distribution/rounds",
+        ),
     ] {
         let source = SOURCES
             .iter()
