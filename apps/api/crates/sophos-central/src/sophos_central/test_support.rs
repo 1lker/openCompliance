@@ -35,8 +35,8 @@ pub const CLIENT_SECRET: &str = "sophos-fixture-secret-7a9c4e12";
 pub const ACCESS_TOKEN: &str = "sophos-fixture-bearer-token-8f3b21";
 pub const TENANT_ID: &str = "11111111-2222-3333-4444-555555555555";
 
-/// Default endpoints first-page path (`pageSize=500`).
-pub const ENDPOINTS_FIRST_PAGE: &str = "/endpoint/v1/endpoints?pageSize=500";
+/// Default endpoints first-page path (`pageSize=500&pageTotal=true`).
+pub const ENDPOINTS_FIRST_PAGE: &str = "/endpoint/v1/endpoints?pageSize=500&pageTotal=true";
 
 /// Roster computer IDs for the Northwind fixture.
 pub const COVERED: &str = "dev-covered";
@@ -217,12 +217,23 @@ pub fn endpoints_page(
     total_items: usize,
     next_key: Option<&str>,
 ) -> Value {
+    endpoints_page_with_max_size(items, current, 500, total_pages, total_items, next_key)
+}
+
+pub fn endpoints_page_with_max_size(
+    items: Vec<Value>,
+    current: usize,
+    max_size: usize,
+    total_pages: usize,
+    total_items: usize,
+    next_key: Option<&str>,
+) -> Value {
     json!({
         "items": items,
         "pages": {
             "current": current,
             "size": items.len(),
-            "maxSize": 500,
+            "maxSize": max_size,
             "total": total_pages,
             "items": total_items,
             "nextKey": next_key
@@ -289,35 +300,6 @@ pub struct FakeSophos {
 }
 
 impl FakeSophos {
-    pub async fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let origin_str = format!("http://{addr}");
-        let origin = Url::parse(&origin_str).unwrap();
-        let state = ServerState {
-            origin: origin_str,
-            expected_client_id: CLIENT_ID.to_owned(),
-            expected_client_secret: CLIENT_SECRET.to_owned(),
-            access_token: ACCESS_TOKEN.to_owned(),
-            tenant_id: TENANT_ID.to_owned(),
-            token_responses: Arc::new(Mutex::new(Vec::new())),
-            whoami_responses: Arc::new(Mutex::new(Vec::new())),
-            pages: Arc::new(Mutex::new(HashMap::new())),
-            requests: Arc::new(Mutex::new(Vec::new())),
-        };
-        let handler_state = state.clone();
-        let task = tokio::spawn(async move {
-            axum::serve(listener, handle.with_state(handler_state))
-                .await
-                .unwrap();
-        });
-        Self {
-            origin,
-            state,
-            task,
-        }
-    }
-
     /// Starts `FakeSophos` with shared mutable state directly wired into the server handler.
     pub async fn spawn() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -452,15 +434,75 @@ async fn handle(
         if tenant_header != Some(state.tenant_id.as_str()) {
             return Page::status(StatusCode::FORBIDDEN).into_response();
         }
+        let pairs: Vec<(String, String)> = uri
+            .query()
+            .map(|q| {
+                url::form_urlencoded::parse(q.as_bytes())
+                    .into_owned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let page_total = pairs
+            .iter()
+            .any(|(key, value)| key == "pageTotal" && value == "true");
+        let key_without_page_total = {
+            let mut url =
+                Url::parse("https://api-us03.central.sophos.com/endpoint/v1/endpoints").unwrap();
+            {
+                let mut out = url.query_pairs_mut();
+                for (key, value) in &pairs {
+                    if key != "pageTotal" {
+                        out.append_pair(key, value);
+                    }
+                }
+            }
+            match url.query() {
+                Some(q) => format!("{}?{q}", url.path()),
+                None => url.path().to_owned(),
+            }
+        };
+        let key_with_page_total = {
+            let mut url =
+                Url::parse("https://api-us03.central.sophos.com/endpoint/v1/endpoints").unwrap();
+            {
+                let mut out = url.query_pairs_mut();
+                for (key, value) in &pairs {
+                    if key != "pageTotal" {
+                        out.append_pair(key, value);
+                    }
+                }
+                out.append_pair("pageTotal", "true");
+            }
+            format!("{}?{}", url.path(), url.query().unwrap())
+        };
         let mut map = state.pages.lock().unwrap();
-        if let Some(queue) = map.get_mut(&path_and_query)
+        let lookup = if map.contains_key(&path_and_query) {
+            Some(path_and_query)
+        } else if map.contains_key(&key_without_page_total) {
+            Some(key_without_page_total)
+        } else if map.contains_key(&key_with_page_total) {
+            Some(key_with_page_total)
+        } else {
+            None
+        };
+        if let Some(key) = lookup
+            && let Some(queue) = map.get_mut(&key)
             && !queue.is_empty()
         {
-            let page = if queue.len() > 1 {
+            let mut page = if queue.len() > 1 {
                 queue.remove(0)
             } else {
                 queue[0].clone()
             };
+            // Match real Sophos Endpoint API v1: omit `pages.total` and `pages.items` unless
+            // the request explicitly passed `pageTotal=true`.
+            if !page_total
+                && let PageBody::Json(ref mut value) = page.body
+                && let Some(pages) = value.get_mut("pages").and_then(Value::as_object_mut)
+            {
+                pages.remove("total");
+                pages.remove("items");
+            }
             return page.into_response();
         }
     }

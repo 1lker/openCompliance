@@ -1,7 +1,7 @@
 //! Read-only calls to the Sophos Central API:
 //! - `POST https://id.sophos.com/api/v2/oauth2/token` (OAuth2 `client_credentials`, `scope=token`)
 //! - `GET https://api.central.sophos.com/whoami/v1` (discovers tenant ID and regional `dataRegion`)
-//! - `GET <dataRegion>/endpoint/v1/endpoints?pageSize=500` (with `X-Tenant-ID`, paginated via `pageFromKey`)
+//! - `GET <dataRegion>/endpoint/v1/endpoints?pageSize=500&pageTotal=true` (with `X-Tenant-ID`, paginated via `pageFromKey`)
 //!
 //! Client secrets and bearer access tokens stay in memory only: redacted in `Debug`, marked
 //! sensitive on HTTP headers, and wiped on drop. No PII (`associatedPerson`, IP/MAC lists) is
@@ -649,15 +649,20 @@ impl SophosCentral {
             let mut pairs = url.query_pairs_mut();
             let page_size = MAX_PAGE_SIZE.to_string();
             pairs.append_pair("pageSize", &page_size);
-            if let Some(cursor) = page_from_key {
-                pairs.append_pair("pageFromKey", cursor);
+            match page_from_key {
+                Some(cursor) => {
+                    pairs.append_pair("pageFromKey", cursor);
+                }
+                None => {
+                    pairs.append_pair("pageTotal", "true");
+                }
             }
         }
         url
     }
 
-    /// Lists every endpoint in the tenant via `GET /endpoint/v1/endpoints?pageSize=500`, following
-    /// `pages.nextKey` with `pageFromKey` until absent.
+    /// Lists every endpoint in the tenant via `GET /endpoint/v1/endpoints?pageSize=500&pageTotal=true`
+    /// on the first page, following `pages.nextKey` with `pageFromKey` until absent.
     pub async fn endpoints(
         &self,
         whoami: &Whoami,
@@ -669,6 +674,7 @@ impl SophosCentral {
         let mut seen_ids = HashSet::new();
         let mut items = Vec::new();
         let mut expected_total_items: Option<usize> = None;
+        let mut expected_total_pages: Option<usize> = None;
         let mut page_number = 0usize;
 
         loop {
@@ -751,6 +757,9 @@ impl SophosCentral {
             if let Some(total_items) = pages.items {
                 expected_total_items = Some(total_items);
             }
+            if let Some(total_pages) = pages.total {
+                expected_total_pages = Some(total_pages);
+            }
 
             if let Some(next_key) = pages.next_key {
                 if page_number >= MAX_PAGES || !seen_cursors.insert(next_key.clone()) {
@@ -769,11 +778,11 @@ impl SophosCentral {
                 .map_or(MAX_PAGE_SIZE, |limit| limit.min(MAX_PAGE_SIZE));
             let truncated_by_items =
                 expected_total_items.is_some_and(|total| seen_ids.len() < total);
-            let truncated_by_pages = pages
-                .total
+            let truncated_by_pages = expected_total_pages
                 .is_some_and(|total_pages| pages.current.is_some_and(|curr| curr < total_pages));
-            let truncated_by_full_page =
-                pages.items.is_none() && pages.total.is_none() && page_len >= effective_limit;
+            let truncated_by_full_page = expected_total_items.is_none()
+                && expected_total_pages.is_none()
+                && page_len >= effective_limit;
             if truncated_by_items || truncated_by_pages || truncated_by_full_page {
                 return Listing {
                     items,

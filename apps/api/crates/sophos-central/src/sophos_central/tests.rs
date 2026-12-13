@@ -20,16 +20,13 @@ use super::{
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, COVERED, ENDPOINTS_FIRST_PAGE, EXCLUDED,
         FakeSophos, NO_SERIAL, PHONE, STALE, TENANT_ID, UNHEALTHY, UNMATCHED, configured_settings,
-        device, endpoint, endpoints_page, endpoints_page_path, roster, secret_file,
-        secret_file_with, unset_settings, whoami_body,
+        device, endpoint, endpoints_page, endpoints_page_path, endpoints_page_with_max_size,
+        roster, secret_file, secret_file_with, unset_settings, whoami_body,
     },
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{
-        CoverageReason, CoverageState, Outcome as ContractOutcome, Provider, health::HealthState,
-        portable,
-    },
+    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState, portable},
     device_roster::Platform,
     test_settings::{Settings, Value as SettingValue},
 };
@@ -951,6 +948,192 @@ async fn pagination_gap_on_truncated_items_or_repeated_cursor_fails_closed() {
         looped.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
-    let _ = ContractOutcome::Failed;
-    let _ = SophosCentral::production;
+    assert!(SophosCentral::production().is_ok());
+}
+
+#[tokio::test]
+async fn full_size_final_page_passes_with_page_total_on_first_page_only() {
+    let server = FakeSophos::spawn().await;
+    let (_dir, secret_path) = secret_file();
+    let cfg = Config::fixture("northwind", server.origin(), CLIENT_ID, secret_path);
+    let now = Utc::now();
+    let settings = configured_settings(7, 0, vec![]);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    let healthy_endpoint = |id: &str, host: &str, serial: &str| {
+        endpoint(id, Some(host), Some(serial), Some("good"), Some(now))
+    };
+
+    // 1. Two full-size pages (maxSize = 2, 4 total endpoints). Page 1 asks for pageTotal=true so
+    //    FakeSophos includes pages.items=4 and pages.total=2; page 2 uses pageFromKey without
+    //    pageTotal=true so FakeSophos omits pages.items and pages.total on the full final page.
+    let two_page_fleet = roster(
+        Provider::JamfPro,
+        true,
+        (1..=4)
+            .map(|i| {
+                device(
+                    &format!("dev-{i}"),
+                    Some(&format!("SN-{i}")),
+                    Some(&format!("host-{i}.corp.example")),
+                    Platform::Macos,
+                )
+            })
+            .collect(),
+    );
+    server.set_pages(
+        ENDPOINTS_FIRST_PAGE,
+        vec![super::test_support::Page::ok(endpoints_page_with_max_size(
+            vec![
+                healthy_endpoint("ep-1", "host-1.corp.example", "SN-1"),
+                healthy_endpoint("ep-2", "host-2.corp.example", "SN-2"),
+            ],
+            1,
+            2,
+            2,
+            4,
+            Some("full-page-2"),
+        ))],
+    );
+    server.set_pages(
+        &endpoints_page_path(Some("full-page-2")),
+        vec![super::test_support::Page::ok(endpoints_page_with_max_size(
+            vec![
+                healthy_endpoint("ep-3", "host-3.corp.example", "SN-3"),
+                healthy_endpoint("ep-4", "host-4.corp.example", "SN-4"),
+            ],
+            2,
+            2,
+            2,
+            4,
+            None,
+        ))],
+    );
+    let two_page = observe(&cfg, Some(two_page_fleet.clone()), &settings, deadline).await;
+    assert_eq!(two_page.receipt.inputs.endpoints_error, None);
+    assert_eq!(two_page.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(two_page.receipt.assessment.covered, 4);
+    assert_eq!(two_page.health.state, HealthState::Verified);
+    let requests = server.requests();
+    assert!(
+        requests
+            .iter()
+            .any(|req| req == "GET /endpoint/v1/endpoints?pageSize=500&pageTotal=true"),
+        "expected first page request to pass pageTotal=true: {requests:?}"
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|req| req == "GET /endpoint/v1/endpoints?pageSize=500&pageFromKey=full-page-2"),
+        "expected cursor page request without redundant pageTotal=true: {requests:?}"
+    );
+
+    // 2. Single full-size page of 500 endpoints (exact multiple of MAX_PAGE_SIZE, nextKey = null)
+    //    succeeds when pageTotal=true confirms all 500 items were returned.
+    let full_500_devices = (0..500)
+        .map(|i| {
+            device(
+                &format!("dev-500-{i:03}"),
+                Some(&format!("SN-500-{i:03}")),
+                Some(&format!("h500-{i:03}.corp.example")),
+                Platform::Macos,
+            )
+        })
+        .collect();
+    let full_500_endpoints = (0..500)
+        .map(|i| {
+            healthy_endpoint(
+                &format!("ep-500-{i:03}"),
+                &format!("h500-{i:03}.corp.example"),
+                &format!("SN-500-{i:03}"),
+            )
+        })
+        .collect();
+    server.set_pages(
+        ENDPOINTS_FIRST_PAGE,
+        vec![super::test_support::Page::ok(endpoints_page(
+            full_500_endpoints,
+            1,
+            1,
+            500,
+            None,
+        ))],
+    );
+    let full_500 = observe(
+        &cfg,
+        Some(roster(Provider::JamfPro, true, full_500_devices)),
+        &settings,
+        deadline,
+    )
+    .await;
+    assert_eq!(full_500.receipt.inputs.endpoints_error, None);
+    assert_eq!(full_500.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(full_500.receipt.assessment.covered, 500);
+
+    // 3. Genuine truncation on page 2 (page 1 promised 5 items / 3 pages, page 2 returns 2 items
+    //    with nextKey=null and omitted page totals) still fails closed with PaginationGap.
+    server.set_pages(
+        ENDPOINTS_FIRST_PAGE,
+        vec![super::test_support::Page::ok(endpoints_page_with_max_size(
+            vec![
+                healthy_endpoint("ep-1", "host-1.corp.example", "SN-1"),
+                healthy_endpoint("ep-2", "host-2.corp.example", "SN-2"),
+            ],
+            1,
+            2,
+            3,
+            5,
+            Some("trunc-page-2"),
+        ))],
+    );
+    server.set_pages(
+        &endpoints_page_path(Some("trunc-page-2")),
+        vec![super::test_support::Page::ok(endpoints_page_with_max_size(
+            vec![
+                healthy_endpoint("ep-3", "host-3.corp.example", "SN-3"),
+                healthy_endpoint("ep-4", "host-4.corp.example", "SN-4"),
+            ],
+            2,
+            2,
+            3,
+            5,
+            None,
+        ))],
+    );
+    let trunc_page2 = observe(&cfg, Some(two_page_fleet.clone()), &settings, deadline).await;
+    assert_eq!(
+        trunc_page2.receipt.inputs.endpoints_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        trunc_page2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. Full-size page with server omitting totals even when pageTotal=true was sent still fails
+    //    closed with PaginationGap.
+    server.set_pages(
+        ENDPOINTS_FIRST_PAGE,
+        vec![super::test_support::Page::ok(json!({
+            "items": [
+                healthy_endpoint("ep-1", "host-1.corp.example", "SN-1"),
+                healthy_endpoint("ep-2", "host-2.corp.example", "SN-2"),
+            ],
+            "pages": {
+                "current": 1,
+                "size": 2,
+                "maxSize": 2,
+                "nextKey": null
+            }
+        }))],
+    );
+    let untotaled = observe(&cfg, Some(two_page_fleet), &settings, deadline).await;
+    assert_eq!(
+        untotaled.receipt.inputs.endpoints_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        untotaled.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
 }
