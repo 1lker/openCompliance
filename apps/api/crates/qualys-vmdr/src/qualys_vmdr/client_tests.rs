@@ -272,10 +272,7 @@ fn rate_limit_helpers_parse_retry_after_and_reset() {
     );
     assert_eq!(ratelimit_towait_sec(&headers), None);
     headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("5"));
-    assert_eq!(
-        ratelimit_towait_sec(&headers),
-        Some(Duration::from_secs(5))
-    );
+    assert_eq!(ratelimit_towait_sec(&headers), Some(Duration::from_secs(5)));
     headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("0"));
     assert_eq!(ratelimit_towait_sec(&headers), None);
     headers.insert("x-ratelimit-towait-sec", HeaderValue::from_static("bad"));
@@ -493,10 +490,7 @@ async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
         wait_too_long.inputs.hosts_error,
         Some(SourceError::RateLimited)
     );
-    assert_eq!(
-        wait_too_long.health.reason,
-        Some(CoverageReason::RateLimit)
-    );
+    assert_eq!(wait_too_long.health.reason, Some(CoverageReason::RateLimit));
     assert!(!scan_complete_for_feed(
         &wait_too_long.inputs,
         wait_too_long.failure
