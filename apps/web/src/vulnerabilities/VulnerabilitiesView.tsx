@@ -392,13 +392,17 @@ export default function VulnerabilitiesView({
         title={titleLink(item)}
         status={<VulnerabilityStatusText status={item.status} />}
         meta={(
-          <InlineFacts
-            items={[
-              <span key="owner">{ownerField(item, "supporting")}</span>,
-              <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
-              foundIn(item),
-            ]}
-          />
+          // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
+          // before) instead of inside their sentence.
+          <InlineRow wrap="nowrap">
+            {ownerField(item, "supporting")}
+            <InlineFacts
+              items={[
+                <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+                foundIn(item),
+              ]}
+            />
+          </InlineRow>
         )}
         date={<VulnerabilityDeadlineFact vulnerability={item} />}
         menu={operator ? (
