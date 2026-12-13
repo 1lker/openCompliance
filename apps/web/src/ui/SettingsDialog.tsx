@@ -125,7 +125,7 @@ export type SettingsDialogProps = {
   activeId: string | undefined;
   /** Still copy of the page the dialog opened over, drawn dimmed behind it. */
   pageBehind: PageCopy | null;
-  /** A live page drawn dimmed and inert behind the dialog when there is no page it opened over. */
+  /** A live page drawn dimmed and inert behind the dialog when there is no page it opened over; none behind the sheet. */
   liveBehind?: ReactNode;
   /**
    * Which level a full-screen sheet (below 640 px) opens on: the section list when Settings was opened from a page,
@@ -383,7 +383,8 @@ export function SettingsDialog({
       </div>
       {/* After the dialog, so a lookup of the first heading or scroll area on the page finds the section's. */}
       <div ref={pageBehindRef} className="oc-settings-page-behind" inert aria-hidden="true" />
-      {liveBehind && !pageBehind && (
+      {/* A full-screen sheet covers the whole window, so it draws no live page behind it. */}
+      {liveBehind && !pageBehind && !isSheet && (
         <div className="oc-settings-page-behind" inert aria-hidden="true">
           {liveBehind}
         </div>
