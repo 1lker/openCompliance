@@ -255,8 +255,9 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await page.getByRole("navigation", { name: "ISO/IEC 27001 sections" }).getByRole("link", { name: "Requirements", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 1 })).toBeVisible();
-  // The h1 names the list once: no second "Requirements" heading, while the list stays a named region with a named tree.
-  await expect(page.getByRole("heading", { name: "Requirements", exact: true })).toHaveCount(1);
+  // The current tab names the list: no "Requirements" heading under the framework's h1, while the list stays a named
+  // region with a named tree.
+  await expect(page.getByRole("heading", { name: "Requirements", exact: true })).toHaveCount(0);
   await expect(requirementsRegion(page).getByRole("tree", { name: "Requirements", exact: true })).toBeVisible();
   await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();

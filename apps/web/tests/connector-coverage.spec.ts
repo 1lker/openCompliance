@@ -48,7 +48,7 @@ test("an operator sees active framework counts and links to All connectors witho
 
   await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Connectors" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true }).getByRole("link", { name: "All connectors", exact: true }))
+  await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true }).getByRole("link", { name: "All connectors", exact: true }))
     .toHaveAttribute("href", "/connectors");
   await expect(page.locator(".oc-page-regions > :not(section)")).toHaveCount(0);
   expect(await page.locator("body").innerText()).not.toContain("%");
