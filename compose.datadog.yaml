@@ -1,0 +1,14 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_DATADOG_API_KEY_FILE: /run/secrets/datadog_api_key
+      OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE: /run/secrets/datadog_app_key
+    secrets:
+      - datadog_api_key
+      - datadog_app_key
+
+secrets:
+  datadog_api_key:
+    file: "${OPEN_COMPLIANCE_DATADOG_API_KEY_FILE:?Set the host path to the Datadog Organization API key}"
+  datadog_app_key:
+    file: "${OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE:?Set the host path to the Datadog Application key}"

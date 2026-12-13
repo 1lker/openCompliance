@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE: /run/secrets/microsoft_defender_endpoint_client_secret
+    secrets:
+      - microsoft_defender_endpoint_client_secret
+
+secrets:
+  microsoft_defender_endpoint_client_secret:
+    file: "${OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE:?Set the host path to the Microsoft Defender for Endpoint client secret}"
