@@ -498,7 +498,9 @@ test("tier drawer requires every question, prompts before discarding answers, an
 
   const summary = page.getByRole("region", { name: "Vendor summary" });
   await expect(factValue(summary, "Tier")).toHaveText("High");
-  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  // With a tier and no review yet, the vendor's one primary action starts its review.
+  await expect(page.getByRole("link", { name: "Start review", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
 });
 
 test("start-use drawer surfaces write errors, retries with the same requestId, and transitions an approved vendor to in use", async ({ page }) => {
@@ -507,7 +509,7 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
     id: "20",
     name: "Approved Cloud",
     status: "approved",
-    lastReviewedOn: null,
+    lastReviewedOn: "2026-11-20",
     nextReviewOn: null,
     reviewState: "not_scheduled",
     certificateState: "no_certificate",

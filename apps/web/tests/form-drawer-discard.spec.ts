@@ -153,10 +153,12 @@ const kinds: Kind[] = [
     name: "Approve vendor",
     setup: async (page) => {
       await mockSession(page);
+      // Approval is the next step once a review exists.
+      const reviewed: Vendor = { ...vendor, lastReviewedOn: "2026-11-05" };
       await page.route(/\/api\/vendors(?:\?|$)/, (route) =>
-        route.fulfill({ json: { access: operator, tiering, vendors: [vendor], total: 1, nextBefore: null } }));
+        route.fulfill({ json: { access: operator, tiering, vendors: [reviewed], total: 1, nextBefore: null } }));
       await page.route("**/api/vendors/12", (route) => route.fulfill({
-        json: { access: operator, tiering, vendor, reviews: [], revisions: [vendor], revisionsNextBefore: null },
+        json: { access: operator, tiering, vendor: reviewed, reviews: [], revisions: [reviewed], revisionsNextBefore: null },
       }));
       await page.goto("/vendors?vendor=12");
     },
