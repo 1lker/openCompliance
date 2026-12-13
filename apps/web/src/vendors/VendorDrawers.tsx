@@ -72,8 +72,6 @@ import {
 } from "../controls/DocumentVersionPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
-const OPENING_DISPOSITION: DataDisposition = "deleted";
 
 /** DateInput takes only a calendar date; anything else shows an empty field. */
 function dateValue(value: string | null | undefined): DateInputProps["value"] {
@@ -635,7 +633,7 @@ export function ReviewDrawer({
   const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: DocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
-  const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
+  const [decision, setDecision] = useState<ReviewDecision | null>(null);
   const [notes, setNotes] = useState("");
   const [prefilledFindings, setPrefilledFindings] = useState<PrefilledFindingItem[]>(() =>
     initialFindings.map((item, index) => ({
@@ -682,13 +680,14 @@ export function ReviewDrawer({
   const missing = !reviewedOn ? "Choose the review date."
     : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date."
       : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.`
-        : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
+        : !decision ? "Choose the review decision."
+          : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
   const evidenceRefused = write.fieldReason === "review_evidence_required";
   const evidenceStatus = (kind: ExaminedKind) => evidenceRefused && required.includes(kind)
     ? { type: "error" as const, message: reasonMessages.review_evidence_required } : undefined;
   const banner = write.error ?? (evidenceRefused && required.length === 0 ? reasonMessages.review_evidence_required ?? null : null);
   function submit() {
-    if (missing) return;
+    if (missing || !decision) return;
     const findingsPayload = [
       ...prefilledFindings
         .filter((item) => item.title.trim() !== "")
@@ -726,7 +725,7 @@ export function ReviewDrawer({
       const initial = initialFindings[index];
       return !initial || item.title !== initial.title || item.riskId !== (initial.riskId ?? "");
     });
-  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged
+  const isDirty = reviewedOn !== today || decision !== null || report !== null || questionnaireChanged
     || (effectiveDraftAnswerCount > 0 && !includeDraftAnswers) || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
     || prefilledFindingsChanged;
@@ -823,7 +822,7 @@ export function ReviewDrawer({
               </>
             )}
           </ContentStack>
-          <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          <RadioList label="Decision" value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
@@ -901,18 +900,20 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [endedOn, setEndedOn] = useState<string | null>(today);
-  const [disposition, setDisposition] = useState<DataDisposition>(OPENING_DISPOSITION);
+  const [disposition, setDisposition] = useState<DataDisposition | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [confirming, setConfirming] = useState(false);
   const write = useWrite(onAccessChange);
-  const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
+  const missing = !endedOn ? "Choose the end date."
+    : !disposition ? "Choose what happened to your data."
+      : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
-        isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
+        isDirty={endedOn !== today || disposition !== null || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
-        <RadioList label="Your data" value={disposition} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
+        <RadioList label="Your data" value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>
         <TextArea label="Confirmation" description="How the vendor confirmed it, such as a deletion certificate."
@@ -925,9 +926,12 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
         description="The vendor ends and can no longer change until reopened. Its reviews and history stay."
         actionLabel="Offboard vendor"
         isBusy={write.busy}
-        onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
-          endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-        }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); })}
+        onConfirm={() => {
+          if (!disposition) return;
+          void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
+            endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
+          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); });
+        }}
       />
     </>
   );
