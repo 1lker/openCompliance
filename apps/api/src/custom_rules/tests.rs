@@ -983,7 +983,10 @@ async fn an_edit_is_a_new_version_and_a_past_check_keeps_the_wording_it_was_repo
         new_check.body["check"]["rule"],
         "Every table restored and its row count matched."
     );
-    assert_eq!(new_check.body["check"]["selfReported"]["ruleTitle"], "Restore drill");
+    assert_eq!(
+        new_check.body["check"]["selfReported"]["ruleTitle"],
+        "Restore drill"
+    );
     let summaries = get(&app, &cookie, "/api/check-summaries").await;
     assert_eq!(summaries.status, StatusCode::OK, "{}", summaries.text);
     assert_eq!(

@@ -245,7 +245,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       <Region title="Results" level={2} meta={results.length > 0 ? "Newest first" : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
-            ? <EmptyState isCompact headingLevel={3} title="No results" />
+            ? <EmptyState isCompact headingLevel={3} title="No results" description="The rule was retired before a script reported one." />
             : <EmptyState isCompact headingLevel={3} title="No result yet"
               description="A script reports one with an API token that holds the push scope for this rule." />
         ) : (

@@ -197,7 +197,7 @@ export default function CustomRules({
         catalog.searched
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
           : archived
-            ? <EmptyState isCompact headingLevel={3} title="No retired custom rules" />
+            ? <EmptyState isCompact headingLevel={3} title="No retired custom rules" description="A retired rule is listed here with the checks it took." />
             : (
             <EmptyState
               isCompact
