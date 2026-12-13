@@ -38,7 +38,6 @@ export default function PublishedDocumentsSection({
   access,
   documentStorageAvailable,
   documents,
-  withdrawnCount,
   filter,
   openedId,
   recentlySavedRowId,
@@ -52,7 +51,6 @@ export default function PublishedDocumentsSection({
   access: WorkspaceAccess;
   documentStorageAvailable: boolean;
   documents: readonly TrustCenterDocument[];
-  withdrawnCount: number;
   filter: TrustCenterDocumentFilter;
   openedId: string | null;
   recentlySavedRowId?: string | number | null;
