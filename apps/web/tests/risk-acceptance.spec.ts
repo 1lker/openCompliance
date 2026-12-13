@@ -489,8 +489,12 @@ test("an independent approver approves a pending acceptance and the record names
 
   await submit.click();
   await expect(decisionGroup).toHaveAttribute("aria-invalid", "true");
-  await expect(rationale).not.toHaveAttribute("aria-invalid", "true");
+  await expect(rationale).toHaveAttribute("aria-invalid", "true");
+  const summary = drawer.getByRole("region", { name: /need attention/i });
+  await expect(summary).toBeFocused();
+  await summary.getByRole("link", { name: /^Decision:/ }).click();
   await expect(decisionGroup.getByRole("radio").first()).toBeFocused();
+  expect(writes).toHaveLength(0);
   await drawer.getByRole("radio", { name: "Approve", exact: true }).check();
   await expect(decisionGroup).not.toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("checkbox", { name: /^Approve without an independent approver/ })).toHaveCount(0);
