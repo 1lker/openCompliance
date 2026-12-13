@@ -19,7 +19,7 @@ use crate::{
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, invalid_setting, setting},
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
-    control_register::{PAGE_SIZE, date_state},
+    control_register::{PAGE_SIZE, date_state, policies::distribution},
     errors, github_inventory,
     people::{self, NamesPeople, PersonRef, person_json},
     route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
@@ -71,10 +71,12 @@ pub enum WorkKind {
     ChangeRecord,
     SecurityIncident,
     IncidentFollowUp,
+    PolicyAcknowledgementsOverdue,
+    PolicyAcknowledgementRenewal,
 }
 
 impl WorkKind {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 34] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -107,6 +109,8 @@ impl WorkKind {
         Self::ChangeRecord,
         Self::SecurityIncident,
         Self::IncidentFollowUp,
+        Self::PolicyAcknowledgementsOverdue,
+        Self::PolicyAcknowledgementRenewal,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -143,6 +147,8 @@ impl WorkKind {
             Self::ChangeRecord => "change_record",
             Self::SecurityIncident => "security_incident",
             Self::IncidentFollowUp => "incident_follow_up",
+            Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
+            Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
         }
     }
 
@@ -201,6 +207,8 @@ pub(crate) enum WorkAction {
     OpenChangeRecord,
     OpenIncident,
     OpenIncidentFollowUp,
+    SendReminders,
+    StartRenewal,
 }
 
 impl WorkAction {
@@ -236,6 +244,8 @@ impl WorkAction {
             Self::OpenChangeRecord => "open_change_record",
             Self::OpenIncident => "open_incident",
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
+            Self::SendReminders => "send_reminders",
+            Self::StartRenewal => "start_renewal",
         }
     }
 }
@@ -949,6 +959,17 @@ async fn prepare_inputs(
     let has_kind = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
+    // A policy revision whose effective date has arrived reissues its open rounds before the
+    // owner's queue reads which rounds are overdue or due for renewal.
+    if has_kind(|kind| {
+        matches!(
+            kind,
+            WorkKind::PolicyAcknowledgementsOverdue | WorkKind::PolicyAcknowledgementRenewal
+        )
+    }) {
+        distribution::activate_due_material_revisions_in_tx(tx, Some(&member.workspace_id), None)
+            .await?;
+    }
     let undecidable =
         undecidable_exceptions(state, tx, member, scope, kinds, github_installation).await?;
     let superseded_follow_ups = if only_group
