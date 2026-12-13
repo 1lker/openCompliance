@@ -1860,6 +1860,25 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   await expect(page.getByText("Scheduled control review: Its due date is set by a review schedule.")).toBeVisible();
 });
 
+test("names the report a tester owes on each finding row and opens the finding", async ({ page }) => {
+  const testerQueue = queue(tester, {
+    noDate: group([
+      item({ kind: "finding", id: "90", title: "Public bucket listing", primaryAction: "record_report" }),
+      item({ kind: "finding", id: "91", title: "Weak TLS ciphers", primaryAction: "record_retest" }),
+    ]),
+  });
+  await routeSession(page, tester, async () => ({ status: 200, json: testerQueue }));
+  await page.goto("/my-work");
+
+  const rows = page.getByRole("region", { name: "No due date" }).getByRole("listitem");
+  const original = rows.filter({ hasText: "Public bucket listing" });
+  const retest = rows.filter({ hasText: "Weak TLS ciphers" });
+  await expect(original.getByText("Record original report", { exact: true })).toBeVisible();
+  await expect(retest.getByText("Record retest", { exact: true })).toBeVisible();
+  await expect(retest.getByText("Record original report", { exact: true })).toHaveCount(0);
+  await expect(retest.getByRole("link", { name: "Weak TLS ciphers", exact: true })).toHaveAttribute("href", /[?&]finding=91\b/);
+});
+
 test("keeps written prompt details out of WorkTable rows while showing non-written details", async ({ page }) => {
   const detailsQueue = queue(operator, {
     overdue: group([

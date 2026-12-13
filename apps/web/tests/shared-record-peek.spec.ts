@@ -1246,7 +1246,7 @@ test.describe("IAN-468 peek history unwind", () => {
     ];
 
     await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
 
     for (const rep of representatives) {
       await page.goto(rep.url);
@@ -1316,7 +1316,7 @@ test.describe("IAN-468 peek history unwind", () => {
     ] as const;
 
     await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
 
     for (const item of normalizedCases) {
       await page.goto(item.url);

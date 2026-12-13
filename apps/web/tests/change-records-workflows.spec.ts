@@ -12,6 +12,7 @@ import type {
 import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const workspaceId = "northwind-changes";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
@@ -859,6 +860,11 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await expect(implDrawer.getByRole("alert").filter({ hasText: /Implemented without approval/i })).toHaveCount(0);
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-12");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("15:45");
+  // It opens with no outcome picked, and recording without one sends nothing.
+  await expect(implDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
+  await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
+  await expectGroupUnanswered(implDrawer.getByRole("radiogroup", { name: /^Outcome/ }));
+  expect(api.writes.filter((entry) => entry.path === "/api/changes/200/implement")).toHaveLength(0);
   await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("textbox", { name: /^Implementation notes/ }).fill("Cert rotated cleanly; TLS chain verified.");
   await implDrawer.getByRole("checkbox", { name: /DNS zone verification screenshot/ }).check();
@@ -921,6 +927,7 @@ test("normal change implemented before approval warns and lands in Implemented w
 
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("11:00");
+  await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
 
@@ -957,6 +964,7 @@ test("emergency change handles unset review window without due time, accepts >72
   const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("10:00");
+  await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
 
@@ -1296,6 +1304,7 @@ test("implementation drawer paginates evidence documents with Pagination and ret
 
   await drawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await drawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("13:00");
+  await drawer.getByRole("radio", { name: /^Successful/ }).check();
   await drawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(drawer).toBeHidden();
 

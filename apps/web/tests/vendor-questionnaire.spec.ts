@@ -1081,6 +1081,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
 
     // Medium-tier review saves with the attached questionnaire and returns to the vendor record's Reviews tab.
     const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+    await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
     await expect(submitReview).toBeEnabled();
     await submitReview.click();
     await expect(reviewDrawer).toBeHidden();
@@ -1091,6 +1092,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     expect(recordedReviews).toHaveLength(1);
     expect(recordedReviews[0]).toMatchObject({
       expectedRevision: 3,
+      decision: "continue",
       questionnaire: { documentId: questionnaireDocument.id, version: 1 },
       useQuestionnaireDraft: true,
       report: null,
@@ -1157,6 +1159,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     await recordPicker.getByRole("combobox", { name: "Document" }).click();
     await page.getByRole("option", { name: questionnaireDocument.title }).click();
     await recordPicker.getByRole("button", { name: "Use this version", exact: true }).click();
+    await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
     await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
     await expect(reviewDrawer).toBeHidden();
 
@@ -1274,11 +1277,13 @@ test("High-tier review requires a report or certificate, supports inline file up
 
   // High-tier review can now be recorded directly with both the uploaded report and attached questionnaire.
   const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submitReview).toBeEnabled();
   await submitReview.click();
   await expect(reviewDrawer).toHaveCount(0);
   expect(recordedReviews).toHaveLength(1);
   expect(recordedReviews[0]).toMatchObject({
+    decision: "continue",
     report: { documentId: "99", version: 1 },
     questionnaire: { documentId: questionnaireDocument.id, version: 2 },
   });
@@ -1357,6 +1362,7 @@ test("Medium-tier review accepts in-app questionnaire draft answers without uplo
   const includeAnswers = reviewDrawer.getByRole("checkbox", { name: "Include in-app questionnaire answers (1 answer)", exact: true });
   await expect(includeAnswers).toBeChecked();
   const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submitReview).toBeEnabled();
 
   // Unchecking the in-app answers checkbox re-disables submit because no other Medium-tier evidence is attached.
@@ -1369,6 +1375,7 @@ test("Medium-tier review accepts in-app questionnaire draft answers without uplo
   await expect(reviewDrawer).toHaveCount(0);
   expect(recordedReviews).toHaveLength(1);
   expect(recordedReviews[0]).toMatchObject({
+    decision: "continue",
     report: null,
     questionnaire: null,
     certificate: null,
@@ -2294,12 +2301,13 @@ test("downgrading a vendor from High/personal to Medium/internal drops out-of-sc
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
   await expect(reviewDrawer.getByRole("checkbox", { name: "Include in-app questionnaire answers (1 answer)", exact: true })).toBeChecked();
   const submitReview = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submitReview).toBeEnabled();
   await submitReview.click();
   await expect(reviewDrawer).toHaveCount(0);
 
   expect(reviewPayloads).toHaveLength(1);
-  expect(reviewPayloads[0]).toMatchObject({ useQuestionnaireDraft: true });
+  expect(reviewPayloads[0]).toMatchObject({ decision: "continue", useQuestionnaireDraft: true });
   await expect(page.getByRole("list", { name: "Reviews" }).getByRole("term").filter({ hasText: "Questionnaire" }).locator("+ dd"))
     .toContainText("1 answer recorded in app");
 });

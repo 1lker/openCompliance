@@ -273,7 +273,7 @@ test("Assign drawer cannot be submitted with neither groups nor people, and subm
   await expect(page.getByRole("region", { name: "Acknowledgements", exact: true })).toContainText("Marco Alvarez");
 
   // Open drawer with empty audience and valid due window: neither audience field is marked optional and submit is disabled.
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
 
@@ -301,7 +301,7 @@ test("Assign drawer cannot be submitted with neither groups nor people, and subm
   });
 
   // Reopen drawer: person alone enables submit and sends personIds with empty groupIds.
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   await expect(drawer).toBeVisible();
   await expect(peopleField).toBeEnabled();
   await expect(submitButton).toBeDisabled();

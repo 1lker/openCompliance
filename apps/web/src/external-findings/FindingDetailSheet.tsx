@@ -394,7 +394,11 @@ export function FindingDetailSheet({
         <FindingRemediationSection
           key={details.id}
           findingId={details.id}
+          findingTitle={details.title}
+          remediationOwner={details.remediationOwner ?? null}
+          isConfirmed={status !== "awaiting_report"}
           isResolved={status === "resolved"}
+          fileLimits={details.reportFileLimits ?? null}
           access={access}
           onAccessChange={onAccessChange}
         />

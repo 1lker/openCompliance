@@ -319,8 +319,13 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
         assert_eq!(item["dueOn"], Value::Null);
     }
     // Home reads the same queue, so the follow-ups count there too.
+    // The two confirmed findings wait there as well, on their remediation owner.
     let (_, all) = call(&app, MY_WORK, Some(&priya), None).await;
-    assert_eq!(all["groups"]["waiting"]["total"], json!(2), "{all}");
+    let follow_ups = rows(&all, "waiting")
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "review_follow_up")
+        .count();
+    assert_eq!(follow_ups, 2, "{all}");
     // An operator is asked for auditor follow-ups, not for audit engagements: an empty queue
     // promises only work that reaches it.
     let operator_kinds = all["asked"].as_array().unwrap();
@@ -652,17 +657,21 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     expected.sort();
     assert_eq!(tester_rows, expected);
 
-    // An owner who may open the remediation task is asked, and no other program manager.
+    // An owner who may open the remediation task is asked, and no other program manager. The
+    // finding waits on the owner from the day its original report confirmed it.
     let findings = format!("{MY_WORK}?kind=finding");
     let (status, body) = call(&app, &findings, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        rows(&body, "noDate"),
+        rows(&body, "waiting"),
         [row("finding", "assign_remediation", &confirmed)]
     );
-    assert_eq!(body["groups"]["noDate"]["items"][0]["ownerActive"], true);
-    let (_, body) = call(&app, &findings, Some(&marta), None).await;
     assert!(rows(&body, "noDate").is_empty(), "{body}");
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["ownerActive"], true, "{item}");
+    assert_eq!(item["waitingSince"], json!(today(&pool).await), "{item}");
+    let (_, body) = call(&app, &findings, Some(&marta), None).await;
+    assert!(rows(&body, "waiting").is_empty(), "{body}");
     // The workspace queue lists each finding once, for its tester.
     let (status, everyone) = call(
         &app,
@@ -687,7 +696,7 @@ async fn a_finding_asks_its_tester_for_the_next_report_and_its_owner_for_a_remed
     .await
     .unwrap();
     let (_, body) = call(&app, &findings, Some(&priya), None).await;
-    assert!(rows(&body, "noDate").is_empty(), "{body}");
+    assert!(rows(&body, "waiting").is_empty(), "{body}");
 }
 
 #[tokio::test]
@@ -736,10 +745,10 @@ async fn a_remediation_owner_who_may_not_open_the_task_leaves_it_to_program_mana
         let (status, body) = call(&app, &findings, Some(manager), None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
-            rows(&body, "noDate"),
+            rows(&body, "waiting"),
             [row("finding", "assign_remediation", &finding)]
         );
-        let item = &body["groups"]["noDate"]["items"][0];
+        let item = &body["groups"]["waiting"]["items"][0];
         assert_eq!(item["owner"]["id"], "carl-contrib", "{item}");
         assert_eq!(item["ownerActive"], false, "{item}");
     }

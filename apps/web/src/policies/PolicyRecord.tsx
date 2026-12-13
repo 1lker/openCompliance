@@ -387,7 +387,7 @@ export default function PolicyRecord({
       <>
         {showAssign && (
           <Button
-            label="Assign"
+            label="Assign policy"
             variant="secondary"
             isDisabled={disabled}
             onClick={(event) => {

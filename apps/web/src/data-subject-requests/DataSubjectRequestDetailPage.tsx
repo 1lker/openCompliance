@@ -249,7 +249,7 @@ export function DataSubjectRequestDetailPage({
           ? [{ label: "Update identity verification", onClick: () => setDialog("identity") }]
           : []),
         ...(canPauseForVerification(request)
-          ? [{ label: "Pause clock for ID wait", onClick: () => setDialog("pause") }]
+          ? [{ label: "Pause clock for identity verification", onClick: () => setDialog("pause") }]
           : []),
         ...(!request.extensionApplied
           ? [{ label: "Extend deadline", onClick: () => setDialog("extend") }]
