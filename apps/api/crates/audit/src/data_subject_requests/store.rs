@@ -3140,13 +3140,7 @@ pub async fn execute_erasure(
     retained_legal_bases: &[RetainedLegalBasisInput],
 ) -> Result<ExecuteErasureOutcome, AppError> {
     for target in targets {
-        crate::evidence_retention::require_record_read_access(
-            &mut *connection,
-            member,
-            target.evidence_class,
-            &target.record_id,
-        )
-        .await?;
+        crate::evidence_retention::require_class_read_access(member, target.evidence_class)?;
     }
 
     let header = sqlx::query_as::<_, (Option<DateTime<Utc>>, Vec<String>)>(
