@@ -16,6 +16,7 @@ import {
   routeEvidenceCandidates,
 } from "./support/engagementPicker";
 import { memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const secondOperator: WorkspaceAccess = { workspaceId: "northwind", memberId: "lena-fischer", role: "operator" };
@@ -988,8 +989,7 @@ test("corrective action refuses same-person effectiveness review and closes once
     "Verified 100% of contractor deactivations over 30 days revoked sessions within 2 minutes.",
   );
   const recordReview = drawer.getByRole("button", { name: "Record review", exact: true });
-  await expect(recordReview).toHaveAttribute("aria-disabled", "true");
-  await expect(drawer.getByText("Choose whether the corrective action was effective.")).toBeVisible();
+  await expectBlockedWithReason(drawer, recordReview);
   await recordReview.dispatchEvent("click");
   expect(reviewWrites).toHaveLength(0);
   await drawer.getByRole("radio", { name: /^Effective/ }).check();

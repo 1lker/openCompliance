@@ -21,6 +21,7 @@ import {
   routeEvidenceCandidates,
 } from "./support/evidenceCandidates";
 import { person } from "./support/people";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -1223,9 +1224,9 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
   // The drawer opens with no disposition picked: a rationale alone does not record one, and nothing is sent.
   await expect(dispDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await dispDrawer.getByLabel("Disposition rationale").fill("Verified approval record.");
-  await expect(dispDrawer.getByRole("status").filter({ hasText: "Choose a disposition." })).toBeVisible();
-  await expect(dispDrawer.getByRole("button", { name: "Record disposition", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).dispatchEvent("click");
+  const dispSubmit = dispDrawer.getByRole("button", { name: "Record disposition", exact: true });
+  await expectBlockedWithReason(dispDrawer, dispSubmit);
+  await dispSubmit.dispatchEvent("click");
   await expect(dispDrawer).toBeVisible();
   expect(postedDispositions).toHaveLength(0);
   await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();

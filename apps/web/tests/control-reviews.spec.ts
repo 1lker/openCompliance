@@ -7,6 +7,7 @@ import type { MyWork, WorkItem } from "../src/my-work/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const control: Control = {
@@ -103,8 +104,7 @@ test("records a review that confirms the control and clears the overdue state", 
   // The review opens with no outcome picked: a note alone does not record it, and nothing is sent.
   await expect(drawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await drawer.getByLabel("Note").fill("Releases still need a second approver; the rule matches what we do.");
-  await expect(drawer.getByRole("status").filter({ hasText: "Choose the outcome of this review." })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Record review" })).toHaveAttribute("aria-disabled", "true");
+  await expectBlockedWithReason(drawer, drawer.getByRole("button", { name: "Record review" }));
   await drawer.getByRole("button", { name: "Record review" }).dispatchEvent("click");
   await expect(drawer).toBeVisible();
   expect(posted).toHaveLength(0);

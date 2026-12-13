@@ -11,6 +11,7 @@ import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/d
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { recordsInWordsViolations } from "./support/recordsInWords";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
@@ -491,7 +492,7 @@ test(
     // It opens with no outcome chosen, and recording without one sends nothing
     await expect(responseDialog.getByRole("radio", { checked: true })).toHaveCount(0);
     await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
-    await expect(responseDialog.getByText("Choose the outcome of this request.").first()).toBeVisible();
+    await expectGroupUnanswered(responseDialog.getByRole("radiogroup", { name: /^Outcome/ }));
     expect(calls.filter((call) => call.name === "response")).toHaveLength(0);
     await responseDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await responseDialog.getByLabel(/^Response date/).fill("2026-02-20");
@@ -548,7 +549,7 @@ test(
     await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
-    await expect(dialog.locator("form").getByText("Choose how many further months to extend by.").last()).toBeVisible();
+    await expectGroupUnanswered(dialog.getByRole("radiogroup", { name: /^Additional months/ }));
     await expect(dialog.getByLabel(/^Requester notified on/)).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByRole("textbox", { name: /^Extension reason/ })).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.locator("form").getByText(/date the requester was notified/i).last()).toBeVisible();

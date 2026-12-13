@@ -12,6 +12,7 @@ import type {
 import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const workspaceId = "northwind-changes";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
@@ -862,7 +863,7 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   // It opens with no outcome picked, and recording without one sends nothing.
   await expect(implDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
-  await expect(implDrawer.getByText("Choose an implementation outcome.").first()).toBeVisible();
+  await expectGroupUnanswered(implDrawer.getByRole("radiogroup", { name: /^Outcome/ }));
   expect(api.writes.filter((entry) => entry.path === "/api/changes/200/implement")).toHaveLength(0);
   await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("textbox", { name: /^Implementation notes/ }).fill("Cert rotated cleanly; TLS chain verified.");

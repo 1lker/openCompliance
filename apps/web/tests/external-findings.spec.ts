@@ -6,6 +6,7 @@ import type { Finding, FindingDetails, Report } from "../src/external-findings/t
 import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -491,7 +492,7 @@ test("tester records original report then retest with validation, requestId stab
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
   const submissionsBeforeOutcome = reportSubmissions.length;
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
-  await expect(retestDrawer.getByText("Choose the retest outcome.").first()).toBeVisible();
+  await expectGroupUnanswered(retestDrawer.getByRole("radiogroup", { name: /^Retest outcome/ }));
   expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.

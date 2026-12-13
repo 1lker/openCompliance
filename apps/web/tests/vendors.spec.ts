@@ -6,6 +6,7 @@ import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { pickDocument } from "./support/documentSlot";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -169,8 +170,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(offboard.getByRole("radio", { name: "Data returned", exact: true })).not.toBeChecked();
   await expect(offboard.getByRole("radio", { name: "Data deleted", exact: true })).not.toBeChecked();
   await offboard.getByRole("textbox", { name: /^Confirmation/ }).fill("Deletion certificate received.");
-  await expect(offboardSubmit).toBeDisabled();
-  await expect(offboard.getByText("Choose what happened to your data.")).toBeVisible();
+  await expectBlockedWithReason(offboard, offboardSubmit);
   await offboardSubmit.dispatchEvent("click");
   await expect(page.getByRole("alertdialog", { name: "Offboard Courier Mail?" })).toHaveCount(0);
   expect(writes).toHaveLength(2);
@@ -348,8 +348,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await expect(drawer.getByRole("radio", { name: "Continue", exact: true })).not.toBeChecked();
   await expect(drawer.getByRole("radio", { name: "Continue with conditions", exact: true })).not.toBeChecked();
   await expect(drawer.getByRole("radio", { name: "End the relationship", exact: true })).not.toBeChecked();
-  await expect(submit).toBeDisabled();
-  await expect(drawer.getByText("Choose the review decision.")).toBeVisible();
+  await expectBlockedWithReason(drawer, submit);
   await submit.dispatchEvent("click");
   expect(reviews).toHaveLength(0);
   await drawer.getByRole("radio", { name: "Continue", exact: true }).check();

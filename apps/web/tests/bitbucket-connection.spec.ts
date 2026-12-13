@@ -11,6 +11,7 @@ import type {
 import type { components } from "../src/generated/schema";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type RuleDetail = components["schemas"]["TestRuleDetail"];
 
@@ -744,8 +745,7 @@ test("records manual evidence with pinned evidence document version and with sta
   // The outcome starts unchosen: the drawer says so and records nothing until one is picked.
   const repoOutcome = repoDrawer.getByRole("combobox", { name: /^Outcome/ });
   await expect(repoOutcome).not.toContainText(/Passed|Failed|Insufficient evidence/);
-  await expect(repoDrawer.getByRole("status").filter({ hasText: "Choose the outcome this evidence shows." })).toBeVisible();
-  await expect(repoDrawer.getByRole("button", { name: "Record manual evidence" })).toHaveAttribute("aria-disabled", "true");
+  await expectBlockedWithReason(repoDrawer, repoDrawer.getByRole("button", { name: "Record manual evidence" }));
   await repoDrawer.getByRole("button", { name: "Record manual evidence" }).dispatchEvent("click");
   await expect(repoDrawer).toBeVisible();
   expect(manualPayloads).toHaveLength(0);

@@ -21,6 +21,7 @@ import { policyCandidate, routeEvidenceCandidates } from "./support/evidenceCand
 import { memberPage } from "./support/personPicker";
 import { TODAY_READING, type FrameworkReadiness } from "./support/readiness";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type PackSummary = components["schemas"]["PackSummary"];
 type GapView = components["schemas"]["GapView"];
@@ -1073,9 +1074,8 @@ test("A Statement of Applicability draft with no decided control cannot be appro
   await page.getByRole("button", { name: "Approve version", exact: true }).click();
   const approveDialog = page.getByRole("dialog", { name: /Approve Statement of Applicability v1/ });
   await expect(approveDialog).toBeVisible();
-  const reason = "Record an exclusion or an implementation status for at least one Annex A control before approving.";
-  await expect(approveDialog.getByRole("status").filter({ hasText: reason })).toBeVisible();
-  await expect(approveDialog.getByRole("button", { name: "Approve version", exact: true })).toBeDisabled();
+  await expectBlockedWithReason(approveDialog, approveDialog.getByRole("button", { name: "Approve version", exact: true }));
+  const reason = (await approveDialog.getByRole("status").filter({ hasText: /\S/ }).first().innerText()).trim();
   await expect(approveDialog).toContainText("0 of 93 applicable");
   await approveDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(approvePayloads).toHaveLength(0);
@@ -1087,6 +1087,7 @@ test("A Statement of Applicability draft with no decided control cannot be appro
   await page.getByRole("button", { name: "Approve version", exact: true }).click();
   await expect(approveDialog).toContainText("1 of 93 applicable");
   await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
+  // The server's refusal reads like the reason the dialog gave before.
   await expect(approveDialog.getByRole("alert")).toContainText(reason);
   expect(approvePayloads).toHaveLength(1);
 });
