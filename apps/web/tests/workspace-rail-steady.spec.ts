@@ -8,7 +8,7 @@ import { CONNECTOR_OVERVIEW_ITEMS, PROVIDER_VIEW, visibleConnectorOverviewItems 
 import type { components } from "../src/generated/schema";
 import { INNER_SIDEBAR_HOSTS, matchInnerSidebarShell, predictsInnerSidebar } from "../src/routes/innerSidebarRoutes";
 import { viewPaths, workspaceHref } from "../src/routes/paths";
-import { SETTINGS_SECTIONS, visibleSettingsSections } from "../src/settings/sections";
+import { SETTINGS_SECTIONS } from "../src/settings/sections";
 import { isRoleRestricted } from "../src/workspace-session/selectors";
 import type { WorkspaceView } from "../src/workspace-session/types";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -216,7 +216,7 @@ test("on a fresh device the first full load draws the settled rail and account r
   expect(populatedFrames[0]).not.toContain("account row at none");
 });
 
-test("the rail collapses to icons beside an inner sidebar, lets the toggle expand it, and restores on leaving", async ({ page }) => {
+test("Settings opens as a dialog over the page and leaves the rail exactly as it was", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await mockOperatorWorkspace(page);
 
@@ -226,22 +226,15 @@ test("the rail collapses to icons beside an inner sidebar, lets the toggle expan
   await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
 
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(dialog.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBeNull();
 
-  // The rail toggle still expands the rail while the inner sidebar is open.
-  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  // Leaving the inner-sidebar area restores the user's expanded preference, and returning collapses again.
-  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
 });
 
 test("on a fresh device /frameworks?tab=applicability and /frameworks?pack=invalid settle the rail and account menu", async ({ page }) => {
@@ -566,7 +559,7 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
       .filter((entry): entry is Extract<typeof entry, { kind: "route" }> => entry.kind === "route")
       .map((entry) => entry.area),
   );
-  expect([...routeHostAreas].sort()).toEqual(["audits", "connectors", "settings"]);
+  expect([...routeHostAreas].sort()).toEqual(["audits", "connectors"]);
 
   const profiles: ReadonlyArray<{ name: string; access: WorkspaceAccess | undefined }> = [
     { name: "fullOperator", access: operator },
@@ -639,9 +632,9 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
       const match = matchInnerSidebarShell(view);
 
       if (view === "settings" || settingsViews.has(view)) {
-        if (view !== "settings") expect(match?.area, `shell match for ${view}`).toBe("settings");
-        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleSettingsSections(access!).length > 1;
-        expect(actual, `${name} on Settings view ${view}`).toBe(expected);
+        // Settings is a dialog over the page behind: the rail never collapses for it.
+        expect(match, `Settings view ${view} has no inner-sidebar shell`).toBeUndefined();
+        expect(actual, `${name} on Settings view ${view}`).toBe(false);
       } else if (view === "audits" || auditsViews.has(view)) {
         if (view !== "audits") expect(match?.area, `shell match for ${view}`).toBe("audits");
         const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleAuditsSections(access).length > 1;
@@ -677,8 +670,8 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
 
   // 5. Explicit spot checks for Settings, single-section roles, and Demo.
   const byName = new Map(profiles.map((profile) => [profile.name, profile.access]));
-  expect(predictsInnerSidebar("settings", "", "/settings", byName.get("fullOperator"))).toBe(true);
-  expect(predictsInnerSidebar("activity", "", "/settings/activity", byName.get("fullOperator"))).toBe(true);
+  expect(predictsInnerSidebar("settings", "", "/settings", byName.get("fullOperator"))).toBe(false);
+  expect(predictsInnerSidebar("activity", "", "/settings/activity", byName.get("fullOperator"))).toBe(false);
   expect(predictsInnerSidebar("evidence-retention", "", "/settings/evidence-retention", byName.get("privacyOnly"))).toBe(false);
   expect(predictsInnerSidebar("audits", "", "/audits", byName.get("tester"))).toBe(false);
   expect(predictsInnerSidebar("findings", "", "/audits/findings", byName.get("tester"))).toBe(false);

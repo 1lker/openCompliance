@@ -86,3 +86,23 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
     </SettingsDialog>
   );
 }
+
+/**
+ * A Settings section that opens as its own page (the Activity log): a settings page titled with the section's name,
+ * with `Settings / <Section>` breadcrumbs whose first step opens the Settings dialog over it.
+ */
+export function SettingsPageHost({ view, children }: { view: SettingsSectionView; children: ReactNode }): ReactNode {
+  const section = settingsSectionForView(view);
+  const breadcrumbs = useMemo(
+    () => [
+      { label: "Settings", href: workspaceHref("settings") },
+      { label: section.label, href: section.href },
+    ],
+    [section.href, section.label],
+  );
+  return (
+    <PageHostProvider pageType="settings" title={section.label} areaBreadcrumbs={breadcrumbs}>
+      {children}
+    </PageHostProvider>
+  );
+}

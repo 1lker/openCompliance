@@ -1,5 +1,5 @@
 import { copyShellMain, type PageCopy } from "../ui/SettingsDialog";
-import { isSettingsPath } from "./sections";
+import { isSettingsDialogPath } from "./sections";
 
 /**
  * The page Settings opened over: where closing the dialog returns, and a still copy of what that page showed, drawn
@@ -28,10 +28,10 @@ export function notePageBehindNavigation(
   from: { pathname: string; href: string } | undefined,
   to: { pathname: string },
 ): void {
-  if (!isSettingsPath(to.pathname)) {
+  if (!isSettingsDialogPath(to.pathname)) {
     pageBehind = null;
     return;
   }
-  if (!from || isSettingsPath(from.pathname)) return;
+  if (!from || isSettingsDialogPath(from.pathname)) return;
   pageBehind = { href: from.href, copy: copyShellMain() };
 }

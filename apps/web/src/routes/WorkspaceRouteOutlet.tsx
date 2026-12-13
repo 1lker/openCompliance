@@ -7,6 +7,8 @@ import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBann
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
+import { isSettingsView, settingsSectionForView } from "../settings/sections";
+import { SettingsPageHost } from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { useReportInnerSidebar } from "../ui/layout/RailInnerSidebarContext";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
@@ -101,6 +103,9 @@ export function WorkspaceRouteOutlet({ view }: { view: WorkspaceView }) {
   }
   if (isPrivacyView(view)) {
     return <PrivacyShell view={view}>{outlet}</PrivacyShell>;
+  }
+  if (isSettingsView(view) && settingsSectionForView(view).opensAsPage) {
+    return <SettingsPageHost view={view}>{outlet}</SettingsPageHost>;
   }
   return outlet;
 }

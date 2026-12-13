@@ -73,6 +73,11 @@
   padding-inline: var(--spacing-2);
 }
 
+/* A section that opens as its own page sits at the foot of the list, as claude.ai pins the link that leaves Settings. */
+.oc-settings-dialog-nav-foot {
+  margin-block-start: auto;
+}
+
 .oc-settings-dialog-nav-empty {
   padding-inline: var(--spacing-2);
 }

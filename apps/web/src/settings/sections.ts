@@ -38,6 +38,12 @@ export type SettingsSection = {
   readonly label: string;
   readonly view: SettingsSectionView;
   readonly group: SettingsSectionGroup;
+  /**
+   * The section is a working register, not a setting: it opens as its own page, and the dialog lists it at the foot
+   * of the section list as a link that leaves the dialog. The Activity log is one: filters, a pager, and a peek that
+   * steps through events need the page's full width.
+   */
+  readonly opensAsPage?: true;
   readonly href: string;
 };
 
@@ -49,7 +55,7 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention", group: "behaviour" },
   { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "tools" },
   { id: "import", label: "Import", view: "migrations", group: "tools" },
-  { id: "activity", label: "Activity log", view: "activity", group: "tools" },
+  { id: "activity", label: "Activity log", view: "activity", group: "tools", opensAsPage: true },
 ];
 
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
@@ -93,8 +99,19 @@ export function firstAllowedSettingsHref(access: WorkspaceAccess): string | unde
   return firstAllowedSettingsSection(access)?.href;
 }
 
-/** True when `pathname` is `/settings` or one of its sections, which open as the Settings dialog. */
-export function isSettingsPath(pathname: string): boolean {
+const PAGE_SECTION_PATHS: ReadonlySet<string> = new Set(
+  SETTINGS_SECTIONS.filter((section) => section.opensAsPage).map((section) => section.href),
+);
+
+/** True when `view` is `/settings` or a section that opens in the Settings dialog (not one that opens as a page). */
+export function isSettingsDialogView(view: string | undefined): view is SettingsSectionView | "settings" {
+  if (view === "settings") return true;
+  return isSettingsView(view) && !settingsSectionForView(view).opensAsPage;
+}
+
+/** True when `pathname` is `/settings` or a section that opens in the Settings dialog. */
+export function isSettingsDialogPath(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (PAGE_SECTION_PATHS.has(path)) return false;
   return path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
 }

@@ -29,7 +29,7 @@ import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicTrustCenterPath } from "./routes/paths";
-import { isSettingsView } from "./settings/sections";
+import { isSettingsDialogView } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
@@ -265,7 +265,7 @@ function WorkspaceApp({
   // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
   const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
     && !(protectedView && (state.kind === "denied" || state.kind === "error"))
-    && (view === "settings" || isSettingsView(view))
+    && isSettingsDialogView(view)
     ? view
     : undefined;
   if (settingsDialogView) {

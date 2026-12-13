@@ -88,6 +88,8 @@ export type SettingsDialogSection = {
   readonly href: string;
   /** The list group the section belongs to; groups are split by a short divider, with no title. */
   readonly group: string;
+  /** The section opens as its own page: it sits at the foot of the list and its link leaves the dialog. */
+  readonly opensAsPage?: boolean;
 };
 
 const FOCUSABLE = [
@@ -175,11 +177,12 @@ export function SettingsDialog({
 
   const groups = useMemo(
     () =>
-      groupOrder.map((group) => ({ group, items: filtered.filter((section) => section.group === group) })).filter(
-        (entry) => entry.items.length > 0,
-      ),
+      groupOrder
+        .map((group) => ({ group, items: filtered.filter((section) => section.group === group && !section.opensAsPage) }))
+        .filter((entry) => entry.items.length > 0),
     [filtered, groupOrder],
   );
+  const pages = useMemo(() => filtered.filter((section) => section.opensAsPage), [filtered]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -245,7 +248,7 @@ export function SettingsDialog({
         value={query}
         onChange={(value) => setQuery(value)}
       />
-      {groups.length === 0 ? (
+      {groups.length === 0 && pages.length === 0 ? (
         <div className="oc-settings-dialog-nav-empty">
           <Text color="secondary">No settings match</Text>
         </div>
@@ -281,6 +284,15 @@ export function SettingsDialog({
             </List>
           </Fragment>
         ))
+      )}
+      {pages.length > 0 && (
+        <div className="oc-settings-dialog-nav-foot">
+          <List density="compact">
+            {pages.map((section) => (
+              <ListItem key={section.id} label={<Text>{section.label}</Text>} href={section.href} />
+            ))}
+          </List>
+        </div>
       )}
     </nav>
   ) : null;
