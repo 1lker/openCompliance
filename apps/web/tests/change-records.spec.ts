@@ -208,6 +208,7 @@ async function mockChangeRoutes(
       changes: ChangeRecord[];
       total: number;
       nextAfter: string | null;
+      hasMore?: boolean;
       status?: number;
     };
     settings?: ChangeSettings;
@@ -255,6 +256,7 @@ async function mockChangeRoutes(
         changes: result.changes,
         total: result.total,
         nextAfter: result.nextAfter,
+        hasMore: result.hasMore ?? result.nextAfter !== null,
         settings: options.settings ?? defaultSettings,
       },
     });
@@ -1201,4 +1203,47 @@ test("a linked document that no longer exists opens as not found, not as a denie
   await expect(docPeek.getByRole("heading", { level: 3, name: "Document not found" })).toBeVisible();
   await expect(docPeek.getByRole("alert")).toHaveCount(0);
   await expect(docPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
+test("orders changes on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+  await mockSession(page, operator);
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => {
+      if (params.get("sort") === "title_asc") {
+        return params.get("page") === "2"
+          ? { changes: [secondPageChange], total: 3, nextAfter: null, hasMore: false }
+          : { changes: [awaitingApprovalOtherRequester, unapprovedNormalChange], total: 3, nextAfter: null, hasMore: true };
+      }
+      return { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: "102" };
+    },
+  });
+
+  await page.goto("/changes");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title (A–Z)", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc" && !url.searchParams.has("page"));
+  expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
+  expect(listRequests.at(-1)?.get("after")).toBeNull();
+
+  const pagination = page.getByRole("navigation", { name: "Change register pages" });
+  await pagination.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc"
+    && url.searchParams.get("page") === "2"
+    && !url.searchParams.has("after"));
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("page")).toBe("2");
+  expect(listRequests.at(-1)?.get("after")).toBeNull();
+
+  // The order survives a reload, and newest first leaves the address without an order or page.
+  await page.reload();
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL("/changes");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  expect(listRequests.at(-1)?.get("sort")).toBeNull();
+  expect(listRequests.at(-1)?.get("page")).toBeNull();
 });

@@ -801,3 +801,49 @@ test("row-menu Close incident surfaces a retryable error on load failure, does n
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: breachIncident.title })).toHaveCount(0);
 });
+
+test("orders incidents on the server from the sort menu, keeps the order in the address, and pages a sorted list by page number", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const requests: URLSearchParams[] = [];
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if (params.get("sort") === "severity_desc") {
+      return route.fulfill({
+        json: params.get("page") === "2"
+          ? pagePayload(operator, [securityIncident], { total: 31, hasMore: false })
+          : pagePayload(operator, [breachIncident], { total: 31, hasMore: true }),
+      });
+    }
+    return route.fulfill({ json: pagePayload(operator, [securityIncident], { total: 31, nextBefore: "cursor-page-2", hasMore: true }) });
+  });
+
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Highest severity", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "severity_desc" && !url.searchParams.has("page"));
+  await expect(page.getByRole("link", { name: breachIncident.title })).toBeVisible();
+  expect(requests.at(-1)?.get("sort")).toBe("severity_desc");
+  expect(requests.at(-1)?.get("before")).toBeNull();
+
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "severity_desc"
+    && url.searchParams.get("page") === "2"
+    && !url.searchParams.has("before"));
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  expect(requests.at(-1)?.get("page")).toBe("2");
+  expect(requests.at(-1)?.get("before")).toBeNull();
+
+  // The order survives a reload, and newest first leaves the address without an order or page.
+  await page.reload();
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  expect(requests.at(-1)?.get("sort")).toBe("severity_desc");
+  expect(requests.at(-1)?.get("page")).toBe("2");
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("sort") && !url.searchParams.has("page"));
+  expect(requests.at(-1)?.get("sort")).toBeNull();
+  expect(requests.at(-1)?.get("page")).toBeNull();
+});
