@@ -1001,6 +1001,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/reviewers": {
+      "get": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "listAuditReviewers",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReviewerDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewers unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviewers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}": {
       "get": {
         "tags": [
@@ -67593,6 +67684,35 @@
           },
           "report": {
             "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditReviewerDirectory": {
+        "type": "object",
+        "required": [
+          "access",
+          "signInMethod",
+          "reviewers",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReviewer"
+            }
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod"
           }
         }
       },
@@ -146287,6 +146407,32 @@
           },
           "settings": {
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
+      },
+      "WorkspaceReviewer": {
+        "type": "object",
+        "description": "An active reviewer member available to invite to an audit engagement.",
+        "required": [
+          "memberId",
+          "displayName",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
           }
         }
       },

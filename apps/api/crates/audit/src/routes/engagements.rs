@@ -43,6 +43,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/reviewers",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::team::list_reviewers,
+            ),
+        )
+        .route(
             "/audit-engagements/{id}",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
