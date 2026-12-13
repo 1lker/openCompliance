@@ -472,8 +472,8 @@ test("a focused check row keeps focus and DOM identity across 640 px", async ({ 
     expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
   }
 
-  // The FilterBar selector keeps focus and DOM identity across 640 px too.
-  const resultSelector = checksRegion.getByRole("combobox", { name: "Result", exact: true });
+  // The result filter on the tabs row keeps focus and DOM identity across 640 px too.
+  const resultSelector = page.getByRole("combobox", { name: "Result", exact: true });
   await resultSelector.focus();
   await expect(resultSelector).toBeFocused();
   const selectorHandle = await resultSelector.elementHandle();

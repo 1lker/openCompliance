@@ -9,7 +9,7 @@ import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
-import { CheckTable } from "./CheckTable";
+import { CheckFilters, CheckTable, type CheckSearchBridge } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, hasActiveEvidenceFilters, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
@@ -68,8 +68,8 @@ export default function EvidenceWorkspace({
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
   restoreSelectionFocus: boolean;
-  /** Optional section tabs rendered on the Page header divider. */
-  tabs?: ReactNode;
+  /** The page's tabs row, given the Checks filters for its right end (absent while a check replaces the list). */
+  tabs?: (checkFilters: ReactNode | undefined) => ReactNode;
   onFocusRestored: () => void;
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
@@ -84,6 +84,7 @@ export default function EvidenceWorkspace({
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
   const [listCollapsed, setListCollapsed] = useState(false);
+  const searchBridge = useRef<CheckSearchBridge | null>(null);
   useRecordTitle(openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
@@ -144,8 +145,19 @@ export default function EvidenceWorkspace({
 
   const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
 
+  // The filters act on the list, so they leave the tabs row while a check stands in the list's place.
+  const checkFilters = onFiltersChange && !(listCollapsed && (check || openingId || detailFailed)) ? (
+    <CheckFilters
+      cursor={cursor}
+      filters={filters}
+      checksCount={checks.length}
+      searchBridge={searchBridge}
+      onFiltersChange={onFiltersChange}
+    />
+  ) : undefined;
+
   return (
-    <Page type="split" tabs={tabs}>
+    <Page type="split" tabs={tabs?.(checkFilters)}>
       <SplitView
         list={(
           <CheckTable
@@ -156,6 +168,7 @@ export default function EvidenceWorkspace({
             newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
             olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
             selectedLinkRef={selectedLinkRef}
+            searchBridge={searchBridge}
             onSelect={(selected) => {
               onSelect(selected);
               focusDetailRef.current = true;

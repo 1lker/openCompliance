@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type Ref } from "react";
 import {
   isCheckStatus,
   isConnectorProvider,
@@ -43,6 +43,9 @@ const CONNECTOR_OPTIONS: { value: CheckSource["provider"]; label: string }[] = (
   .map((value) => ({ value, label: providerDisplay[value].label }))
   .sort((left, right) => left.label.localeCompare(right.label));
 
+/** What the check search shares with the filters on the tabs row: the typed search and how to stop its pending commit. */
+export type CheckSearchBridge = { draft: () => string; cancel: () => void };
+
 export function CheckTable({
   checks,
   cursor,
@@ -51,6 +54,7 @@ export function CheckTable({
   newestHref,
   olderHref,
   selectedLinkRef,
+  searchBridge,
   onSelect,
   onFiltersChange,
 }: {
@@ -64,6 +68,8 @@ export function CheckTable({
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
+  /** Filled with this list's search, so `CheckFilters` keeps a typed search when it changes a filter. */
+  searchBridge?: MutableRefObject<CheckSearchBridge | null>;
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
@@ -122,6 +128,16 @@ export function CheckTable({
     cancelPendingSearch();
   }, [cancelPendingSearch]);
 
+  const searchDraftRef = useRef(searchDraft);
+  searchDraftRef.current = searchDraft;
+  useEffect(() => {
+    if (!searchBridge) return;
+    searchBridge.current = { draft: () => searchDraftRef.current, cancel: cancelPendingSearch };
+    return () => {
+      searchBridge.current = null;
+    };
+  }, [searchBridge, cancelPendingSearch]);
+
   useEffect(() => {
     const onPopState = () => {
       cancelPendingSearch();
@@ -177,17 +193,6 @@ export function CheckTable({
       commitSearch(next);
     }, SEARCH_DEBOUNCE_MS);
   }, [cancelPendingSearch, commitSearch]);
-
-  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider">>) {
-    cancelPendingSearch();
-    const trimmedDraft = searchDraft.replace(/\0/g, "").trim();
-    const nextFilters: EvidenceFilters = { ...filters, ...patch, q: trimmedDraft };
-    lastCommittedQRef.current = trimmedDraft;
-    const nextPageSearch = evidencePageSearch(null, nextFilters);
-    if (nextPageSearch === pageSearch) return;
-    pendingSelfSearchRef.current = nextPageSearch;
-    onFiltersChange?.(nextFilters);
-  }
 
   function handleClearFilters() {
     cancelPendingSearch();
@@ -279,32 +284,6 @@ export function CheckTable({
               }
             }}
           />
-          <Selector
-            label="Result"
-            isLabelHidden
-            placeholder="All results"
-            hasClear
-            options={RESULT_OPTIONS}
-            value={filters.result}
-            onChange={(value) => commitDiscreteFilter({ result: isCheckStatus(value) ? value : null })}
-          />
-          <Selector
-            label="Connector"
-            isLabelHidden
-            placeholder="All connectors"
-            hasSearch
-            hasClear
-            options={CONNECTOR_OPTIONS}
-            value={filters.provider}
-            onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
-          />
-          {hasFilters && checks.length > 0 && (
-            <Button
-              label="Clear filters"
-              variant="ghost"
-              onClick={handleClearFilters}
-            />
-          )}
         </FilterBar>
       )}
       {checks.length === 0 ? (
@@ -332,5 +311,72 @@ export function CheckTable({
         </ContentStack>
       )}
     </ContentStack>
+  );
+}
+
+/**
+ * The Checks list's quiet filters, on the right of the Evidence tabs row: result, connector, and Clear filters while
+ * any is active. Changing one keeps what is typed in the list's search.
+ */
+export function CheckFilters({
+  cursor,
+  filters,
+  checksCount,
+  searchBridge,
+  onFiltersChange,
+}: {
+  cursor: CheckCursor | null;
+  filters: EvidenceFilters;
+  checksCount: number;
+  searchBridge: MutableRefObject<CheckSearchBridge | null>;
+  onFiltersChange: (filters: EvidenceFilters) => void;
+}) {
+  const pageSearch = evidencePageSearch(cursor, filters);
+  const hasFilters = hasActiveEvidenceFilters(filters);
+
+  function commit(next: EvidenceFilters) {
+    if (evidencePageSearch(null, next) === pageSearch) return;
+    onFiltersChange(next);
+  }
+
+  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider">>) {
+    const bridge = searchBridge.current;
+    bridge?.cancel();
+    const draft = bridge ? bridge.draft() : filters.q;
+    commit({ ...filters, ...patch, q: draft.replace(/\0/g, "").trim() });
+  }
+
+  return (
+    <FilterBar label="Filter checks by result and connector">
+      <Selector
+        label="Result"
+        isLabelHidden
+        placeholder="All results"
+        hasClear
+        options={RESULT_OPTIONS}
+        value={filters.result}
+        onChange={(value) => commitDiscreteFilter({ result: isCheckStatus(value) ? value : null })}
+      />
+      <Selector
+        label="Connector"
+        isLabelHidden
+        placeholder="All connectors"
+        hasSearch
+        hasClear
+        options={CONNECTOR_OPTIONS}
+        value={filters.provider}
+        onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
+      />
+      {hasFilters && checksCount > 0 && (
+        <Button
+          label="Clear filters"
+          variant="ghost"
+          onClick={() => {
+            searchBridge.current?.cancel();
+            commit(EMPTY_EVIDENCE_FILTERS);
+          }}
+        />
+      )}
+    </FilterBar>
   );
 }
