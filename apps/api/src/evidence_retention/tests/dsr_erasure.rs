@@ -1421,3 +1421,252 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
         "{after_dsr}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_people_records() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+
+    let full_op = sign_in_as(&pool, &app, &workspace, "full-op", Role::Operator, &[]).await;
+    let privacy_mgr = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "privacy-mgr",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    // Seed an activity event, a deactivated member profile, an active member, an uploaded
+    // document, and a connector check receipt.
+    let activity_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM access_events
+         WHERE workspace_id = $1
+         ORDER BY id ASC
+         LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let activity_rec_id = activity_id.to_string();
+
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, display_name, contact_email, deactivated_at)
+         VALUES ($1, 'former-staff', 'Former Staff', 'former.staff@example.test', '2026-01-05T00:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    crate::members::codes::issue_code(&pool, &workspace, "active-staff", Role::Participant, None)
+        .await
+        .unwrap();
+
+    let doc_bytes = format!("%PDF-1.7 dsr scope doc {workspace}").into_bytes();
+    let doc_id = upload_document(
+        &app,
+        &workspace,
+        "privacy-mgr",
+        &privacy_mgr,
+        "dsr-scope-doc",
+        "ScopeDoc",
+        "scope.pdf",
+        "application/pdf",
+        &doc_bytes,
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-dsr-scope",
+        "2026-01-10T12:00:00Z",
+        "Readable connector receipt",
+    )
+    .await;
+
+    let (st, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "dsr-scope-create",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Scope check for DSR erasure",
+            "ownerMemberId": "privacy-mgr",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap().to_owned();
+
+    // 1. ComplianceManager (Privacy, no WorkspaceAdministration) is refused 403 role_not_allowed
+    //    for activity_log and people_records (both deactivated member and active member with basis).
+    let (st, act_refused) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "exec-cm-activity-denied",
+            "targets": [
+                { "evidenceClass": "activity_log", "recordId": activity_rec_id }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{act_refused}");
+    assert_eq!(act_refused["error"], "role_not_allowed", "{act_refused}");
+
+    let (st, member_refused) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "exec-cm-member-denied",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": "member:former-staff" }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{member_refused}");
+    assert_eq!(
+        member_refused["error"], "role_not_allowed",
+        "{member_refused}"
+    );
+
+    let (st, active_member_refused) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "exec-cm-active-member-denied",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": "member:active-staff" }
+            ],
+            "retainedLegalBases": [
+                {
+                    "evidenceClass": "people_records",
+                    "recordId": "member:active-staff",
+                    "legalBasis": "GDPR Art. 17(3)(b)",
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{active_member_refused}");
+    assert_eq!(
+        active_member_refused["error"], "role_not_allowed",
+        "{active_member_refused}"
+    );
+
+    // 2. Mixed batch with one readable target and one unreadable target fails atomically with 403
+    //    and leaves the uploaded document intact.
+    let (st, mixed_refused) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "exec-cm-mixed-denied",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{doc_id}:v1") },
+                { "evidenceClass": "activity_log", "recordId": activity_rec_id }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{mixed_refused}");
+    assert_eq!(
+        mixed_refused["error"], "role_not_allowed",
+        "{mixed_refused}"
+    );
+    assert!(store.read(&sha256_hex_bytes(&doc_bytes)).await.is_ok());
+
+    let act_still_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(&workspace)
+    .bind(activity_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(act_still_exists, "activity event must remain intact");
+
+    let member_tombstoned: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT tombstoned_at FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = 'former-staff'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        member_tombstoned.is_none(),
+        "deactivated member profile must remain intact"
+    );
+
+    // 3. ComplianceManager CAN erase readable targets (uploaded_documents & connector_receipts).
+    let (st, readable_ok) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &privacy_mgr,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "privacy-mgr",
+            "requestId": "exec-cm-readable-ok",
+            "targets": [
+                { "evidenceClass": "uploaded_documents", "recordId": format!("{doc_id}:v1") },
+                { "evidenceClass": "connector_receipts", "recordId": "chk-dsr-scope" }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{readable_ok}");
+    assert_eq!(readable_ok["tombstones"].as_array().unwrap().len(), 2);
+
+    // 4. Operator holding both Administrator + ComplianceManager CAN erase activity_log & member.
+    let (st, admin_ok) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &full_op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "full-op",
+            "requestId": "exec-full-op-ok",
+            "targets": [
+                { "evidenceClass": "activity_log", "recordId": activity_rec_id },
+                { "evidenceClass": "people_records", "recordId": "member:former-staff" }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{admin_ok}");
+    assert_eq!(admin_ok["tombstones"].as_array().unwrap().len(), 2);
+}

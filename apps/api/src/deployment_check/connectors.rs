@@ -27,6 +27,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jira: OptionalConfiguration,
     pub(super) linear: OptionalConfiguration,
     pub(super) snyk: OptionalConfiguration,
+    pub(super) sophos_central: OptionalConfiguration,
 }
 
 impl AsyncConnectorChecks {
@@ -54,6 +55,7 @@ impl AsyncConnectorChecks {
             jira: state,
             linear: state,
             snyk: state,
+            sophos_central: state,
         }
     }
 }
@@ -89,6 +91,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    sophos_central,
                 ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
@@ -168,6 +171,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         oidc,
                     )),
                     OptionalConfiguration::snyk(crate::snyk::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::sophos_central(crate::sophos_central::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 );
                 AsyncConnectorChecks {
                     entra,
@@ -192,6 +199,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    sophos_central,
                 }
             }
             Err(_) => AsyncConnectorChecks::all(OptionalConfiguration::NotChecked),
