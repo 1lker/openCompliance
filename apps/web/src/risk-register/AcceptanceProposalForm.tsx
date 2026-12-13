@@ -119,7 +119,7 @@ export default function AcceptanceProposalForm({
     <FormDrawer
       title="Propose acceptance"
       subtitle={recordingOwnerSignOff
-        ? `Records your owner sign-off and proposes accepting revision ${risk.revision}`
+        ? `Records your sign-off and proposes accepting revision ${risk.revision}`
         : `Proposes accepting risk revision ${risk.revision} for an approver to decide`}
       submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
       isSubmitting={busy}
