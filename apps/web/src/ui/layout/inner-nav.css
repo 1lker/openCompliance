@@ -144,9 +144,11 @@
   flex: 0 1 auto;
 }
 
+/* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
+ * settles instead of folding and unfolding in turn. */
 .oc-view-tabs-end {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   justify-content: flex-end;
   min-inline-size: 0;
 }
@@ -156,7 +158,8 @@
 }
 
 .oc-view-tabs-end > .oc-filter-bar {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-inline-size: 0;
 }
 
 .oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end .oc-filter-bar-controls {
@@ -176,5 +179,35 @@
 
   .oc-view-tabs-end {
     justify-content: flex-start;
+  }
+}
+
+/*
+ * Below 640 px a tabs row's quiet filters stay side by side on one line under the tabs (wrapping only when they do
+ * not fit), as on the wide row, instead of one full-width control per line. A filter bar that already folds its
+ * filters into a "Filters" disclosure keeps its own layout.
+ */
+@media (width < 40rem) {
+  .oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)),
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--spacing-1) var(--spacing-4);
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > *,
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-bar-item > * {
+    inline-size: auto;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-ghost-control {
+    width: auto;
+    inline-size: auto;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > :not(:first-child) .oc-filter-ghost-control {
+    margin-inline-start: 0;
   }
 }

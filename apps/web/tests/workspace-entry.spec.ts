@@ -39,7 +39,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   const menuToggle = navigationToggle(page);
-  const checks = page.getByRole("table", { name: "Checks", exact: true });
+  const checks = page.getByRole("list", { name: "Checks", exact: true });
   const accessCode = page.getByLabel("Access code");
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
 

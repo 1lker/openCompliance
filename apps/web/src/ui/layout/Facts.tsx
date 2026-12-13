@@ -26,15 +26,16 @@ export type FactsProps = {
    * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
    * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
-   * `columns="multi"`), for split-view detail panes where fixed 4–5 equal columns would cramp labels and values;
-   * inline pairs below 640 px.
+   * `columns="multi"`), for record regions where many facts line up in columns; inline pairs below 640 px.
+   * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
+   * by side, the next fact on a new line of the strip when the pane is too narrow; inline pairs below 640 px.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
    * the longest label, so a two-word label never wraps and the values share one left edge.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
    * and wide multi-line detail facts.
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
    */
-  placement?: "page" | "pane" | "peek" | "stack";
+  placement?: "page" | "pane" | "strip" | "peek" | "stack";
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
@@ -229,6 +230,19 @@ export function Facts({
         label={{ position: "start" }}
         aria-label={ariaLabel}
         className="oc-facts"
+      >
+        {facts}
+      </MetadataList>
+    );
+  }
+
+  if (placement === "strip") {
+    return (
+      <MetadataList
+        orientation="horizontal"
+        aria-label={ariaLabel}
+        className="oc-facts"
+        data-oc-facts-strip="true"
       >
         {facts}
       </MetadataList>
