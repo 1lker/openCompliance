@@ -214,6 +214,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("document_downloaded", "Document downloaded"),
     ("document_access_denied", "Document access refused"),
     ("custom_rule_created", "Custom rule defined"),
+    ("custom_rule_revised", "Custom rule edited"),
+    ("custom_rule_retired", "Custom rule retired"),
     ("test_setting_changed", "Test setting changed"),
     ("risk_acceptance_proposed", "Risk acceptance proposed"),
     ("risk_acceptance_approved", "Risk acceptance approved"),
@@ -810,7 +812,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0222_control_retirement.sql");
+        let migration = include_str!("../../../../migrations/0226_custom_rule_versions.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

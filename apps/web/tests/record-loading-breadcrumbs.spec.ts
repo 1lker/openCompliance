@@ -88,6 +88,8 @@ const customRuleEntry: CustomCatalogEntry = {
     cadenceHours: 168,
     createdAt: timestamp,
     createdBy: priya,
+    version: 1,
+    retirement: null,
   },
   state: "reported",
   results: { subjects: 1, passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0 },

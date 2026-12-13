@@ -11,6 +11,8 @@ define_openapi! {
     paths(
         custom_rules::list,
         custom_rules::create,
+        custom_rules::revise,
+        custom_rules::retire,
         custom_rules::push,
         evidence_upload::control_choices,
         evidence_upload::evidence_request_choices,
