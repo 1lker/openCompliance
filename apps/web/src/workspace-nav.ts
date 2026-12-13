@@ -79,6 +79,7 @@ export const views = {
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
+  "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
@@ -139,6 +140,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
+  "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
@@ -241,6 +243,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "engagements",
     "findings",
     "internal-audits",
+    "access-reviews",
     "controls",
     "program-scope",
     "risk-register",
@@ -426,6 +429,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   audits: "audits",
   engagements: "audits",
   "internal-audits": "audits",
+  "access-reviews": "audits",
   findings: "audits",
   "trust-center": "trust-center",
   settings: "settings",
@@ -657,6 +661,12 @@ export function areaBreadcrumbsForView(
     return [
       { label: "Audits", href: views.audits.href },
       { label: "External findings", href: workspaceHref("findings") },
+    ];
+  }
+  if (view === "access-reviews") {
+    return [
+      { label: "Audits", href: views.audits.href },
+      { label: "Access reviews", href: workspaceHref("access-reviews") },
     ];
   }
   if (view === "trust-center") {

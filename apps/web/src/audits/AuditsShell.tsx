@@ -26,7 +26,7 @@ const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Audits" }];
 
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
- * `Corrective actions`, and `External findings`):
+ * `Corrective actions`, `Access reviews`, and `External findings`):
  * - List views on desktop (`>= 1024 px`): Astryx inner sidebar (`InnerNavLayout`) when the member
  *   reaches more than one section, keeping each section's own `<h1>` and linkless `Audits / <Section>`
  *   breadcrumbs so no breadcrumb loops back onto itself.

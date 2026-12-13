@@ -71,6 +71,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
+  "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
@@ -117,6 +118,9 @@ export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
  * and `evidence-requests/{evidence_request_id}/reassign`).
  */
 export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
+
+/** What starting an access review and signing one off require: `POST /api/access-reviews` and `POST /api/access-reviews/{id}/sign-off`. */
+export const MANAGE_ACCESS_REVIEWS_REQUIRES = "program_management:workspace";
 
 /** What reading the starter vendor catalog requires: `GET /api/vendors/catalog`, the same as adding a vendor. */
 export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";

@@ -173,8 +173,6 @@ pub struct AccessReviewPage {
     pub reviews: Vec<AccessReview>,
     #[schema(required = true)]
     pub next_before: Option<String>,
-    /// Whether the viewer may start a review.
-    pub can_start: bool,
 }
 
 /// One access review with its frozen list and what the viewer may do with it.
@@ -585,7 +583,6 @@ pub async fn list(
     people::as_seen_by(member.role, &mut reviews);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(AccessReviewPage {
-        can_start: manages_program(&member),
         access: member,
         reviews,
         next_before,

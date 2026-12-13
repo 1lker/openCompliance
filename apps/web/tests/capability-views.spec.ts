@@ -10,7 +10,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES,
-  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
+  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
@@ -40,6 +40,8 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("GET /api/vendors/catalog")).toBe(READ_VENDOR_CATALOG_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/screenings")).toBe(DPIA_APPROVAL_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews/{id}/sign-off")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",

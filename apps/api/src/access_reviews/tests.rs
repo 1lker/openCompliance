@@ -492,7 +492,6 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     let (status, body) = call(&fixture.app, REVIEWS, Some(&fixture.dana), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["reviews"].as_array().unwrap().len(), 1);
-    assert_eq!(body["canStart"], false);
     let (status, body) = call(&fixture.app, &path, Some(&fixture.dana), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["canDecide"], true);

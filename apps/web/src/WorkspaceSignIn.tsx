@@ -19,6 +19,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   engagements: "Sign in to view audit engagements",
   findings: "Sign in to view external findings",
   "internal-audits": "Sign in to view internal audits",
+  "access-reviews": "Sign in to view access reviews",
   controls: "Sign in to view controls",
   "program-scope": "Sign in to view program scope",
   "risk-register": "Sign in to view the risk register",

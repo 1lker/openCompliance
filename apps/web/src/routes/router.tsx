@@ -230,6 +230,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new"),
     ...screenOptions("internal-audits", () => import("./screens/InternalAuditsScreen")),
   });
+  const accessReviewsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["access-reviews"],
+    validateSearch: searchParams("review", "status"),
+    ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
+  });
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
@@ -790,6 +796,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       internalAuditsRoute,
+      accessReviewsRoute,
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,
