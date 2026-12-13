@@ -697,12 +697,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
         </BreadcrumbItem>
       ))}
     </Breadcrumbs>
-  ) : sectionTitle ? (
-    <Breadcrumbs label="Framework navigation">
-      <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-      <BreadcrumbItem href={overviewHref}>{view.pack.name}</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{sectionTitle}</BreadcrumbItem>
-    </Breadcrumbs>
   ) : (
     <Breadcrumbs label="Framework navigation">
       <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
@@ -767,7 +761,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </>
   );
 
-  // Where the page's h1 already names the list (`sectionTitle`), the list is a named region without a second heading.
+  // Where the current tab already names the list (`sectionTitle`), the list is a named region without a second heading.
   const requirementsRegion = sectionTitle ? (
     <ContentStack as="section" aria-label="Requirements">
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
@@ -993,7 +987,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Page
       type="overview"
       breadcrumbs={breadcrumbs}
-      title={sectionTitle ?? view.pack.name}
+      title={view.pack.name}
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}

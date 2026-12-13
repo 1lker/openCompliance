@@ -50,6 +50,8 @@ export type PageHeaderProps = {
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** `"section"` draws the `<h1>` at the section-heading step (D6), for a page hosted in a pane (the Settings dialog). */
+  titleSize?: "page" | "section";
 };
 
 type HeaderAreaRefs = {
@@ -67,6 +69,8 @@ const SMALL_CONTROLS = { "--size-element-md": "var(--size-element-sm)" } as CSSP
 
 /** The actions sit level with the first line of the title: a box as tall as that line, their own height centred in it. */
 const FIRST_LINE = { blockSize: "calc(var(--text-heading-1-size) * var(--text-heading-1-leading))" } as CSSProperties;
+/** The same for a title drawn at the section-heading step, whose first line is a label line. */
+const SECTION_FIRST_LINE = { blockSize: "calc(var(--text-label-size) * var(--text-label-leading))" } as CSSProperties;
 
 function useSmallHeaderControls(): boolean {
   const narrow = useIsNarrow();
@@ -257,6 +261,7 @@ export function PageHeader({
   actions,
   headingId,
   headingRef,
+  titleSize = "page",
   areaRefs,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
@@ -264,7 +269,19 @@ export function PageHeader({
 }) {
   const narrow = useIsNarrow();
   const smallControls = useSmallHeaderControls();
-  const heading = (
+  const heading = titleSize === "section" ? (
+    <Text
+      as="h1"
+      type="label"
+      display="block"
+      id={headingId}
+      ref={headingRef as Ref<HTMLElement> | undefined}
+      tabIndex={headingRef ? -1 : undefined}
+      className="oc-header-heading"
+    >
+      {title}
+    </Text>
+  ) : (
     <Heading
       level={1}
       weight="medium"
@@ -276,6 +293,7 @@ export function PageHeader({
       {title}
     </Heading>
   );
+  const firstLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
   const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
 
   const nodes: ActionNode[] = [];
@@ -307,7 +325,7 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...FIRST_LINE, ...SMALL_CONTROLS } : FIRST_LINE}>
+        <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...firstLine, ...SMALL_CONTROLS } : firstLine}>
           <Actions align="end">
             {narrow ? null : arranged.lead}
             {narrow ? null : arranged.secondaries}

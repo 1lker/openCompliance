@@ -79,39 +79,37 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   await expect(recent.locator("tbody tr")).toHaveCount(2);
   await expect(older).toContainText(longTokenName);
 
-  // Settings shows an inner sidebar, so the rail starts collapsed to icons: the recent day fits its two columns,
-  // Activity and Record, while the older day's long unbroken token does not fit the Record column and stays stacked.
+  // The Activity log is a page of its own beside the full rail: the recent day fits its two columns, Activity and
+  // Record, while the older day's long unbroken token does not fit the Record column and stays stacked.
   await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "Record"]);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
-
-  // Expanding the rail leaves a box narrower than 640 px beside the Settings sidebar, so both registers stack.
-  await toggleRail(page, "Expand sidebar");
-  await expect.poll(() => readLayout(recent)).toEqual(stacked);
-  await expect.poll(() => readLayout(older)).toEqual(stacked);
   // The stacked list's one header still names the column for screen readers.
-  await expect(recent.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
+  await expect(older.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
 
-  // Collapsing the rail again, with no reload: the recent day returns to its two columns.
+  // Collapsing the rail widens the box to the 960 px column, so the older day's token fits and it takes two columns.
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(recent)).toEqual(wide);
-  await expect.poll(() => readLayout(older)).toEqual(stacked);
+  await expect.poll(() => readLayout(older)).toEqual(wide);
 
+  // Expanding the rail again, with no reload: the older day stacks again, and so on for every toggle.
   await toggleRail(page, "Expand sidebar");
-  await expect.poll(() => readLayout(recent)).toEqual(stacked);
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
   await toggleRail(page, "Collapse sidebar");
-  await expect.poll(() => readLayout(recent)).toEqual(wide);
+  await expect.poll(() => readLayout(older)).toEqual(wide);
+  await toggleRail(page, "Expand sidebar");
   await expect.poll(() => readLayout(older)).toEqual(stacked);
 });
 
 test("at 1024 px an Activity log register keeps following the rail after its pagination goes away", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await mockOperatorWorkspace(page);
-  const recentDay = events.slice(0, 2);
+  // One day whose long token stacks the register beside the full rail and fits once the rail is collapsed.
+  const oneDay = [events[0], { ...events[2], recordedAt: "2026-12-06T12:00:00Z" }];
   await page.route(activityPath, (route) => {
     const searched = new URL(route.request().url()).searchParams.has("q");
-    return route.fulfill({ json: { access: operator, events: recentDay, nextBefore: searched ? null : "49" } });
+    return route.fulfill({ json: { access: operator, events: oneDay, nextBefore: searched ? null : "48" } });
   });
 
   await page.goto("/settings/activity");
@@ -119,18 +117,17 @@ test("at 1024 px an Activity log register keeps following the rail after its pag
   const pages = page.getByRole("navigation", { name: "Activity pages", exact: true });
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect(pages).toBeVisible();
-  await expect.poll(() => readLayout(table)).toEqual(wide);
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
 
   // A search that fits one page takes the pagination away from under the register, which stays on screen.
   await page.getByRole("searchbox", { name: "Search activity" }).fill("Omar");
   await expect(pages).toHaveCount(0);
-  await expect(table.locator("tbody tr")).toHaveCount(2);
-  await expect.poll(() => readLayout(table)).toEqual(wide);
-
-  await toggleRail(page, "Expand sidebar");
   await expect.poll(() => readLayout(table)).toEqual(stacked);
+
   await toggleRail(page, "Collapse sidebar");
   await expect.poll(() => readLayout(table)).toEqual(wide);
+  await toggleRail(page, "Expand sidebar");
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
 });
 
 test("at 1440 px /tests keeps one column of rows while active frameworks load and narrow the Supports fact", async ({ page }) => {

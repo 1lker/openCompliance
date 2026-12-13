@@ -1,0 +1,155 @@
+/*
+ * Settings dialog frame (IAN-897). A large dialog over the page the person was on, as claude.ai draws its own
+ * Settings. Its size is the Astryx settings-dialog template's: 1120 wide and min(800px, the viewport less 2rem) high,
+ * with a gutter of --spacing-4 on every side, as a standard Astryx Dialog clamps to the viewport. The section list is an
+ * Astryx SideNav at its own default width.
+ *
+ * It is not a native modal <dialog>: a modal dialog makes every element outside it inert, and the drawers, dialogs,
+ * menus and toasts a Settings section opens are top-layer elements outside it. The layer sits one stacking level above
+ * the shell's own (the sticky header and the rail footer at 1), and below the top layer where those open.
+ */
+
+/* The page behind is a still copy laid out exactly where the page was. */
+.oc-settings-page-behind {
+  display: contents;
+}
+
+.oc-settings-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-4);
+  background-color: var(--color-overlay);
+}
+
+/*
+ * A drawer or dialog a section opens draws over Settings with no scrim of its own: the Settings dim is the one
+ * backdrop, so the page never darkens twice.
+ */
+:root:has(.oc-settings-layer) dialog::backdrop {
+  background-color: transparent;
+}
+
+.oc-settings-dialog {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(1120px, 100%);
+  block-size: min(800px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--oc-radius-dialog);
+  background-color: var(--color-background-popover);
+  box-shadow: var(--shadow-high);
+  color: var(--color-text-primary);
+}
+
+.oc-settings-dialog:focus-visible {
+  outline: none;
+}
+
+.oc-settings-dialog-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-1-5);
+  padding-inline: var(--spacing-4) var(--spacing-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-settings-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* SideNav sets its width but no flex-shrink, so without this the pane would take its width back. */
+.oc-settings-dialog-nav {
+  flex-shrink: 0;
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.oc-settings-dialog-nav-divider {
+  padding: var(--spacing-2);
+}
+
+/* The current item is the selected fill alone, as on the rail: no weight change. */
+.oc-settings-nav-item:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-settings-nav-item[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-settings-nav-item[aria-current="page"]:hover {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/* Sections that open as their own page sit at the foot of the list, as claude.ai pins the link that leaves Settings. */
+.oc-settings-dialog-nav-foot {
+  display: flex;
+  flex-direction: column;
+}
+
+.oc-settings-dialog-nav-empty {
+  padding-inline: var(--spacing-2);
+}
+
+.oc-settings-dialog-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.oc-settings-dialog-pane[hidden] {
+  display: none;
+}
+
+/*
+ * A peek a section opens covers the pane in place (O1), as one more level of the dialog: it lies on the dialog's own
+ * surface, does not slide across the dimmed page, and follows the dialog's rounded corner.
+ */
+:root .oc-peek-in-pane {
+  border-inline-start: 0;
+  border-end-end-radius: var(--oc-radius-dialog);
+  background-color: var(--color-background-popover);
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+
+/* Below 640 px the dialog is a full-screen sheet showing one level at a time: the list, then the section. */
+.oc-settings-layer[data-sheet="true"] {
+  padding: 0;
+}
+
+.oc-settings-layer[data-sheet="true"] .oc-settings-dialog {
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.oc-settings-layer[data-sheet="true"] .oc-settings-dialog-nav {
+  flex: 1 1 auto;
+  inline-size: 100%;
+  border-inline-end: 0;
+}
+
+/* Its header and body start on the pane's own inset, where the section's title and content start. */
+:root .oc-peek-in-pane .oc-peek-header-stacked {
+  padding-inline: var(--spacing-6);
+}
+
+:root:has(.oc-settings-layer[data-sheet="true"]) .oc-peek-in-pane {
+  border-end-end-radius: 0;
+}

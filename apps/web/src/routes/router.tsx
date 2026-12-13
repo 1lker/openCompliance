@@ -17,6 +17,7 @@ import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { notePageBehindNavigation } from "../settings/pageBehind";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { PageFailure } from "../ui/layout";
@@ -37,6 +38,7 @@ import {
 import { usePublicAppearanceMenu } from "./publicAppearance";
 import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
+import { START_SCREEN_LOADERS } from "./startScreens";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
 /** The verified session access the routes check before they load; the workspace shell keeps it current. */
@@ -119,7 +121,7 @@ function PublicTrustCenterRouteError() {
   );
 }
 
-const loadOverview = () => import("./screens/OverviewScreen");
+const loadOverview = START_SCREEN_LOADERS.overview;
 const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 
 function hashSuffix(hash: string): string {
@@ -216,13 +218,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
     validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
-    ...screenOptions("engagements", () => import("./screens/EngagementsScreen")),
+    ...screenOptions("engagements", START_SCREEN_LOADERS["engagements"]),
   });
   const findingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.findings,
     validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
-    ...screenOptions("findings", () => import("./screens/FindingsScreen")),
+    ...screenOptions("findings", START_SCREEN_LOADERS["findings"]),
   });
   const internalAuditsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -291,7 +293,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
     validateSearch: searchParams("assignment"),
-    ...screenOptions("assigned-policies", () => import("./screens/AssignedPoliciesScreen")),
+    ...screenOptions("assigned-policies", START_SCREEN_LOADERS["assigned-policies"]),
   });
   const membersRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -321,7 +323,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
     validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
-    ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
+    ...screenOptions("my-work", START_SCREEN_LOADERS["my-work"]),
   });
   const vendorsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -899,6 +901,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     }
   });
   installWorkspaceScrollRestoration(router);
+  // Settings opens over the page the person was on: note that page before the router leaves it.
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    notePageBehindNavigation(fromLocation, toLocation);
+  });
   return router;
 }
 

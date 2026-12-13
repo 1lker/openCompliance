@@ -31,6 +31,7 @@ export {
   type RowsKind,
   type RowsProps,
 } from "./Rows";
+export { SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";

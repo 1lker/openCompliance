@@ -8,6 +8,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { apiDocument, documentVersion } from "./support/documents";
 import { chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -612,7 +613,7 @@ test(
       await opPage.getByRole("searchbox", { name: "Search engagements" }).fill("SOC 2");
       await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toBeVisible();
       await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toHaveCount(0);
-      await opPage.getByRole("combobox", { name: "Status" }).click();
+      await (await revealFilterCombobox(opPage, "Status")).click();
       await opPage.getByRole("option", { name: "Completed", exact: true }).click();
       await expect(opPage.getByRole("heading", { name: "No matching engagements" })).toBeVisible();
       await opPage.getByRole("button", { name: "Clear filters", exact: true }).first().click();

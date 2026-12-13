@@ -1,10 +1,6 @@
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Region } from "../Region";
 
 export type SettingsGroupProps = {
   title: string;
@@ -18,9 +14,8 @@ export type SettingsGroupProps = {
 };
 
 /**
- * Settings section: explanation beside fields (LAYOUT-SPEC §1, §2 and §3, [T:settings:142-151]).
- * Uses `Grid columns={{ minWidth: 320, max: 3 }} gap={10}` with an explanation `VStack gap={1}`
- * (`Heading level={2}` + `<Text color="secondary">`) and fields on the right.
+ * A group of settings (layouts.md §3): a short heading with its description and actions above, then the setting rows
+ * or fields under it, in one column. The heading is the shared section heading (`Region`, D6).
  */
 export function SettingsGroup({
   title,
@@ -31,26 +26,9 @@ export function SettingsGroup({
   asForm = false,
   children,
 }: SettingsGroupProps) {
-  const generatedId = useId();
-  const id = headingId ?? generatedId;
-
   return (
-    <section aria-labelledby={id}>
-      <Grid columns={{ minWidth: 320, max: 3 }} columnGap={10} rowGap={4}>
-        <VStack gap={1}>
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <Heading level={2} id={id}>{title}</Heading>
-            {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
-          </HStack>
-          {description && <Text color="secondary">{description}</Text>}
-          {actions && <HStack gap={2} wrap="wrap">{actions}</HStack>}
-        </VStack>
-        {asForm ? (
-          <FormLayout>{children}</FormLayout>
-        ) : (
-          <VStack gap={4}>{children}</VStack>
-        )}
-      </Grid>
-    </section>
+    <Region title={title} headingId={headingId} description={description} meta={meta} actions={actions}>
+      {asForm ? <FormLayout>{children}</FormLayout> : children}
+    </Region>
   );
 }

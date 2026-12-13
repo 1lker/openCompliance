@@ -12,12 +12,13 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
   isGroupedRow,
   workItemKey,
   workRowHref,
+  type WorkAction,
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
@@ -61,6 +62,16 @@ export const kindLabels: Record<WorkKind, string> = {
   policy_acknowledgement_renewal: "Acknowledgement renewal",
 };
 
+/**
+ * The step an external finding asks for, named as the finding's own button names it: its kind alone does not say
+ * whether the tester owes the original report or a retest, or the program a remediation task.
+ */
+const FINDING_STEPS: Partial<Record<WorkAction, string>> = {
+  record_report: "Record original report",
+  record_retest: "Record retest",
+  assign_remediation: "Assign remediation",
+};
+
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
 const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
   control_review: (count) => `Review ${count} controls`,
@@ -98,10 +109,22 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * member cannot open it.
  */
 export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (opensFindingAssignment(item, access)) return true;
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
   return lacksViewCapability(access, taskRecordView(item));
+}
+
+/**
+ * A confirmed external finding that waits for its remediation task opens the Assign remediation drawer over the
+ * queue, for a member who may assign one; anyone else opens the finding.
+ */
+export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess): boolean {
+  return item.kind === "finding"
+    && item.primaryAction === "assign_remediation"
+    && access.role === "operator"
+    && reachesSection(access, "assignRemediation");
 }
 
 /**
@@ -207,12 +230,13 @@ function ownerFact(item: WorkItem): string {
 
 /**
  * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
- * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
+ * reason, the finding's scope. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
  */
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
   "review_follow_up",
   "exception_decision",
+  "finding",
 ]);
 
 /**
@@ -308,6 +332,11 @@ export function WorkRows({
         if (detailText) {
           metaFacts.push(detailText);
           metaText.push(detailText);
+        }
+        const step = item.kind === "finding" ? FINDING_STEPS[item.primaryAction] : undefined;
+        if (step) {
+          metaFacts.push(step);
+          metaText.push(step);
         }
         const noteOnMeta = notesNotSelectable && metaFacts.length < 3;
         if (noteOnMeta) {

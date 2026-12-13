@@ -20,6 +20,7 @@ import type { WorkspaceAccess } from "../api";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
+  closedRequestMessage,
   evidenceRequestKeys,
   readEvidenceRequest,
   submissionIds,
@@ -33,7 +34,6 @@ import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
-import { sessionScopeKey } from "../shared/access";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -64,6 +64,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import CreateRegisterRequestDrawer from "./CreateRegisterRequestDrawer";
 import DueDateDialog from "./DueDateDialog";
 import EvidenceRequestPeek from "./EvidenceRequestPeek";
+import { evidenceRegisterKeys } from "./queries";
 import { groupRequirements, shortRequirements } from "./requirements";
 import {
   capRegisterSearch,
@@ -88,12 +89,6 @@ import {
   type RegisterRequest,
   type RequestKey,
 } from "./transport";
-
-/** Query keys of the evidence register, scoped to the signed-in session. */
-export const evidenceRegisterKeys = {
-  all: (access: WorkspaceAccess) => ["evidence-register", ...sessionScopeKey(access)] as const,
-  page: (access: WorkspaceAccess, query: string) => [...evidenceRegisterKeys.all(access), query] as const,
-};
 
 const SKIP_REASONS = {
   not_open: "It no longer waits for evidence.",
@@ -429,11 +424,11 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
-        if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
+        if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
           setSubmittingRequest(null);
-          toast.failed(code === "evidence_request_already_submitted"
-            ? "Evidence is already submitted."
-            : "Only the assigned member can submit evidence.");
+          toast.failed(code === "evidence_request_assignee_required"
+            ? "Only the assigned member can submit evidence."
+            : closedRequestMessage(code === "evidence_request_covered"));
           void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, current.controlId, current.id) });
           void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
         } else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {

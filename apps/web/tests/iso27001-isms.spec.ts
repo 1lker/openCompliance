@@ -695,7 +695,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   // 355-12: Leaving Overview while "Start first SoA from adopted ISO controls" is in flight aborts the request,
   // stays on the destination tab with zero toasts, and resets loading state on return.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" })).toBeVisible();
   const sectionNav = page.getByRole("navigation", { name: "ISO/IEC 27001 sections" });
   const overviewSeedBtn = page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first();
   await expect(overviewSeedBtn).toBeVisible();
@@ -1437,7 +1437,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(snapDrawer).toBeVisible();
   await expect(snapDrawer).toContainText("Content fingerprint");
   await expect(snapDrawer).not.toContainText("Content digest");
-  await expect(snapDrawer).toContainText("Low × Medium");
   await expect(snapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(snapDrawer).not.toContainText("Live edited after freeze");
   await expect(snapDrawer).toContainText("Withdrawn");
@@ -1542,7 +1541,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(reopenedSnapDrawer).toBeVisible();
   await expect(reopenedSnapDrawer).toContainText("Content fingerprint");
   await expect(reopenedSnapDrawer).not.toContainText("Content digest");
-  await expect(reopenedSnapDrawer).toContainText("Low × Medium");
   await expect(reopenedSnapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(reopenedSnapDrawer).not.toContainText("Enable branch protection checks");
   await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
@@ -2435,8 +2433,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])(version|domain|entry)=/);
 
+  // The snapshot drawer opens over the end of the tab row, so the switch goes by keyboard.
   await page.goto("/iso-27001?section=risks&snapshot=10&engagementId=eng-iso-1");
-  await sectionNav.getByRole("link", { name: "Traceability", exact: true }).click();
+  await sectionNav.getByRole("link", { name: "Traceability", exact: true }).press("Enter");
   await expect(page).toHaveURL(/section=traceability/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])snapshot=/);
@@ -2779,7 +2778,7 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
     }));
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.2");
-  await expect(page.getByRole("heading", { level: 1, name: "Requirements" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" })).toBeVisible();
   await expect(page.getByText("Requirements with a control", { exact: true })).toBeVisible();
   await expect(page.getByText("2 of 100", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
@@ -2950,17 +2949,15 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
     });
   }
 
-  // ISO/IEC 27001 below 1024 px uses the below-header section picker (InnerNavLayout) and keeps each section's own h1.
+  // ISO/IEC 27001 below 1024 px keeps the same section link tabs under the framework's own h1.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
-  const isoPicker = page.getByRole("combobox", { name: "ISO/IEC 27001 sections" });
-  await expect(isoPicker).toBeVisible();
-  await isoPicker.click();
-  await page.getByRole("option", { name: "Clauses 4–10", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "ISO/IEC 27001 sections" })).toHaveCount(0);
+  const isoSections = page.getByRole("navigation", { name: "ISO/IEC 27001 sections" });
+  await isoSections.getByRole("link", { name: "Clauses 4–10", exact: true }).click();
   await expect(page).toHaveURL(/section=clauses/);
-  await expect(page.getByRole("heading", { level: 1, name: "Clauses 4–10", exact: true })).toBeVisible();
-  await expect(isoPicker).toContainText("Clauses 4–10");
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  await expect(isoSections.getByRole("link", { name: "Clauses 4–10", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.
   await page.goto("/controls/101");

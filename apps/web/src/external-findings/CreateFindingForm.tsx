@@ -78,7 +78,6 @@ export function CreateFindingForm({
         onChange={onTitleChange}
         onBlur={() => setTouched((current) => (current.title ? current : { ...current, title: true }))}
         isDisabled={busy}
-        description="Concise finding title (1 to 160 characters)."
         status={(submitted || touched.title) && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
       />
       <TextArea
@@ -89,7 +88,7 @@ export function CreateFindingForm({
         isDisabled={busy}
         rows={4}
         maxLength={TEXT_MAX}
-        description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
+        description="What was tested and where."
         status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
       />
       <PersonPicker
@@ -101,7 +100,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedTesterIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        description="Provisioned tester in this workspace."
         status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
       />
       <PersonPicker
@@ -113,7 +111,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedOwnerIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        description="Provisioned operator in this workspace."
         status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
       />
     </FormDrawer>

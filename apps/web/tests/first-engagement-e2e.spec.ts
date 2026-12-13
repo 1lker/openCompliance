@@ -7,7 +7,6 @@ import { chooseEvidenceTypes } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
-import { chooseSectionPicker } from "./support/sectionPicker";
 import { dismissToasts } from "./support/toast";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
@@ -378,7 +377,6 @@ test(
         [/^Environment\b/i, "Production", "Customer-facing production environment"],
       ];
       for (const [kindLabel, name, description] of scopeEntries) {
-        await closeAnyDialog(page);
         await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
         const scopeDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
         await expect(scopeDrawer).toBeVisible();
@@ -387,10 +385,11 @@ test(
         await scopeDrawer.getByLabel(/^Description/).fill(description);
         await scopeDrawer.getByRole("button", { name: "Save scope entry", exact: true }).click();
         await expect(scopeDrawer).toBeHidden();
-        // Saving opens the newly created entry's peek drawer; dismiss it before adding the next entry.
+        // Saving opens the newly created entry in the Settings pane; its back row returns to the list for the next entry.
         const entryPeek = page.getByRole("dialog", { name, exact: true });
         await expect(entryPeek).toBeVisible();
-        await closeAnyDialog(page);
+        await entryPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
+        await expect(entryPeek).toBeHidden();
       }
 
       const afterScope = await goHomeAndReadChecklist(page);
@@ -467,10 +466,10 @@ test(
 
       await page.getByRole("button", { name: "Controls", exact: true }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
-      const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
+      const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
+      await linkControlsDrawer.getByRole("button", { name: "Link controls", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 
       await page.getByRole("button", { name: "Submit for review", exact: true }).click();
@@ -572,8 +571,8 @@ test(
           && response.status() === 200,
       );
       await (assignInMenu
-        ? page.getByRole("menuitem", { name: "Assign", exact: true })
-        : page.getByRole("button", { name: "Assign", exact: true })
+        ? page.getByRole("menuitem", { name: "Assign policy", exact: true })
+        : page.getByRole("button", { name: "Assign policy", exact: true })
       ).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
@@ -692,11 +691,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-        await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
-      } else {
-        await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
-      }
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

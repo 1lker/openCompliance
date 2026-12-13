@@ -428,7 +428,6 @@ function DsrFormDrawerBody({
           <DateField
             label="Received on (UTC)"
             presentation="native"
-            description="Calendar date the request arrived."
             value={asIsoDate(fields.receivedOn)}
             onChange={(value) => set("receivedOn")(value ?? "")}
             status={submitted && receivedDateError ? { type: "error", message: receivedDateError } : undefined}
@@ -448,7 +447,6 @@ function DsrFormDrawerBody({
 
       <CheckboxList
         label="Rights requested"
-        description="Select every right included in this request."
         value={fields.requestTypes}
         onChange={(values) => set("requestTypes")(values as DsrRightType[])}
         status={submitted && rightsError ? { type: "error", message: rightsError } : undefined}

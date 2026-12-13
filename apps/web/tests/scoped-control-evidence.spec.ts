@@ -631,7 +631,7 @@ test("pages through scoped controls, starts over when the counts move, and keeps
 
   const lastPageRequest = page.waitForRequest((req) => readinessPath.test(req.url())
     && new URL(req.url()).searchParams.get("before") === controlMissing.id);
-  const close = peekOf(page, primaryScope).getByRole("button", { name: "Close", exact: true });
+  const close = peekOf(page, primaryScope).getByRole("button", { name: "Back to Program scope", exact: true });
   try {
     await loadMore.press("Enter");
     await lastPageRequest;

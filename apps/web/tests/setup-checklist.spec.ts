@@ -543,8 +543,8 @@ const destinations: Array<[answer: Checklist, stage: string, action: string, url
   [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
   [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
   [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
-  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audit engagements"],
-  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audit engagements"],
+  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audits"],
+  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audits"],
 ];
 
 test("every action the checklist offers opens the page where its work is done", async ({ page }) => {
@@ -559,6 +559,16 @@ test("every action the checklist offers opens the page where its work is done", 
     const heading = title === null ? page.getByRole("heading", { level: 1 }) : page.getByRole("heading", { level: 1, name: title, exact: true });
     await expect(heading, action).toBeVisible();
   }
+});
+
+test("on a phone the Program scope action opens that section of Settings, not the Settings list", { tag: "@narrow" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "The Settings sheet applies below 640 px.");
+  await routeHome(page, operator, adopted);
+  await page.goto("/");
+  await stageRow(page, "Frameworks and scope").getByRole("link", { name: "Record program scope", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Program scope", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(0);
 });
 
 test("a step whose records exist names the work left on them, not the work of adding more", async ({ page }) => {

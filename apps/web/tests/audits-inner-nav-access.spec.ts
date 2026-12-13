@@ -3,7 +3,6 @@ import type { WorkspaceAccess } from "../src/api";
 import { releasedTeam } from "./support/auditTeam";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
 
 const reviewer: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
@@ -74,14 +73,10 @@ const emptyMyWork = (access: WorkspaceAccess) => ({
 });
 
 async function selectAuditsSection(page: Page, label: string) {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-    await page
-      .getByRole("navigation", { name: "Audits sections", exact: true })
-      .getByRole("link", { name: label, exact: true })
-      .click();
-  } else {
-    await chooseSectionPicker(page, "Audits sections", label);
-  }
+  await page
+    .getByRole("navigation", { name: "Audits sections", exact: true })
+    .getByRole("link", { name: label, exact: true })
+    .click();
 }
 
 test(

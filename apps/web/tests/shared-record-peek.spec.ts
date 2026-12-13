@@ -17,6 +17,7 @@ import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-cent
 import { listSearchWithoutPeek, normalizedSearchKey } from "../src/workspace-session/peekHistory";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { person } from "./support/people";
+import { overlaysOverSettings } from "./support/settingsDialog";
 import { mockTestCatalog } from "./support/testCatalog";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -1028,8 +1029,8 @@ test.describe("IAN-450 shared record peek contract", () => {
       await firstScopeLink.click();
       const peek = page.getByRole("dialog", { name: scopeEntry1.name });
       await expect(peek, `cycle ${cycle}: peek open`).toBeVisible();
-      await peek.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
+      await expect(overlaysOverSettings(page)).toHaveCount(0);
       await expect.poll(() => readMountToken(scopeTable)).toBe("always-mounted-scope");
       await expect(firstScopeLink).toBeFocused();
     }
@@ -1037,8 +1038,8 @@ test.describe("IAN-450 shared record peek contract", () => {
     await secondScopeLink.click();
     const secondScopePeek = page.getByRole("dialog", { name: scopeEntry2.name });
     await expect(secondScopePeek).toBeVisible();
-    await secondScopePeek.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await secondScopePeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
+    await expect(overlaysOverSettings(page)).toHaveCount(0);
     await expect(secondScopeLink).toBeFocused();
 
     // 2. Row MoreMenu -> View details restores focus to the row opener for mouse and keyboard opens.
@@ -1246,7 +1247,7 @@ test.describe("IAN-468 peek history unwind", () => {
     ];
 
     await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
 
     for (const rep of representatives) {
       await page.goto(rep.url);
@@ -1264,7 +1265,7 @@ test.describe("IAN-468 peek history unwind", () => {
       } else {
         await peek.getByRole("button", { name: "Close", exact: true }).click();
       }
-      await expect(page.getByRole("dialog"), `${rep.label}: peek closed`).toHaveCount(0);
+      await expect(overlaysOverSettings(page), `${rep.label}: peek closed`).toHaveCount(0);
       await expect(page, `${rep.label}: returned to list URL`).toHaveURL(rep.listUrlPattern);
       await expect.poll(() => readMountToken(table)).toBe(`shape-${rep.label}`);
       await expect(rowLink, `${rep.label}: focus returned to opening link`).toBeFocused();
@@ -1316,7 +1317,7 @@ test.describe("IAN-468 peek history unwind", () => {
     ] as const;
 
     await page.goto("/connector-coverage");
-    await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
 
     for (const item of normalizedCases) {
       await page.goto(item.url);

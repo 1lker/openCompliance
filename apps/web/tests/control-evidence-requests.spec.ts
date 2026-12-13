@@ -868,7 +868,7 @@ test("the focused evidence request page retries a load failure and renders revie
 test("focused evidence request keeps the submission drawer and entered input when submit returns 400 validation errors", async ({ page }) => {
   const periodic: EvidenceRequest = {
     ...open,
-    period: { start: "2026-12-01", end: "2026-12-31", reassignedFromMemberId: null },
+    period: { start: "2026-12-01", end: "2026-12-31", reassignedFromMemberId: null, covered: false },
   };
   await mockWorkspace(page, () => assignee);
   await page.route("**/api/controls/17/revisions", (route) =>

@@ -254,9 +254,10 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   expect(state.writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, active: true });
   await page.getByRole("navigation", { name: "ISO/IEC 27001 sections" }).getByRole("link", { name: "Requirements", exact: true }).click();
 
-  await expect(page.getByRole("heading", { name: "Requirements", level: 1 })).toBeVisible();
-  // The h1 names the list once: no second "Requirements" heading, while the list stays a named region with a named tree.
-  await expect(page.getByRole("heading", { name: "Requirements", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 1 })).toBeVisible();
+  // The current tab names the list: no "Requirements" heading under the framework's h1, while the list stays a named
+  // region with a named tree.
+  await expect(page.getByRole("heading", { name: "Requirements", exact: true })).toHaveCount(0);
   await expect(requirementsRegion(page).getByRole("tree", { name: "Requirements", exact: true })).toBeVisible();
   await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
@@ -485,7 +486,7 @@ test("framework requirements and readiness handle 404, 409 pack_inactive, initia
   // A missing list address waits in its own place while readiness loads, and falls back to the tree on 500.
   readinessMode = "pending";
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
-  await expect(page.getByRole("heading", { name: "Requirements", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 1 })).toBeVisible();
   const missingChecks = page.getByRole("region", { name: "Checks not passing" });
   await expect(missingChecks).toBeVisible();
   await expect(page.getByRole("tree")).toHaveCount(0);

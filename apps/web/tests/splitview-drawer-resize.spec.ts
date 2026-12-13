@@ -774,7 +774,7 @@ test(
 );
 
 test(
-  "SplitView beside an inner sidebar at 1024 px collapses out of side-by-side mode so the requirement tree keeps a readable width (IAN-723)",
+  "SplitView at 1024 px keeps both panes side by side beside the rail, and collapses out of side-by-side mode once the surface is narrower than both (IAN-723)",
   async ({ page }) => {
     await mockFrameworksWorkspace(page);
     await page.setViewportSize({ width: 1024, height: 900 });
@@ -784,13 +784,12 @@ test(
     await expect(isoNav).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
 
-    // With the outer rail auto-collapsed beside the ISO sidebar at 1024 px, both panes fit side-by-side.
+    // Beside the rail at its width, the tree and the selected requirement fit side by side.
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toBeVisible();
-    // Expanding the outer rail beside the inner sidebar drops surface width below LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px),
-    // so SplitView collapses out of side-by-side mode instead of crushing the tree beside the detail pane.
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-      .getByRole("button", { name: "Expand sidebar", exact: true })
-      .click();
+
+    // A surface narrower than LIST_MIN_WIDTH + PANE_MIN_WIDTH (640 px) makes SplitView leave side-by-side mode
+    // instead of crushing the tree beside the detail pane.
+    await page.setViewportSize({ width: 640, height: 900 });
     await expect(page.getByRole("separator", { name: "Resize selected requirement", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tree")).toHaveCount(0);
     const backLink = page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true });
