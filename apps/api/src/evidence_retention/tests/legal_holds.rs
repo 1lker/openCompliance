@@ -2129,13 +2129,13 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
         &[Preset::ComplianceManager],
     )
     .await;
-    let approver = sign_in_as(
+    let owner = sign_in_as(
         &pool,
         &app,
         &workspace,
-        "approver-only",
+        "owner-only",
         Role::Operator,
-        &[Preset::Approver],
+        &[Preset::ControlOwner],
     )
     .await;
     insert_check_with_observation(
@@ -2180,11 +2180,10 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
     assert_eq!(blockers[0]["kind"], "legal_hold", "{detail}");
     assert_eq!(blockers[0]["label"], "Regulatory inquiry", "{detail}");
 
-    let (status, detail) =
-        send_json(&app, Method::GET, "/api/checks/chk-held", &approver, None).await;
+    let (status, detail) = send_json(&app, Method::GET, "/api/checks/chk-held", &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert!(
         detail.get("blockers").is_none(),
-        "an approver cannot read record retention status, so the field is absent: {detail}"
+        "a control owner cannot read record retention status, so the field is absent: {detail}"
     );
 }
