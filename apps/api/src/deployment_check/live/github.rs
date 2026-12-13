@@ -1,24 +1,86 @@
 use sqlx::PgPool;
 
 use crate::{
+    access::AccessPolicy,
     connector_inventory::SecretProblem,
     github_inventory::key_in_force,
-    github_routes::Connection,
+    github_routes::{self, Connection},
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, paused_probe,
+};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
 
+/// Why the deployment's GitHub settings were refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Issue {
+    PublicDemo,
+    SignInRequired,
+    Workspace,
+    Repository,
+    AppId,
+    InstallationId,
+    PrivateKeySource,
+    SecretDirectory,
+    Invalid,
+}
+
+pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Connection, Issue> {
+    load_with(policy, shared_oidc, &crate::config::setting)
+}
+
+pub(crate) fn load_with(
+    policy: &AccessPolicy,
+    shared_oidc: bool,
+    read: crate::config::Lookup<'_>,
+) -> ConnectorSetup<Connection, Issue> {
+    match github_routes::configure_with(policy, shared_oidc, read) {
+        Ok(None) => ConnectorSetup::Disabled,
+        Ok(Some(connection)) => ConnectorSetup::Ready(connection),
+        Err(error) => ConnectorSetup::Invalid {
+            workspace: configured_workspace("OPEN_COMPLIANCE_GITHUB_WORKSPACE", read),
+            issue: classify(policy, shared_oidc, &error.to_string()),
+        },
+    }
+}
+
+fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+    if policy.public_demo {
+        return Issue::PublicDemo;
+    }
+    if !shared_oidc {
+        return Issue::SignInRequired;
+    }
+    let names = |key: &str| has_setting_prefix(message, key);
+    if names("OPEN_COMPLIANCE_GITHUB_WORKSPACE") {
+        Issue::Workspace
+    } else if names("OPEN_COMPLIANCE_GITHUB_REPOSITORY") {
+        Issue::Repository
+    } else if names("OPEN_COMPLIANCE_GITHUB_APP_ID") {
+        Issue::AppId
+    } else if names("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID") {
+        Issue::InstallationId
+    } else if names("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE") {
+        Issue::PrivateKeySource
+    } else if names("OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY") {
+        Issue::SecretDirectory
+    } else {
+        Issue::Invalid
+    }
+}
+
 pub(super) async fn probes(
-    setup: &Setup<Connection>,
+    setup: &ConnectorSetup<Connection, Issue>,
     pool: Option<&PgPool>,
     scope: Scope<'_>,
     paused: bool,
 ) -> Vec<Probe> {
     match setup {
-        Setup::Ready(connection) if scope.includes(connection.workspace()) => {
+        ConnectorSetup::Ready(connection) if scope.includes(connection.workspace()) => {
             if paused {
                 return vec![paused_probe(ProbeId::GithubApp)];
             }
@@ -29,17 +91,69 @@ pub(super) async fn probes(
             };
             vec![probe]
         }
-        Setup::Invalid => vec![Probe::skipped(
-            ProbeId::GithubApp,
-            "invalid_configuration",
-            FIX_CONFIGURATION,
-        )],
+        ConnectorSetup::Invalid { workspace, issue }
+            if workspace
+                .as_deref()
+                .is_none_or(|workspace| scope.includes(workspace)) =>
+        {
+            vec![refusal(*issue)]
+        }
         // A connector bound to another workspace reads exactly like no connector.
-        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
-            ProbeId::GithubApp,
-            "not_enabled",
-            NOT_ENABLED,
-        )],
+        ConnectorSetup::Disabled | ConnectorSetup::Ready(_) | ConnectorSetup::Invalid { .. } => {
+            vec![Probe::skipped(
+                ProbeId::GithubApp,
+                "not_enabled",
+                NOT_ENABLED,
+            )]
+        }
+    }
+}
+
+/// Names the refused setting and what it must hold, never its value.
+pub(super) fn refusal(issue: Issue) -> Probe {
+    let id = ProbeId::GithubApp;
+    match issue {
+        Issue::PublicDemo => Probe::failed(
+            id,
+            "public_demo",
+            "The public demo cannot hold GitHub App credentials. Remove the OPEN_COMPLIANCE_GITHUB_* settings or turn the public demo off.",
+        ),
+        Issue::SignInRequired => Probe::failed(
+            id,
+            "shared_sign_in_required",
+            "Configure shared OIDC sign-in before enabling the GitHub connector.",
+        ),
+        Issue::Workspace => Probe::failed(
+            id,
+            "workspace_invalid",
+            "Set OPEN_COMPLIANCE_GITHUB_WORKSPACE to the private workspace that owns the GitHub connection.",
+        ),
+        Issue::Repository => Probe::failed(
+            id,
+            "repository_invalid",
+            "OPEN_COMPLIANCE_GITHUB_REPOSITORY must be a repository as owner/name, or be removed.",
+        ),
+        Issue::AppId => Probe::failed(
+            id,
+            "app_id_invalid",
+            "Set OPEN_COMPLIANCE_GITHUB_APP_ID to the GitHub App's numeric ID.",
+        ),
+        Issue::InstallationId => Probe::failed(
+            id,
+            "installation_id_invalid",
+            "Set OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID to the numeric ID of the App's installation.",
+        ),
+        Issue::PrivateKeySource => Probe::failed(
+            id,
+            "private_key_source_invalid",
+            "Set exactly one of OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE and OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY.",
+        ),
+        Issue::SecretDirectory => Probe::failed(
+            id,
+            "secret_directory_invalid",
+            "Set OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY to the absolute path of an existing directory, or remove it.",
+        ),
+        Issue::Invalid => Probe::failed(id, "invalid_configuration", FIX_CONFIGURATION),
     }
 }
 

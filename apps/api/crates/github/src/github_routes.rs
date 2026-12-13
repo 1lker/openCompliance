@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, Member},
-    config::{invalid_setting, setting},
+    config::{Lookup, invalid_setting, setting},
     connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
     errors,
@@ -340,12 +340,21 @@ impl Connection {
 }
 
 pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {
-    let workspace = setting("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
-    let repo = setting("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
-    let app_id = setting("OPEN_COMPLIANCE_GITHUB_APP_ID");
-    let installation_id = setting("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID");
-    let pem = setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY");
-    let file = setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE");
+    configure_with(policy, oidc_configured, &setting)
+}
+
+/// [`configure`] reading each setting through `read`.
+pub fn configure_with(
+    policy: &AccessPolicy,
+    oidc_configured: bool,
+    read: Lookup<'_>,
+) -> io::Result<Option<Connection>> {
+    let workspace = read("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
+    let repo = read("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
+    let app_id = read("OPEN_COMPLIANCE_GITHUB_APP_ID");
+    let installation_id = read("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID");
+    let pem = read("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY");
+    let file = read("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE");
 
     if workspace.is_none()
         && repo.is_none()

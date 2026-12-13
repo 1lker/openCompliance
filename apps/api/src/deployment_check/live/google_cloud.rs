@@ -1,26 +1,82 @@
 use std::sync::Arc;
 
-use crate::google_cloud::{
-    Config,
-    auth::{self, AuthError, Credentials},
-    schedule,
+use crate::{
+    access::AccessPolicy,
+    google_cloud::{
+        Config,
+        auth::{self, AuthError, Credentials},
+        schedule,
+    },
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace, paused_probe,
+};
 
-const SHARED_SIGN_IN: &str = "Google Cloud holds provider credentials, so it needs shared OIDC sign-in. Configure shared sign-in, then restart and run this check again.";
-const PUBLIC_DEMO: &str = "Google Cloud is off in public demo mode. Remove the OPEN_COMPLIANCE_GCP_* settings or turn the public demo off.";
+const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_GCP_";
+
+/// Why the deployment's Google Cloud settings were refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Issue {
+    PublicDemo,
+    SignInRequired,
+    Workspace,
+    Scope,
+    Credential,
+    TestSetting,
+    Invalid,
+}
+
+pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, shared_oidc, crate::config::setting)
+}
+
+pub(crate) fn load_with(
+    policy: &AccessPolicy,
+    shared_oidc: bool,
+    read: impl Fn(&str) -> Option<String>,
+) -> ConnectorSetup<Arc<Config>, Issue> {
+    match Config::from_settings(policy, shared_oidc, |key| {
+        read(&format!("{SETTING_PREFIX}{key}"))
+    }) {
+        Ok(None) => ConnectorSetup::Disabled,
+        Ok(Some(config)) => ConnectorSetup::Ready(config),
+        Err(error) => ConnectorSetup::Invalid {
+            workspace: configured_workspace("OPEN_COMPLIANCE_GCP_WORKSPACE", &read),
+            issue: classify(policy, shared_oidc, &error.to_string()),
+        },
+    }
+}
+
+fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+    if policy.public_demo {
+        return Issue::PublicDemo;
+    }
+    if !shared_oidc {
+        return Issue::SignInRequired;
+    }
+    let names = |key: &str| message.contains(&format!("{SETTING_PREFIX}{key}"));
+    if names("WORKSPACE") {
+        Issue::Workspace
+    } else if names("PROJECTS") || names("ORGANIZATION_ID") {
+        Issue::Scope
+    } else if names("SERVICE_ACCOUNT") || names("CREDENTIALS_FILE") || names("USE_HOST_IDENTITY") {
+        Issue::Credential
+    } else if message.contains(SETTING_PREFIX) {
+        Issue::TestSetting
+    } else {
+        Issue::Invalid
+    }
+}
 
 /// Whether the connector's credential mints a token, or why the connector is not set up.
 pub(super) async fn probes(
-    setup: &Setup<Arc<Config>>,
+    setup: &ConnectorSetup<Arc<Config>, Issue>,
     scope: Scope<'_>,
-    public_demo: bool,
-    shared_oidc: bool,
     paused: bool,
 ) -> Vec<Probe> {
     match setup {
-        Setup::Ready(config) if scope.includes(&config.workspace) => {
+        ConnectorSetup::Ready(config) if scope.includes(&config.workspace) => {
             if paused {
                 return vec![paused_probe(ProbeId::GoogleCloud)];
             }
@@ -30,27 +86,59 @@ pub(super) async fn probes(
             };
             vec![outcome_probe_for(&config.credentials, outcome)]
         }
-        Setup::Invalid if public_demo => vec![Probe::failed(
-            ProbeId::GoogleCloud,
-            "public_demo",
-            PUBLIC_DEMO,
-        )],
-        Setup::Invalid if !shared_oidc => vec![Probe::failed(
-            ProbeId::GoogleCloud,
-            "shared_sign_in_required",
-            SHARED_SIGN_IN,
-        )],
-        Setup::Invalid => vec![Probe::failed(
-            ProbeId::GoogleCloud,
-            "invalid_configuration",
-            FIX_CONFIGURATION,
-        )],
+        ConnectorSetup::Invalid { workspace, issue }
+            if workspace
+                .as_deref()
+                .is_none_or(|workspace| scope.includes(workspace)) =>
+        {
+            vec![refusal(*issue)]
+        }
         // A connector bound to another workspace reads exactly like no connector.
-        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
-            ProbeId::GoogleCloud,
-            "not_enabled",
-            "The Google Cloud connector is not enabled.",
-        )],
+        ConnectorSetup::Disabled | ConnectorSetup::Ready(_) | ConnectorSetup::Invalid { .. } => {
+            vec![Probe::skipped(
+                ProbeId::GoogleCloud,
+                "not_enabled",
+                "The Google Cloud connector is not enabled.",
+            )]
+        }
+    }
+}
+
+/// Names the refused setting and what it must hold, never its value.
+pub(super) fn refusal(issue: Issue) -> Probe {
+    let id = ProbeId::GoogleCloud;
+    match issue {
+        Issue::PublicDemo => Probe::failed(
+            id,
+            "public_demo",
+            "Google Cloud is off in public demo mode. Remove the OPEN_COMPLIANCE_GCP_* settings or turn the public demo off.",
+        ),
+        Issue::SignInRequired => Probe::failed(
+            id,
+            "shared_sign_in_required",
+            "Google Cloud holds provider credentials, so it needs shared OIDC sign-in. Configure shared sign-in, then restart and run this check again.",
+        ),
+        Issue::Workspace => Probe::failed(
+            id,
+            "workspace_invalid",
+            "Set OPEN_COMPLIANCE_GCP_WORKSPACE to the private workspace that owns the Google Cloud connector.",
+        ),
+        Issue::Scope => Probe::failed(
+            id,
+            "scope_invalid",
+            "Set exactly one of OPEN_COMPLIANCE_GCP_PROJECTS, a list of project IDs, and OPEN_COMPLIANCE_GCP_ORGANIZATION_ID, the numeric organization ID.",
+        ),
+        Issue::Credential => Probe::failed(
+            id,
+            "credential_source_invalid",
+            "Set a Google Cloud credential: OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT, OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE, or OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true. The credentials file cannot be combined with the other two.",
+        ),
+        Issue::TestSetting => Probe::failed(
+            id,
+            "test_setting_invalid",
+            "One of the OPEN_COMPLIANCE_GCP_* test settings holds a value the test cannot use. The offline check and the startup log name it.",
+        ),
+        Issue::Invalid => Probe::failed(id, "invalid_configuration", FIX_CONFIGURATION),
     }
 }
 
@@ -108,31 +196,81 @@ mod tests {
 
     #[tokio::test]
     async fn setup_check_names_why_google_cloud_is_refused() {
-        for paused in [false, true] {
-            let refused = |public_demo, shared_oidc| async move {
-                let probes = probes(
-                    &Setup::Invalid,
-                    Scope::Installation,
-                    public_demo,
-                    shared_oidc,
-                    paused,
-                )
-                .await;
-                (probes[0].status, probes[0].code)
-            };
-            assert_eq!(refused(true, true).await, (Status::Failed, "public_demo"));
+        let policy = |public_demo| {
+            crate::access::AccessPolicy::new("http://127.0.0.1:3000", public_demo, public_demo)
+                .unwrap()
+        };
+        let named = |key: &str, value: &str| (format!("{SETTING_PREFIX}{key}"), value.to_owned());
+        let refused = |public_demo, shared_oidc, settings: &[(&str, &str)]| {
+            let settings: Vec<_> = settings
+                .iter()
+                .map(|(key, value)| named(key, value))
+                .collect();
+            let setup = load_with(&policy(public_demo), shared_oidc, |key| {
+                settings
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then(|| value.clone()))
+            });
+            async move {
+                let mut codes = Vec::new();
+                for paused in [false, true] {
+                    let [probe] = probes(&setup, Scope::Installation, paused)
+                        .await
+                        .try_into()
+                        .unwrap();
+                    codes.push((probe.status, probe.code));
+                }
+                codes
+            }
+        };
+        let base = [
+            ("WORKSPACE", "northwind"),
+            ("PROJECTS", "northwind-ops"),
+            (
+                "SERVICE_ACCOUNT",
+                "oc-reader@northwind-ops.iam.gserviceaccount.com",
+            ),
+        ];
+        let with = |key: &str, value: &'static str| {
+            let mut settings: Vec<(&str, &str)> = base
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != key)
+                .collect();
+            settings.push((key, value));
+            settings
+        };
+        for (settings, public_demo, shared_oidc, code) in [
+            (base.to_vec(), true, true, "public_demo"),
+            (base.to_vec(), false, false, "shared_sign_in_required"),
+            (with("WORKSPACE", "demo"), false, true, "workspace_invalid"),
+            (
+                with("PROJECTS", "Not A Project"),
+                false,
+                true,
+                "scope_invalid",
+            ),
+            (
+                with("SERVICE_ACCOUNT", "not-an-email"),
+                false,
+                true,
+                "credential_source_invalid",
+            ),
+            (
+                with("MAX_KEY_AGE_DAYS", "never"),
+                false,
+                true,
+                "test_setting_invalid",
+            ),
+        ] {
             assert_eq!(
-                refused(false, false).await,
-                (Status::Failed, "shared_sign_in_required")
+                refused(public_demo, shared_oidc, &settings).await,
+                [(Status::Failed, code); 2],
+                "{code}"
             );
-            assert_eq!(
-                refused(false, true).await,
-                (Status::Failed, "invalid_configuration")
-            );
-            let disabled = probes(&Setup::Disabled, Scope::Installation, false, true, paused).await;
-            assert_eq!(disabled[0].status, Status::Skipped);
-            assert_eq!(disabled[0].code, "not_enabled");
         }
+        let disabled = refused(false, true, &[]).await;
+        assert_eq!(disabled, [(Status::Skipped, "not_enabled"); 2]);
         assert_eq!(
             outcome_probe(Err(AuthError::Refused)).code,
             "credential_refused"

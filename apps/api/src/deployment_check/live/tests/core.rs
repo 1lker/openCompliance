@@ -649,12 +649,12 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         origin: "http://127.0.0.1:3000".to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
         google: ConnectorSetup::Disabled,
-        google_cloud: Setup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Ready(workspace.to_owned()),
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -868,6 +868,76 @@ async fn a_refused_google_workspace_setting_is_named_in_the_setup_check() {
         Status::Failed,
         "shared_sign_in_required",
     );
+}
+
+#[tokio::test]
+async fn a_refused_github_azure_or_google_cloud_setting_fails_the_report_with_its_own_reason() {
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let github_settings = [
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_GITHUB_APP_ID", "not-a-number"),
+        ("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID", "42"),
+        (
+            "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+            "/run/secrets/github",
+        ),
+    ];
+    let azure_settings = [
+        ("OPEN_COMPLIANCE_AZURE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_AZURE_TENANT_ID", "not-a-guid"),
+    ];
+    let google_cloud_settings = [
+        ("OPEN_COMPLIANCE_GCP_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_GCP_PROJECTS", "northwind-ops"),
+        ("OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT", "not-an-email"),
+    ];
+    let github = github::load_with(&policy, true, &lookup(&github_settings));
+    let azure = azure::load_with(&policy, true, lookup(&azure_settings));
+    let google_cloud = google_cloud::load_with(&policy, true, lookup(&google_cloud_settings));
+    let scope = Scope::Workspace("northwind");
+    let mut probes = github::probes(&github, None, scope, false).await;
+    probes.extend(azure::probes(&azure, scope, false).await);
+    probes.extend(google_cloud::probes(&google_cloud, scope, false).await);
+    let reasons: Vec<_> = probes
+        .iter()
+        .map(|probe| (probe.id, probe.status, probe.code))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            (ProbeId::GithubApp, Status::Failed, "app_id_invalid"),
+            (ProbeId::AzureConnection, Status::Failed, "tenant_invalid"),
+            (
+                ProbeId::GoogleCloud,
+                Status::Failed,
+                "credential_source_invalid"
+            ),
+        ]
+    );
+    for (probe, setting) in probes.iter().zip([
+        "OPEN_COMPLIANCE_GITHUB_APP_ID",
+        "OPEN_COMPLIANCE_AZURE_TENANT_ID",
+        "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT",
+    ]) {
+        assert!(probe.hint.unwrap().contains(setting), "{probe:?}");
+    }
+    assert!(
+        !Report::new(probes).ready,
+        "a refused connector must keep the report from being ready"
+    );
+
+    let other = Scope::Workspace("contoso");
+    let mut hidden = github::probes(&github, None, other, false).await;
+    hidden.extend(azure::probes(&azure, other, false).await);
+    hidden.extend(google_cloud::probes(&google_cloud, other, false).await);
+    assert!(
+        hidden
+            .iter()
+            .all(|probe| (probe.status, probe.code) == (Status::Skipped, "not_enabled")),
+        "{hidden:?}"
+    );
+    assert!(Report::new(hidden).ready);
 }
 
 #[test]
