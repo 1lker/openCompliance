@@ -129,11 +129,11 @@ pub(super) async fn connector_workspaces(
     scope: Scope<'_>,
 ) -> Vec<Probe> {
     let github = match &target.github {
-        Setup::Ready(connection) => Some(connection.workspace()),
+        ConnectorSetup::Ready(connection) => Some(connection.workspace()),
         _ => None,
     };
     let google = match &target.google {
-        Setup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
     let prowler = match &target.prowler_workspace {
@@ -141,7 +141,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let azure = match &target.azure {
-        Setup::Ready(config) => Some(config.workspace.as_str()),
+        ConnectorSetup::Ready(config) => Some(config.workspace.as_str()),
         _ => None,
     };
     let entra = match &target.entra {

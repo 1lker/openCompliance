@@ -1323,6 +1323,22 @@ pub(crate) fn source_error_reason(error: SourceError, missing_permissions: &[Str
     }
 }
 
+/// The refused source-control connectors whose repositories this scope lacks. A scope the
+/// operator lists in `in_scope_repositories` does not depend on the connectors.
+fn refused_scms_missing_from(inputs: &Inputs, scope_source: ScopeSource) -> &[String] {
+    match scope_source {
+        ScopeSource::Parameter => &[],
+        ScopeSource::ScmConnectors | ScopeSource::SnykTargets => &inputs.refused_scms,
+    }
+}
+
+fn refused_scms_reason(refused_scms: &[String]) -> String {
+    format!(
+        "The settings of the source-control connector(s) {} were refused at startup, so their repositories are not in scope. Fix the setting and restart the server, or list the in-scope repositories in the test's settings.",
+        refused_scms.join(", ")
+    )
+}
+
 fn assess_monitored_with(
     indexed: &IndexedInputs<'_>,
     scan_window_days: Option<u16>,
@@ -1335,13 +1351,17 @@ fn assess_monitored_with(
         &inputs.expected_repositories,
         &inputs.targets,
     );
+    let refused_scms = refused_scms_missing_from(inputs, scope_source);
 
     let counts_by_target = issue_counts_by_target(indexed);
     let targets_complete = inputs.targets_complete();
     let window_duration = scan_window_days.and_then(|days| Duration::try_days(i64::from(days)));
 
     let mut repositories = Vec::with_capacity(scope_entries.len());
-    let mut summary = MonitoredJudgedSummary::default();
+    let mut summary = MonitoredJudgedSummary {
+        scope_incomplete: !refused_scms.is_empty(),
+        ..MonitoredJudgedSummary::default()
+    };
     let mut monitored_recent: u32 = 0;
     let mut never_scanned: u32 = 0;
     let mut stale_scan: u32 = 0;
@@ -1573,6 +1593,11 @@ fn assess_monitored_with(
         (
             Outcome::InsufficientEvidence,
             source_error_reason(error, &inputs.missing_permissions),
+        )
+    } else if !refused_scms.is_empty() {
+        (
+            Outcome::InsufficientEvidence,
+            refused_scms_reason(refused_scms),
         )
     } else if in_scope_repositories == 0 {
         (
@@ -1897,6 +1922,11 @@ fn assess_sla_from_monitored(
                     monitored_for_sla.never_scanned, monitored_for_sla.in_scope_repositories
                 ),
             )
+        } else if !refused_scms_missing_from(inputs, monitored_for_sla.scope_source).is_empty() {
+            (
+                Outcome::InsufficientEvidence,
+                refused_scms_reason(inputs.refused_scms.as_slice()),
+            )
         } else if monitored_for_sla.in_scope_repositories == 0 {
             (
                 Outcome::InsufficientEvidence,
@@ -2214,6 +2244,10 @@ struct MonitoredJudgedSummary {
     oldest_active_project_scan_at: Option<DateTime<Utc>>,
     active_missing_scan: u32,
     undecided: u32,
+    /// A source-control connector set up for this workspace was refused, so the scope lacks its
+    /// repositories.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    scope_incomplete: bool,
 }
 
 impl MonitoredJudgedSummary {
@@ -2237,7 +2271,7 @@ impl MonitoredJudgedSummary {
         if self.never_scanned > 0 {
             return Some(ContractOutcome::Failed);
         }
-        if self.in_scope == 0 {
+        if self.scope_incomplete || self.in_scope == 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         let Some(days) = scan_window_days else {
