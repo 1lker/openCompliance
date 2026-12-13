@@ -113,6 +113,35 @@ async function mockRegister(page: Page, requests: URLSearchParams[] = []) {
   });
 }
 
+test("All and Yours tabs scope the register to the signed-in owner and keep the scope in the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const scope = page.getByRole("navigation", { name: "Control scope", exact: true });
+  const all = scope.getByRole("link", { name: "All", exact: true });
+  const yours = scope.getByRole("link", { name: "Yours", exact: true });
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(yours).toHaveAttribute("href", /[?&]owner=priya-shah(?:&|$)/);
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+
+  await yours.click();
+  await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);
+  await expect(yours).toHaveAttribute("aria-current", "page");
+  expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
+  await expect(page.getByRole("link", { name: baseControl.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toHaveCount(0);
+
+  await page.reload();
+  await expect(yours).toHaveAttribute("aria-current", "page");
+
+  await all.click();
+  await expect(page).not.toHaveURL(/[?&]owner=/);
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+});
+
 test("keeps search, applicability, owner, review and sort filters in the URL across reload", async ({ page }) => {
   await mockSession(page);
   const requests: URLSearchParams[] = [];

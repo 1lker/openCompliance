@@ -144,9 +144,11 @@
   flex: 0 1 auto;
 }
 
+/* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
+ * settles instead of folding and unfolding in turn. */
 .oc-view-tabs-end {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   justify-content: flex-end;
   min-inline-size: 0;
 }
@@ -156,7 +158,8 @@
 }
 
 .oc-view-tabs-end > .oc-filter-bar {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-inline-size: 0;
 }
 
 .oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end .oc-filter-bar-controls {
