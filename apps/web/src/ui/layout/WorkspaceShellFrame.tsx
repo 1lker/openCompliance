@@ -20,11 +20,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
-import { RailInnerSidebarProvider, useRailInnerSidebarState } from "./RailInnerSidebarContext";
 import "../shell.css";
 
 export type ShellNavItem = {
@@ -626,7 +625,6 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   footer,
   railPending = false,
-  expectInnerSidebar = false,
   onNavigate,
   overlays,
   children,
@@ -638,8 +636,6 @@ export function WorkspaceShellFrame({
   footer: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
   railPending?: boolean;
-  /** True when the active desktop route hosts an inner sidebar, so SideNav mounts collapsed on render 1. */
-  expectInnerSidebar?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   overlays?: ReactNode;
   children: ReactNode;
@@ -648,10 +644,7 @@ export function WorkspaceShellFrame({
   const isNarrow = useIsNarrow();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const { reportedShown, reportedHidden, controller: innerSidebarController } = useRailInnerSidebarState();
-  const hasInnerSidebar = reportedShown || (!reportedHidden && !isCompact && expectInnerSidebar);
-  const [userCollapsed, setUserCollapsed] = useState<boolean>(() => readRailCollapsed());
-  const [innerSidebarExpanded, setInnerSidebarExpanded] = useState(false);
+  const [isRailCollapsed, setRailCollapsed] = useState<boolean>(() => readRailCollapsed());
   const expandFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -663,26 +656,15 @@ export function WorkspaceShellFrame({
     if (!isNarrow) setMoreOpen(false);
   }, [isNarrow]);
 
-  useLayoutEffect(() => {
-    if (!hasInnerSidebar) {
-      setInnerSidebarExpanded(false);
-    }
-  }, [hasInnerSidebar]);
-
-  const isRailCollapsed = hasInnerSidebar ? !innerSidebarExpanded : userCollapsed;
-
+  // The member's own toggle is the only thing that collapses the rail: no page, area or record changes its shape.
   const handleRailCollapsedChange = useCallback((nextCollapsed: boolean) => {
-    if (hasInnerSidebar) {
-      setInnerSidebarExpanded(!nextCollapsed);
-      return;
-    }
-    setUserCollapsed(nextCollapsed);
+    setRailCollapsed(nextCollapsed);
     try {
       window.localStorage.setItem(railCollapsedKey, String(nextCollapsed));
     } catch {
       // Without storage the rail simply opens expanded on the next visit.
     }
-  }, [hasInnerSidebar]);
+  }, []);
 
   const selectedKey =
     pinnedFooterNav?.isSelected
@@ -715,8 +697,7 @@ export function WorkspaceShellFrame({
       ref={sideNavRef}
       aria-label="Workspace navigation"
       className="workspace-sidebar"
-      // Controlled collapse combines the member's remembered preference with inner-sidebar auto-collapse:
-      // whenever a desktop inner sidebar shows, the rail collapses to icons while the toggle still expands it.
+      // Controlled collapse follows the member's remembered preference alone.
       collapsible={!isCompact ? { hasButton: false, isCollapsed: isRailCollapsed, onCollapsedChange: handleRailCollapsedChange } : false}
       header={(
         <RailNavScope>
@@ -881,9 +862,7 @@ export function WorkspaceShellFrame({
       sideNav={sideNav}
       topNav={compactTopNav}
     >
-      <RailInnerSidebarProvider controller={innerSidebarController}>
-        {children}
-      </RailInnerSidebarProvider>
+      {children}
       {overlays}
     </AppShell>
   );

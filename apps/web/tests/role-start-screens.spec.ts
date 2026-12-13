@@ -159,8 +159,8 @@ test.describe("each role starts on its own work", () => {
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
     for (const [path, expectedUrl, heading] of [
-      ["/audits/engagements", "/audits/engagements", "Audit engagements"],
-      ["/audit-engagements", "/audits/engagements", "Audit engagements"],
+      ["/audits/engagements", "/audits/engagements", "Audits"],
+      ["/audit-engagements", "/audits/engagements", "Audits"],
       ["/evidence", "/evidence", "Evidence"],
       ["/?view=evidence", "/evidence", "Evidence"],
     ] as const) {

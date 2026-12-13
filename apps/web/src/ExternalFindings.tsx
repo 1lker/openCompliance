@@ -11,6 +11,8 @@ import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
 import { Page, PageFailure } from "./ui/layout";
+import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { auditsListTabs } from "./audits/AuditsShell";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
 
 export interface ExternalFindingsProps {
@@ -242,49 +244,50 @@ export default function ExternalFindings({
   );
 
   return (
-    <Page
-      type="register"
-      primaryAction={vm.isOperator ? (
-        <Button
-          ref={vm.newFindingButtonRef}
-          label="New finding"
-          variant="primary"
-          onClick={vm.createForm.open}
-        />
-      ) : undefined}
-      toolbar={toolbar}
-      notice={notice}
-      overlays={overlays}
-    >
-      {isEmptyRegister ? (
-        vm.isOperator ? (
-          <EmptyState
-            title="No external findings yet"
-            description="Assign a scoped finding to an external tester to collect dated reports and retests."
-            headingLevel={2}
-            actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+    <PageHostProvider areaTabs={auditsListTabs(access, "findings", toolbar)}>
+      <Page
+        type="register"
+        primaryAction={vm.isOperator ? (
+          <Button
+            ref={vm.newFindingButtonRef}
+            label="New finding"
+            variant="primary"
+            onClick={vm.createForm.open}
           />
+        ) : undefined}
+        notice={notice}
+        overlays={overlays}
+      >
+        {isEmptyRegister ? (
+          vm.isOperator ? (
+            <EmptyState
+              title="No external findings yet"
+              description="Assign a scoped finding to an external tester to collect dated reports and retests."
+              headingLevel={2}
+              actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+            />
+          ) : (
+            <EmptyState
+              title="No assigned findings"
+              description="External findings assigned to you by a workspace operator will appear here."
+              headingLevel={2}
+            />
+          )
         ) : (
-          <EmptyState
-            title="No assigned findings"
-            description="External findings assigned to you by a workspace operator will appear here."
-            headingLevel={2}
+          <FindingsList
+            findings={findings}
+            busy={vm.listFetching}
+            route={vm.route}
+            selectedPeekId={vm.route.peekId}
+            viewer={access}
+            nextAfter={vm.listState.nextAfter}
+            pageNumber={vm.pageNumber}
+            getPageHref={vm.getPageHref}
+            onClearFilters={vm.clearFilters}
+            onOpenPeek={vm.openPeek}
           />
-        )
-      ) : (
-        <FindingsList
-          findings={findings}
-          busy={vm.listFetching}
-          route={vm.route}
-          selectedPeekId={vm.route.peekId}
-          viewer={access}
-          nextAfter={vm.listState.nextAfter}
-          pageNumber={vm.pageNumber}
-          getPageHref={vm.getPageHref}
-          onClearFilters={vm.clearFilters}
-          onOpenPeek={vm.openPeek}
-        />
-      )}
-    </Page>
+        )}
+      </Page>
+    </PageHostProvider>
   );
 }

@@ -121,7 +121,7 @@ async function openFindingRecord(page: Page, title: string) {
 
 async function returnToFindingsList(
   page: Page,
-  expectedHeading: "Audits" | "External findings" = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings",
+  expectedHeading: "Audits" | "External findings" = "Audits",
 ) {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
   await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
@@ -244,7 +244,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
