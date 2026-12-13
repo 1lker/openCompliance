@@ -56,7 +56,7 @@ export function DispositionSection({
   ) => Promise<WriteOutcome>;
 }) {
   const people = useMemberPeople(viewer);
-  const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition>("accepted");
+  const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition | null>(null);
   const [rationale, setRationale] = useState("");
 
   const wasOpenRef = useRef(false);
@@ -66,11 +66,11 @@ export function DispositionSection({
   useEffect(() => {
     if (formOpen && !wasOpenRef.current) {
       requestRef.current = { id: createRequestId(), attempts: 0 };
-      setSelectedDisposition(review.currentDisposition?.disposition ?? "accepted");
+      setSelectedDisposition(null);
       setRationale("");
     }
     wasOpenRef.current = formOpen;
-  }, [formOpen, review.currentDisposition?.disposition]);
+  }, [formOpen]);
 
   useEffect(() => {
     requestRef.current = undefined;
@@ -90,7 +90,7 @@ export function DispositionSection({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = rationale.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || selectedDisposition === null) return;
     const tracker = nextAttempt(requestRef);
     const outcome = await onSubmitDisposition(selectedDisposition, trimmed, tracker, () => {
       requestRef.current = undefined;
@@ -236,7 +236,7 @@ export function DispositionSection({
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Independent disposition"
-                  value={selectedDisposition}
+                  value={selectedDisposition ?? ""}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                   isRequired
                   isDisabled={busy}
@@ -266,7 +266,7 @@ export function DispositionSection({
                   type="submit"
                   label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
                   isLoading={busy}
-                  isDisabled={!rationale.trim() || busy}
+                  isDisabled={!rationale.trim() || selectedDisposition === null || busy}
                 />
                 <Button
                   label="Cancel"

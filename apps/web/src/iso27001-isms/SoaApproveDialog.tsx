@@ -20,6 +20,9 @@ import {
   type Iso27001SoaHeader,
 } from "./transport";
 
+const NO_DECISION_REASON =
+  "Record an exclusion or an implementation status for at least one Annex A control before approving.";
+
 export default function SoaApproveDialog({
   access,
   version,
@@ -56,13 +59,15 @@ export default function SoaApproveDialog({
 
   const trimmedApprovalNote = trimProgramText(approvalNote);
   const noteTooLong = codePointLength(trimmedApprovalNote) > TEXT_MAX;
+  const statusRecordedCount = version.implementedCount + version.inProgressCount + version.notImplementedCount;
+  const hasDecision = version.excludedCount + statusRecordedCount > 0;
 
   function resetRequestId() {
     requestIdRef.current = createRequestId("soa-approve");
   }
 
   async function handleSubmit() {
-    if (busy || noteTooLong) return;
+    if (busy || noteTooLong || !hasDecision) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -105,6 +110,11 @@ export default function SoaApproveDialog({
         setError(`Every excluded Annex A control requires a justification before approval${list}.`);
         return;
       }
+      if (code === "iso27001_soa_no_decisions") {
+        resetRequestId();
+        setError(NO_DECISION_REASON);
+        return;
+      }
       if (code === "revision_changed") {
         resetRequestId();
         setRevisionConflict(true);
@@ -142,7 +152,9 @@ export default function SoaApproveDialog({
       disabledReason={
         noteTooLong
           ? `Keep the approval note within ${TEXT_MAX} characters.`
-          : undefined
+          : !hasDecision
+            ? NO_DECISION_REASON
+            : undefined
       }
     >
       {revisionConflict && (
@@ -177,6 +189,11 @@ export default function SoaApproveDialog({
         <MetadataListItem label="Controls">
           <Text hasTabularNumbers>
             {version.applicableCount} applicable · {version.excludedCount} excluded
+          </Text>
+        </MetadataListItem>
+        <MetadataListItem label="Implementation status recorded">
+          <Text hasTabularNumbers>
+            {statusRecordedCount} of {version.applicableCount} applicable
           </Text>
         </MetadataListItem>
         <MetadataListItem label="Missing justifications">

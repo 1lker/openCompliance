@@ -1013,6 +1013,84 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" })).toBeVisible();
 });
 
+test("A Statement of Applicability draft with no decided control cannot be approved, and the approve dialog says why", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const blankHeader = (entries: Iso27001SoaEntry[], revision: number) => summarizeSoaHeader(
+    {
+      id: "1",
+      versionNumber: 1,
+      status: "draft",
+      title: "ISO/IEC 27001:2022 Statement of Applicability",
+      edition: "2022",
+      revision,
+      createdAt: "2026-12-08T10:00:00Z",
+      createdByMemberId: alex.id,
+      createdBy: alex,
+      updatedAt: "2026-12-08T10:00:00Z",
+      updatedByMemberId: alex.id,
+      updatedBy: alex,
+      approvedAt: null,
+      approvedByMemberId: null,
+      approvedBy: null,
+      singleOperator: false,
+      approvalNote: null,
+      contentDigest: null,
+      seededFromAdopted: false,
+    },
+    entries,
+  );
+  let entries = buildAll93SoaEntries();
+  let header = blankHeader(entries, 1);
+  const approvePayloads: Record<string, unknown>[] = [];
+
+  await page.route("**/api/controls*", (route) =>
+    route.fulfill({ json: { access: operator, controls: [controlChangeMgmt], nextBefore: null } }));
+  await page.route("**/api/program/risks/method", (route) =>
+    route.fulfill({ json: { access: operator, method: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, snapshots: [], nextBefore: null } }));
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({
+    json: baseReadinessResponse(operator, {
+      soaSummary: {
+        latestApproved: null,
+        activeDraft: header,
+        approvedCount: 0,
+        canSeedFromAdopted: false,
+        adoptedIsoControlCount: 65,
+      },
+    }),
+  }));
+  await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, versions: [header], nextBefore: null } }));
+  await page.route(/\/api\/iso-27001\/soa-versions\/1$/, (route) =>
+    route.fulfill({ json: { access: operator, version: header, entries } satisfies Iso27001SoaDetail }));
+  await page.route(/\/api\/iso-27001\/soa-versions\/1\/approve$/, (route) => {
+    approvePayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 400, json: { error: "iso27001_soa_no_decisions" } });
+  });
+
+  await page.goto("/iso-27001?section=soa&version=1");
+  await page.getByRole("button", { name: "Approve version", exact: true }).click();
+  const approveDialog = page.getByRole("dialog", { name: /Approve Statement of Applicability v1/ });
+  await expect(approveDialog).toBeVisible();
+  const reason = "Record an exclusion or an implementation status for at least one Annex A control before approving.";
+  await expect(approveDialog.getByRole("status").filter({ hasText: reason })).toBeVisible();
+  await expect(approveDialog.getByRole("button", { name: "Approve version", exact: true })).toBeDisabled();
+  await expect(approveDialog).toContainText("0 of 93 applicable");
+  await approveDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(approvePayloads).toHaveLength(0);
+
+  // Once one control has an implementation status the draft can be approved; the server's refusal still reads plainly.
+  entries = buildAll93SoaEntries({ "A.8.32": { implementationStatus: "in_progress" } });
+  header = blankHeader(entries, 2);
+  await page.reload();
+  await page.getByRole("button", { name: "Approve version", exact: true }).click();
+  await expect(approveDialog).toContainText("1 of 93 applicable");
+  await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
+  await expect(approveDialog.getByRole("alert")).toContainText(reason);
+  expect(approvePayloads).toHaveLength(1);
+});
+
 test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratings, Annex A codes and treatment plan items", async ({ page }) => {
   test.slow();
   await mockSession(page, () => operator);
