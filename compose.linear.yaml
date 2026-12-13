@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE: /run/secrets/linear_client_secret
+    secrets:
+      - linear_client_secret
+
+secrets:
+  linear_client_secret:
+    file: "${OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE:?Set the host path to the Linear OAuth app client secret}"

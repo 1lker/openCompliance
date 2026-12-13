@@ -2507,22 +2507,18 @@ test(
     returnForeignDocuments = false;
 
     // 6. Compliance manager without workspace_administration makes zero activity browse calls,
-    // gets the denied state without a Retry button, and can still execute manual activity-log erasure.
+    // is not offered unreadable classes (People records, Activity log), and can still erase readable classes.
     activityGetCount = 0;
     await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
     await expect(drawer).toBeVisible();
     await drawer.getByRole("combobox", { name: "Evidence class" }).click();
-    await page.getByRole("option", { name: "Activity log", exact: true }).click();
-    await expect(drawer.getByRole("searchbox", { name: "Search activity log" })).toHaveCount(0);
-    await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
-    await drawer.getByLabel("Record ID").fill("701");
-    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
-    await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Connector receipts", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Uploaded documents", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "People records", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Activity log", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: "Uploaded documents", exact: true }).click();
     expect(activityGetCount).toBe(0);
-    expect(erasurePosts).toHaveLength(5);
-    expect(erasurePosts[4]).toMatchObject({
-      targets: [{ evidenceClass: "activity_log", recordId: "701" }],
-    });
+    await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
   },
 );

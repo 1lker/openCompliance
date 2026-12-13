@@ -72,6 +72,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   atlassian: "jira",
   linear: "linear",
   snyk: "snyk",
+  sophos: "sophos_central",
 };
 
 /**
