@@ -10163,7 +10163,7 @@ export interface components {
             approvedOn: string;
             /** @description Conditions of the approval, up to 2,000 characters. */
             conditions?: string | null;
-            /** @description Required when the vendor receives personal data and has no data processing agreement reference. */
+            /** @description Required when the vendor receives personal data and has no data processing agreement reference or link. */
             dpaExemptionReason?: string | null;
         };
         /** @enum {string} */
@@ -16165,7 +16165,7 @@ export interface components {
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
-             *     data needs either this or a data processing agreement reference.
+             *     data needs either this, a data processing agreement reference, or a link to one.
              */
             dpaExemptionReason?: string | null;
         };
@@ -80161,7 +80161,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid fields, or personal data shared without a data processing agreement reference or recorded reason */
+            /** @description Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -80988,7 +80988,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required) */
+            /** @description Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required) */
             400: {
                 headers: {
                     [name: string]: unknown;

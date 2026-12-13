@@ -241,6 +241,7 @@ impl Draft {
         if self.status.scheduled()
             && self.data_shared.personal()
             && self.dpa_reference.is_none()
+            && self.dpa_url.is_none()
             && self.dpa_exemption_reason.is_none()
         {
             return Err(errors::invalid_code(ErrorCode::DpaReferenceRequired));

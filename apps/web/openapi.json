@@ -59465,7 +59465,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference or recorded reason",
+            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -60487,7 +60487,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -66278,7 +66278,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Required when the vendor receives personal data and has no data processing agreement reference."
+                "description": "Required when the vendor receives personal data and has no data processing agreement reference or link."
               }
             }
           }
@@ -87714,7 +87714,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this or a data processing agreement reference."
+                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this, a data processing agreement reference, or a link to one."
               }
             }
           }
