@@ -1,34 +1,36 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
-import { useIsCompact } from "../ui/breakpoints";
+import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   FilterBar,
   FilterSelector,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
-  RowHoverActions,
+  RowSummary,
 } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL, Person } from "../ui/Person";
+import { NO_OWNER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -44,9 +46,8 @@ import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
 import {
   ActivityLifecycleText,
-  ActivityReviewText,
+  ActivityReviewFact,
   DpiaStatusText,
-  MissingLegalBasisText,
 } from "./ProcessingActivityStatus";
 import {
   useChangeActivityStatusMutation,
@@ -103,38 +104,27 @@ function isDrawerOverlay(overlay: ActiveOverlay): boolean {
   );
 }
 
-function activityCountText(
-  count: number,
-  summary: ProcessingActivitySummary | null,
-  filtered: boolean,
-): string {
-  const noun = count === 1 ? "activity" : "activities";
-  if (filtered) {
-    return `Showing ${count} ${noun} · newest first`;
-  }
-  const base =
-    summary && summary.totalActive > count
-      ? `Showing ${count} of ${summary.totalActive} activities`
-      : `Showing ${count} ${noun}`;
-  if (summary && summary.overdueReview > 0) {
-    return `${base} · ${summary.overdueReview} overdue · newest first`;
-  }
-  return `${base} · newest first`;
+/**
+ * The list's count as a plain number ("5 activities", "3 of 12 activities" when this page holds part of the active
+ * register), and the active register's overdue reviews in ink after it when there are any and no filter is set.
+ */
+function activityCountText(count: number, summary: ProcessingActivitySummary | null, filtered: boolean): string {
+  const noun = (n: number) => (n === 1 ? "activity" : "activities");
+  if (!filtered && summary && summary.totalActive > count) return `${count} of ${summary.totalActive} activities`;
+  return `${count} ${noun(count)}`;
 }
 
-function activitySupportingFacts(activity: ProcessingActivity, includeOwner: boolean): ReactNode[] {
-  const parts: ReactNode[] = [processingRoleLabels[activity.role]];
-  if (includeOwner) {
-    parts.push(activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL);
-  }
-  if (activity.legalBasis) parts.push(legalBasisLabels[activity.legalBasis]);
-  else if (activity.role === "controller") {
-    parts.push(<MissingLegalBasisText key="missing-legal-basis" size="supporting" />);
-  }
-  if (activity.specialCategories) parts.push("Sensitive data");
-  if (activity.largeScale) parts.push("Large scale");
-  if (activity.status === "retired") parts.push(<ActivityLifecycleText key="retired" status="retired" />);
-  return parts;
+/** A row's meta line: role, owner and legal basis, with a controller's missing legal basis in ink (max 3 facts). */
+function activityMeta(activity: ProcessingActivity): ReactNode[] {
+  return [
+    processingRoleLabels[activity.role],
+    activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
+    activity.legalBasis
+      ? legalBasisLabels[activity.legalBasis]
+      : activity.role === "controller"
+        ? <Text key="missing-legal-basis" type="supporting" color="primary">No legal basis</Text>
+        : null,
+  ];
 }
 
 /**
@@ -153,7 +143,7 @@ export default function ProcessingActivitiesPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const compact = useIsCompact();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
   const filters = useMemo(() => filtersFromRoute(route), [route]);
@@ -312,113 +302,59 @@ export default function ProcessingActivitiesPage({
     ];
   }
 
-  const narrowColumns: TableColumn<ProcessingActivity>[] = [
-    {
-      key: "activity",
-      header: "Activity",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (activity) => (
-        <ItemLines>
-          <InlineRow justify="between" vAlign="start">
-            <Link
-              href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
-              aria-current={route.peekId === activity.id ? "true" : undefined}
-            >
-              {activity.name}
-            </Link>
-            <MoreMenu
-              label={`More actions for ${activity.name}`}
-              alignment="end"
-              items={rowMenuItems(activity)}
-            />
-          </InlineRow>
-          <InlineFacts
-            items={[
-              processingRoleLabels[activity.role],
-              activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
-              activity.legalBasis
-                ? legalBasisLabels[activity.legalBasis]
-                : activity.role === "controller"
-                  ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
-                  : null,
-              activity.status === "retired" ? <ActivityLifecycleText key="retired" status="retired" /> : null,
-            ]}
-          />
-          <InlineRow>
-            <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
-            <ActivityReviewText activity={activity} />
-          </InlineRow>
-        </ItemLines>
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (activity: ProcessingActivity) => {
+    const isPeeked = route.peekId === activity.id;
+    if (narrow) {
+      return (
+        <Link
+          href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
+          aria-current={isPeeked ? "true" : undefined}
+        >
+          {activity.name}
+        </Link>
+      );
+    }
+    return (
+      <Link
+        href={processingActivitiesHref({ ...route, peekId: activity.id })}
+        aria-current={isPeeked ? "true" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openPeek(activity.id, route.peekId !== null);
+        }}
+      >
+        {activity.name}
+      </Link>
+    );
+  };
 
-  const desktopColumns: TableColumn<ProcessingActivity>[] = [
-    {
-      key: "activity",
-      header: "Activity",
-      width: proportional(compact ? 2.6 : 2.65, { minWidth: 220 }),
-      renderCell: (activity) => {
-        const href = processingActivitiesHref({ ...route, peekId: activity.id });
-        const supporting = activitySupportingFacts(activity, compact);
-        return (
-          <ItemLines>
-            <Link
-              href={href}
-              aria-current={route.peekId === activity.id ? "true" : undefined}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                event.preventDefault();
-                openPeek(activity.id, route.peekId !== null);
-              }}
-            >
-              {activity.name}
-            </Link>
-            {supporting.length > 0 && <InlineFacts items={supporting} />}
-          </ItemLines>
-        );
-      },
-    },
-    ...(!compact
-      ? [
-          {
-            key: "owner",
-            header: "Owner",
-            width: proportional(1.3, { minWidth: 0 }),
-            renderCell: (activity: ProcessingActivity) => <Person person={activity.ownerActive ? activity.owner : null} />,
-          },
-        ]
-      : []),
-    {
-      key: "dpia",
-      header: "DPIA",
-      width: proportional(compact ? 1.3 : 1.45, { minWidth: 0 }),
-      renderCell: (activity) => (
-        <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />
-      ),
-    },
-    {
-      key: "review",
-      header: "Next review",
-      width: proportional(compact ? 1.5 : 1.55, { minWidth: 0 }),
-      renderCell: (activity) => <ActivityReviewText activity={activity} />,
-    },
-    {
-      key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
-      width: pixel(56),
-      align: "end",
-      renderCell: (activity) => (
-        <RowHoverActions>
+  // One column of two-line rows at every width (list-row spec): the name with its DPIA status (or Retired) at the end
+  // of the title line, over role, owner and legal basis, with the next review at the end of that line, under the
+  // status, and the row's actions in its "…".
+  const columns: TableColumn<ProcessingActivity>[] = [{
+    key: "activity",
+    header: "Activity",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (activity) => (
+      <RowSummary
+        title={titleLink(activity)}
+        status={activity.status === "retired"
+          ? <ActivityLifecycleText status="retired" />
+          : <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />}
+        meta={<InlineFacts items={activityMeta(activity)} />}
+        date={<ActivityReviewFact activity={activity} />}
+        menu={(
           <MoreMenu
             label={`More actions for ${activity.name}`}
             alignment="end"
             items={rowMenuItems(activity)}
           />
-        </RowHoverActions>
-      ),
-    },
-  ];
+        )}
+      />
+    ),
+  }];
 
   const needsRetiredCheck =
     hasLoaded
@@ -462,11 +398,24 @@ export default function ProcessingActivitiesPage({
       : null),
     [listedPeekActivity, nextActivity?.id, previousActivity?.id, route.peekId, showPeek],
   );
-  const countStatus = hasLoaded
-    ? activityCountText(activities.length, query.summary, isFiltered)
-    : query.status === "error"
-      ? "Processing activities unavailable"
-      : "Loading processing activities";
+  const countText = hasLoaded ? activityCountText(activities.length, query.summary, isFiltered) : undefined;
+  const overdueReviews = !isFiltered ? (query.summary?.overdueReview ?? 0) : 0;
+  const countFacts = countText && overdueReviews > 0
+    ? (
+      <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+        <InlineFacts
+          items={[
+            countText,
+            <Text key="overdue" type="supporting" color="primary">
+              {`${overdueReviews} ${overdueReviews === 1 ? "review" : "reviews"} overdue`}
+            </Text>,
+          ]}
+        />
+      </Text>
+    )
+    : countText;
+  const countStatus = countText
+    ?? (query.status === "error" ? "Processing activities unavailable" : "Loading processing activities");
 
   const missingDetailValues = useMemo(() => {
     const selected: string[] = [];
@@ -478,27 +427,23 @@ export default function ProcessingActivitiesPage({
   const showFilteredEmptyState =
     hasLoaded && !route.before && isFiltered && activities.length === 0;
 
-  const toolbar = (
-    <FilterBar
-      label="Filter processing activities"
-      count={countStatus}
-      endContent={isFiltered && !showFilteredEmptyState ? (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
-      ) : undefined}
-    >
-      <TextInput
-        label="Search processing activities"
-        isLabelHidden
-        placeholder="Search activities"
-        type="search"
-        enterKeyHint="search"
-        startIcon="search"
-        hasClear
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-      />
+  const searchInput = (
+    <TextInput
+      label="Search processing activities"
+      isLabelHidden
+      placeholder="Search activities"
+      type="search"
+      enterKeyHint="search"
+      startIcon="search"
+      hasClear
+      value={searchBox.draft}
+      onChange={searchBox.onChange}
+      onKeyDown={searchBox.onKeyDown}
+    />
+  );
 
+  const facetSelectors = (
+    <>
       <Selector
         label="Role"
         isLabelHidden
@@ -576,6 +521,36 @@ export default function ProcessingActivitiesPage({
             status: (value as ProcessingActivityStatusFilter | null) ?? "active",
           })}
       />
+    </>
+  );
+
+  const activeFacetCount = [route.role, route.reviewState, route.dpiaStatus].filter(Boolean).length
+    + missingDetailValues.length
+    + (route.status !== "active" ? 1 : 0);
+  // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
+  const toolbar = (
+    <FilterBar
+      label="Filter processing activities"
+      count={narrow ? <VisuallyHidden role="status">{countStatus}</VisuallyHidden> : (countFacts ?? countStatus)}
+      endContent={isFiltered && !showFilteredEmptyState ? (
+        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+      ) : undefined}
+    >
+      {searchInput}
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={activeFacetCount > 0}
+          trigger={(
+            <Text as="span" type="label">
+              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {facetSelectors}
+          </FilterBar>
+        </Collapsible>
+      ) : facetSelectors}
     </FilterBar>
   );
 
@@ -745,101 +720,103 @@ export default function ProcessingActivitiesPage({
   );
 
   return (
-    <Page
-      type="register"
-      primaryAction={(
-        <Button
-          label="New processing activity"
-          variant="primary"
-          onClick={() => setOverlay({ kind: "create" })}
-        />
-      )}
-      secondaryActions={showToolbar ? (
-        <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
-      ) : undefined}
-      toolbar={showToolbar ? toolbar : undefined}
-      notice={query.status === "error" ? (
-        <PageFailure
-          kind={hasLoaded ? "refresh" : "load"}
-          announcement="alert"
-          title={hasLoaded
-            ? "Processing activities could not be refreshed."
-            : "Processing activities could not be loaded."}
-          description={hasLoaded ? "Showing the last loaded list." : undefined}
-          onRetry={() => query.reload()}
-        />
-      ) : retiredCheckFailed ? (
-        <PageFailure
-          kind="refresh"
-          title="Could not check for retired processing activities."
-          onRetry={() => retiredCheck.refetch()}
-          isRetrying={retiredCheck.isFetching}
-        />
-      ) : undefined}
-      overlays={overlays}
+    <PageHostProvider
+      areaTabs={<PrivacyListTabs view="processing-activities" end={showToolbar ? toolbar : undefined} />}
     >
-      {(!hasLoaded && query.status === "loading") || checkingEmptyRegister ? (
-        <PageSkeleton kind="register" label="Loading processing activities" />
-      ) : hasLoaded && activities.length > 0 ? (
-        <RegisterTable
-          kind="records"
-          aria-label="Processing activities"
-          aria-busy={query.busy}
-          data={activities}
-          idKey="id"
-          columns={desktopColumns}
-          narrowColumns={narrowColumns}
-          verticalAlign="middle"
-          recentlySavedRowId={recentlySavedRowId}
-          onRecentlySavedEnd={clearSaved}
-          pagination={(route.before || query.nextBefore) ? (
-            <Pagination
-              variant="none"
-              label="Processing activity pages"
-              page={route.page}
-              hasMore={query.nextBefore !== null}
-              onChange={() => undefined}
-              getPageHref={(target) =>
-                processingActivitiesHref({
-                  ...route,
-                  peekId: null,
-                  before: target < route.page || !query.nextBefore ? null : query.nextBefore,
-                  page: target < route.page ? 1 : target,
-                })}
-            />
-          ) : undefined}
-        />
-      ) : hasLoaded && route.before ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities on this page"
-          description="The register changed since this page was loaded. Start again from the first page."
-          actions={(
-            <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
-              Go to the first page
-            </Link>
-          )}
-        />
-      ) : hasLoaded && isFiltered ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities match"
-          description="Change or clear the filters to see more processing activities."
-          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-        />
-      ) : isEmptyRegister ? (
-        <EmptyState
-          headingLevel={2}
-          title="No processing activities yet"
-          description="Add your first processing activity to start the GDPR Article 30 register."
-        />
-      ) : hasLoaded ? (
-        <EmptyState
-          headingLevel={2}
-          title="No active processing activities"
-          description="Switch Lifecycle status to Retired or All statuses to view retired activities."
-        />
-      ) : null}
-    </Page>
+      <Page
+        type="register"
+        primaryAction={(
+          <Button
+            label="New processing activity"
+            variant="primary"
+            onClick={() => setOverlay({ kind: "create" })}
+          />
+        )}
+        secondaryActions={showToolbar ? (
+          <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+        ) : undefined}
+        notice={query.status === "error" ? (
+          <PageFailure
+            kind={hasLoaded ? "refresh" : "load"}
+            announcement="alert"
+            title={hasLoaded
+              ? "Processing activities could not be refreshed."
+              : "Processing activities could not be loaded."}
+            description={hasLoaded ? "Showing the last loaded list." : undefined}
+            onRetry={() => query.reload()}
+          />
+        ) : retiredCheckFailed ? (
+          <PageFailure
+            kind="refresh"
+            title="Could not check for retired processing activities."
+            onRetry={() => retiredCheck.refetch()}
+            isRetrying={retiredCheck.isFetching}
+          />
+        ) : undefined}
+        overlays={overlays}
+      >
+        {(!hasLoaded && query.status === "loading") || checkingEmptyRegister ? (
+          <PageSkeleton kind="register" label="Loading processing activities" />
+        ) : hasLoaded && activities.length > 0 ? (
+          <RegisterTable
+            kind="records"
+            aria-label="Processing activities"
+            aria-busy={query.busy}
+            data={activities}
+            idKey="id"
+            columns={columns}
+            isOneColumnList
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+            pagination={(route.before || query.nextBefore) ? (
+              <Pagination
+                variant="none"
+                label="Processing activity pages"
+                page={route.page}
+                hasMore={query.nextBefore !== null}
+                onChange={() => undefined}
+                getPageHref={(target) =>
+                  processingActivitiesHref({
+                    ...route,
+                    peekId: null,
+                    before: target < route.page || !query.nextBefore ? null : query.nextBefore,
+                    page: target < route.page ? 1 : target,
+                  })}
+              />
+            ) : undefined}
+          />
+        ) : hasLoaded && route.before ? (
+          <EmptyState
+            headingLevel={2}
+            title="No processing activities on this page"
+            description="The register changed since this page was loaded. Start again from the first page."
+            actions={(
+              <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
+                Go to the first page
+              </Link>
+            )}
+          />
+        ) : hasLoaded && isFiltered ? (
+          <EmptyState
+            headingLevel={2}
+            title="No processing activities match"
+            description="Change or clear the filters to see more processing activities."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+          />
+        ) : isEmptyRegister ? (
+          <EmptyState
+            headingLevel={2}
+            title="No processing activities yet"
+            description="Add your first processing activity to start the GDPR Article 30 register."
+          />
+        ) : hasLoaded ? (
+          <EmptyState
+            headingLevel={2}
+            title="No active processing activities"
+            description="Switch Lifecycle status to Retired or All statuses to view retired activities."
+          />
+        ) : null}
+      </Page>
+    </PageHostProvider>
   );
 }

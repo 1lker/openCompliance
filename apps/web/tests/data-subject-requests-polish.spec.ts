@@ -5,6 +5,7 @@ import type {
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
 } from "../src/data-subject-requests/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -160,13 +161,12 @@ test("state filter options carry workspace-wide counts, update URL and rows to m
   await page.goto("/data-subject-requests");
   const table = page.getByRole("table", { name: "Data subject requests" });
   const rows = table.locator("tbody tr");
-  const stateFilter = page.getByRole("combobox", { name: "Queue state" });
 
   await expect(rows).toHaveCount(3);
   await expect(page.getByRole("search", { name: "Filter data subject requests" })).toContainText("1 overdue");
 
   // The options name every bucket with its workspace-wide count.
-  await stateFilter.click();
+  await (await revealFilterCombobox(page, "Queue state")).click();
   await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "On track · 2", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Closed on time · 0", exact: true })).toBeVisible();
@@ -181,7 +181,7 @@ test("state filter options carry workspace-wide counts, update URL and rows to m
   await expect(table).not.toContainText("DSR-2026-0104");
 
   // Switching to On track filters to the 2 on-track requests; the counts stay workspace-wide.
-  await stateFilter.click();
+  await (await revealFilterCombobox(page, "Queue state")).click();
   await expect(page.getByRole("option", { name: "Overdue · 1", exact: true })).toBeVisible();
   await page.getByRole("option", { name: "On track · 2", exact: true }).click();
   await expect(page).toHaveURL(/queueState=on_track/);

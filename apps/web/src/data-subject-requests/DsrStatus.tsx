@@ -146,3 +146,39 @@ export function DsrSystemExecutionText({ status, detail }: { status: DsrSystemEx
   const entry = formOf<MarkEntry, MarkEntry>(SYSTEM_EXECUTION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
 }
+
+const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
+  pending: "Verification pending",
+  requested: "Verification requested",
+  unable_to_verify: "Unable to verify",
+};
+
+/**
+ * Identity verification as a row fact in primary ink, only while it still blocks acceptance; a verified request or
+ * one that needs no verification shows nothing. The peek and the record keep `DsrVerificationText`.
+ */
+export function DsrVerificationFact({ status }: { status: DsrVerificationStatus }) {
+  const label = VERIFICATION_FACTS[status];
+  return label ? <Text type="supporting" color="primary">{label}</Text> : null;
+}
+
+/**
+ * The statutory deadline as a row's date fact, always shown: in primary ink only while the server's queue state says
+ * the request is due soon (the workspace's due-soon window) or overdue, muted otherwise, as `ReviewFact` does.
+ */
+export function DsrDeadlineFact({
+  request,
+}: {
+  request: Pick<DataSubjectRequestSummary, "effectiveDueOn" | "queueState" | "extensionApplied">;
+}) {
+  const date = <DateText value={request.effectiveDueOn} />;
+  const open = request.queueState !== "closed_on_time" && request.queueState !== "closed_late";
+  const text = request.queueState === "overdue"
+    ? <>Was due {date}</>
+    : open && request.extensionApplied
+      ? <>Extended to {date}</>
+      : <>Due {date}</>;
+  return request.queueState === "overdue" || request.queueState === "due_soon"
+    ? <Text type="supporting" color="primary">{text}</Text>
+    : text;
+}
