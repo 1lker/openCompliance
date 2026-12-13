@@ -1536,3 +1536,34 @@ test("shows error with Retry instead of an empty match message when publish draw
   await expect(page.getByRole("heading", { name: "Sign in to manage the Trust Center", exact: true })).toBeVisible();
   await expect(page.getByText("No evidence documents match.")).toHaveCount(0);
 });
+
+test("document row actions appear on hover and keyboard focus on wide screens and stay shown on a phone", { tag: ["@narrow"] }, async ({ page }) => {
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: makeOverview({ documents: [publishedDoc] }) }));
+
+  await page.goto("/trust-center");
+  const table = page.getByRole("table", { name: "Trust Center documents" });
+  const titleLink = table.getByRole("link", { name: publishedDoc.publicTitle });
+  const menuButton = table.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true });
+  await expect(titleLink).toBeVisible();
+  const menuOpacity = () => menuButton.evaluate((button) =>
+    getComputedStyle(button.closest(".oc-row-hover-actions") ?? button).opacity);
+
+  await page.mouse.move(1, 1);
+  if ((page.viewportSize()?.width ?? 1440) < 640) {
+    await expect.poll(menuOpacity).toBe("1");
+    return;
+  }
+
+  await expect.poll(menuOpacity).toBe("0");
+  await table.getByRole("row").filter({ hasText: publishedDoc.publicTitle }).hover();
+  await expect.poll(menuOpacity).toBe("1");
+  await page.mouse.move(1, 1);
+  await expect.poll(menuOpacity).toBe("0");
+
+  await titleLink.focus();
+  await expect.poll(menuOpacity).toBe("1");
+  await page.keyboard.press("Tab");
+  await expect(menuButton).toBeFocused();
+  await expect.poll(menuOpacity).toBe("1");
+});

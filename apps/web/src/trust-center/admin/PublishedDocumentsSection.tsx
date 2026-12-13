@@ -94,7 +94,6 @@ export default function PublishedDocumentsSection({
             ]}
           />
         )}
-        isMenuShown
         menu={(
           <MoreMenu
             data-trust-center-doc-actions={item.id}
