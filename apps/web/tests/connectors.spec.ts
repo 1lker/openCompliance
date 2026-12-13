@@ -991,10 +991,10 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins has no standalone connection screen yet, so it renders plain text with no /connectors self-link.
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  // People joins and Sophos Central have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - 2);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length - 1);
+  expect(connectorPages.size).toBe(contractProviders.length - 2);
   expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
@@ -1092,7 +1092,7 @@ test("every connector page a row links to needs the capability that Connectors n
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
     if (href === null) {
-      expect(provider).toBe("people_joins");
+      expect(["people_joins", "sophos_central"]).toContain(provider);
       continue;
     }
     const view = viewForPath(href);
@@ -1128,7 +1128,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - 1);
+  expect(hrefs).toHaveLength(contractProviders.length - 2);
   expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
@@ -1289,14 +1289,14 @@ test("only a read that failed says Not available for its secret reference, and R
 test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
   await mockConnectorCoverage(page, everyConnectorCoverage());
   const texts: string[] = [];
-  for (const credentialSource of ["application_default", "key_file"] as const) {
+  for (const credentialSource of ["application_default", "host_identity", "key_file"] as const) {
     await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
     const secret = await secretFact(page, "Google Cloud");
     await expect(secret).toHaveText(/\S/);
     texts.push((await secret.innerText()).trim());
   }
-  // Each source reads differently, and neither reads as a missing or unknown value.
-  expect(new Set(texts).size).toBe(2);
+  // Each source reads differently, and none reads as a missing or unknown value.
+  expect(new Set(texts).size).toBe(3);
   for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
 });
 
@@ -1446,7 +1446,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length - 1);
+  await expect(links).toHaveCount(contractProviders.length - 2);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);

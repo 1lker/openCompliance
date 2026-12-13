@@ -116,6 +116,7 @@ open-compliance-pagerduty = { path = "apps/api/crates/pagerduty" }
 open-compliance-jira = { path = "apps/api/crates/jira" }
 open-compliance-linear = { path = "apps/api/crates/linear" }
 open-compliance-snyk = { path = "apps/api/crates/snyk" }
+open-compliance-sophos-central = { path = "apps/api/crates/sophos-central" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

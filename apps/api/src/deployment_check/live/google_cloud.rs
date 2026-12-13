@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::google_cloud::{
     Config,
-    auth::{self, AuthError},
+    auth::{self, AuthError, Credentials},
     schedule,
 };
 
@@ -28,7 +28,7 @@ pub(super) async fn probes(
                 Ok(client) => auth::tokens(&client, &config.credentials).await.map(|_| ()),
                 Err(_) => Err(AuthError::Unavailable),
             };
-            vec![outcome_probe(outcome)]
+            vec![outcome_probe_for(&config.credentials, outcome)]
         }
         Setup::Invalid if public_demo => vec![Probe::failed(
             ProbeId::GoogleCloud,
@@ -54,18 +54,39 @@ pub(super) async fn probes(
     }
 }
 
+#[cfg(test)]
 pub(super) fn outcome_probe(outcome: Result<(), AuthError>) -> Probe {
+    outcome_probe_for(
+        &Credentials::Impersonate {
+            service_account: String::new(),
+        },
+        outcome,
+    )
+}
+
+pub(super) fn outcome_probe_for(
+    credentials: &Credentials,
+    outcome: Result<(), AuthError>,
+) -> Probe {
     match outcome {
         Ok(()) => Probe::ok(ProbeId::GoogleCloud, "credential_accepted"),
         Err(AuthError::Unreadable) => Probe::failed(
             ProbeId::GoogleCloud,
             "credential_unreadable",
-            "No Google credential could be read. Sign in with gcloud auth application-default login on this host, or point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file.",
+            if credentials.uses_host_identity() {
+                "The host metadata server did not return a Google credential. Verify the host has an attached service account, or configure an Application Default Credentials file or OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE instead."
+            } else {
+                "No Google credential could be read. Sign in with gcloud auth application-default login on this host, point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file, or set OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true to use the host metadata server."
+            },
         ),
         Err(AuthError::Refused) => Probe::failed(
             ProbeId::GoogleCloud,
             "credential_refused",
-            "Google refused the credential. If the application default login expired or was revoked, sign in again with gcloud auth application-default login on this host. Otherwise give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
+            if credentials.uses_host_identity() {
+                "Google refused the host identity credential or impersonation. Verify the host's attached service account is active and grant it roles/iam.serviceAccountTokenCreator on OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT."
+            } else {
+                "Google refused the credential. If the application default login expired or was revoked, sign in again with gcloud auth application-default login on this host. Otherwise give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file."
+            },
         ),
         Err(AuthError::Unavailable) => Probe::failed(
             ProbeId::GoogleCloud,
@@ -117,5 +138,71 @@ mod tests {
             "credential_refused"
         );
         assert_eq!(outcome_probe(Ok(())).status, Status::Ok);
+    }
+
+    #[test]
+    fn outcome_probe_for_branches_hints_for_host_identity_on_unreadable_and_refused() {
+        let sa = "oc-reader@northwind-ops.iam.gserviceaccount.com";
+        let host_modes = [
+            Credentials::HostIdentity,
+            Credentials::HostImpersonate {
+                service_account: sa.to_owned(),
+            },
+        ];
+        let non_host_modes = [
+            Credentials::Impersonate {
+                service_account: sa.to_owned(),
+            },
+            Credentials::KeyFile("/run/secrets/gcp.json".into()),
+        ];
+
+        for creds in &host_modes {
+            let unreadable = outcome_probe_for(creds, Err(AuthError::Unreadable));
+            assert_eq!(unreadable.status, Status::Failed);
+            assert_eq!(unreadable.code, "credential_unreadable");
+            let unreadable_hint = unreadable.hint.expect("host unreadable hint");
+            assert!(
+                unreadable_hint.contains("metadata"),
+                "expected metadata guidance, got: {unreadable_hint}"
+            );
+            assert!(
+                !unreadable_hint.contains("OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true"),
+                "host identity mode should not ask to enable USE_HOST_IDENTITY: {unreadable_hint}"
+            );
+
+            let refused = outcome_probe_for(creds, Err(AuthError::Refused));
+            assert_eq!(refused.status, Status::Failed);
+            assert_eq!(refused.code, "credential_refused");
+            let refused_hint = refused.hint.expect("host refused hint");
+            assert!(
+                refused_hint.contains("roles/iam.serviceAccountTokenCreator"),
+                "expected Token Creator role guidance, got: {refused_hint}"
+            );
+            assert!(
+                !refused_hint.contains("gcloud auth application-default login"),
+                "host identity mode should not direct to ADC login: {refused_hint}"
+            );
+        }
+
+        for creds in &non_host_modes {
+            let unreadable = outcome_probe_for(creds, Err(AuthError::Unreadable));
+            assert_eq!(unreadable.status, Status::Failed);
+            assert_eq!(unreadable.code, "credential_unreadable");
+            let unreadable_hint = unreadable.hint.expect("non-host unreadable hint");
+            assert!(
+                unreadable_hint.contains("gcloud auth application-default login")
+                    && unreadable_hint.contains("OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true"),
+                "expected ADC and opt-in host guidance, got: {unreadable_hint}"
+            );
+
+            let refused = outcome_probe_for(creds, Err(AuthError::Refused));
+            assert_eq!(refused.status, Status::Failed);
+            assert_eq!(refused.code, "credential_refused");
+            let refused_hint = refused.hint.expect("non-host refused hint");
+            assert!(
+                refused_hint.contains("gcloud auth application-default login"),
+                "expected ADC login guidance, got: {refused_hint}"
+            );
+        }
     }
 }

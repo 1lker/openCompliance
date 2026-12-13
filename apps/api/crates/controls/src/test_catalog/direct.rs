@@ -433,11 +433,13 @@ mod tests {
                 "microsoft-defender-endpoint-sensor-coverage",
                 "microsoft-intune.antimalware-policy",
                 "microsoft-intune.defender-protection-state",
+                "sophos-central-sensor-coverage",
             ])
         );
         for rule in [
             "crowdstrike-falcon-sensor-coverage",
             "microsoft-defender-endpoint-sensor-coverage",
+            "sophos-central-sensor-coverage",
         ] {
             assert_eq!(
                 direct_codes(rule),

@@ -1095,6 +1095,7 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
             ("WORKSPACE", "northwind"),
             ("TENANT_ID", TENANT),
             ("SUBSCRIPTIONS", SUBSCRIPTION),
+            ("USE_AZURE_CLI", "true"),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
@@ -6689,6 +6690,7 @@ fn ian_219_max_subscription_owners_and_internet_sources_settings_parsing() {
             ("WORKSPACE", "northwind"),
             ("TENANT_ID", TENANT),
             ("SUBSCRIPTIONS", SUBSCRIPTION),
+            ("USE_AZURE_CLI", "true"),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_owned(), v.to_owned()))

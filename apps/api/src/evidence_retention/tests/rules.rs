@@ -1677,3 +1677,282 @@ async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
     assert_eq!(st, StatusCode::BAD_REQUEST, "{bad_export}");
     assert_eq!(bad_export["error"], "invalid_request", "{bad_export}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn compliance_manager_cannot_configure_or_run_retention_for_unreadable_classes() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+
+    let full_op = sign_in_as(&pool, &app, &workspace, "full-op", Role::Operator, &[]).await;
+    let privacy_mgr = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "privacy-mgr",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+
+    // Seed expired records across all 4 classes.
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-cm-scope",
+        "2025-01-01T00:00:00Z",
+        "Expired check receipt",
+    )
+    .await;
+    let doc_bytes = format!("%PDF-1.7 cm scope doc {workspace}").into_bytes();
+    let doc_id = upload_document(
+        &app,
+        &workspace,
+        "privacy-mgr",
+        &privacy_mgr,
+        "cm-scope-doc",
+        "CmScopeDoc",
+        "cm-scope.pdf",
+        "application/pdf",
+        &doc_bytes,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(doc_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, display_name, contact_email, deactivated_at, retention_due_at)
+         VALUES ($1, 'former-cm-scope', 'Former Staff', 'former.cm@example.test', '2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let activity_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM access_events
+         WHERE workspace_id = $1
+         ORDER BY id ASC
+         LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE access_events
+         SET retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(activity_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 1. ComplianceManager cannot update rules for activity_log or people_records (403).
+    for class in ["activity_log", "people_records"] {
+        let (st, err) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/retention/rules/{class}"),
+            &privacy_mgr,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "retentionDays": 1,
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{class}: {err}");
+        assert_eq!(err["error"], "role_not_allowed", "{class}: {err}");
+    }
+
+    // 2. ComplianceManager CAN update rules for uploaded_documents and connector_receipts.
+    for class in ["uploaded_documents", "connector_receipts"] {
+        let (st, ok) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/retention/rules/{class}"),
+            &privacy_mgr,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "retentionDays": 1,
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{class}: {ok}");
+    }
+
+    // Re-backdate uploaded_documents & connector_receipts so both are immediately due.
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(doc_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE checks
+         SET retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND id = 'chk-cm-scope'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 3. ComplianceManager cannot run manual retention on activity_log, people_records, or all classes (None).
+    for (req_id, payload) in [
+        (
+            "run-cm-activity",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "requestId": "run-cm-activity",
+                "evidenceClass": "activity_log",
+            }),
+        ),
+        (
+            "run-cm-people",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "requestId": "run-cm-people",
+                "evidenceClass": "people_records",
+            }),
+        ),
+        (
+            "run-cm-all",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "requestId": "run-cm-all",
+            }),
+        ),
+    ] {
+        let (st, err) = send_json(
+            &app,
+            Method::POST,
+            "/api/retention/run",
+            &privacy_mgr,
+            Some(payload),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{req_id}: {err}");
+        assert_eq!(err["error"], "role_not_allowed", "{req_id}: {err}");
+    }
+    assert!(store.read(&sha256_hex_bytes(&doc_bytes)).await.is_ok());
+
+    // 4. ComplianceManager CAN run manual retention on uploaded_documents & connector_receipts.
+    for (req_id, class) in [
+        ("run-cm-doc", "uploaded_documents"),
+        ("run-cm-chk", "connector_receipts"),
+    ] {
+        let (st, ok) = send_json(
+            &app,
+            Method::POST,
+            "/api/retention/run",
+            &privacy_mgr,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "privacy-mgr",
+                "requestId": req_id,
+                "evidenceClass": class,
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{class}: {ok}");
+        assert_eq!(ok["deletedCount"], 1, "{class}: {ok}");
+    }
+    assert!(store.read(&sha256_hex_bytes(&doc_bytes)).await.is_err());
+
+    // Expired activity_log and people_records rows remain untouched.
+    let act_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM access_events WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(&workspace)
+    .bind(activity_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(act_exists);
+    let member_tombstoned: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT tombstoned_at FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = 'former-cm-scope'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(member_tombstoned.is_none());
+
+    // 5. Full operator (Administrator + ComplianceManager) CAN configure and run all classes.
+    for class in ["activity_log", "people_records"] {
+        let (st, ok) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/retention/rules/{class}"),
+            &full_op,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "full-op",
+                "retentionDays": 1,
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{class}: {ok}");
+    }
+    sqlx::query(
+        "UPDATE access_events
+         SET retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(activity_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND member_id = 'former-cm-scope'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, full_run) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &full_op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "full-op",
+            "requestId": "run-full-all",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{full_run}");
+    assert!(
+        full_run["deletedCount"].as_i64().unwrap() >= 2,
+        "{full_run}"
+    );
+}

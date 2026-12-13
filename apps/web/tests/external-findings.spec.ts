@@ -6,6 +6,7 @@ import type { Finding, FindingDetails, Report } from "../src/external-findings/t
 import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -471,6 +472,10 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
   await expect(retestDrawer.getByLabel(/External document reference/i)).toHaveValue("");
+  // The retest opens with no outcome picked.
+  for (const outcome of [/^Resolved/, /^Still open/, /^Inconclusive/]) {
+    await expect(retestDrawer.getByRole("radio", { name: outcome })).not.toBeChecked();
+  }
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
@@ -483,8 +488,15 @@ test("tester records original report then retest with validation, requestId stab
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
-  // Server 409 retest_precedes_prior_assessment handled cleanly.
+  // With a valid date but no outcome chosen, nothing is sent and the form says what to choose.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
+  const submissionsBeforeOutcome = reportSubmissions.length;
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expectGroupUnanswered(retestDrawer.getByRole("radiogroup", { name: /^Retest outcome/ }));
+  expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
+
+  // Server 409 retest_precedes_prior_assessment handled cleanly.
+  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
   postBehavior = "409_precedes";
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByRole("alert").filter({

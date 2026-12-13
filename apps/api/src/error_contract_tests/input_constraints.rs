@@ -1067,6 +1067,27 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
     )
     .await;
 
+    // 28n. sophos_central
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "sophos_central",
+            table: "sophos_central_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/sophos-central/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
     // 29. azure_devops
     let sealed_placeholder: &[u8] = &[1u8];
     sqlx::query(

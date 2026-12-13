@@ -84,6 +84,7 @@ open-compliance-pagerduty.workspace = true
 open-compliance-jira.workspace = true
 open-compliance-linear.workspace = true
 open-compliance-snyk.workspace = true
+open-compliance-sophos-central.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -94,6 +95,7 @@ open-compliance-github-client = { workspace = true, features = ["test-support"] 
 open-compliance-github = { workspace = true, features = ["test-support"] }
 open-compliance-google = { workspace = true, features = ["test-support"] }
 open-compliance-azure = { workspace = true, features = ["test-support"] }
+open-compliance-google-cloud = { workspace = true, features = ["test-support"] }
 open-compliance-email-domain = { workspace = true, features = ["test-support"] }
 open-compliance-slack = { workspace = true, features = ["test-support"] }
 open-compliance-controls = { workspace = true, features = ["test-support"] }
@@ -126,3 +128,4 @@ open-compliance-pagerduty = { workspace = true, features = ["test-support"] }
 open-compliance-jira = { workspace = true, features = ["test-support"] }
 open-compliance-linear = { workspace = true, features = ["test-support"] }
 open-compliance-snyk = { workspace = true, features = ["test-support"] }
+open-compliance-sophos-central = { workspace = true, features = ["test-support"] }

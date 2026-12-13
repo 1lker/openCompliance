@@ -765,6 +765,7 @@ pub async fn update_rule(
 ) -> Result<Json<RetentionRuleResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let evidence_class = EvidenceRetentionClass::parse(&evidence_class).ok_or_else(invalid)?;
+    super::require_class_read_access(&member, evidence_class)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if let Some(days) = input.retention_days
