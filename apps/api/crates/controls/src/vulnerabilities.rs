@@ -43,8 +43,8 @@ pub use types::{
     VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityImportSource,
     VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy, VulnerabilityPolicyResponse,
     VulnerabilityResponse, VulnerabilityReviewerSelection, VulnerabilityScopeKind,
-    VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource, VulnerabilityStatus,
-    VulnerabilitySummary, VulnerabilityTimeliness,
+    VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySort, VulnerabilitySource,
+    VulnerabilityStatus, VulnerabilitySummary, VulnerabilityTimeliness,
 };
 
 use constants::PAGE_SIZE;
@@ -66,8 +66,8 @@ use types::{
     get, path = "/api/vulnerabilities", operation_id = "listVulnerabilities",
     params(VulnerabilityListQuery),
     responses(
-        (status = 200, description = "Up to 30 vulnerabilities visible to this member, newest first, with summary counts", body = VulnerabilityPage),
-        (status = 400, description = "Invalid cursor, filter or date range", body = ApiError),
+        (status = 200, description = "Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts", body = VulnerabilityPage),
+        (status = 400, description = "Invalid cursor, filter, date range, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 500, description = "Vulnerabilities could not be read", body = ApiError)
@@ -108,8 +108,9 @@ pub async fn list(
            AND ($11::text IS NULL OR v.owner_member_id = $11)
            AND ($12::date IS NULL OR v.found_at >= $12)
            AND ($13::date IS NULL OR v.found_at <= $13)
-         ORDER BY v.id DESC
-         LIMIT $15"
+         ORDER BY {order}
+         LIMIT $15 OFFSET $16",
+        order = filters.sort.order_sql(),
     ))
     .bind(&member.workspace_id)
     .bind(reader == Reader::Operator)
@@ -126,6 +127,7 @@ pub async fn list(
     .bind(filters.found_to)
     .bind(due_soon)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(filters.offset)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -134,12 +136,13 @@ pub async fn list(
     for row in rows {
         vulnerabilities.push(row.into_vulnerability(reader)?);
     }
-    let next_before = if vulnerabilities.len() > PAGE_SIZE {
+    let has_more = vulnerabilities.len() > PAGE_SIZE;
+    if has_more {
         vulnerabilities.truncate(PAGE_SIZE);
-        vulnerabilities.last().map(|item| item.id.clone())
-    } else {
-        None
-    };
+    }
+    let next_before = (has_more && filters.sort == VulnerabilitySort::Newest)
+        .then(|| vulnerabilities.last().map(|item| item.id.clone()))
+        .flatten();
 
     // Summary reflects the reader's visible register within the active period filter.
     let summary_timeliness = timeliness_sql("$6");
@@ -176,6 +179,7 @@ pub async fn list(
         access: member,
         vulnerabilities,
         next_before,
+        has_more,
         summary,
     }))
 }

@@ -160,6 +160,22 @@ pub enum CsfFunction {
     Recover,
 }
 
+/// Sort order of the incident register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IncidentSort {
+    /// Newest incidents first (by incident ID descending).
+    #[default]
+    Newest,
+    /// Critical first, then high, medium and low, then newest first.
+    SeverityDesc,
+    /// Low first, then medium, high and critical, then newest first.
+    SeverityAsc,
+    /// Breaches whose 72-hour notification clock still runs (not yet notified and notification not
+    /// ruled out), earliest deadline first; then every other incident, newest first.
+    DeadlineAsc,
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExerciseFilter {
@@ -711,6 +727,8 @@ pub struct IncidentPage {
     pub total: i64,
     #[schema(required = true)]
     pub next_before: Option<String>,
+    /// Whether another page follows under the active search, filters and sort.
+    pub has_more: bool,
     pub summary: IncidentRegisterSummary,
     pub settings: IncidentWorkspaceSettings,
     pub incidents: Vec<IncidentSummary>,

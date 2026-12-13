@@ -31,7 +31,7 @@ use crate::{
 };
 
 /// Deployment environment setting naming the workspace allowed to connect GitLab.
-pub(crate) const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_WORKSPACE";
+pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_WORKSPACE";
 /// Deployment environment setting naming the server-side regular file holding the GitLab `read_api`
 /// access token.
 pub(crate) const TOKEN_FILE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE";

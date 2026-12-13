@@ -1,5 +1,5 @@
 import { decodeWorkspaceAccess } from "../api";
-import type { components } from "../generated/schema";
+import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { isNonNegativeSafeInteger, isRecord, isStringArray, isTimestamp } from "../shared/decoders";
 
@@ -108,7 +108,12 @@ export type IncidentTimelineEntry = Schemas["IncidentTimelineEntry"];
 export type BreachAssessment = Schemas["BreachAssessment"];
 export type IncidentSummary = Schemas["IncidentSummary"];
 export type IncidentDetail = Schemas["IncidentDetail"];
-export type IncidentPage = Schemas["IncidentPage"];
+export type IncidentPage = Omit<Schemas["IncidentPage"], "hasMore"> & {
+  /** Whether another page follows; a payload without the field reads it from `nextBefore`. */
+  hasMore?: boolean;
+};
+/** The register's order; every order but `newest` pages by page number instead of the cursor. */
+export type IncidentSort = NonNullable<NonNullable<paths["/api/incidents"]["get"]["parameters"]["query"]>["sort"]>;
 export type IncidentDetailResponse = Schemas["IncidentDetailResponse"];
 export type IncidentTimelinePage = Schemas["IncidentTimelinePage"];
 export type IncidentTimelineEntryResponse = Schemas["IncidentTimelineEntryResponse"];
@@ -142,6 +147,9 @@ export interface IncidentListQuery {
   breachStatuses?: readonly BreachStatusFilter[];
   owner?: string;
   engagementId?: string;
+  sort?: IncidentSort;
+  /** Page number (from 1) of every order but newest. */
+  page?: number;
 }
 
 export function isBreachKind(kind: IncidentKind): boolean {
@@ -472,11 +480,13 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
 
 export function decodeIncidentPage(value: unknown): IncidentPage {
   if (!isRecord(value) || !Array.isArray(value.incidents)) throw new Error("Invalid incident page payload");
+  const nextBefore = asOptionalString(value.nextBefore, "nextBefore");
   return {
     access: decodeWorkspaceAccess(value.access),
     asOf: asTimestamp(value.asOf, "asOf"),
     total: asCount(value.total, "total"),
-    nextBefore: asOptionalString(value.nextBefore, "nextBefore"),
+    nextBefore,
+    hasMore: value.hasMore === undefined ? nextBefore !== null : asBoolean(value.hasMore, "hasMore"),
     summary: decodeIncidentRegisterSummary(value.summary),
     settings: decodeIncidentSettings(value.settings),
     incidents: value.incidents.map(decodeIncidentSummary),

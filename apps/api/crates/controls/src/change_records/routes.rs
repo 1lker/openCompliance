@@ -24,12 +24,12 @@ use super::{
     model::{
         ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse, ChangeRecord,
         ChangeRecordDetailResponse, ChangeRecordPage, ChangeRecordResponse, ChangeSettingsResponse,
-        ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType, CloseChangeRequest,
-        CreateChangeRecord, DetailQuery, ImplementChangeRequest, ListChangesQuery,
-        RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest, SystemsQuery,
-        UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields, emergency_due_at,
-        optional_bounded_text, sha256_digest, valid_day, valid_timestamp, validate_change_fields,
-        validate_evidence_document_ids, validate_request_id,
+        ChangeSort, ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType,
+        CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
+        ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
+        SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
+        emergency_due_at, optional_bounded_text, sha256_digest, valid_day, valid_timestamp,
+        validate_change_fields, validate_evidence_document_ids, validate_request_id,
     },
     store::{
         LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
@@ -46,8 +46,8 @@ use super::{
     get, path = "/api/changes", operation_id = "listChangeRecords",
     params(ListChangesQuery),
     responses(
-        (status = 200, description = "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings", body = ChangeRecordPage),
-        (status = 400, description = "Invalid period, filter or cursor", body = ApiError),
+        (status = 200, description = "Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings", body = ChangeRecordPage),
+        (status = 400, description = "Invalid period, filter, cursor, sort or page", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "Change records could not be read", body = ApiError)
     )
@@ -74,6 +74,17 @@ pub async fn list(
         .map(positive_id)
         .transpose()?;
     let after = query.after.as_deref().map(parse_cursor_id).transpose()?;
+    let sort = query.sort.unwrap_or_default();
+    let page = query.page.as_deref().map(positive_id).transpose()?;
+    if after.is_some() && (page.is_some() || sort != ChangeSort::Newest) {
+        return Err(invalid());
+    }
+    let offset = match page {
+        Some(number) => (number - 1)
+            .checked_mul(i64::try_from(PAGE_SIZE).unwrap_or(i64::MAX))
+            .ok_or_else(invalid)?,
+        None => 0,
+    };
     let search = match query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
         Some(raw) if raw.contains('\0') || raw.chars().count() > TITLE_MAX => return Err(invalid()),
@@ -133,8 +144,9 @@ pub async fn list(
         "{select_sql}
          {filter_sql}
            AND ($11::bigint IS NULL OR c.id < $11)
-         ORDER BY c.id DESC
-         LIMIT $12"
+         ORDER BY {order}
+         LIMIT $12 OFFSET $13",
+        order = sort.order_sql(),
     );
     let mut changes = sqlx::query_as::<_, ChangeRecord>(&list_sql)
         .bind(&member.workspace_id)
@@ -149,16 +161,18 @@ pub async fn list(
         .bind(scope_member)
         .bind(after)
         .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
+        .bind(offset)
         .fetch_all(&mut *tx)
         .await
         .map_err(database_unavailable)?;
 
-    let next_after = if changes.len() > PAGE_SIZE {
+    let has_more = changes.len() > PAGE_SIZE;
+    if has_more {
         changes.truncate(PAGE_SIZE);
-        changes.last().map(|row| row.id.clone())
-    } else {
-        None
-    };
+    }
+    let next_after = (has_more && sort == ChangeSort::Newest)
+        .then(|| changes.last().map(|row| row.id.clone()))
+        .flatten();
     people::as_seen_by(member.role, &mut changes);
     let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
     tx.commit().await.map_err(database_unavailable)?;
@@ -167,6 +181,7 @@ pub async fn list(
         changes,
         total,
         next_after,
+        has_more,
         settings,
     }))
 }

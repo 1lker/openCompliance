@@ -19,6 +19,8 @@ use crate::{
     },
 };
 
+mod sort;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {

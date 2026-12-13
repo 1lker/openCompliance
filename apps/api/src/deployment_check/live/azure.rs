@@ -5,39 +5,159 @@
 
 use std::sync::Arc;
 
-use crate::azure::{
-    Config,
-    auth::{self, AuthError, CredentialSource},
-    routes::{self, GraphConsent, SubscriptionAccess},
-    rules, schedule,
-    source::{Arm, Fetch},
+use crate::{
+    access::AccessPolicy,
+    azure::{
+        Config,
+        auth::{self, AuthError, CredentialSource},
+        routes::{self, GraphConsent, SubscriptionAccess},
+        rules, schedule,
+        source::{Arm, Fetch},
+    },
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup, paused_probe};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, paused_probe,
+};
+
+const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_AZURE_";
+
+/// Why the deployment's Azure settings were refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Issue {
+    PublicDemo,
+    SignInRequired,
+    Workspace,
+    Tenant,
+    Subscriptions,
+    CredentialSource,
+    TestSetting,
+    Invalid,
+}
+
+pub(crate) fn load(policy: &AccessPolicy, shared_oidc: bool) -> ConnectorSetup<Arc<Config>, Issue> {
+    load_with(policy, shared_oidc, crate::config::setting)
+}
+
+pub(crate) fn load_with(
+    policy: &AccessPolicy,
+    shared_oidc: bool,
+    read: impl Fn(&str) -> Option<String>,
+) -> ConnectorSetup<Arc<Config>, Issue> {
+    match Config::from_settings(policy, shared_oidc, |key| {
+        read(&format!("{SETTING_PREFIX}{key}"))
+    }) {
+        Ok(None) => ConnectorSetup::Disabled,
+        Ok(Some(config)) => ConnectorSetup::Ready(config),
+        Err(error) => ConnectorSetup::Invalid {
+            workspace: configured_workspace("OPEN_COMPLIANCE_AZURE_WORKSPACE", &read),
+            issue: classify(policy, shared_oidc, &error.to_string()),
+        },
+    }
+}
+
+fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
+    if policy.public_demo {
+        return Issue::PublicDemo;
+    }
+    if !shared_oidc {
+        return Issue::SignInRequired;
+    }
+    let names = |key: &str| has_setting_prefix(message, &format!("{SETTING_PREFIX}{key}"));
+    if names("WORKSPACE") {
+        Issue::Workspace
+    } else if names("TENANT_ID") {
+        Issue::Tenant
+    } else if names("SUBSCRIPTIONS") {
+        Issue::Subscriptions
+    } else if [
+        "CLIENT_ID",
+        "CLIENT_SECRET_FILE",
+        "CLIENT_CERTIFICATE_FILE",
+        "USE_AZURE_CLI",
+    ]
+    .into_iter()
+    .any(names)
+    {
+        Issue::CredentialSource
+    } else if message.starts_with(SETTING_PREFIX) {
+        Issue::TestSetting
+    } else {
+        Issue::Invalid
+    }
+}
 
 pub(super) async fn probes(
-    setup: &Setup<Arc<Config>>,
+    setup: &ConnectorSetup<Arc<Config>, Issue>,
     scope: Scope<'_>,
     paused: bool,
 ) -> Vec<Probe> {
     match setup {
-        Setup::Ready(config) if scope.includes(&config.workspace) => {
+        ConnectorSetup::Ready(config) if scope.includes(&config.workspace) => {
             if paused {
                 return vec![paused_probe(ProbeId::AzureConnection)];
             }
             vec![connection(config).await]
         }
-        Setup::Invalid => vec![Probe::skipped(
-            ProbeId::AzureConnection,
-            "invalid_configuration",
-            FIX_CONFIGURATION,
-        )],
+        ConnectorSetup::Invalid { workspace, issue }
+            if workspace
+                .as_deref()
+                .is_none_or(|workspace| scope.includes(workspace)) =>
+        {
+            vec![refusal(*issue)]
+        }
         // A connector bound to another workspace reads exactly like no connector.
-        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
-            ProbeId::AzureConnection,
-            "not_enabled",
-            "The Azure connector is not enabled.",
-        )],
+        ConnectorSetup::Disabled | ConnectorSetup::Ready(_) | ConnectorSetup::Invalid { .. } => {
+            vec![Probe::skipped(
+                ProbeId::AzureConnection,
+                "not_enabled",
+                "The Azure connector is not enabled.",
+            )]
+        }
+    }
+}
+
+/// Names the refused setting and what it must hold, never its value.
+pub(super) fn refusal(issue: Issue) -> Probe {
+    let id = ProbeId::AzureConnection;
+    match issue {
+        Issue::PublicDemo => Probe::failed(
+            id,
+            "public_demo",
+            "The public demo cannot hold Azure credentials. Remove the OPEN_COMPLIANCE_AZURE_* settings or turn the public demo off.",
+        ),
+        Issue::SignInRequired => Probe::failed(
+            id,
+            "shared_sign_in_required",
+            "Configure shared OIDC sign-in before enabling the Azure connector.",
+        ),
+        Issue::Workspace => Probe::failed(
+            id,
+            "workspace_invalid",
+            "Set OPEN_COMPLIANCE_AZURE_WORKSPACE to the private workspace that owns the Azure connector.",
+        ),
+        Issue::Tenant => Probe::failed(
+            id,
+            "tenant_invalid",
+            "Set OPEN_COMPLIANCE_AZURE_TENANT_ID to the tenant ID, a GUID.",
+        ),
+        Issue::Subscriptions => Probe::failed(
+            id,
+            "subscriptions_invalid",
+            "Set OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS to one or more subscription IDs, GUIDs separated by commas.",
+        ),
+        Issue::CredentialSource => Probe::failed(
+            id,
+            "credential_source_invalid",
+            "Set exactly one Azure credential source: OPEN_COMPLIANCE_AZURE_CLIENT_ID with OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE or OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE, or OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true.",
+        ),
+        Issue::TestSetting => Probe::failed(
+            id,
+            "test_setting_invalid",
+            "One of the OPEN_COMPLIANCE_AZURE_* test settings holds a value the test cannot use. The offline check and the startup log name it.",
+        ),
+        Issue::Invalid => Probe::failed(id, "invalid_configuration", FIX_CONFIGURATION),
     }
 }
 

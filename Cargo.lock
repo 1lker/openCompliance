@@ -3194,6 +3194,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
  "x509-cert",

@@ -487,6 +487,8 @@ export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters, b
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
+  if (filters.sort) params.set("sort", filters.sort);
+  if (!before && filters.page && filters.page > 1) params.set("page", String(filters.page));
   return params;
 }
 
@@ -509,10 +511,14 @@ export async function listVulnerabilities(
   if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== vulnerabilities.at(-1)?.id)) {
     failDecode("nextBefore");
   }
+  // A payload without the field reads whether more follow from the cursor.
+  const hasMore = payload.hasMore === undefined ? nextBefore !== null : payload.hasMore;
+  if (typeof hasMore !== "boolean") failDecode("hasMore");
   return {
     access,
     vulnerabilities,
     nextBefore,
+    hasMore,
     summary: decodeSummary(payload.summary),
   };
 }

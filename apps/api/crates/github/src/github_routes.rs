@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, Member},
-    config::setting,
+    config::{Lookup, invalid_setting, setting},
     connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
     errors,
@@ -339,13 +339,25 @@ impl Connection {
     }
 }
 
+/// Deployment setting naming the workspace that owns the GitHub connection.
+pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_WORKSPACE";
+
 pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {
-    let workspace = setting("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
-    let repo = setting("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
-    let app_id = setting("OPEN_COMPLIANCE_GITHUB_APP_ID");
-    let installation_id = setting("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID");
-    let pem = setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY");
-    let file = setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE");
+    configure_with(policy, oidc_configured, &setting)
+}
+
+/// [`configure`] reading each setting through `read`.
+pub fn configure_with(
+    policy: &AccessPolicy,
+    oidc_configured: bool,
+    read: Lookup<'_>,
+) -> io::Result<Option<Connection>> {
+    let workspace = read(WORKSPACE_SETTING);
+    let repo = read("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
+    let app_id = read("OPEN_COMPLIANCE_GITHUB_APP_ID");
+    let installation_id = read("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID");
+    let pem = read("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY");
+    let file = read("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE");
 
     if workspace.is_none()
         && repo.is_none()
@@ -367,27 +379,42 @@ pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Opt
         ));
     }
 
-    let invalid = || {
-        io::Error::other(
-            "configure the GitHub workspace, App ID, installation ID, and one private key source",
-        )
-    };
     let workspace = workspace
         .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
-        .ok_or_else(invalid)?;
+        .ok_or_else(|| {
+            invalid_setting(
+                WORKSPACE_SETTING,
+                "must name the private workspace that owns the GitHub connection",
+            )
+        })?;
     // Read only to select the repository an earlier version collected, at upgrade.
     let repository = repo
         .as_deref()
         .map(|repo| {
             repo.split_once('/')
                 .filter(|(owner, name)| Repository { owner, name }.valid())
-                .ok_or_else(invalid)
+                .ok_or_else(|| {
+                    invalid_setting(
+                        "OPEN_COMPLIANCE_GITHUB_REPOSITORY",
+                        "must be a repository as owner/name",
+                    )
+                })
         })
         .transpose()?;
-    let app_id = app_id.and_then(|id| id.parse().ok()).ok_or_else(invalid)?;
+    let app_id = app_id.and_then(|id| id.parse().ok()).ok_or_else(|| {
+        invalid_setting(
+            "OPEN_COMPLIANCE_GITHUB_APP_ID",
+            "must be the GitHub App's numeric ID",
+        )
+    })?;
     let installation_id = installation_id
         .and_then(|id| id.parse().ok())
-        .ok_or_else(invalid)?;
+        .ok_or_else(|| {
+            invalid_setting(
+                "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
+                "must be the numeric ID of the App's installation",
+            )
+        })?;
     // A connector secret never stops the server: a key that cannot be read leaves GitHub
     // failing until the inventory's active reference, or a fixed bootstrap, can be read.
     let (key, key_source) = match (pem, file) {
@@ -399,7 +426,12 @@ pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Opt
             fs::read(&file).map_err(|_| SecretProblem::Unreadable),
             KeySource::File(file),
         ),
-        _ => return Err(invalid()),
+        _ => {
+            return Err(invalid_setting(
+                "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+                "or OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY must be set, and not both",
+            ));
+        }
     };
     let bootstrap = key
         .and_then(|key| {

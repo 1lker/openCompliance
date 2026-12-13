@@ -133,7 +133,7 @@ async function openVendorRecord(page: Page) {
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
   await page.route(listPath, (route) =>
-    route.fulfill({ json: { access: operator, tiering, vendors: [payroll], owners: [], total: 1, nextBefore: null } satisfies VendorPage }));
+    route.fulfill({ json: { access: operator, tiering, vendors: [payroll], owners: [], total: 1, nextBefore: null, hasMore: false } satisfies VendorPage }));
   await page.route("**/api/vendors/9", (route) =>
     route.fulfill({ json: { access: operator, tiering, vendor: payroll, reviews: [], revisions: [payroll], revisionsNextBefore: null } satisfies VendorDetail }));
   await page.goto("/vendors?vendor=9");
