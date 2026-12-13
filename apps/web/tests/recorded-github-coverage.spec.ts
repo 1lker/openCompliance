@@ -88,10 +88,10 @@ test("shows an exact complete zero or positive count, separate from freshness an
   await expect(panel.getByText(/^(Passed|Failed|Insufficient evidence)$/)).toHaveCount(0);
   // The region is on the GitHub connection page, so it has no link back to it.
   await expect(panel.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
-  const schedule = panel.getByRole("link", { name: "GitHub schedule", exact: true });
-  await expect(schedule).toHaveAttribute("href", "#github-schedule-heading");
-  await schedule.press("Enter");
-  await expect(page.getByRole("heading", { name: "GitHub schedule", exact: true })).toBeFocused();
+  const runs = panel.getByRole("link", { name: "Run history", exact: true });
+  await expect(runs).toHaveAttribute("href", "#github-runs-heading");
+  await runs.press("Enter");
+  await expect(page.getByRole("heading", { name: "Run history", exact: true })).toBeFocused();
   current = { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 1 } } };
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   await refresh.press("Enter");

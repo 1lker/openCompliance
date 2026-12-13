@@ -434,6 +434,11 @@ button.oc-list-row-trigger {
   margin-block: calc(var(--spacing-1) * -1);
 }
 
+/* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
+.oc-list-row-menu[data-empty="true"] {
+  inline-size: var(--size-element-md);
+}
+
 .oc-list-row-meta {
   display: flex;
   flex: 1 1 auto;
