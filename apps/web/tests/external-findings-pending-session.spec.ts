@@ -75,7 +75,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record retest" });
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-21");
-  await drawer.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
+  await drawer.getByLabel(/Document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
   await drawer.getByLabel(/Revision fingerprint/i).fill(`sha256:${"c".repeat(64)}`);
   await drawer.getByLabel(/Report summary/i).fill("Retest after the configuration change.");
   await drawer.getByRole("button", { name: "Record retest", exact: true }).click();

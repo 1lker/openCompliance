@@ -442,16 +442,16 @@ test("tester records original report then retest with validation, requestId stab
 
   // Client-side validation for reference and revision fingerprint.
   await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await originalDrawer.getByLabel(/External document reference/i).fill("bad ref with spaces!");
+  await originalDrawer.getByLabel(/Document reference/i).fill("bad ref with spaces!");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill("sha256:nothex");
   await originalDrawer.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(originalDrawer.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
-  await expect(originalDrawer.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
+  await expect(originalDrawer.getByText(/Use up to 160 letters, digits/).first()).toBeVisible();
+  await expect(originalDrawer.getByText(/Enter sha256: and 64 lowercase hex characters/).first()).toBeVisible();
   expect(reportSubmissions).toHaveLength(0);
 
   // Fix inputs and verify 502 retry reuses requestId, then 201 retires form immediately before GET refresh.
-  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
+  await originalDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   postBehavior = "502";
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -470,14 +470,14 @@ test("tester records original report then retest with validation, requestId stab
   await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
-  await expect(retestDrawer.getByLabel(/External document reference/i)).toHaveValue("");
+  await expect(retestDrawer.getByLabel(/Document reference/i)).toHaveValue("");
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
 
   // Client-side check: retest assessedOn < latest.assessedOn rejected.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-10");
-  await retestDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
+  await retestDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
   await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest2);
   await retestDrawer.getByLabel(/Report summary/i).fill("Retest passed.");
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
@@ -522,7 +522,7 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(originalDrawer.getByLabel(/Report summary/i)).toHaveValue("");
   await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
+  await originalDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   await originalDrawer.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
@@ -609,7 +609,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await drawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
+  await drawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-REVOKED");
   await drawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   await drawer.getByLabel(/Report summary/i).fill("Report during revocation");
   await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -1102,7 +1102,7 @@ test("report history omits report IDs and fingerprints while Details holds recei
   await expect(originalDrawer.getByText(/digest/i)).toHaveCount(0);
 
   await originalDrawer.getByLabel(/Assessed on/i).fill(reportRev1.assessedOn);
-  await originalDrawer.getByLabel(/External document reference/i).fill(reportRev1.documentReference ?? "");
+  await originalDrawer.getByLabel(/Document reference/i).fill(reportRev1.documentReference ?? "");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(reportRev1.documentDigest);
   await originalDrawer.getByLabel(/Report summary/i).fill(reportRev1.summary);
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();

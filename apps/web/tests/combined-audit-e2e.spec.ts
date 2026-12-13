@@ -99,8 +99,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();
     await expect(testerPage.getByRole("heading", { name: findingTitle, exact: true, level: 2 })).toBeVisible();
 
-    await testerPage.getByLabel("Assessed on (UTC date)").fill("2026-01-14");
-    await testerPage.getByLabel("External document reference").fill(`e2e-orig-${suffix}.pdf`);
+    await testerPage.getByLabel("Assessed on").fill("2026-01-14");
+    await testerPage.getByLabel("Document reference").fill(`e2e-orig-${suffix}.pdf`);
     await testerPage.getByLabel("Document SHA-256 digest").fill(digestR1);
     await testerPage.getByLabel("Report summary").fill("Original test confirmed legacy cipher still enabled.");
     await testerPage.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -111,8 +111,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     ).toBeVisible();
 
     await testerPage.getByRole("radio", { name: /Resolved/ }).check();
-    await testerPage.getByLabel("Assessed on (UTC date)").fill("2026-01-18");
-    await testerPage.getByLabel("External document reference").fill(`e2e-retest-${suffix}.pdf`);
+    await testerPage.getByLabel("Assessed on").fill("2026-01-18");
+    await testerPage.getByLabel("Document reference").fill(`e2e-retest-${suffix}.pdf`);
     await testerPage.getByLabel("Document SHA-256 digest").fill(digestR2);
     await testerPage.getByLabel("Report summary").fill("Retest verified legacy cipher disabled across all edges.");
     await testerPage.getByRole("button", { name: "Record retest", exact: true }).click();

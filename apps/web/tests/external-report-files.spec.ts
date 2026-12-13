@@ -82,7 +82,7 @@ test("tester attaches the report file with server fingerprint and operator reads
   await page.goto(`/?view=findings&finding=${finding.id}`);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
-  await expect(drawer.getByRole("radio", { name: /Attach the report file/ })).toBeChecked();
+  await expect(drawer.getByRole("radio", { name: /Attach the file/ })).toBeChecked();
   await expect(drawer.getByLabel(/Revision fingerprint/i)).toHaveCount(0);
 
   // Submitting without a file names the missing file next to the field.
@@ -170,14 +170,14 @@ test("without private storage the tester sees why up front and records the custo
   await page.goto(`/?view=findings&finding=${finding.id}`);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
-  await expect(drawer.getByRole("radio", { name: /Attach the report file/ })).toBeDisabled();
-  await expect(drawer.getByText(/Private file storage is not set up in this workspace/)).toBeVisible();
-  await expect(drawer.getByRole("radio", { name: /The report stays with the custodian/ })).toBeChecked();
+  await expect(drawer.getByRole("radio", { name: /Attach the file/ })).toBeDisabled();
+  await expect(drawer.getByText(/File storage is not set up here/)).toBeVisible();
+  await expect(drawer.getByRole("radio", { name: /Reference a document kept elsewhere/ })).toBeChecked();
   await expect(drawer.locator("input[type=file]")).toHaveCount(0);
 
   const digest = `sha256:${"c".repeat(64)}`;
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await drawer.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-001.pdf");
+  await drawer.getByLabel(/Document reference/i).fill("NORTHWIND-RPT-2026-001.pdf");
   await drawer.getByLabel(/Revision fingerprint/i).fill(digest);
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
   await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
