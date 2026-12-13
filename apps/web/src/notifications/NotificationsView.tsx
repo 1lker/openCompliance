@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +10,6 @@ import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
-  Facts,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -20,7 +18,8 @@ import {
   PageFailure,
   Region,
   RegisterTable,
-  Rows,
+  SettingRow,
+  SettingRows,
   SettingsGroup,
   TightStack,
 } from "../ui/layout";
@@ -176,25 +175,21 @@ function ChannelRow({ channel, channels, settings }: {
   const health = channelHealth[healthKey];
   const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
   return (
-    <ListItem
-      label={<Text weight="semibold">{channelLabels[channel]}</Text>}
-      description={(
-        <TightStack>
-          <ConnectorHealthText state={health} />
-          {!state?.lastAttemptAt ? (
-            <Text type="supporting" color="secondary">No messages yet.</Text>
-          ) : state.lastStatus === "sent" ? (
-            <Text type="supporting" color="secondary">Last message sent <DateText value={state.lastAttemptAt} withTime /></Text>
-          ) : (
-            <InlineFacts
-              items={[
-                `Last attempt not delivered: ${failure ?? "no answer"}`,
-                <DateText value={state.lastAttemptAt} withTime />,
-              ]}
-            />
-          )}
-        </TightStack>
+    <SettingRow
+      label={channelLabels[channel]}
+      description={!state?.lastAttemptAt ? (
+        "No messages yet."
+      ) : state.lastStatus === "sent" ? (
+        <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
+      ) : (
+        <InlineFacts
+          items={[
+            `Last attempt not delivered: ${failure ?? "no answer"}`,
+            <DateText value={state.lastAttemptAt} withTime />,
+          ]}
+        />
       )}
+      value={<ConnectorHealthText state={health} />}
     />
   );
 }
@@ -226,23 +221,23 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
       headingId="notifications-reminders"
       description={SET_BY_SERVER_NOTE}
     >
-      <Facts
-        placement="stack"
-        items={[
-          { label: "Daily digest", value: <Text>Each member, from {hour(settings.digestHourUtc)}</Text> },
-          {
-            label: "Due soon",
-            value: (
-              <Text>
-                {settings.dueSoonDays == null ? "Not set. Digests list overdue work only."
-                  : `Within ${settings.dueSoonDays} ${settings.dueSoonDays === 1 ? "day" : "days"}`}
-              </Text>
-            ),
-          },
-          { label: "Collection alert", value: <Text>Operators, once when scheduled collection is incomplete</Text> },
-          { label: "Retries", value: <Text>Up to {settings.maxAttempts} attempts, first retry after {retryWait(settings.retrySeconds)}</Text> },
-        ]}
-      />
+      <SettingRows aria-label="Reminders">
+        <SettingRow label="Daily digest" value={<Text>Each member, from {hour(settings.digestHourUtc)}</Text>} />
+        <SettingRow
+          label="Due soon"
+          value={(
+            <Text>
+              {settings.dueSoonDays == null ? "Not set. Digests list overdue work only."
+                : `Within ${settings.dueSoonDays} ${settings.dueSoonDays === 1 ? "day" : "days"}`}
+            </Text>
+          )}
+        />
+        <SettingRow label="Collection alert" value={<Text>Operators, once when scheduled collection is incomplete</Text>} />
+        <SettingRow
+          label="Retries"
+          value={<Text>Up to {settings.maxAttempts} attempts, first retry after {retryWait(settings.retrySeconds)}</Text>}
+        />
+      </SettingRows>
     </SettingsGroup>
   );
 }
@@ -452,11 +447,11 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
       headingId="notifications-channels"
       description={SET_BY_SERVER_NOTE}
     >
-      <Rows kind="settings" aria-label="Notification channels">
+      <SettingRows aria-label="Notification channels">
         {configured.map((channel) => (
           <ChannelRow key={channel} channel={channel} channels={shown.channels} settings={shown.settings} />
         ))}
-      </Rows>
+      </SettingRows>
       {unconfigured.map((channel) => (
         <NotSetUp
           key={channel}
