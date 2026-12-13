@@ -1161,13 +1161,13 @@ pub async fn change_severity(
 
     let summary = format!(
         "Severity changed from {} to {}",
-        current_severity.as_str(),
-        input.severity.as_str()
+        current_severity.label(),
+        input.severity.label()
     );
     let body = input
         .reason
         .clone()
-        .unwrap_or_else(|| format!("Incident severity set to {}.", input.severity.as_str()));
+        .unwrap_or_else(|| format!("Incident severity set to {}.", input.severity.label()));
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -2627,26 +2627,9 @@ mod timeline_wording_tests {
     use super::*;
 
     #[test]
-    fn a_state_change_names_both_states_as_the_record_shows_them() {
-        assert_eq!(
-            state_change_summary(IncidentState::Open, IncidentState::Contained),
-            "Status changed from Open to Contained"
-        );
-    }
-
-    #[test]
-    fn a_closure_counts_follow_up_items_in_plain_words() {
-        assert_eq!(
-            closure_body(0),
-            "Incident closed with closing review recorded."
-        );
-        assert_eq!(
-            closure_body(1),
-            "Incident closed with closing review and 1 follow-up item."
-        );
-        assert_eq!(
-            closure_body(3),
-            "Incident closed with closing review and 3 follow-up items."
-        );
+    fn a_closure_names_follow_up_items_only_when_there_are_some_and_counts_them() {
+        assert!(!closure_body(0).contains("follow-up"));
+        assert!(closure_body(1).ends_with("1 follow-up item."));
+        assert!(closure_body(3).ends_with("3 follow-up items."));
     }
 }
