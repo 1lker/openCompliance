@@ -174,7 +174,7 @@ test("persists URL search, facet, and period filters in API requests and clears 
     queries.push(params);
     const items = params.get("timeliness") === "late"
       ? [fixedLateFinding]
-      : params.get("severity") === "high"
+      : params.get("severity") === "high" || params.get("timeliness") === "open_past_due"
         ? [openPastDueFinding]
         : [openPastDueFinding, fixedLateFinding];
     return route.fulfill({
@@ -197,11 +197,12 @@ test("persists URL search, facet, and period filters in API requests and clears 
   await expect(page).toHaveURL(/\/vulnerabilities$/);
   await expect(table).toContainText(fixedLateFinding.title);
 
-  // Clicking a summary strip link filters the register via the URL.
-  await page.getByRole("link", { name: /^Fixed late:/ }).click();
-  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=late$/);
-  await expect(table).toContainText(fixedLateFinding.title);
-  await expect(table).not.toContainText(openPastDueFinding.title);
+  // The open-past-due count beside the list's count filters the register via the URL.
+  await page.getByRole("link", { name: "1 open past due", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=open_past_due$/);
+  await expect(table).toContainText(openPastDueFinding.title);
+  await expect(table).not.toContainText(fixedLateFinding.title);
+  await expect(page.getByRole("link", { name: "1 open past due", exact: true })).toHaveCount(0);
 
   // Interactive filter controls narrow the populated register.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
@@ -336,8 +337,7 @@ test(
     await expect(page.locator('[aria-busy="true"][aria-label="Loading vulnerabilities"]')).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Found date|More filters/ })).toHaveCount(0);
-    await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(Found date|Filters)/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
@@ -351,13 +351,12 @@ test(
     await emptyResponse;
     await expect(loadingList).toHaveCount(0);
 
-    // Settled empty register hides search, facet selectors, date filter, zero-count summary strip, and does not repeat Deadline policy.
+    // Settled empty register hides search, facet selectors, date filter, and does not repeat Deadline policy.
     await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
     await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("combobox")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Found date|More filters/ })).toHaveCount(0);
-    await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(Found date|Filters)/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
 
     // Empty state links directly to scanner connectors; Add vulnerability stays the one header action.
@@ -403,7 +402,6 @@ test(
     await expect(loadingList).toHaveCount(0);
     await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toBeVisible();
     await expect(page.getByRole("searchbox")).toBeVisible();
-    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
     const clearFiltersButton = page.getByRole("button", { name: "Clear filters", exact: true }).first();
     await expect(clearFiltersButton).toBeVisible();
     await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
@@ -413,7 +411,6 @@ test(
     await expect(page).toHaveURL(/\/vulnerabilities$/);
     await expect(loadingList).toHaveCount(1);
     await expect(page.getByRole("searchbox")).toBeVisible();
-    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
     await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
@@ -426,7 +423,6 @@ test(
     const retryButton = page.getByRole("button", { name: "Retry", exact: true });
     await expect(retryButton).toBeVisible();
     await expect(page.getByRole("searchbox")).toBeVisible();
-    await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
     await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
@@ -519,7 +515,6 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(page.getByRole("status").filter({ hasText: "Loading vulnerabilities" })).toHaveCount(0);
   await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
-  await expect(page.getByLabel("Vulnerability summary")).toBeVisible();
   await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toHaveCount(0);
 
@@ -703,7 +698,7 @@ test("enforces role boundaries: participant and tester are blocked without API c
   await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share with audit engagement" })).toHaveCount(0);
 
-  // Empty register for a reviewer hides filters, summary counts, Deadline policy, and header overflow without fetching policy.
+  // Empty register for a reviewer hides filters, the count, Deadline policy, and header overflow without fetching policy.
   reviewerEmpty = true;
   const reviewerEmptyResponse = page.waitForResponse((res) =>
     /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && res.request().method() === "GET",
@@ -716,8 +711,7 @@ test("enforces role boundaries: participant and tester are blocked without API c
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Found date|More filters/ })).toHaveCount(0);
-  await expect(page.getByLabel("Vulnerability summary")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Found date|Filters)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Open:/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Deadline policy" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More vulnerability register actions" })).toHaveCount(0);
