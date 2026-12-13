@@ -182,7 +182,7 @@ export type RowSummaryProps = {
   /**
    * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
    * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
-   * drops under the status. The row's whole-row click runs it.
+   * sits beside the status, under the title. The row's whole-row click runs it.
    */
   action?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */

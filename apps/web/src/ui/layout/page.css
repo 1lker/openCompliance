@@ -344,7 +344,7 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
 /*
  * On a narrow screen the "⋯" stays at the end of the title line, and the status sits on its own line
- * under the title. A text-button action drops under the status, where it is always visible.
+ * under the title. A text-button action sits beside the status on that line, where it is always visible.
  */
 @media (width < 40rem) {
   .oc-list-row-head {
@@ -365,9 +365,25 @@ ol.oc-rows:has(> .oc-list-row-item) {
     margin-inline-start: auto;
   }
 
-  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu,
-  .oc-list-row-head > .oc-list-row-action {
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
     order: 2;
+  }
+
+  /* A row's action sits beside its status on the line under the title; the empty item breaks that line. */
+  .oc-list-row-head:has(> .oc-list-row-action)::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    margin-block-end: calc(var(--spacing-0-5) * -1);
+  }
+
+  .oc-list-row-head:has(> .oc-list-row-action) > .oc-list-row-status {
+    order: 2;
+    flex-basis: auto;
+  }
+
+  .oc-list-row-head > .oc-list-row-action {
+    order: 3;
   }
 
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
