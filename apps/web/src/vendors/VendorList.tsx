@@ -43,7 +43,7 @@ import {
   type VendorStatus,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
+import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
 
 /**
  * The Vendors register table, filter bar (search, status, tier, owner kept in the URL with count),
@@ -127,7 +127,7 @@ export function VendorList({
   };
 
   // One column of two-line rows at every width (list-row spec): the name with its status at the end of the title line,
-  // over owner, tier and next review, with the certificate in the end slot of that line.
+  // over owner, tier and next review, with the certificate in the end slot of that line, under the status.
   const columns: TableColumn<Vendor>[] = [{
     key: "vendor",
     header: "Vendor",
@@ -141,11 +141,11 @@ export function VendorList({
             items={[
               personInSentence(vendor.owner),
               vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
-              <ReviewDue key="review" vendor={vendor} prefix="Next review" />,
+              <ReviewFact key="review" vendor={vendor} />,
             ]}
           />
         )}
-        date={<CertificateText vendor={vendor} />}
+        date={<CertificateFact vendor={vendor} />}
       />
     ),
   }];
