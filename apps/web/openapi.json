@@ -206,6 +206,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -220,7 +229,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {
@@ -288,6 +297,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -302,7 +320,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {

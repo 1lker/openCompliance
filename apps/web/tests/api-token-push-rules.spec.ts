@@ -248,3 +248,34 @@ test("changing only the scope to push results asks before the form is closed", a
   await expect(drawer).toBeHidden();
   await expect(discard).toHaveCount(0);
 });
+
+test("a custom rule's Create API token link opens the form with the push scope and that rule chosen", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, [backups, rotation]);
+  await mockRules(page, () => ({ rules: [backups, rotation], nextAfter: null }));
+  await page.goto(`/settings/api-tokens?create=push_results&rule=${encodeURIComponent(rotation.id)}`);
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  await expect(drawer.getByRole("checkbox", { name: /Push results/ })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: /Read status/ })).not.toBeChecked();
+  await expect(ruleBox(drawer, rotation)).toBeChecked();
+  await expect(ruleBox(drawer, backups)).not.toBeChecked();
+  // The link opens the form once: its parameters leave the address.
+  await expect(page).toHaveURL(/\/settings\/api-tokens$/);
+
+  // Opened from the link and left as it opened, the form closes without asking to discard.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
+
+  // An unknown rule leaves the choice to the person; the token is sent for the rule they choose.
+  await page.goto("/settings/api-tokens?create=push_results&rule=no.such-rule");
+  await expect(drawer.getByRole("checkbox", { name: /Push results/ })).toBeChecked();
+  await expect(ruleBox(drawer, backups)).not.toBeChecked();
+  await expect(ruleBox(drawer, rotation)).not.toBeChecked();
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Backup script");
+  await ruleBox(drawer, backups).check();
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  await expect(page.getByRole("alertdialog", { name: "New API token" })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ name: "Backup script", scopes: ["push_results"], customRules: [backups.id] });
+});
