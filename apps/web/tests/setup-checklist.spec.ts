@@ -120,9 +120,6 @@ async function routeHome(page: Page, access: WorkspaceAccess, answer: Checklist 
   await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overview, access } }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyWork(access) }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
@@ -148,6 +145,17 @@ function stageRow(page: Page, title: string) {
   return region(page).getByRole("listitem", { name: title, exact: true });
 }
 
+/** The trigger that folds the stages already done away from the open ones. */
+function doneStages(page: Page) {
+  return region(page).getByRole("button", { name: /^\d+ stages? done$/ });
+}
+
+/** Opens the folded done stages, so their rows can be read. */
+async function openDoneStages(page: Page) {
+  await doneStages(page).click();
+  await expect(doneStages(page)).toHaveAttribute("aria-expanded", "true");
+}
+
 /** A tab coming back to the foreground, as the browser announces it: Home reads its parts again. */
 async function returnToTab(page: Page) {
   await page.evaluate(() => {
@@ -169,13 +177,13 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, after Coverage and the queue", async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue and Coverage", async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
-  await expect(headings.nth(0)).toHaveText("Coverage");
-  await expect(headings.nth(1)).toHaveText("Needs attention");
+  await expect(headings.nth(0)).toHaveText("Needs attention");
+  await expect(headings.nth(1)).toHaveText("Coverage");
   await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
@@ -188,7 +196,7 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
     await expect(row.getByRole("link"), stage).toHaveCount(1);
     await expect(row.getByRole("link", { name: action, exact: true }), stage).toHaveAttribute("href", href);
   }
-  await expect(region(page).getByRole("link", { name: "View readiness" })).toHaveCount(0);
+  await expect(doneStages(page)).toHaveCount(0);
 
   // The first step's action opens the page where the work is done.
   await stageRow(page, "Frameworks and scope").getByRole("link", { name: "Activate a framework" }).click();
@@ -200,6 +208,10 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   await routeHome(page, operator, adopted);
   await page.goto("/");
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
+  // A stage that is done is folded away from the ones still open until it is asked for.
+  await expect(stageRow(page, "Controls and owners")).toHaveCount(0);
+  await expect(region(page).getByRole("listitem")).toHaveCount(8);
+  await openDoneStages(page);
   const controls = stageRow(page, "Controls and owners");
   await expect(controls.getByText("Done", { exact: true })).toBeVisible();
   await expect(controls.getByRole("link")).toHaveCount(0);
@@ -218,8 +230,6 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   await expect(evidence.getByText("0 of 34 required evidence documents collected")).toBeVisible();
   await expect(evidence.getByRole("link", { name: "Collect evidence", exact: true }))
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents");
-  // The readiness figure is linked, not rebuilt here.
-  await expect(region(page).getByRole("link", { name: "View readiness", exact: true })).toHaveAttribute("href", "/frameworks");
 });
 
 test("a step whose source has not shipped reads not available yet and never holds the checklist open", async ({ page }) => {
@@ -229,6 +239,7 @@ test("a step whose source has not shipped reads not available yet and never hold
   });
   await routeHome(page, operator, peopleAndAuditDone);
   await page.goto("/");
+  await openDoneStages(page);
   const people = stageRow(page, "People");
   await expect(people.getByText("Training: not available yet")).toBeVisible();
   await expect(people.getByText("Done", { exact: true })).toBeVisible();
@@ -250,7 +261,7 @@ test("once every step that can be done is done, Home goes back to its queue", as
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(0);
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(1)).toHaveText("Needs attention");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).nth(0)).toHaveText("Needs attention");
   await expect(region(page)).toHaveCount(0);
 });
 
@@ -287,7 +298,8 @@ test("reviewers, testers, participants, contributors and members without program
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The role's own screen has loaded and read what it reads before the checklist is looked for.
-    await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 2 }).or(main.getByRole("status")).first()).toBeVisible();
     await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page), access.presets?.join() ?? access.role).toHaveCount(0);
@@ -378,6 +390,7 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   await routeHome(page, operator, customMapped);
   await page.goto("/");
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
+  await openDoneStages(page);
   await expect(stageRow(page, "Controls and owners").getByText("Done", { exact: true })).toBeVisible();
   const policiesRow = stageRow(page, "Policies");
   await expect(policiesRow.getByText("Not started", { exact: true })).toBeVisible();
@@ -607,6 +620,7 @@ test("a failed refresh keeps the earlier checklist under Home's warning with its
     : route.fulfill({ json: adopted })));
   await page.goto("/");
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
+  await openDoneStages(page);
 
   fail = true;
   await returnToTab(page);

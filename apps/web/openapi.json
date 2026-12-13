@@ -1001,6 +1001,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/reviewers": {
+      "get": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "listAuditReviewers",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReviewerDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewers unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviewers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}": {
       "get": {
         "tags": [
@@ -66450,9 +66541,7 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits",
-          "overduePolicyAcknowledgements",
-          "policyAcknowledgementRenewalsDue"
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -66479,10 +66568,6 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
-          "overduePolicyAcknowledgements": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
-          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -66490,10 +66575,6 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
-          },
-          "policyAcknowledgementRenewalsDue": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -66529,7 +66610,6 @@
           "remediation",
           "exception",
           "policy",
-          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -67604,6 +67684,35 @@
           },
           "report": {
             "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditReviewerDirectory": {
+        "type": "object",
+        "required": [
+          "access",
+          "signInMethod",
+          "reviewers",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReviewer"
+            }
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod"
           }
         }
       },
@@ -72950,6 +73059,16 @@
               }
             ]
           },
+          "blockers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            },
+            "description": "Active holders blocking deletion of this check's receipts; present only for members who\nmay read record retention status."
+          },
           "check": {
             "$ref": "#/components/schemas/Check"
           },
@@ -75333,6 +75452,13 @@
               "ownerActive": {
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
+              },
+              "requirementRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Identifiers of the active framework requirements mapped to the current revision, ordered by\nframework then requirement position (`CC6.1`); empty on older revisions."
               },
               "retirement": {
                 "oneOf": [
@@ -119877,6 +120003,33 @@
           }
         }
       },
+      "PolicyAcknowledgementCount": {
+        "type": "object",
+        "description": "Acknowledgements of one listed policy's revision in force.",
+        "required": [
+          "policyId",
+          "revision",
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PolicyAcknowledgementDetail": {
         "type": "object",
         "required": [
@@ -121569,11 +121722,19 @@
         "required": [
           "access",
           "policies",
-          "nextBefore"
+          "nextBefore",
+          "acknowledgements"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementCount"
+            },
+            "description": "Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and\nhow many of them acknowledged it. The same counts as the policy's row in Required policies."
           },
           "nextBefore": {
             "type": [
@@ -145915,13 +146076,16 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "send_reminders",
+          "start_renewal"
         ]
       },
       "WorkGroup": {
         "type": "object",
         "required": [
           "total",
+          "records",
           "items",
           "nextCursor"
         ],
@@ -145940,10 +146104,15 @@
             ],
             "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
           },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the group's rows stand for at asOf: a grouped row counts every record it stands for,\nso this equals `total` when no row is grouped."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every item in the group at asOf."
+            "description": "Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for."
           }
         }
       },
@@ -146168,7 +146337,9 @@
           "vulnerability",
           "change_record",
           "security_incident",
-          "incident_follow_up"
+          "incident_follow_up",
+          "policy_acknowledgements_overdue",
+          "policy_acknowledgement_renewal"
         ]
       },
       "WorkScope": {
@@ -146258,6 +146429,32 @@
           },
           "settings": {
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
+      },
+      "WorkspaceReviewer": {
+        "type": "object",
+        "description": "An active reviewer member available to invite to an audit engagement.",
+        "required": [
+          "memberId",
+          "displayName",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
           }
         }
       },

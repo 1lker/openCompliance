@@ -1076,6 +1076,7 @@ mod tests {
             retirement: None,
             latest_check: None,
             frameworks: Vec::new(),
+            requirement_refs: Vec::new(),
             section_counts: None,
         }
     }

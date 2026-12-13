@@ -846,8 +846,8 @@ test("records an exercise separately so real incident totals stay excluded", asy
   // Switches to Exercises view, while the real Incidents total stays at 1 (excluding EX-0001).
   await expect(page).toHaveURL(/mode=exercises/);
   await expect(page.getByRole("link", { name: "Q4 ransomware tabletop drill" })).toBeVisible();
-  await page.getByRole("radio", { name: /^Incidents/ }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^1 of 1/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Incident lists" }).getByRole("link", { name: "Incidents", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^1 incident$/ })).toBeVisible();
 
   // Exercise record header menu labels the edit action as "Edit exercise" and opens the Edit exercise drawer.
   await page.goto("/incidents/305");

@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -16,28 +16,25 @@ import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import {
-  Actions,
   ContentStack,
   FilterBar,
   InlineFact,
   InlineFacts,
   InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
-  RowHoverActions,
-  TightStack,
+  RowSummary,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { PageHeaderMenu } from "../ui/PageHeader";
+import { personFact } from "../ui/Person";
 import { OwnerField } from "../ui/people/OwnerField";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   severityLabels,
-  severityScaleLabels,
   sourceLabels,
   statusLabels,
   timelinessLabels,
@@ -57,7 +54,8 @@ import {
   type VulnerabilityRegisterRoute,
 } from "./route";
 import {
-  VulnerabilityDueCell,
+  VulnerabilityDeadlineFact,
+  VulnerabilitySeverityFact,
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
@@ -68,7 +66,6 @@ import type {
   VulnerabilitySeverity,
   VulnerabilitySource,
   VulnerabilityStatus,
-  VulnerabilitySummary,
   VulnerabilityTimeliness,
 } from "./types";
 import { useVulnerabilityList, useVulnerabilityPolicy } from "./useVulnerabilities";
@@ -88,58 +85,6 @@ const STATUS_OPTIONS = VULNERABILITY_STATUSES.map((value) => ({ value, label: st
 const SEVERITY_OPTIONS = VULNERABILITY_SEVERITIES.map((value) => ({ value, label: severityLabels[value] }));
 const SOURCE_OPTIONS = VULNERABILITY_SOURCES.map((value) => ({ value, label: sourceLabels[value] }));
 const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
-
-function SummaryStrip({
-  summary,
-  route,
-}: {
-  summary: VulnerabilitySummary;
-  route: VulnerabilityRegisterRoute;
-}) {
-  const filterHref = (patch: Partial<VulnerabilityListFilters>) =>
-    vulnerabilityRegisterHref({
-      filters: { ...route.filters, ...patch },
-      before: null,
-      page: 1,
-      peekId: null,
-    });
-
-  const items: Array<{ label: string; count: number; patch: Partial<VulnerabilityListFilters> }> = [
-    { label: "Open", count: summary.open, patch: { status: "open", timeliness: undefined } },
-    { label: "Open past due", count: summary.openPastDue, patch: { timeliness: "open_past_due", status: undefined } },
-    { label: "Fixed on time", count: summary.fixedOnTime, patch: { timeliness: "on_time", status: undefined } },
-    { label: "Fixed late", count: summary.fixedLate, patch: { timeliness: "late", status: undefined } },
-    { label: "Accepted", count: summary.accepted, patch: { status: "accepted", timeliness: undefined } },
-  ];
-
-  // One muted line: the Open count always, every other bucket only while it holds something.
-  const shown = items.filter((item) => item.count > 0 || item.label === "Open");
-
-  return (
-    <InlineRow role="group" aria-label="Vulnerability summary">
-      <InlineFacts>
-        {shown.map((item) => (
-          <InlineFact key={item.label}>
-            {item.count > 0 ? (
-              <Link
-                href={filterHref(item.patch)}
-                aria-label={`${item.label}: ${item.count}`}
-                color="inherit"
-                hasUnderline
-              >
-                {item.label} <Text as="span" color="inherit" hasTabularNumbers>{item.count}</Text>
-              </Link>
-            ) : (
-              <Text as="span" color="inherit" hasTabularNumbers>
-                {item.label} {item.count}
-              </Text>
-            )}
-          </InlineFact>
-        ))}
-      </InlineFacts>
-    </InlineRow>
-  );
-}
 
 /**
  * DESIGN.md pattern 1 (Astryx `table-filter` register with frameless `table-page` summary facts,
@@ -214,12 +159,13 @@ export default function VulnerabilitiesView({
     list.invalidateLists();
   });
   // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
+  const canChangeOwner = (item: Vulnerability) => operator && (item.status === "open" || item.status === "in_progress");
   const ownerField = (item: Vulnerability, size?: "supporting") => (
     <OwnerField
       access={access}
       owner={item.owner}
       operator={item.ownerActive}
-      canChange={operator && (item.status === "open" || item.status === "in_progress")}
+      canChange={canChangeOwner(item)}
       onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
       onReload={() => ownerSave.reload(item.id)}
       size={size}
@@ -318,7 +264,7 @@ export default function VulnerabilitiesView({
         isLabelHidden
         value={route.filters.status ?? null}
         options={STATUS_OPTIONS}
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         onChange={(value) => updateFilters({ status: (value as VulnerabilityStatus | null) ?? undefined })}
       />
@@ -327,7 +273,7 @@ export default function VulnerabilitiesView({
         isLabelHidden
         value={route.filters.severity ?? null}
         options={SEVERITY_OPTIONS}
-        placeholder="Any severity"
+        placeholder="Severity"
         hasClear
         onChange={(value) => updateFilters({ severity: (value as VulnerabilitySeverity | null) ?? undefined })}
       />
@@ -336,7 +282,7 @@ export default function VulnerabilitiesView({
         isLabelHidden
         value={route.filters.source ?? null}
         options={SOURCE_OPTIONS}
-        placeholder="Any source"
+        placeholder="Source"
         hasClear
         onChange={(value) => updateFilters({ source: (value as VulnerabilitySource | null) ?? undefined })}
       />
@@ -345,7 +291,7 @@ export default function VulnerabilitiesView({
         isLabelHidden
         value={route.filters.timeliness ?? null}
         options={TIMELINESS_OPTIONS}
-        placeholder="Any timeliness"
+        placeholder="Timeliness"
         hasClear
         onChange={(value) => updateFilters({ timeliness: (value as VulnerabilityTimeliness | null) ?? undefined })}
       />
@@ -374,112 +320,111 @@ export default function VulnerabilitiesView({
       ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"}`
       : `${rows.length} of ${pageData.summary.total} vulnerabilities`)
     : undefined;
+  // An open vulnerability past its policy deadline is counted across every page, in ink, when there is one; the link
+  // narrows the list to them.
+  const openPastDue = pageData && !hasFilters ? pageData.summary.openPastDue : 0;
+  const countFacts = countText && openPastDue > 0
+    ? (
+      <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+        <InlineFacts
+          items={[
+            countText,
+            <Link
+              key="open-past-due"
+              href={vulnerabilityRegisterHref({ filters: { timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              color="inherit"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                updateFilters({ timeliness: "open_past_due" });
+              }}
+            >
+              <Text as="span" type="supporting" color="primary">{`${openPastDue} open past due`}</Text>
+            </Link>,
+          ]}
+        />
+      </Text>
+    )
+    : countText;
 
-  const desktopColumns: TableColumn<Vulnerability>[] = [
-    {
-      key: "vulnerability",
-      header: "Vulnerability",
-      width: proportional(2.6, { minWidth: 0 }),
-      renderCell: (item) => {
-        const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
-        const isCurrent = route.peekId === item.id;
-        return (
-          <ItemLines
-            lead={(
-              <Link
-                href={peekHref}
-                color="inherit"
-                aria-current={isCurrent ? "true" : undefined}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                  event.preventDefault();
-                  openPeek(item.id);
-                }}
-              >
-                {item.title}
-              </Link>
-            )}
-            supporting={(
-              <InlineRow>
-                <InlineFacts>
-                  <InlineFact>{severityLabels[item.severity]}</InlineFact>
-                  {item.cvssScore !== null && (
-                    <InlineFact>{`${item.cvssScore.toFixed(1)} ${severityScaleLabels[item.severityScale]}`}</InlineFact>
-                  )}
-                  <InlineFact>{sourceLabels[item.source]}</InlineFact>
-                  {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
-                  {item.scannerName && <InlineFact>{item.scannerName}</InlineFact>}
-                </InlineFacts>
-                {ownerField(item, "supporting")}
-              </InlineRow>
-            )}
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (item: Vulnerability) => {
+    const isCurrent = route.peekId === item.id;
+    if (stacked) {
+      return (
+        <Link
+          href={vulnerabilityFullRecordHref(item.id, { from: fromSearch })}
+          color="inherit"
+          aria-current={isCurrent ? "true" : undefined}
+        >
+          {item.title}
+        </Link>
+      );
+    }
+    return (
+      <Link
+        href={vulnerabilityRegisterHref({ ...route, peekId: item.id })}
+        color="inherit"
+        aria-current={isCurrent ? "true" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openPeek(item.id);
+        }}
+      >
+        {item.title}
+      </Link>
+    );
+  };
+
+  // Where the vulnerability was found: the affected scope when one is linked, otherwise the scanner, otherwise the
+  // source. The peek keeps all three, with the CVSS score.
+  const foundIn = (item: Vulnerability) =>
+    item.affectedScope?.name ?? item.scannerName ?? sourceLabels[item.source];
+
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over owner, severity and where it was found, with the policy deadline at the end of that line, under the
+  // status, and an operator's actions in the row's "…".
+  const columns: TableColumn<Vulnerability>[] = [{
+    key: "vulnerability",
+    header: "Vulnerability",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (item) => (
+      <RowSummary
+        title={titleLink(item)}
+        status={<VulnerabilityStatusText status={item.status} />}
+        meta={canChangeOwner(item) ? (
+          // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
+          // before) instead of inside their sentence.
+          <InlineRow wrap="nowrap">
+            {ownerField(item, "supporting")}
+            <InlineFacts
+              items={[
+                <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+                foundIn(item),
+              ]}
+            />
+          </InlineRow>
+        ) : (
+          <InlineFacts
+            items={[
+              personFact(item.owner, [], item.ownerActive),
+              <VulnerabilitySeverityFact key="severity" severity={item.severity} />,
+              foundIn(item),
+            ]}
           />
-        );
-      },
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
-    },
-    {
-      key: "deadline",
-      header: "Deadline",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
-    },
-    ...(operator ? [{
-      key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
-      width: pixel(56),
-      align: "end" as const,
-      renderCell: (item: Vulnerability) => (
-        <RowHoverActions>
+        )}
+        date={<VulnerabilityDeadlineFact vulnerability={item} />}
+        menu={operator ? (
           <MoreMenu
             label={`More actions for ${item.title}`}
             alignment="end"
             items={rowMenuItems(item)}
           />
-        </RowHoverActions>
-      ),
-    }] : []),
-  ];
-
-  const narrowColumns: TableColumn<Vulnerability>[] = [
-    {
-      key: "vulnerability",
-      header: "Vulnerability",
-      width: proportional(1),
-      renderCell: (item) => {
-        const recordHref = vulnerabilityFullRecordHref(item.id, { from: fromSearch });
-        return (
-          <ItemLines
-            lead={(
-              <Link href={recordHref} color="inherit" aria-current={route.peekId === item.id ? "true" : undefined}>
-                {item.title}
-              </Link>
-            )}
-            supporting={(
-              <InlineRow>
-                {ownerField(item, "supporting")}
-                <InlineFacts>
-                  <InlineFact>{severityLabels[item.severity]}</InlineFact>
-                  {item.affectedScope && <InlineFact>{item.affectedScope.name}</InlineFact>}
-                </InlineFacts>
-              </InlineRow>
-            )}
-            body={(
-              <InlineRow>
-                <VulnerabilityStatusText status={item.status} />
-                <VulnerabilityDueCell vulnerability={item} />
-              </InlineRow>
-            )}
-          />
-        );
-      },
-    },
-  ];
+        ) : undefined}
+      />
+    ),
+  }];
 
   const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
   const showFilteredEmpty = !showErrorBanner
@@ -492,27 +437,28 @@ export default function VulnerabilitiesView({
     : undefined;
 
   const toolbar = stacked ? (
-    <TightStack>
-      <FilterBar label="Filter vulnerabilities" count={countText}>
-        {searchInput}
-        {clearFiltersButton}
-      </FilterBar>
+    <FilterBar
+      label="Filter vulnerabilities"
+      count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+    >
+      {searchInput}
       <Collapsible
-        defaultIsOpen={false}
+        defaultIsOpen={secondaryFilterCount > 0}
         trigger={(
-          <Text as="span" type="supporting" color="secondary">
-            {secondaryFilterCount > 0 ? `More filters (${secondaryFilterCount})` : "More filters"}
+          <Text as="span" type="label">
+            {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
           </Text>
         )}
       >
         <ContentStack>
-          <InlineRow>{facetSelectors}</InlineRow>
+          <FilterBar>{facetSelectors}</FilterBar>
           <InlineRow vAlign="end">{foundDateFields}</InlineRow>
         </ContentStack>
       </Collapsible>
-    </TightStack>
+      {clearFiltersButton}
+    </FilterBar>
   ) : (
-    <FilterBar label="Filter vulnerabilities" count={countText}>
+    <FilterBar label="Filter vulnerabilities" count={countFacts}>
       {searchInput}
       {facetSelectors}
       <ContentStack>{foundDateFields}</ContentStack>
@@ -550,20 +496,6 @@ export default function VulnerabilitiesView({
       ]}
     />
   );
-  const headerActions = operator ? (
-    stacked ? (
-      <Actions>
-        {addButton}
-        {registerMenu}
-      </Actions>
-    ) : (
-      <>
-        {addButton}
-        {registerMenu}
-      </>
-    )
-  ) : undefined;
-
   const staleBanner = list.failure && pageData && !showErrorBanner ? (
     <PageFailure
       kind="refresh"
@@ -578,10 +510,10 @@ export default function VulnerabilitiesView({
   return (
     <Page
       type="register"
-      actions={headerActions}
+      primaryAction={operator ? addButton : undefined}
+      secondaryActions={operator ? registerMenu : undefined}
       toolbar={showListChrome ? toolbar : undefined}
       notice={isEmptyRegister ? staleBanner : undefined}
-      facts={showListChrome && pageData ? <SummaryStrip summary={pageData.summary} route={route} /> : undefined}
       overlays={(
         <>
           <VulnerabilityPeek
@@ -707,9 +639,8 @@ export default function VulnerabilitiesView({
               aria-label="Vulnerabilities"
               data={rows}
               idKey="id"
-              columns={desktopColumns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
+              columns={columns}
+              isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || nextBefore !== null) ? (

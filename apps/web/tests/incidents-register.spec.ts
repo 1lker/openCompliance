@@ -410,7 +410,7 @@ test("separates exercises from real incident totals and persists mode and filter
   await expect(page.getByRole("link", { name: exerciseRecord.title })).toHaveCount(0);
 
   // Switch to Exercises mode and verify URL persistence across reload.
-  await page.getByRole("radio", { name: /Exercises/ }).click();
+  await page.getByRole("navigation", { name: "Incident lists" }).getByRole("link", { name: "Exercises", exact: true }).click();
   await expect(page).toHaveURL(/mode=exercises/);
   await expect(page.getByRole("link", { name: exerciseRecord.title })).toBeVisible();
   await expect(page.getByRole("link", { name: breachIncident.title })).toHaveCount(0);
@@ -445,11 +445,11 @@ test("names the breaches past the 72-hour deadline in the count line only while 
   });
 
   await page.goto("/incidents");
-  await expect(page.getByText("2 of 2")).toBeVisible();
+  await expect(page.getByText("2 incidents", { exact: true })).toBeVisible();
   await expect(page.getByText("1 past the 72-hour deadline")).toBeVisible();
 
   await page.goto("/incidents?severity=high");
-  await expect(page.getByText("1 of 1")).toBeVisible();
+  await expect(page.getByText("1 incident", { exact: true })).toBeVisible();
   await expect(page.getByText("past the 72-hour deadline")).toHaveCount(0);
 });
 

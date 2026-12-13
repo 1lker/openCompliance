@@ -4,9 +4,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -16,13 +17,11 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -45,6 +44,7 @@ import {
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
+import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
@@ -301,101 +301,51 @@ export default function NonconformitiesSection({
     }
   }
 
-  const columns: TableColumn<Nonconformity>[] = [
-    {
-      key: "title",
-      header: "Corrective action",
-      width: proportional(2.5, { minWidth: 0 }),
-      renderCell: (nc) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={governanceHref({
-                ...route,
-                section: route.section,
-                auditId: null,
-                reviewId: null,
-                nonconformityId: null,
-                peek: { kind: "nonconformity", id: nc.id },
-              })}
-              aria-current={peekId === nc.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(nc);
-              }}
-            >
-              {nc.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>NC-{nc.id}</InlineFact>
-              <InlineFact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</InlineFact>
-              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
-              <InlineFact>{ownerFact(nc)}</InlineFact>
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
-    },
-    {
-      key: "due",
-      header: "Due date",
-      width: pixel(260),
-      renderCell: (nc) => (
-        nc.status === "closed"
-          ? <DateText value={nc.dueOn} />
-          : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (nc: Nonconformity) => (
+    <Link
+      href={narrow ? nonconformityHref(nc.id) : governanceHref({
+        ...route,
+        section: route.section,
+        auditId: null,
+        reviewId: null,
+        nonconformityId: null,
+        peek: { kind: "nonconformity", id: nc.id },
+      })}
+      aria-current={peekId === nc.id ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openRow(nc);
+      }}
+    >
+      {nc.title}
+    </Link>
+  );
 
-  const narrowColumns: TableColumn<Nonconformity>[] = [
-    {
-      key: "nonconformity",
-      header: "Corrective action",
-      width: proportional(1),
-      renderCell: (nc) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={nonconformityHref(nc.id)}
-              aria-current={peekId === nc.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(nc);
-              }}
-            >
-              {nc.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>NC-{nc.id}</InlineFact>
-              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
-              <InlineFact>{ownerFact(nc)}</InlineFact>
-            </InlineFacts>
-          )}
-          body={(
-            <InlineRow>
-              <NonconformityStatusText status={nc.status} />
-              {nc.status === "closed"
-                ? <DateText value={nc.dueOn} />
-                : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} prefix="Due" />}
-            </InlineRow>
-          )}
-        />
-      ),
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, severity and owner, with the due date at the end of that line, under the status.
+  const columns: TableColumn<Nonconformity>[] = [{
+    key: "nonconformity",
+    header: "Corrective action",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (nc) => (
+      <RowSummary
+        title={titleLink(nc)}
+        status={<NonconformityStatusText status={nc.status} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `NC-${nc.id}`,
+              <SeverityFact key="severity" severity={nc.severity} />,
+              ownerFact(nc),
+            ]}
+          />
+        )}
+        date={correctiveDueFact(nc)}
+      />
+    ),
+  }];
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
@@ -403,11 +353,11 @@ export default function NonconformitiesSection({
     : list.isDraining
       ? (list.isSearching ? "Searching corrective actions" : "Loading corrective action page")
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions · newest first`
-        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"} · newest first`;
+        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions`
+        : `${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"}`;
 
   const filterBar = (
-    <FilterBar count={statusSummary}>
+    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label="Search corrective actions"
         isLabelHidden
@@ -419,7 +369,7 @@ export default function NonconformitiesSection({
       <MultiSelector
         label="Status"
         isLabelHidden
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -428,7 +378,7 @@ export default function NonconformitiesSection({
       <MultiSelector
         label="Source"
         isLabelHidden
-        placeholder="Any source"
+        placeholder="Source"
         hasClear
         options={SOURCE_OPTIONS}
         value={route.source}
@@ -476,8 +426,7 @@ export default function NonconformitiesSection({
               data={list.items}
               idKey="id"
               columns={columns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
+              isOneColumnList
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={onRecentlySavedEnd}
               pagination={(route.page > 1 || list.hasMore) ? (

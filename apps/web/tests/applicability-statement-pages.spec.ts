@@ -132,7 +132,7 @@ test("opens a dedicated statement page from the peek with Export statement in th
   await expect(factsLists).toContainText("Priya Shah");
   await expect(factsLists).toContainText("2 controls");
 
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toBeVisible();
   await expect(controls).toContainText("Production change approval");
   await expect(controls).toContainText("Legacy archive review");
@@ -199,7 +199,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/applicability-statements?statement=48");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
@@ -331,7 +331,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(alert).not.toContainText("Could not load older statement controls");
   await expect(alert).toContainText(/refresh/i);
 
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
@@ -437,7 +437,7 @@ test("keeps the displayed controls range accurate while another page loads and a
 
   await page.goto("/applicability-statements?statement=48");
   const main = page.getByRole("main");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
@@ -498,7 +498,7 @@ test("opening a statement record route directly requests only the statement deta
 
   await page.goto("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toContainText("Production change approval");
   await expect(controls).toContainText("Legacy archive review");
   expect(detailReads).toBeGreaterThanOrEqual(1);
@@ -536,9 +536,8 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
     route.fulfill({ json: { access: operator, statement: narrowStatement, entries: narrowEntries, nextBefore: null } }));
 
   await page.goto("/applicability-statements?statement=48");
-  const controls = page.getByRole("table", { name: "Statement controls" });
+  const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toBeVisible();
-  await expect(controls.getByRole("columnheader")).toHaveCount(1);
 
   await expect(controls).toContainText(entries48[0]!.controlScope);
   await expect(controls).toContainText(entries48[0]!.rationale!);
@@ -546,7 +545,7 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
   await expect(controls).toContainText(entries48[1]!.rationale!);
   await expect(controls).toContainText(entries48[1]!.controlApplicabilityRationale!);
   await expect(controls).toContainText(entryWithoutRationale.controlScope);
-  await expect(controls).toContainText("Not recorded");
+  await expect(controls).not.toContainText("Not recorded");
 });
 
 test("StatementPeek shows a refresh notice with load time instead of a load failure when a refetch fails over loaded controls", async ({ page }) => {
@@ -705,11 +704,10 @@ test("pinned controls open ControlPeek from StatementPeek and StatementDetail (w
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBeNull();
   await expect(row2Link).toBeFocused();
 
-  // On StatementDetail when RegisterTable auto-stacks at >= 640 px, clicking a pinned control
-  // still opens ControlPeek and sets aria-current="true" instead of navigating away.
+  // On StatementDetail at >= 640 px, clicking a pinned control opens ControlPeek and sets
+  // aria-current="true" instead of navigating away.
   await page.goto("/applicability-statements?statement=47");
-  const stackedTable = page.getByRole("table", { name: "Statement controls" });
-  await expect(stackedTable.getByRole("columnheader")).toHaveCount(1);
+  const stackedTable = page.getByRole("list", { name: "Statement controls" });
   const stackedControlLink = stackedTable.getByRole("link", { name: control93.title, exact: true });
   await expect(stackedControlLink).toHaveAttribute("href", "/controls/93?revision=2");
   await stackedControlLink.click();
@@ -726,7 +724,7 @@ test("pinned controls open ControlPeek from StatementPeek and StatementDetail (w
 
   // On StatementDetail (desktop wide layout), clicking a pinned control opens ControlPeek with stepping and Escape unwind.
   await page.goto("/applicability-statements?statement=48");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
   const detailControlLink = controlsTable.getByRole("link", { name: control93.title, exact: true });
   await expect(detailControlLink).toHaveAttribute("href", "/controls/93?revision=2");
   await detailControlLink.click();

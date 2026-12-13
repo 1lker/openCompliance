@@ -11,6 +11,7 @@ mod expired_exceptions;
 mod findings;
 pub(crate) mod governance;
 mod missing_owners;
+mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
 mod remediation_tasks;
@@ -68,4 +69,6 @@ pub const SOURCES: &[&Source] = &[
     &change_records::SOURCE,
     &incidents::BREACHES,
     &incidents::FOLLOW_UPS,
+    &policy_acknowledgement_follow_ups::OVERDUE,
+    &policy_acknowledgement_follow_ups::RENEWALS,
 ];

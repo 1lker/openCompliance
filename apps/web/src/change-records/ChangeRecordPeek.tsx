@@ -175,7 +175,7 @@ export function ChangeRecordPeek({
       {notFound ? (
         <EmptyState
           isCompact
-          headingLevel={2}
+          headingLevel={3}
           title="Change record not found"
           description="It may not exist, or it may not be shared with you."
         />

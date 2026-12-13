@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditReviewers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}": {
         parameters: {
             query?: never;
@@ -10270,14 +10286,10 @@ export interface components {
             overdueInternalAudits: components["schemas"]["AttentionGroup"];
             /** @description Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists. */
             overdueManagementReviews: components["schemas"]["AttentionGroup"];
-            /** @description Open distribution rounds of in-force policies with at least one overdue recipient. */
-            overduePolicyAcknowledgements: components["schemas"]["AttentionGroup"];
             /** @description Open remediation tasks whose due date is before today in UTC. */
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
-            /** @description Open distribution rounds of in-force policies whose periodic renewal date has arrived. */
-            policyAcknowledgementRenewalsDue: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
@@ -10292,7 +10304,7 @@ export interface components {
             vendorReviewsOverdue: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
-        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "policy_acknowledgement" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
             /** @description True when the remediation task's connector is currently disconnected. */
@@ -10613,6 +10625,12 @@ export interface components {
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
+        };
+        AuditReviewerDirectory: {
+            access: components["schemas"]["Member"];
+            nextAfter: string | null;
+            reviewers: components["schemas"]["WorkspaceReviewer"][];
+            signInMethod: components["schemas"]["SignInMethod"];
         };
         AuditScopeEntryRef: {
             id: string;
@@ -12026,6 +12044,11 @@ export interface components {
         };
         CheckDetail: {
             access?: null | components["schemas"]["Member"];
+            /**
+             * @description Active holders blocking deletion of this check's receipts; present only for members who
+             *     may read record retention status.
+             */
+            blockers?: components["schemas"]["RetentionBlocker"][] | null;
             check: components["schemas"]["Check"];
             /**
              * Format: date-time
@@ -12739,6 +12762,11 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
+            /**
+             * @description Identifiers of the active framework requirements mapped to the current revision, ordered by
+             *     framework then requirement position (`CC6.1`); empty on older revisions.
+             */
+            requirementRefs?: string[];
             retirement?: null | components["schemas"]["ControlRetirement"];
             /**
              * Format: date
@@ -24951,6 +24979,16 @@ export interface components {
             state: components["schemas"]["ParticipantAcknowledgementState"];
             title: string;
         };
+        /** @description Acknowledgements of one listed policy's revision in force. */
+        PolicyAcknowledgementCount: {
+            /** Format: int64 */
+            acknowledged: number;
+            /** Format: int64 */
+            assigned: number;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+        };
         PolicyAcknowledgementDetail: {
             access: components["schemas"]["Member"];
             assignment: components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -25388,6 +25426,11 @@ export interface components {
         PolicyOwnerSkipReason: "unchanged" | "retired";
         PolicyPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and
+             *     how many of them acknowledged it. The same counts as the policy's row in Required policies.
+             */
+            acknowledgements: components["schemas"]["PolicyAcknowledgementCount"][];
             nextBefore: string | null;
             /** @description Distinct owners across all policies in the workspace, for the register Owner filter. */
             owners?: components["schemas"]["PersonRef"][];
@@ -32244,7 +32287,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -32252,7 +32295,13 @@ export interface components {
             nextCursor: string | null;
             /**
              * Format: int64
-             * @description Every item in the group at asOf.
+             * @description Records the group's rows stand for at asOf: a grouped row counts every record it stands for,
+             *     so this equals `total` when no row is grouped.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for.
              */
             total: number;
         };
@@ -32336,7 +32385,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal";
         /**
          * @description Which slice of open work the queue reads.
          * @enum {string}
@@ -32386,6 +32435,12 @@ export interface components {
         WorkspaceNotificationSettingsResponse: {
             access: components["schemas"]["Member"];
             settings: components["schemas"]["WorkspaceNotificationSettings"];
+        };
+        /** @description An active reviewer member available to invite to an audit engagement. */
+        WorkspaceReviewer: {
+            contactEmail: string | null;
+            displayName: string | null;
+            memberId: string;
         };
         WorkspaceStatus: {
             /** @description The workspace's checks by their latest recorded result. */
@@ -33192,6 +33247,76 @@ export interface operations {
                 };
             };
             /** @description Preview could not be computed, for example when selected evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditReviewers: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+                /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditReviewerDirectory"];
+                };
+            };
+            /** @description Invalid page cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

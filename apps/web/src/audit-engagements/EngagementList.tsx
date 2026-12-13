@@ -66,9 +66,13 @@ function reviewProgressPrimary(engagement: AuditEngagement): string {
   const total = engagement.reviewedItems !== undefined
     ? reviewed + engagement.itemsToReview
     : engagement.reviewItems;
+  return `${reviewed} of ${total} reviewed`;
+}
+
+function reviewProgressFlagged(engagement: AuditEngagement): string | null {
+  if (engagement.reviewItems === 0) return null;
   const flagged = engagement.flaggedItems ?? 0;
-  const base = `${reviewed} of ${total} reviewed`;
-  return flagged > 0 ? `${base} · ${flagged} flagged` : base;
+  return flagged > 0 ? `${flagged} flagged` : null;
 }
 
 function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
@@ -132,6 +136,7 @@ export function EngagementList({
                 <EngagementPeriodText engagement={engagement} />,
                 operator && teamSummary(engagement),
                 reviewProgressPrimary(engagement),
+                reviewProgressFlagged(engagement),
                 reviewProgressFollowUps(engagement),
               ]}
             />
@@ -193,13 +198,12 @@ export function EngagementList({
       header: "Review progress",
       width: proportional(1.4),
       renderCell: (engagement: AuditEngagement) => {
-        const followUpsLine = reviewProgressFollowUps(engagement);
+        const flagged = reviewProgressFlagged(engagement);
+        const followUps = reviewProgressFollowUps(engagement);
         return (
           <TightStack>
             <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
-            {followUpsLine && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>{followUpsLine}</Text>
-            )}
+            {(flagged || followUps) && <InlineFacts items={[flagged, followUps]} />}
           </TightStack>
         );
       },

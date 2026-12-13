@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -425,8 +426,8 @@ test.describe("empty start screens", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const main = page.getByRole("main");
-      const empty = main.getByRole("heading", { level: 2 });
-      await expect(empty).toHaveCount(1);
+      await expect(main.getByRole("status").filter({ hasText: "Nothing is assigned to you." })).toHaveCount(1);
+      await expect(main.getByRole("region")).toHaveCount(0);
       await expect(main.getByRole("alert")).toHaveCount(0);
       const next = main.locator(`a[href="${roleLists[access.role]}"]`);
       await expect(next).toHaveCount(1);
@@ -503,7 +504,7 @@ test.describe("start screens on a phone", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-      const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+      const toggle = navigationToggle(page);
       await toggle.focus();
       await page.keyboard.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

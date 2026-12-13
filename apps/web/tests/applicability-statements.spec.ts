@@ -148,8 +148,8 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(page).toHaveURL("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: header.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Priya Shah");
-  const controlsTable = page.getByRole("table", { name: "Statement controls" });
-  const historicRow = controlsTable.getByRole("row").filter({ hasText: historical.title });
+  const controlsTable = page.getByRole("list", { name: "Statement controls" });
+  const historicRow = controlsTable.getByRole("listitem").filter({ hasText: historical.title });
   await expect(historicRow).toContainText(historical.applicabilityRationale!);
   await expect(historicRow).toContainText(rationale);
   await expect(historicRow).toContainText("Not implemented");
@@ -201,13 +201,13 @@ test("pages statement headers and aborts a previous detail response when another
     await expect(table).toContainText(earlier.title);
     await expect(table).not.toContainText(header.title);
     await openStatementFromList(page, earlier.title);
-    await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+    await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   } finally {
     release();
     await settled;
   }
   await expect(page.getByRole("heading", { name: earlier.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
 });
 
 test("requires the cumulative statement count at the end and below the total when more pages are reported", async ({ page }) => {
@@ -235,7 +235,7 @@ test("requires the cumulative statement count at the end and below the total whe
   const unavailable = page.getByRole("heading", { name: "Applicability statements unavailable" });
   const reopen = async () => {
     await page.getByRole("button", { name: "Recheck access" }).click();
-    await expect(page.getByRole("table", { name: "Statement controls" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Statement controls" })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Showing 1–30 of 31 controls");
   };
 
@@ -243,18 +243,18 @@ test("requires the cumulative statement count at the end and below the total whe
   await expect(page).toHaveTitle(/^2026 applicability statement · /);
   await next();
   await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   olderPage = "truncated";
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(unavailable).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   await expect(page).not.toHaveTitle(/^2026 applicability statement · /);
   for (const malformed of ["continuation", "overflow"] as const) {
     olderPage = malformed;
     await reopen();
     await next();
     await expect(unavailable).toBeVisible();
-    await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   }
   olderPage = "complete";
   await reopen();
@@ -282,10 +282,10 @@ test("clears statement details on an unreadable older success and blocks restric
   });
   await page.goto("/?view=applicability-statements");
   await openStatementFromList(page, header.title);
-  await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   const operatorReads = reads;
   active = undefined;
   await page.goto("/?view=applicability-statements");

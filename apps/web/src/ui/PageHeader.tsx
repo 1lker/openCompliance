@@ -160,6 +160,8 @@ type ArrangedActions = {
   menu: HeaderMenu | undefined;
   /** What goes in the primary place, last: the page's one primary button. */
   primary: ReactNode[];
+  /** Under 640 px, a lone primary button at its own width at the end of the title line. */
+  titlePrimary: ActionButton | undefined;
 };
 
 /**
@@ -225,11 +227,14 @@ function arrangeActions(
       : <PageHeaderMenu key="header-menu" ref={triggerRef} label={`More actions for ${title}`} items={merged} />;
 
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
+  // Under 640 px a lone primary joins the title line; with anything else left for the line below, it stays there.
+  const besideTitle = narrow && primaryButton !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
   return {
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,
-    primary: [...tail, ...(primaryButton ? [filled(primaryButton)] : [])],
+    primary: [...tail, ...(primaryButton && !besideTitle ? [filled(primaryButton)] : [])],
+    titlePrimary: besideTitle ? primaryButton : undefined,
   };
 }
 
@@ -237,7 +242,8 @@ function arrangeActions(
  * The one header every view opens with (page-header.md; LAYOUT-SPEC §1, §2, §3 and §6): the title at weight 500, and
  * on its row, at the right, one primary, at most one secondary and one "..." holding the rest.
  * From 640 px the row reads, left to right: title, secondary, "...", primary, all level with the title.
- * Below 640 px the title and the "..." share the first line and the primary has the line under it, full width.
+ * Below 640 px the title, the "..." and a lone primary share the first line, and the actions wrap under a title that
+ * does not leave them room; a primary with other buttons has the line under the title with them, full width.
  */
 export function PageHeader({
   title,
@@ -291,7 +297,14 @@ export function PageHeader({
     ? <Text color="secondary" className="oc-header-description">{description}</Text>
     : null;
   const actionsBesideTitle = (
-    <HStack gap={narrow ? 2 : 4} justify="between" vAlign="start" wrap="nowrap" className="oc-page-header-row">
+    <HStack
+      gap={narrow ? 2 : 4}
+      justify="between"
+      vAlign="start"
+      wrap={arranged.titlePrimary ? "wrap" : "nowrap"}
+      className="oc-page-header-row"
+      data-title-primary={arranged.titlePrimary ? "true" : undefined}
+    >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
         <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...FIRST_LINE, ...SMALL_CONTROLS } : FIRST_LINE}>
@@ -300,7 +313,7 @@ export function PageHeader({
             {narrow ? null : arranged.secondaries}
             {arranged.menu}
             {slot}
-            {narrow ? null : arranged.primary}
+            {narrow ? arranged.titlePrimary : arranged.primary}
           </Actions>
         </HStack>
       )}

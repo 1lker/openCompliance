@@ -32,7 +32,7 @@ function operatorCode(member: string): string {
 test("reads the bundled synthetic approval outcomes and exact evidence", async ({ page }, info) => {
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
   expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
 
@@ -42,7 +42,7 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
 
-  const table = page.getByRole("table", { name: "Checks", exact: true });
+  const table = page.getByRole("list", { name: "Checks", exact: true });
   const scenarios = [
     { number: 101, outcome: "Passed", reviewedSha: headSha, dismissals: "complete" },
     { number: 102, outcome: "Failed", reviewedSha: olderSha, dismissals: "complete" },
@@ -52,7 +52,7 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   await expect(table.getByRole("link")).toHaveCount(scenarios.length);
   for (const { number, outcome, reviewedSha, dismissals } of scenarios) {
     const title = `Synthetic change approval #${number}`;
-    const row = table.getByRole("row").filter({
+    const row = table.getByRole("listitem").filter({
       has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
     });
     await expect(row.getByText(outcome, { exact: true })).toBeVisible();

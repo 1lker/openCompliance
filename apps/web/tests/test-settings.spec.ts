@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
@@ -338,7 +339,7 @@ async function menu(page: Page, section: ReturnType<Page["getByRole"]>, setting:
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation", exact: true });
   }
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });

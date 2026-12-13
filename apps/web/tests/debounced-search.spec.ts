@@ -247,7 +247,7 @@ test("debounces register search to one request once typing settles and keeps Inc
   // Toggling mode stays settled without re-reading /api/session.
   await page.keyboard.press("Escape");
   await page.clock.runFor(50);
-  await page.getByRole("radio", { name: /Exercises/ }).click();
+  await page.getByRole("navigation", { name: "Incident lists" }).getByRole("link", { name: "Exercises", exact: true }).click();
   await page.clock.runFor(50);
   await expect(page).toHaveURL(/mode=exercises/);
   expect(sessionRequests).toBe(sessionsAfterLoad);

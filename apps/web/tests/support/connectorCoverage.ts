@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../../src/api";
 import type { components } from "../../src/generated/schema";
 
@@ -244,4 +244,22 @@ export async function mockConnectorCoverage(page: Page, view: View = coverage())
     return route.fulfill({ json: view });
   });
   return reads;
+}
+
+/** The sample coverage read, also naming these connectors with no tests, so their rows on Connectors open a peek. */
+export function coverageNaming(providers: Connector["provider"][], view: View = coverage()): View {
+  const listed = new Set<string>(view.connectors.map((connector) => connector.provider));
+  const added = providers.filter((provider) => !listed.has(provider)).map((provider): Connector => ({
+    provider, state: "not_set_up", lastCompleteRunAt: null, tests: [], manualWithout: [],
+  }));
+  return { ...view, connectors: [...view.connectors, ...added] };
+}
+
+/** The Secret reference fact of a connector's peek on Connectors, opened from its row's test count. */
+export async function connectorPeekSecret(page: Page, label: string) {
+  await page.getByRole("table", { name: "Connectors" })
+    .getByRole("link", { name: new RegExp(`^View tests for ${label}:`) }).click();
+  const peek = page.getByRole("dialog", { name: label, exact: true });
+  await expect(peek).toBeVisible();
+  return peek.locator("dt", { hasText: /^Secret reference$/ }).locator("xpath=following-sibling::dd[1]");
 }
