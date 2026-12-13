@@ -118,6 +118,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   bamboohr: ({ resources }) => (resources.length > 0 ? count(resources.length, "company", "companies") : providerDisplay.bamboohr.resources),
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
+  sophos_central: () => providerDisplay.sophos_central.resources,
 };
 
 /** The first fact under a connector's name: what it reads. */

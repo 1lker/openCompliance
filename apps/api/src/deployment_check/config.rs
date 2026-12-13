@@ -299,4 +299,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    pub(super) async fn sophos_central(
+        result: io::Result<Option<Arc<crate::sophos_central::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::sophos_central::secret_readable(Path::new(&config.client_secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
