@@ -39,7 +39,7 @@ pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         rules::WORKER_READ_SCOPE,
-        "Required today: required alongside people:read by GET /rest/people to read worker records.",
+        "Included in Read-only preset: Deel's API reference lists it next to people:read for GET /rest/people, while its other pages list people:read alone. Keep it, as the preset does.",
     ),
     (
         "contracts:read",

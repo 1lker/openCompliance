@@ -2073,10 +2073,9 @@ server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals 
 using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
 validated at startup as readable regular files within 4 KiB (never passed in HTTP request
 bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`
-(to mount the optional Scale/Enterprise Organization Audit log API key, uncomment the
-`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` environment variable and `render_org_audit_token`
-secret lines in `compose.render.yaml` and point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
-at your token file):
+(to mount the optional Scale/Enterprise Organization Audit log API key, also layer
+`compose.render-org-audit.yaml`, point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` at your
+key file, and set `OPEN_COMPLIANCE_RENDER_ORG_ID`):
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -2728,7 +2727,7 @@ Create an **Organization API token** in Deel Developer Center using the **`Read-
 | Scope | Status | What it lets the connector read |
 | --- | --- | --- |
 | `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
-| `worker:read` | Required today | Required alongside `people:read` by `GET /rest/people` to read worker records. |
+| `worker:read` | Included in `Read-only` preset | Deel's API reference lists it next to `people:read` for `GET /rest/people`, while its other pages list `people:read` alone. Keep it, as the `Read-only` preset does. |
 | `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
 | `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
 
