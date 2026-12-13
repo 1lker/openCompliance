@@ -645,6 +645,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Disposition retry keeps same requestId, rotates on input change, and retires drawer immediately before refresh
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByLabel("Disposition rationale").fill("First rationale");
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer.getByText("Could not record disposition. Try again.")).toBeVisible();

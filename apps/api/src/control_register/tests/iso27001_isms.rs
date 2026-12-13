@@ -402,6 +402,24 @@ async fn iso27001_soa_lifecycle_and_version_immutability() {
     assert_eq!(status, StatusCode::CONFLICT, "{draft_export}");
     assert_eq!(draft_export["error"], "iso27001_soa_not_approved");
 
+    // A draft with no decided Annex A control (none excluded, no implementation status) is refused
+    // with 400 iso27001_soa_no_decisions, even when adopted controls are already linked.
+    let (status, undecided) = req_json(
+        &app,
+        Method::POST,
+        &format!("{ISO_SOA}/{v1_id}/approve"),
+        &approver,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "approver",
+            "requestId": "approve-undecided",
+            "expectedRevision": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{undecided}");
+    assert_eq!(undecided["error"], "iso27001_soa_no_decisions");
+
     // Mark A.7.1 excluded with blank whitespace justification -> trims to null, approval refused.
     let (status, updated) = req_json(
         &app,
@@ -3226,6 +3244,7 @@ async fn iso27001_gaps_and_framework_journey_readiness() {
             "entries": [{
                 "annexACode": "A.5.2",
                 "applicable": true,
+                "implementationStatus": "implemented",
                 "linkedControlIds": [ctrl_id]
             }]
         })),

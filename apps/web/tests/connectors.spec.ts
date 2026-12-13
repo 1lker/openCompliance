@@ -1286,14 +1286,14 @@ test("only a read that failed says Not available for its secret reference, and R
 test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
   await mockConnectorCoverage(page, everyConnectorCoverage());
   const texts: string[] = [];
-  for (const credentialSource of ["application_default", "key_file"] as const) {
+  for (const credentialSource of ["application_default", "host_identity", "key_file"] as const) {
     await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
     const secret = await secretFact(page, "Google Cloud");
     await expect(secret).toHaveText(/\S/);
     texts.push((await secret.innerText()).trim());
   }
-  // Each source reads differently, and neither reads as a missing or unknown value.
-  expect(new Set(texts).size).toBe(2);
+  // Each source reads differently, and none reads as a missing or unknown value.
+  expect(new Set(texts).size).toBe(3);
   for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
 });
 

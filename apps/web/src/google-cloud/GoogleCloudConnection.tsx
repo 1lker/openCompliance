@@ -63,6 +63,7 @@ const CREDENTIAL_TITLES: Record<Exclude<GoogleCloudVerification["credential"], "
 
 const CREDENTIAL_LABELS: Record<NonNullable<Connection["credentialSource"]>, string> = {
   application_default: "Application default credentials",
+  host_identity: "Host metadata identity",
   key_file: "Key file on the server",
 };
 
@@ -525,7 +526,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           <MetadataListItem label="Service account">
             {connection.serviceAccount
               ? <MachineText>{connection.serviceAccount}</MachineText>
-              : "Key file on the server"}
+              : connection.credentialSource === "host_identity"
+                ? "Host metadata identity"
+                : "Key file on the server"}
           </MetadataListItem>
           {connection.credentialSource && (
             <MetadataListItem label="Credential">

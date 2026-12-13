@@ -11,6 +11,7 @@ test-support = ["open-compliance-connectors/test-support"]
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 chrono.workspace = true
 reqwest.workspace = true
 rustix.workspace = true

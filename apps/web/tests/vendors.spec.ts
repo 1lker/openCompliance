@@ -6,6 +6,7 @@ import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { pickDocument } from "./support/documentSlot";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -165,8 +166,17 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
   await page.getByRole("menuitem", { name: "Offboard" }).click();
   const offboard = page.getByRole("dialog", { name: "Offboard vendor" });
+  const offboardSubmit = offboard.getByRole("button", { name: "Offboard", exact: true });
+  await expect(offboard.getByRole("radio", { name: "Data returned", exact: true })).not.toBeChecked();
+  await expect(offboard.getByRole("radio", { name: "Data deleted", exact: true })).not.toBeChecked();
   await offboard.getByRole("textbox", { name: /^Confirmation/ }).fill("Deletion certificate received.");
-  await offboard.getByRole("button", { name: "Offboard", exact: true }).click();
+  await expectBlockedWithReason(offboard, offboardSubmit);
+  await offboardSubmit.dispatchEvent("click");
+  await expect(page.getByRole("alertdialog", { name: "Offboard Courier Mail?" })).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  await offboard.getByRole("radio", { name: "Data deleted", exact: true }).check();
+  await expect(offboardSubmit).toBeEnabled();
+  await offboardSubmit.click();
   const confirm = page.getByRole("alertdialog", { name: "Offboard Courier Mail?" });
   await expect(confirm).toContainText("Its reviews and history stay.");
   expect(writes).toHaveLength(2);
@@ -334,6 +344,14 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await page.getByRole("option", { name: ledgerDocument.title }).click();
   await picker.getByRole("button", { name: "Use this version" }).click();
   await expect(picker).toHaveCount(0);
+  // The evidence is complete, but the decision is still the reviewer's to make.
+  await expect(drawer.getByRole("radio", { name: "Continue", exact: true })).not.toBeChecked();
+  await expect(drawer.getByRole("radio", { name: "Continue with conditions", exact: true })).not.toBeChecked();
+  await expect(drawer.getByRole("radio", { name: "End the relationship", exact: true })).not.toBeChecked();
+  await expectBlockedWithReason(drawer, submit);
+  await submit.dispatchEvent("click");
+  expect(reviews).toHaveLength(0);
+  await drawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submit).toBeEnabled();
 
   const reviewedOn = drawer.getByLabel("Reviewed on");
@@ -352,7 +370,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await expect(toast(page, "Review of Ledger Payroll recorded.")).toBeVisible();
   expect(reviews).toHaveLength(3);
   expect(reviews[2]).toMatchObject({
-    expectedRevision: 5, report: null, questionnaire: null,
+    expectedRevision: 5, decision: "continue", report: null, questionnaire: null,
     certificate: { name: "ISO/IEC 27001", expiresOn: "2027-12-31", document: { documentId: "4", version: 2 } },
   });
 });

@@ -3089,6 +3089,7 @@ name = "open-compliance-azure"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3473,6 +3474,7 @@ name = "open-compliance-google-cloud"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",

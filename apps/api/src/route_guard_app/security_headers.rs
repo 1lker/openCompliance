@@ -990,6 +990,24 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
     let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, soa_decided) = call_json(
+        &app,
+        Method::PUT,
+        &format!("/api/iso-27001/soa-versions/{soa_id}"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.1",
+                "applicable": true,
+                "implementationStatus": "implemented",
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_decided}");
     let (status, soa_approved) = call_json(
         &app,
         Method::POST,
@@ -999,7 +1017,7 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "soa-approve-1",
-            "expectedRevision": 1,
+            "expectedRevision": 2,
             "singleOperator": true,
             "approvalNote": "Approved for export header check.",
         })),
