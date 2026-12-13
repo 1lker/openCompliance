@@ -72,7 +72,7 @@ function emptyTabDescription(tab: AccountTab, ready: boolean, canSignOff: boolea
   if (tab === "revoked") return "Accounts the reviewer revokes are listed here until their removal is recorded.";
   if (tab === "kept") return "Accounts the reviewer keeps are listed here.";
   if (!ready) return "Record the removal of each revoked account before the review is signed off.";
-  return canSignOff ? "Sign off the review to fix it as evidence." : "A program manager who is not the reviewer signs it off.";
+  return canSignOff ? "Sign off the review to fix it as evidence." : "A program manager who is not the reviewer and decided no account signs it off.";
 }
 
 /** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
@@ -199,6 +199,7 @@ export default function AccessReviewRecord({
       (error: unknown) => {
         const code = apiErrorCode(error);
         if (code === "access_review_signer_is_reviewer") setSignError("The reviewer cannot sign off their own review.");
+        else if (code === "access_review_signer_decided") setSignError("You decided an account in this review, so another program manager signs it off.");
         else if (code === "access_review_not_ready" || code === "access_review_completed") stale();
         else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
         else if (error instanceof ControlScopeError) onAccessChange();

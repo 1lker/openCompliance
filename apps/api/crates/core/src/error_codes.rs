@@ -46,6 +46,7 @@ define_error_codes! {
     AccessReviewOwnAccount => "access_review_own_account",
     AccessReviewRemovalRecorded => "access_review_removal_recorded",
     AccessReviewReviewerNotEligible => "access_review_reviewer_not_eligible",
+    AccessReviewSignerDecided => "access_review_signer_decided",
     AccessReviewSignerIsReviewer => "access_review_signer_is_reviewer",
     AccessUnavailable => "access_unavailable",
     AccessWindowTooLong => "access_window_too_long",

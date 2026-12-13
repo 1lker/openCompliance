@@ -59,31 +59,31 @@ CREATE TABLE access_review_accounts (
     CHECK (removed_on IS NULL OR decision = 'revoke')
 );
 
--- A signed-off review is evidence: neither it nor any of its accounts changes again, whoever writes.
-CREATE FUNCTION access_review_refuse_signed_off() RETURNS trigger
+-- A review is signed off only when every account is decided and every revoked account's removal
+-- is recorded, and only by a member who decided none of its accounts. A signed-off review is
+-- evidence: neither it nor any of its accounts changes again, whoever writes.
+CREATE FUNCTION access_review_guard_review() RETURNS trigger
 LANGUAGE plpgsql AS $$
-DECLARE
-    review_workspace text;
-    review bigint;
 BEGIN
-    IF TG_TABLE_NAME = 'access_reviews' THEN
-        IF OLD.signed_off_at IS NOT NULL THEN
-            RAISE EXCEPTION 'access review % is signed off', OLD.id USING ERRCODE = '55000';
-        END IF;
-    ELSE
-        IF TG_OP = 'INSERT' THEN
-            review_workspace := NEW.workspace_id;
-            review := NEW.review_id;
-        ELSE
-            review_workspace := OLD.workspace_id;
-            review := OLD.review_id;
+    IF OLD.signed_off_at IS NOT NULL THEN
+        RAISE EXCEPTION 'access review % is signed off', OLD.id USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.signed_off_at IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM access_review_accounts account
+            WHERE (account.workspace_id, account.review_id) = (OLD.workspace_id, OLD.id)
+              AND (account.decision IS NULL
+                   OR (account.decision = 'revoke' AND account.removed_on IS NULL))
+        ) THEN
+            RAISE EXCEPTION 'access review % is not complete', OLD.id USING ERRCODE = '55000';
         END IF;
         IF EXISTS (
-            SELECT 1 FROM access_reviews signed
-            WHERE (signed.workspace_id, signed.id) = (review_workspace, review)
-              AND signed.signed_off_at IS NOT NULL
+            SELECT 1 FROM access_review_accounts account
+            WHERE (account.workspace_id, account.review_id) = (OLD.workspace_id, OLD.id)
+              AND account.decided_by_member_id = NEW.signed_off_by_member_id
         ) THEN
-            RAISE EXCEPTION 'access review % is signed off', review USING ERRCODE = '55000';
+            RAISE EXCEPTION 'access review % is signed off by a member who decided one of its accounts',
+                OLD.id USING ERRCODE = '23514';
         END IF;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -93,10 +93,59 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER access_reviews_signed_off_locked
+CREATE TRIGGER access_reviews_guarded
     BEFORE UPDATE OR DELETE ON access_reviews
-    FOR EACH ROW EXECUTE FUNCTION access_review_refuse_signed_off();
+    FOR EACH ROW EXECUTE FUNCTION access_review_guard_review();
 
-CREATE TRIGGER access_review_accounts_signed_off_locked
+-- The accounts are frozen when the review starts: they are inserted only by the transaction that
+-- started the review, never deleted, and afterwards only their decision and removal change, and
+-- only until the review is signed off. The review row is locked first, so no write to an account
+-- races the sign-off.
+CREATE FUNCTION access_review_guard_account() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    review_workspace text;
+    review bigint;
+    signed_off boolean;
+    started_here boolean;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        review_workspace := NEW.workspace_id;
+        review := NEW.review_id;
+    ELSE
+        review_workspace := OLD.workspace_id;
+        review := OLD.review_id;
+    END IF;
+    SELECT locked.signed_off_at IS NOT NULL, locked.xmin = pg_current_xact_id()::xid
+    INTO signed_off, started_here
+    FROM access_reviews locked
+    WHERE (locked.workspace_id, locked.id) = (review_workspace, review)
+    FOR SHARE;
+    IF signed_off THEN
+        RAISE EXCEPTION 'access review % is signed off', review USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NOT started_here THEN
+            RAISE EXCEPTION 'access review % froze its accounts when it started', review
+                USING ERRCODE = '55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'access review % froze its accounts when it started', review
+            USING ERRCODE = '55000';
+    END IF;
+    IF (NEW.workspace_id, NEW.review_id, NEW.id, NEW.account, NEW.display_name, NEW.role, NEW.member_id)
+       IS DISTINCT FROM
+       (OLD.workspace_id, OLD.review_id, OLD.id, OLD.account, OLD.display_name, OLD.role, OLD.member_id)
+    THEN
+        RAISE EXCEPTION 'access review % froze its accounts when it started', review
+            USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER access_review_accounts_guarded
     BEFORE INSERT OR UPDATE OR DELETE ON access_review_accounts
-    FOR EACH ROW EXECUTE FUNCTION access_review_refuse_signed_off();
+    FOR EACH ROW EXECUTE FUNCTION access_review_guard_account();

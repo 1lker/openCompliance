@@ -1,12 +1,14 @@
 //! Dated user access reviews (IAN-72): a frozen list of one system's accounts, a keep or revoke
 //! decision on each with who made it and when, the removal of each revoked account with its
-//! reference, and a sign-off by a program manager other than the reviewer.
+//! reference, and a sign-off by a program manager who is neither the reviewer nor anyone who
+//! decided an account.
 //!
 //! The list is frozen when the review starts: this workspace's own members, or a list pasted from
 //! the system's export with a note naming that export. The assigned reviewer reads and decides only
-//! their own reviews; program management reads and decides every review. Nobody decides on their
-//! own account. A review is signed off only when every account is decided and every revoked account
-//! has a recorded removal; from then on the API refuses every change and the database refuses every
+//! their own reviews; program management reads and decides every review, covering for an absent
+//! reviewer, and then someone else signs it off. Nobody decides on their own account or records its
+//! removal. A review is signed off only when every account is decided and every revoked account has
+//! a recorded removal; from then on the API refuses every change and the database refuses every
 //! write to it, so a signed-off review is evidence and an open one never is.
 
 use std::collections::BTreeSet;
@@ -183,7 +185,8 @@ pub struct AccessReviewDetail {
     pub accounts: Vec<AccessReviewAccount>,
     /// Whether the viewer may decide accounts (other than their own) and record removals.
     pub can_decide: bool,
-    /// Whether the viewer may sign the review off once it is ready.
+    /// Whether the viewer may sign the review off once it is ready: a program manager who is not
+    /// the reviewer and decided none of its accounts.
     pub can_sign_off: bool,
 }
 
@@ -463,9 +466,15 @@ async fn read_detail(
     people::as_seen_by(member.role, &mut accounts);
     let open = review.signed_off_at.is_none();
     let is_reviewer = review.reviewer.id == member.member_id;
+    let decided_any = accounts.iter().any(|account| {
+        account
+            .decided_by
+            .as_ref()
+            .is_some_and(|person| person.id == member.member_id)
+    });
     Ok(AccessReviewDetail {
         can_decide: open && (manages_program(member) || is_reviewer),
-        can_sign_off: open && manages_program(member) && !is_reviewer,
+        can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
         access: member.clone(),
         review,
         accounts,
@@ -952,7 +961,7 @@ pub async fn record_removal(
         (status = 200, description = "Review signed off and locked", body = AccessReviewDetail),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer), or the session does not match", body = ApiError),
+        (status = 403, description = "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match", body = ApiError),
         (status = 404, description = "Access review unavailable in this scope", body = ApiError),
         (status = 409, description = "Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready)", body = ApiError),
         (status = 500, description = "Sign-off could not be stored", body = ApiError)
@@ -971,6 +980,19 @@ pub async fn sign_off(
     let reviewer = lock_open_review(&mut tx, &member, id).await?;
     if reviewer == member.member_id {
         return Err(errors::forbidden(ErrorCode::AccessReviewSignerIsReviewer));
+    }
+    let decided_any: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM access_review_accounts
+                        WHERE workspace_id = $1 AND review_id = $2 AND decided_by_member_id = $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if decided_any {
+        return Err(errors::forbidden(ErrorCode::AccessReviewSignerDecided));
     }
     let outstanding: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_review_accounts

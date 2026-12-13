@@ -221,6 +221,17 @@ fn account_id(detail: &Value, account: &str) -> String {
         .to_owned()
 }
 
+/// The SQLSTATE a direct write was refused with, or "ok" when the database took it.
+fn sqlstate<T>(result: Result<T, sqlx::Error>) -> String {
+    match result {
+        Ok(_) => "ok".to_owned(),
+        Err(error) => error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .map_or_else(|| error.to_string(), |code| code.into_owned()),
+    }
+}
+
 fn accounts(detail: &Value) -> Vec<String> {
     detail["accounts"]
         .as_array()
@@ -439,10 +450,23 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_is_reviewer");
 
+    // Priya decided Dana's account, so another program manager signs off.
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_signer_decided");
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["status"], "completed");
-    assert_eq!(body["review"]["signedOffBy"]["id"], "priya");
+    assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
     assert_eq!(body["canDecide"], false);
     assert_eq!(body["canSignOff"], false);
 
@@ -479,6 +503,222 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     .execute(&fixture.pool)
     .await;
     assert!(refused.is_err(), "a signed-off review changed");
+    let refused = sqlx::query(
+        "INSERT INTO access_review_accounts (workspace_id, review_id, account)
+         VALUES ($1, $2, 'late-account')",
+    )
+    .bind(&fixture.workspace)
+    .bind(id)
+    .execute(&fixture.pool)
+    .await;
+    assert_eq!(sqlstate(refused), "55000");
+    let refused = sqlx::query(
+        "DELETE FROM access_review_accounts WHERE workspace_id = $1 AND review_id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(id)
+    .execute(&fixture.pool)
+    .await;
+    assert_eq!(sqlstate(refused), "55000");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
+    let fixture = fixture().await;
+    let (status, detail) = fixture
+        .start(
+            "decided",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "CI service accounts, 3 Jan 2027",
+                "accounts": [{ "account": "build-bot" }]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    let review = detail["review"]["id"].as_str().unwrap().to_owned();
+    let bot = account_id(&detail, "build-bot");
+
+    // A program manager may decide for an absent reviewer, and then may not sign off.
+    let (status, body) = fixture
+        .decide(&fixture.priya, "priya", &review, &bot, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["canSignOff"], false);
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_signer_decided");
+    let id: i64 = review.parse().unwrap();
+    let refused = sqlx::query(
+        "UPDATE access_reviews
+         SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(id)
+    .execute(&fixture.pool)
+    .await;
+    assert_eq!(sqlstate(refused), "23514");
+
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{review}"),
+        Some(&lena),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["canSignOff"], true);
+    let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_database_keeps_the_list_a_review_started_with() {
+    let fixture = fixture().await;
+    let (status, detail) = fixture
+        .start(
+            "frozen",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "IAM users export, 3 Jan 2027",
+                "accounts": [{ "account": "build-bot" }, { "account": "DANA@example.com" }]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    let review: i64 = detail["review"]["id"].as_str().unwrap().parse().unwrap();
+    let bot: i64 = account_id(&detail, "build-bot").parse().unwrap();
+    let dana: i64 = account_id(&detail, "DANA@example.com").parse().unwrap();
+    let pool = &fixture.pool;
+    let workspace = &fixture.workspace;
+
+    // While the review is open, no account joins or leaves the list, and none changes who it is.
+    let added = sqlx::query(
+        "INSERT INTO access_review_accounts (workspace_id, review_id, account)
+         VALUES ($1, $2, 'late-account')",
+    )
+    .bind(workspace)
+    .bind(review)
+    .execute(pool)
+    .await;
+    assert_eq!(sqlstate(added), "55000");
+    let removed = sqlx::query(
+        "DELETE FROM access_review_accounts WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
+    )
+    .bind(workspace)
+    .bind(review)
+    .bind(bot)
+    .execute(pool)
+    .await;
+    assert_eq!(sqlstate(removed), "55000");
+    for change in ["account = 'renamed-bot'", "member_id = 'omar'"] {
+        let changed = sqlx::query(&format!(
+            "UPDATE access_review_accounts SET {change}
+             WHERE workspace_id = $1 AND review_id = $2 AND id = $3"
+        ))
+        .bind(workspace)
+        .bind(review)
+        .bind(bot)
+        .execute(pool)
+        .await;
+        assert_eq!(sqlstate(changed), "55000", "{change}");
+    }
+    let unlinked = sqlx::query(
+        "UPDATE access_review_accounts SET member_id = NULL
+         WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
+    )
+    .bind(workspace)
+    .bind(review)
+    .bind(dana)
+    .execute(pool)
+    .await;
+    assert_eq!(sqlstate(unlinked), "55000");
+
+    // A write to an account waits for the review row, so it never races the sign-off.
+    let mut signing = pool.begin().await.unwrap();
+    sqlx::query("UPDATE access_reviews SET due_on = due_on WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace)
+        .bind(review)
+        .execute(&mut *signing)
+        .await
+        .unwrap();
+    let mut deciding = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL lock_timeout = '200ms'")
+        .execute(&mut *deciding)
+        .await
+        .unwrap();
+    let waited = sqlx::query(
+        "UPDATE access_review_accounts
+         SET decision = 'keep', decided_by_member_id = 'dana', decided_at = statement_timestamp()
+         WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
+    )
+    .bind(workspace)
+    .bind(review)
+    .bind(bot)
+    .execute(&mut *deciding)
+    .await;
+    assert_eq!(sqlstate(waited), "55P03");
+    deciding.rollback().await.unwrap();
+    signing.rollback().await.unwrap();
+
+    // The database refuses to sign off a review with an undecided account.
+    let (status, body) = fixture
+        .decide(
+            &fixture.dana,
+            "dana",
+            &review.to_string(),
+            &bot.to_string(),
+            "keep",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let early = sqlx::query(
+        "UPDATE access_reviews
+         SET signed_off_by_member_id = 'lena', signed_off_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(review)
+    .execute(pool)
+    .await;
+    assert_eq!(sqlstate(early), "55000");
+
+    // Nor one whose revoked account has no recorded removal.
+    let (status, body) = fixture
+        .decide(
+            &fixture.priya,
+            "priya",
+            &review.to_string(),
+            &dana.to_string(),
+            "revoke",
+            Some("Moved teams"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let early = sqlx::query(
+        "UPDATE access_reviews
+         SET signed_off_by_member_id = 'lena', signed_off_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(review)
+    .execute(pool)
+    .await;
+    assert_eq!(sqlstate(early), "55000");
 }
 
 #[tokio::test]

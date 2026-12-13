@@ -535,7 +535,7 @@
             }
           },
           "403": {
-            "description": "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer), or the session does not match; or the route does not admit the member's role",
+            "description": "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -90271,6 +90271,7 @@
           "access_review_own_account",
           "access_review_removal_recorded",
           "access_review_reviewer_not_eligible",
+          "access_review_signer_decided",
           "access_review_signer_is_reviewer",
           "access_unavailable",
           "access_window_too_long",
