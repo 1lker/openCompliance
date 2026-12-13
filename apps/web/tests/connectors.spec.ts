@@ -641,7 +641,7 @@ test("Rippling is listed from the inventory, never from its own page's read, wit
   expect(ownReads).toBe(0);
 
   await openInventory(page, [github]);
-  await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "plain");
+  await expect(statusOf(page, "Rippling")).toHaveCount(0);
   await expect(connectorRow(page, "Rippling").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Rippling").getByText(notEnabled, { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 3);
