@@ -44,8 +44,12 @@ function searchText(url: string) {
   return new URL(url).searchParams.get("q");
 }
 
-/** A mocked server's search: the targets on every page whose words hold the text, ignoring case. */
+/**
+ * A mocked server's search: with blank text the first page, as the list's own read; with text the targets on every
+ * page whose words hold it, ignoring case.
+ */
 function searchAnswer<T>(answer: (after: string | null, read: number) => Answer<T>, text: string): Answer<T> {
+  if (!text.trim()) return answer(null, 1000);
   const items: T[] = [];
   let after: string | null = null;
   for (let pageNumber = 0; pageNumber < 10; pageNumber += 1) {
@@ -422,8 +426,6 @@ test("a failed search keeps chosen targets and recovers on Retry, and background
 
   // Background refetch failure over cached non-empty and empty lists shows independent Retry buttons and recovers.
   phase = "refetch";
-  await page.keyboard.press("Escape");
-  await discardDialog(page).getByRole("button", { name: "Discard changes" }).click();
   const refetchDrawer = await openUploadForm(page, "Evidence uploader");
   await expect(picker(refetchDrawer, "Controls")).toBeVisible();
   await expect(banner(refetchDrawer)).toHaveCount(0);
