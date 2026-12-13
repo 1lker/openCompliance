@@ -11133,6 +11133,8 @@ export interface components {
             credential: components["schemas"]["AzureCredentialState"];
             credentialSource: components["schemas"]["AzureCredentialSource"];
             health: components["schemas"]["ConnectorHealth"];
+            /** @description The Azure identity used for this verification (signed-in CLI user or service principal ID). */
+            identity?: string | null;
             /** @description Every permission the shipped tests read with. */
             requiredPermissions: string[];
             subscriptions: components["schemas"]["AzureSubscriptionVerification"][];
@@ -18380,7 +18382,7 @@ export interface components {
             tests: components["schemas"]["GoogleCloudTest"][];
         };
         /** @enum {string} */
-        GoogleCloudCredentialSource: "application_default" | "key_file";
+        GoogleCloudCredentialSource: "application_default" | "host_identity" | "key_file";
         /** @enum {string} */
         GoogleCloudCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
         GoogleCloudProject: {
@@ -18450,11 +18452,15 @@ export interface components {
             checkedAt: string;
             credential: components["schemas"]["GoogleCloudCredentialState"];
             health: components["schemas"]["ConnectorHealth"];
+            /** @description The Google Cloud identity (service account email) used for this verification. */
+            identity?: string | null;
             projects: components["schemas"]["GoogleCloudProjectAccess"][];
             /** @description False when the organization walk could not list every project. */
             projectsComplete: boolean;
             /** @description Every permission the shipped tests read with. */
             requiredPermissions: string[];
+            /** @description When impersonating a service account, the source identity that requested the token. */
+            sourceIdentity?: string | null;
         };
         GoogleConsentCallback: {
             code: string;

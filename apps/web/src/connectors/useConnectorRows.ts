@@ -50,6 +50,7 @@ type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 const googleCloudCredentialText: Record<NonNullable<GoogleCloudConnection["credentialSource"]>, string> = {
   key_file: "Key file on the server",
   application_default: "Application default credentials",
+  host_identity: "Host metadata identity",
 };
 
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {

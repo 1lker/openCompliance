@@ -315,6 +315,17 @@ fn valid_service_account(value: &str) -> bool {
     })
 }
 
+fn parse_use_host_identity(raw: Option<&str>) -> io::Result<bool> {
+    match raw.map(str::trim) {
+        None => Ok(false),
+        Some(value) if value.eq_ignore_ascii_case("true") || value == "1" => Ok(true),
+        Some(value) if value.eq_ignore_ascii_case("false") || value == "0" => Ok(false),
+        Some(_) => Err(io::Error::other(
+            "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY must be true, false, 1, or 0",
+        )),
+    }
+}
+
 impl Config {
     /// Reads the connector settings. None when nothing is set; an error naming the setting
     /// or the reason when the settings are incomplete or malformed, so the server does not
@@ -338,6 +349,7 @@ impl Config {
             "ORGANIZATION_ID",
             "SERVICE_ACCOUNT",
             "CREDENTIALS_FILE",
+            "USE_HOST_IDENTITY",
         ];
         let [
             workspace,
@@ -345,6 +357,7 @@ impl Config {
             organization,
             service_account,
             credentials_file,
+            use_host_identity_raw,
         ] = keys.map(&read);
         let optional = ["MAX_KEY_AGE_DAYS", "PUBLIC_SOURCE_RANGES", "PUBLIC_BUCKETS"].map(&read);
         let critical_optional = [
@@ -358,6 +371,7 @@ impl Config {
             "SQL_MIN_RETAINED_BACKUPS",
         ]
         .map(&read);
+        let use_host_identity = parse_use_host_identity(use_host_identity_raw.as_deref())?;
         if [
             &workspace,
             &projects,
@@ -369,6 +383,7 @@ impl Config {
         .chain(optional.iter())
         .chain(critical_optional.iter())
         .all(Option::is_none)
+            && !use_host_identity
         {
             return Ok(None);
         }
@@ -412,8 +427,8 @@ impl Config {
                 ));
             }
         };
-        let credentials = match (service_account, credentials_file) {
-            (Some(account), None) => {
+        let credentials = match (service_account, credentials_file, use_host_identity) {
+            (Some(account), None, false) => {
                 if !valid_service_account(account.trim()) {
                     return Err(refused(
                         "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT must be the service account's email address",
@@ -423,12 +438,33 @@ impl Config {
                     service_account: account.trim().to_owned(),
                 }
             }
-            (None, Some(file)) if !file.trim().is_empty() => {
+            (Some(account), None, true) => {
+                if !valid_service_account(account.trim()) {
+                    return Err(refused(
+                        "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT must be the service account's email address",
+                    ));
+                }
+                auth::Credentials::HostImpersonate {
+                    service_account: account.trim().to_owned(),
+                }
+            }
+            (None, None, true) => auth::Credentials::HostIdentity,
+            (None, Some(file), false) if !file.trim().is_empty() => {
                 auth::Credentials::KeyFile(file.trim().into())
+            }
+            (None, Some(_), true) => {
+                return Err(refused(
+                    "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY cannot be set together with OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
+                ));
+            }
+            (Some(_), Some(_), _) => {
+                return Err(refused(
+                    "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT cannot be set together with OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
+                ));
             }
             _ => {
                 return Err(refused(
-                    "set exactly one of OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT and OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
+                    "set OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT, OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE, or OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true",
                 ));
             }
         };

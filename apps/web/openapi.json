@@ -69685,6 +69685,13 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Azure identity used for this verification (signed-in CLI user or service principal ID)."
+          },
           "requiredPermissions": {
             "type": "array",
             "items": {
@@ -95768,6 +95775,7 @@
         "type": "string",
         "enum": [
           "application_default",
+          "host_identity",
           "key_file"
         ]
       },
@@ -96015,6 +96023,13 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Google Cloud identity (service account email) used for this verification."
+          },
           "projects": {
             "type": "array",
             "items": {
@@ -96031,6 +96046,13 @@
               "type": "string"
             },
             "description": "Every permission the shipped tests read with."
+          },
+          "sourceIdentity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When impersonating a service account, the source identity that requested the token."
           }
         }
       },
