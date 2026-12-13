@@ -22,7 +22,7 @@ async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-const heading = (page: Page) => page.getByRole("heading", { name: "Connector coverage", level: 1 });
+const heading = (page: Page) => page.getByRole("heading", { name: "Connectors", level: 1 });
 const connectorRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: name });
 const testOf = (panel: Locator, page: Page, title: string) =>

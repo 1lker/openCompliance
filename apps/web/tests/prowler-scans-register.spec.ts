@@ -211,7 +211,7 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
 
   await page.goto("/prowler-scans");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Prowler scans" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
   // Nav placement: Connectors sits right after Tests in Evidence, and Prowler scans sits in Connectors tabs.
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const navLinks = await nav.getByRole("link").evaluateAll((links) =>
@@ -292,7 +292,7 @@ test("uploads raw JSON-OCSF report bytes to POST /api/prowler-imports and handle
   });
 
   await page.goto("/prowler-scans");
-  await expect(page.getByRole("heading", { level: 1, name: "Prowler scans" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
 
   const reportPayload = JSON.stringify([{ class_uid: 2004, type_uid: 200401 }]);
 
@@ -534,8 +534,8 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedRegions: ["eu-west-1"],
     expectedServices: ["s3"],
   });
-  // With an account set the page has its two views; the saved scope reads on Import settings.
-  await page.getByRole("navigation", { name: "Prowler views" }).getByRole("link", { name: "Import settings" }).click();
+  // With an account set the page links to its Import settings; the saved scope reads there.
+  await page.getByRole("main").getByRole("link", { name: "Import settings", exact: true }).click();
   await expect(page).toHaveURL(/tab=settings/);
   await expect(page.getByText("222233334444").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Import settings" }).getByText("eu-west-1")).toBeVisible();
@@ -749,7 +749,7 @@ test("combines simultaneous scan and settings load failures into one page banner
 
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Prowler views" }).getByRole("link", { name: "Import settings" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Import settings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Import settings" }).getByText("111122223333")).toBeVisible();
   expect(scanRequests).toBeGreaterThan(scansBeforeRetry);
   expect(settingsRequests).toBeGreaterThan(settingsBeforeRetry);
