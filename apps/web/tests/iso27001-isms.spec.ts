@@ -728,8 +728,11 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   const soaTable = page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" });
   const soaSeedBtn = page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first();
 
-  // With no Statement of Applicability yet, seeding from the adopted controls is the one first action; a blank draft is
-  // the quieter way in, and neither action is offered twice.
+  // With no Statement of Applicability yet, seeding from the adopted controls is the page's one first action; a blank
+  // draft is the quieter way in from the empty state, and neither action is offered twice.
+  const pageHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(pageHeader.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true })).toBeVisible();
+  await expect(pageHeader.getByRole("button", { name: "New draft", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "New draft", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "New draft", exact: true }).click();

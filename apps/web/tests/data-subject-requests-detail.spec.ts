@@ -617,6 +617,8 @@ test(
     await expect(warning).toHaveCount(0);
     await dialog.getByRole("radio", { name: /^Refused/ }).check();
     await expect(warning).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /^Partially fulfilled/ }).check();
+    await expect(warning).toBeVisible();
     await dialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await expect(warning).toBeVisible();
     // The warning does not block the save.
