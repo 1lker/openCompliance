@@ -12,8 +12,7 @@ use crate::{
     access::Member,
     config::DueSoonWindow,
     control_register::{
-        CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions,
-        date_overdue,
+        CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
         evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
         evidence_schedule::freshness_join,
         member_admitted,

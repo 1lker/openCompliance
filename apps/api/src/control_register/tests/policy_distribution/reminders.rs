@@ -200,7 +200,11 @@ async fn only_the_policy_owner_is_asked_to_chase_an_overdue_round_and_the_team_q
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{round}");
-    let round_id = round["round"]["id"].as_str().unwrap().parse::<i64>().unwrap();
+    let round_id = round["round"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
     for table in [
         "policy_distribution_recipients",
         "policy_acknowledgement_assignments",
