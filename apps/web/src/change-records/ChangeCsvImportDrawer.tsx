@@ -103,16 +103,16 @@ function downloadTemplateCsv() {
 
 type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;
 
-/**
- * Two-step wide FormDrawer for importing non-code changes from a ticketing system CSV
- * (DESIGN.md 1.6 & 1.7, Acceptance 5). Step 1 uploads or pastes CSV and previews new,
- * duplicate, and invalid rows; Step 2 commits idempotently with zero duplicate creation.
- */
 /** The server's row error ("unknown category 'x'") as a sentence, the way every other message on the screen reads. */
 function sentenceCase(message: string): string {
   return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
+/**
+ * Two-step wide FormDrawer for importing non-code changes from a ticketing system CSV
+ * (DESIGN.md 1.6 & 1.7, Acceptance 5). Step 1 uploads or pastes CSV and previews new,
+ * duplicate, and invalid rows; Step 2 commits idempotently with zero duplicate creation.
+ */
 export function ChangeCsvImportDrawer({
   isOpen,
   access,
