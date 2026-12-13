@@ -237,6 +237,7 @@ test("one submit of an empty proposal flags every missing field", async ({ page 
   await expect(fieldError(form, "Choose why the exception is proposed.")).toBeVisible();
   await expect(fieldError(form, "Enter a rationale of up to 2,000 characters.")).toBeVisible();
   await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
+  await expect(form.getByRole("region", { name: /need attention/i })).toBeFocused();
   expect(writes).toHaveLength(0);
 
   await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].shortLabel }).check();

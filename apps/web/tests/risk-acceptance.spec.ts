@@ -389,6 +389,9 @@ test("a program manager proposes accepting the risk's current revision with a re
   await expect(reasonGroup).toHaveAttribute("aria-invalid", "true");
   await expect(rationale).toHaveAttribute("aria-invalid", "true");
   await expect(reviewOn).toHaveAttribute("aria-invalid", "true");
+  const summary = drawer.getByRole("region", { name: /need attention/i });
+  await expect(summary).toBeFocused();
+  await summary.getByRole("link", { name: /^Reason\b/ }).click();
   await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("radio", { name: riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
