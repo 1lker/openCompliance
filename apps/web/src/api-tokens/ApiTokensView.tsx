@@ -274,11 +274,14 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
 
   // A custom rule's "Create API token" link: once the form can open, it opens for that rule, and the link's
   // parameters leave the address so a reload or Back does not open it again.
-  const linked = useMemo<CreateApiTokenPreset | undefined>(() => {
+  const linked = useMemo<{ preset: CreateApiTokenPreset; rest: string } | undefined>(() => {
     const params = new URLSearchParams(routeSearch);
     if (params.get("create") !== "push_results") return undefined;
     const rule = params.get("rule");
-    return { scope: "push_results", ...(rule ? { rule } : {}) };
+    params.delete("create");
+    params.delete("rule");
+    params.set("view", "api-tokens");
+    return { preset: { scope: "push_results", ...(rule ? { rule } : {}) }, rest: `?${params}` };
   }, [routeSearch]);
   const onNavigateSearchRef = useRef(onNavigateSearch);
   onNavigateSearchRef.current = onNavigateSearch;
@@ -286,9 +289,9 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     if (!linked || !canCreate) return;
     toast.clearFailures();
     setCreateError(undefined);
-    setPreset(linked);
+    setPreset(linked.preset);
     setCreating(true);
-    onNavigateSearchRef.current?.("", { replace: true, settled: true });
+    onNavigateSearchRef.current?.(linked.rest, { replace: true, settled: true });
   }, [linked, canCreate]);
 
   useEffect(() => () => {
