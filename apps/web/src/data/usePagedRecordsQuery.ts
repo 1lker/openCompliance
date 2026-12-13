@@ -10,11 +10,14 @@ type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
 /**
  * A newest-first, cursor-paged record list held in the query cache. A failed refetch or
  * older-page read keeps the records already shown; a scope failure withdraws the list.
+ * With `serverOrder` the records keep the order the server sent them in (a list sorted by
+ * something other than newest first) instead of being ordered newest first.
  */
 export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
   read: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
   onAccessError?: (failure: unknown) => void,
+  { serverOrder = false }: { serverOrder?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
@@ -53,9 +56,9 @@ export function usePagedRecordsQuery<T extends { id: string }>(
 
   const data = outOfScope ? undefined : query.data;
   const page = useMemo<ScopePage<T> | undefined>(() => data && {
-    items: data.pages.reduce<T[]>((items, next) => merge(items, next.items), []),
+    items: data.pages.reduce<T[]>((items, next) => (serverOrder ? appendUnique(items, next.items) : merge(items, next.items)), []),
     nextBefore: data.pages[data.pages.length - 1]?.nextBefore ?? null,
-  }, [data]);
+  }, [data, serverOrder]);
   const status = outOfScope
     ? "unavailable"
     : query.isFetchingNextPage || (query.isFetching && !data)
@@ -78,12 +81,24 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     /** Reads the list again after a write the server accepted, which shows the member's access is back. */
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => busy ? undefined : lifetime.current?.signal,
-    remember: (item: T) => queryClient.setQueryData<PagedData<T>>(queryKey, (current) => current && {
-      ...current,
-      pages: current.pages.map((entry, index) => ({
-        ...entry,
-        items: [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 ? [item] : [])],
-      })),
+    remember: (item: T) => queryClient.setQueryData<PagedData<T>>(queryKey, (current) => {
+      if (!current) return current;
+      // A sorted list keeps a record it already shows in its place.
+      const inPlace = serverOrder && current.pages.some((entry) => entry.items.some(({ id }) => id === item.id));
+      return {
+        ...current,
+        pages: current.pages.map((entry, index) => ({
+          ...entry,
+          items: inPlace
+            ? entry.items.map((existing) => (existing.id === item.id ? item : existing))
+            : [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 ? [item] : [])],
+        })),
+      };
     }),
   } as const;
+}
+
+function appendUnique<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const seen = new Set(existing.map(({ id }) => id));
+  return [...existing, ...incoming.filter(({ id }) => !seen.has(id))];
 }

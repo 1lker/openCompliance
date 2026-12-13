@@ -1212,20 +1212,23 @@ test("orders changes on the server from the sort menu, keeps the order in the ad
       if (params.get("sort") === "title_asc") {
         return params.get("page") === "2"
           ? { changes: [secondPageChange], total: 3, nextAfter: null, hasMore: false }
-          : { changes: [awaitingApprovalOtherRequester, unapprovedNormalChange], total: 3, nextAfter: null, hasMore: true };
+          : { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: null, hasMore: true };
       }
-      return { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: "102" };
+      return { changes: [awaitingApprovalOtherRequester, unapprovedNormalChange], total: 3, nextAfter: "101" };
     },
   });
+  const firstRow = page.locator("tbody tr").first();
 
   await page.goto("/changes");
-  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
 
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Title (A–Z)", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "title_asc" && !url.searchParams.has("page"));
   expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
   expect(listRequests.at(-1)?.get("after")).toBeNull();
+  // The rows keep the server's order, not newest first.
+  await expect(firstRow).toContainText(unapprovedNormalChange.title);
 
   const pagination = page.getByRole("navigation", { name: "Change register pages" });
   await pagination.getByRole("link", { name: /next/i }).click();
@@ -1243,7 +1246,7 @@ test("orders changes on the server from the sort menu, keeps the order in the ad
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
   await expect(page).toHaveURL("/changes");
-  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+  await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
   expect(listRequests.at(-1)?.get("sort")).toBeNull();
   expect(listRequests.at(-1)?.get("page")).toBeNull();
 });

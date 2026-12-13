@@ -105,7 +105,9 @@ export function useChangeRegisterQuery(
     return { items: page.changes, nextBefore: page.nextAfter };
   }, [access, filterKey, filters]);
 
-  const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError);
+  const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError, {
+    serverOrder: (filters.sort ?? "newest") !== "newest",
+  });
 
   const items = records.status === "unavailable"
     ? undefined
