@@ -412,7 +412,9 @@ impl FakeTenableVm {
             &format!("/vulns/export/{uuid}/status"),
             vec![Page::ok(json!({
                 "status": "FINISHED",
-                "chunks_available": chunk_ids
+                "chunks_available": chunk_ids,
+                "chunks_failed": [],
+                "chunks_cancelled": []
             }))],
         );
         for (idx, chunk) in chunks.into_iter().enumerate() {

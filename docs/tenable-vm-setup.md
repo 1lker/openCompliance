@@ -50,7 +50,7 @@ A Tenable Vulnerability Management administrator performs these steps once in th
   - HTTP `401` -> `credentials_refused`, health `revoked`.
   - HTTP `403` -> `insufficient_evidence` (`missing_permission`), health `degraded`, naming the exact missing Tenable permission.
   - HTTP `429` -> bounded retries respecting rate-limit headers/backoff; exhaustion records `insufficient_evidence` (`rate_limit`), health `degraded`.
-  - Export status `ERROR`/`CANCELLED`, malformed JSON, HTTP `5xx`, timeout, or body over limit -> `insufficient_evidence` (`source_unavailable`), health `degraded`.
+  - Export status `ERROR`/`CANCELLED`, any export reporting non-empty `chunks_failed` or `chunks_cancelled` (including when `status` is `FINISHED` or `PROCESSING`), a `FINISHED` status omitting `chunks_available`, malformed JSON, HTTP `5xx`, timeout, or body over limit -> `insufficient_evidence` (`source_unavailable`), health `degraded`, and `scan_complete = false` so no open register findings are auto-closed.
   - More than 500 chunks -> `insufficient_evidence` (`pagination_gap`), health `degraded`.
 
 ## Connect the server

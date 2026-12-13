@@ -19,6 +19,7 @@ use super::{
         parse_tenable_timestamp,
     },
     finding_external_key, is_official_origin, observe,
+    rules::{Outcome, assess_scanned, assess_sla, scan_complete_for_feed},
     test_support::{
         ACCESS_KEY, ASSET_CONTAINER_UUID, ASSET_WEB_UUID, ASSETS_EXPORT_UUID, FakeTenableVm,
         PLUGIN_OPENSSL_CRIT, Page, RAW_PLUGIN_OUTPUT_SENTINEL, SECRET_KEY, UNKNOWN_SECRET_SENTINEL,
@@ -651,4 +652,156 @@ async fn client_handles_rate_limits_export_errors_chunk_caps_malformed_json_and_
     assert!(!serialized.contains(SECRET_KEY));
     assert_eq!(observed.inputs.findings[0].vpr_score_tenths, Some(94));
     assert_eq!(observed.inputs.findings[0].cvss3_score_tenths, Some(98));
+}
+
+#[tokio::test]
+async fn export_status_with_failed_cancelled_or_missing_chunks_fails_closed() {
+    let fake = FakeTenableVm::start().await;
+    let (_dir, access_path, secret_path) = key_files();
+    let keys = ApiKeys::new(ACCESS_KEY, SECRET_KEY).unwrap();
+    let client = TenableVmClient::new_for_test(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let config = Config::with_origin_for_test(
+        "northwind",
+        Deployment::Cloud,
+        fake.origin.clone(),
+        access_path,
+        secret_path,
+    );
+    let params = TenableVmParameters::uniform(Some(7), Some(14), Some(30), Vec::new());
+
+    // 1. FINISHED vulnerability export with non-empty chunks_failed must fail closed and never
+    //    mark scan_complete_for_feed or pass SLA.
+    fake.scanned_and_clean();
+    fake.set_route(
+        "GET",
+        &format!("/vulns/export/{VULNS_EXPORT_UUID}/status"),
+        vec![Page::ok(json!({
+            "uuid": VULNS_EXPORT_UUID,
+            "status": "FINISHED",
+            "reason": "1 of 2 chunks failed to process. The remaining chunks are available for download.",
+            "chunks_available": [1],
+            "chunks_failed": [2],
+            "chunks_cancelled": [],
+            "total_chunks": 2
+        }))],
+    );
+    let failed_vuln_chunk = observe(&config, params.clone(), long_deadline()).await;
+    assert_eq!(
+        failed_vuln_chunk.inputs.vulns_error,
+        Some(SourceError::ExportFailed)
+    );
+    assert_eq!(failed_vuln_chunk.health.state, HealthState::Degraded);
+    assert!(!scan_complete_for_feed(
+        &failed_vuln_chunk.inputs,
+        failed_vuln_chunk.failure
+    ));
+    assert_eq!(
+        assess_sla(&failed_vuln_chunk.inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. FINISHED asset export with non-empty chunks_failed must fail closed and never pass
+    //    assets-scanned or mark scan_complete_for_feed.
+    fake.scanned_and_clean();
+    fake.set_route(
+        "GET",
+        &format!("/assets/export/{ASSETS_EXPORT_UUID}/status"),
+        vec![Page::ok(json!({
+            "status": "FINISHED",
+            "chunks_available": [1],
+            "chunks_failed": [2],
+            "chunks_cancelled": []
+        }))],
+    );
+    let failed_asset_chunk = observe(&config, params.clone(), long_deadline()).await;
+    assert_eq!(
+        failed_asset_chunk.inputs.assets_error,
+        Some(SourceError::ExportFailed)
+    );
+    assert!(!scan_complete_for_feed(
+        &failed_asset_chunk.inputs,
+        failed_asset_chunk.failure
+    ));
+    assert_eq!(
+        assess_scanned(&failed_asset_chunk.inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 3. FINISHED vulnerability export with non-empty chunks_cancelled must fail closed.
+    fake.scanned_and_clean();
+    fake.set_route(
+        "GET",
+        &format!("/vulns/export/{VULNS_EXPORT_UUID}/status"),
+        vec![Page::ok(json!({
+            "status": "FINISHED",
+            "chunks_available": [1],
+            "chunks_failed": [],
+            "chunks_cancelled": [2]
+        }))],
+    );
+    let cancelled_vuln_chunk = observe(&config, params.clone(), long_deadline()).await;
+    assert_eq!(
+        cancelled_vuln_chunk.inputs.vulns_error,
+        Some(SourceError::ExportFailed)
+    );
+    assert!(!scan_complete_for_feed(
+        &cancelled_vuln_chunk.inputs,
+        cancelled_vuln_chunk.failure
+    ));
+    assert_eq!(
+        assess_sla(&cancelled_vuln_chunk.inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. PROCESSING export that already reports failed/cancelled chunks fails immediately on the
+    //    first poll without waiting for completion.
+    fake.scanned_and_clean();
+    fake.clear_requests();
+    fake.set_route(
+        "GET",
+        &format!("/vulns/export/{VULNS_EXPORT_UUID}/status"),
+        vec![Page::ok(json!({
+            "status": "PROCESSING",
+            "chunks_available": [],
+            "chunks_failed": [1],
+            "chunks_cancelled": [2]
+        }))],
+    );
+    let proc_failed = client.export_vulns(&keys, long_deadline()).await;
+    assert_eq!(proc_failed.error, Some(SourceError::ExportFailed));
+    let status_polls = fake
+        .requests()
+        .iter()
+        .filter(|req| req.path == format!("/vulns/export/{VULNS_EXPORT_UUID}/status"))
+        .count();
+    assert_eq!(status_polls, 1);
+
+    // 5. FINISHED export omitting chunks_available (or setting it to null) fails closed with
+    //    InvalidResponse and scan_complete_for_feed == false.
+    for payload in [
+        json!({ "status": "FINISHED" }),
+        json!({ "status": "FINISHED", "chunks_available": null }),
+    ] {
+        fake.scanned_and_clean();
+        fake.set_route(
+            "GET",
+            &format!("/assets/export/{ASSETS_EXPORT_UUID}/status"),
+            vec![Page::ok(payload)],
+        );
+        let missing_chunks = observe(&config, params.clone(), long_deadline()).await;
+        assert_eq!(
+            missing_chunks.inputs.assets_error,
+            Some(SourceError::InvalidResponse)
+        );
+        assert!(!scan_complete_for_feed(
+            &missing_chunks.inputs,
+            missing_chunks.failure
+        ));
+        assert_eq!(
+            assess_scanned(&missing_chunks.inputs).outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
 }

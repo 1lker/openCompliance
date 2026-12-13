@@ -333,6 +333,10 @@ struct RawExportStatusResponse {
     status: Option<String>,
     #[serde(default)]
     chunks_available: Option<Vec<u64>>,
+    #[serde(default)]
+    chunks_failed: Option<Vec<u64>>,
+    #[serde(default)]
+    chunks_cancelled: Option<Vec<u64>>,
 }
 
 #[derive(Deserialize)]
@@ -1076,13 +1080,23 @@ impl TenableVmClient {
             let status = trimmed(status_resp.status)
                 .map(|s| s.to_ascii_uppercase())
                 .ok_or(SourceError::InvalidResponse)?;
+            let has_failed_chunks = status_resp
+                .chunks_failed
+                .as_deref()
+                .is_some_and(|chunks| !chunks.is_empty());
+            let has_cancelled_chunks = status_resp
+                .chunks_cancelled
+                .as_deref()
+                .is_some_and(|chunks| !chunks.is_empty());
+            if has_failed_chunks || has_cancelled_chunks {
+                return Err(SourceError::ExportFailed);
+            }
             match status.as_str() {
                 "FINISHED" => {
-                    let unique: BTreeSet<u64> = status_resp
+                    let chunks = status_resp
                         .chunks_available
-                        .unwrap_or_default()
-                        .into_iter()
-                        .collect();
+                        .ok_or(SourceError::InvalidResponse)?;
+                    let unique: BTreeSet<u64> = chunks.into_iter().collect();
                     if unique.len() > self.max_pages {
                         return Err(SourceError::PaginationGap);
                     }
