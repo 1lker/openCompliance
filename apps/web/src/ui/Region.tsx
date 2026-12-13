@@ -32,6 +32,7 @@ export function Region({
   description,
   actions,
   menu,
+  selection,
   isFocusTarget = false,
   "aria-busy": ariaBusy,
   children,
@@ -49,6 +50,12 @@ export function Region({
   actions?: ReactNode;
   /** Overflow MoreMenu that stays at the end of the heading row at every width. */
   menu?: ReactNode;
+  /**
+   * The select-all `CheckboxInput` of a region whose rows carry a selection slot (`ListRow selection`): drawn before
+   * the title in a slot of the same width, so the heading checkbox sits over the row checkboxes and the title over the
+   * row titles.
+   */
+  selection?: ReactNode;
   /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
   isFocusTarget?: boolean;
   /** Explicit busy state forwarded onto the region section when a region reports loading state. */
@@ -85,7 +92,10 @@ export function Region({
       <div className="oc-region-header">
         <div className="oc-region-title-row">
           <div className="oc-region-heading">
-            <div className="oc-region-title">{titleGroup}</div>
+            <div className="oc-region-title" data-has-selection={selection !== undefined ? "true" : undefined}>
+              {selection !== undefined && <span className="oc-region-select">{selection}</span>}
+              {titleGroup}
+            </div>
             {descriptionNode && (
               <div className="oc-region-description">{descriptionNode}</div>
             )}

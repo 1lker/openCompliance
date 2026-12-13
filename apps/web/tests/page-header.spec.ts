@@ -41,7 +41,7 @@ async function signedInAsTester(page: Page) {
  */
 const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
-  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
+  { name: "My work", path: viewPaths["my-work"], actions: [] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
   { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },
@@ -372,9 +372,10 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
   // Restrict aria-busy and spinner checks to visible nodes so hidden loading states inside closed drawers are ignored.
+  // A spinner is a progress bar without a value; a bar with a value (Home's setup progress) is content, not loading.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('[role="progressbar"]:not([aria-valuenow])').filter({ visible: true })).toHaveCount(0);
 }
 
 const VIEW_BATCH_SIZE = 10;

@@ -12,6 +12,7 @@ import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
@@ -235,6 +236,7 @@ async function mockControlRoutes(page: Page) {
 async function mockScopeRoutes(page: Page) {
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {
@@ -646,7 +648,9 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 640) {
-    await expect.poll(async () => dialog.evaluate((root) => {
+    // A scrolling region is reachable by keyboard through its own tabindex=0 or through a focusable control inside it.
+    const focusableInside = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+    await expect.poll(async () => dialog.evaluate((root, selector) => {
       const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
         const cs = getComputedStyle(el);
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
@@ -654,11 +658,11 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       if (!scrollable) return null;
       return {
         overflows: scrollable.scrollHeight > scrollable.clientHeight,
-        tabindex: scrollable.getAttribute("tabindex"),
+        reachableByKeyboard: scrollable.getAttribute("tabindex") === "0" || scrollable.querySelector(selector) !== null,
       };
-    }), { message: `${label} scrollable region must carry tabindex=0` }).toEqual({
+    }, focusableInside), { message: `${label} scrollable region must be reachable by keyboard` }).toEqual({
       overflows: true,
-      tabindex: "0",
+      reachableByKeyboard: true,
     });
 
     // Reach the scrollable body using Tab from inside the drawer and scroll it with the keyboard.
@@ -669,7 +673,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
           const cs = getComputedStyle(el);
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
         });
-        return scrollable !== undefined && document.activeElement === scrollable;
+        return scrollable !== undefined && scrollable.contains(document.activeElement);
       });
       if (isFocused) {
         reached = true;
@@ -684,6 +688,14 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
       });
       return scrollable?.scrollTop ?? 0;
+    });
+    // Focusing a control inside the region may already have scrolled it to show that control.
+    await dialog.evaluate((root) => {
+      const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
+        const cs = getComputedStyle(el);
+        return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
+      });
+      if (scrollable) scrollable.scrollTop = 0;
     });
     expect(await readScrollTop()).toBe(0);
     await page.keyboard.press("PageDown");
@@ -1139,7 +1151,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1171,7 +1183,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
   fixerMayVerify = false;
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
   const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });

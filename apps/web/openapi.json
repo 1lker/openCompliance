@@ -145910,6 +145910,7 @@
         "type": "object",
         "required": [
           "total",
+          "records",
           "items",
           "nextCursor"
         ],
@@ -145928,10 +145929,15 @@
             ],
             "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
           },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the group's rows stand for at asOf: a grouped row counts every record it stands for,\nso this equals `total` when no row is grouped."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every item in the group at asOf."
+            "description": "Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for."
           }
         }
       },

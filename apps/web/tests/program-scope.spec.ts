@@ -8,6 +8,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
@@ -43,6 +44,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockEmptyScopeEvidence(page, operator);
 }
 
 async function mockControlRecord(page: Page) {

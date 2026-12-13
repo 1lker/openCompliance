@@ -1,13 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
@@ -19,6 +19,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
+  InlineFacts,
   Page,
   PageFailure,
   Region,
@@ -28,10 +30,10 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { workspaceHref } from "../routes/paths";
 import { views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { askedDescription } from "./askedDescription";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
@@ -41,11 +43,12 @@ import {
   bulkAssignWorkOwner,
   bulkMoveWorkDueDate,
   bulkWorkItemKey,
+  groupRecords,
   isBulkSelectable,
   MyWorkScopeError,
   workGroupKeys,
   workItemKey,
-  workTotal,
+  workRecordTotal,
   type BulkWorkSkipReason,
   type MyWork as MyWorkData,
   type WorkGroupKey,
@@ -54,22 +57,22 @@ import {
   type WorkScope,
   type WorkState,
 } from "./transport";
-import { useMyWork, type GroupPages, type GroupPageView } from "./useMyWork";
+import { useMyWork, workTitleId, type GroupPages, type GroupPageView } from "./useMyWork";
 import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
 import {
-  hasReason,
   kindLabels,
   opensTaskInPlace,
   queueRows,
   rowTitle,
   Why,
-  WorkTable,
+  WorkRows,
   type OpenItem,
   type OpenMode,
   type QueueRow,
+  type WorkRowSelection,
 } from "./WorkTable";
 
-export { askedDescription, kindLabels, queueRows, Why, WorkTable, type OpenItem, type OpenMode, type QueueRow };
+export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
 /** The one line under the page title, shared by every shell that hosts this view. */
 export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
@@ -270,7 +273,7 @@ function groupCountLabel(view: GroupPageView): string {
   const { page, startIndex, group } = view;
   const shown = group.items.length;
   if (page === 1 && group.nextCursor === null && shown === group.total) {
-    return itemCount(group.total);
+    return itemCount(groupRecords(group));
   }
   if (shown === 0) {
     return `0 of ${group.total}`;
@@ -303,6 +306,14 @@ function bulkFailureMessage(failure: unknown): string {
   return "The change could not be saved. Nothing was changed; try again.";
 }
 
+/** A group's select-all box: checked when every selectable row of the group is, mixed when some are. */
+function groupSelectionValue(rows: readonly QueueRow[], selectedKeys: ReadonlySet<string>): boolean | "indeterminate" {
+  const selectable = rows.filter(isBulkSelectable);
+  const selectedCount = selectable.filter((row) => selectedKeys.has(row.rowKey)).length;
+  if (selectedCount === 0) return false;
+  return selectedCount === selectable.length ? true : "indeterminate";
+}
+
 function WorkGroupSection({
   groupKey,
   scope,
@@ -318,7 +329,6 @@ function WorkGroupSection({
   onRetryPage,
   onOpen,
   activePeekKey,
-  tableRef,
   isBusy,
 }: {
   groupKey: WorkGroupKey;
@@ -330,12 +340,12 @@ function WorkGroupSection({
   showOwner: boolean;
   selectedKeys?: Set<string>;
   onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  /** Whether the rows carry the selection slot. A queue that lists several groups sets it for all of them, so every title starts at one place. */
   hasSelectionColumn: boolean;
   onPageChange: (key: WorkGroupKey, page: number) => void;
   onRetryPage: (key: WorkGroupKey) => void;
   onOpen: OpenItem;
   activePeekKey: string | null;
-  tableRef?: Ref<HTMLTableElement>;
   isBusy?: boolean;
 }) {
   const headingId = `my-work-${groupKey}`;
@@ -353,43 +363,71 @@ function WorkGroupSection({
     />
   ) : undefined;
 
+  const offersSelection = hasSelectionColumn && Boolean(selectedKeys && onSelectedKeysChange);
+  const selection: WorkRowSelection | undefined = offersSelection && selectedKeys && onSelectedKeysChange ? {
+    selectedKeys,
+    onSelectedChange: (row, isSelected) => onSelectedKeysChange((previous) => {
+      const next = new Set(previous);
+      if (isSelected) next.add(row.rowKey);
+      else next.delete(row.rowKey);
+      return next;
+    }),
+  } : undefined;
+  const groupHasSelectableRows = rows.some(isBulkSelectable);
+  const selectAll = offersSelection && selectedKeys && onSelectedKeysChange ? (
+    groupHasSelectableRows && !view.isRestoring ? (
+      <CheckboxInput
+        label={`Select every item in ${title}`}
+        isLabelHidden
+        value={groupSelectionValue(rows, selectedKeys)}
+        onChange={(checked) => onSelectedKeysChange((previous) => {
+          const next = new Set(previous);
+          for (const row of rows) {
+            if (!isBulkSelectable(row)) continue;
+            if (checked) next.add(row.rowKey);
+            else next.delete(row.rowKey);
+          }
+          return next;
+        })}
+      />
+    ) : null
+  ) : undefined;
+  const countLabel = view.isRestoring ? undefined : groupCountLabel(view);
+  const withinDays = groupKey === "dueSoon" && dueSoonDays !== null
+    ? `Within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
+    : undefined;
+
   return (
     <Region
       title={title}
       headingId={headingId}
-      meta={view.isRestoring ? undefined : groupCountLabel(view)}
-      description={groupKey === "dueSoon" && dueSoonDays !== null
-        ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
-        : undefined}
+      selection={selectAll}
+      meta={withinDays && countLabel ? <InlineFacts items={[withinDays, countLabel]} /> : (countLabel ?? withinDays)}
     >
       {view.isRestoring ? (
         <RegionSkeleton label={`Loading ${title}`} rows={5} />
       ) : rows.length === 0 && view.page > 1 ? (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No items on this page"
-          description="The queue changed since this page was read; it starts again on the first page."
-          actions={<Button label="Go to the first page" variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
-        />
+          variant="no-results"
+          placement="region"
+          action={<Button label="Go to the first page" variant="ghost" onClick={() => onPageChange(groupKey, 1)} />}
+        >
+          No items on this page.
+        </EmptyState>
       ) : (
-        <WorkTable
+        <WorkRows
           rows={rows}
           headingId={headingId}
           asOf={asOf}
           access={access}
           onOpen={onOpen}
           activePeekKey={activePeekKey}
-          showWhy={groupKey !== "noDate" || rows.some((row) => hasReason(row, showOwner))}
           showOwner={showOwner}
-          selectedKeys={selectedKeys}
-          onSelectedKeysChange={onSelectedKeysChange}
-          hasSelectionColumn={hasSelectionColumn}
-          pagination={pagination}
-          tableRef={tableRef}
+          selection={selection}
           isBusy={isBusy || view.status === "loading"}
         />
       )}
+      {pagination}
       {view.status === "error" && (
         <PageFailure
           kind="refresh"
@@ -439,7 +477,6 @@ export default function MyWork({
   const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const firstTableRef = useRef<HTMLTableElement>(null);
   const nextBulkRefreshToken = useRef(0);
   const bulkFocusTarget = useRef<number | null>(null);
   const requestIdRef = useRef<{ key: string; id: string } | null>(null);
@@ -581,6 +618,10 @@ export default function MyWork({
     [visibleViews],
   );
 
+  /** The first row on screen, which takes focus once a bulk change has been read back. */
+  const firstVisibleRowKey = useRef<string | null>(null);
+  firstVisibleRowKey.current = allVisibleRows[0]?.rowKey ?? null;
+
   // Prune selection when visible rows change (for example after paging or refreshing).
   useEffect(() => {
     setSelectedKeys((previous) => {
@@ -606,7 +647,9 @@ export default function MyWork({
       return;
     }
     bulkFocusTarget.current = null;
-    (firstTableRef.current ?? headingRef.current)?.focus({ preventScroll: true });
+    const firstRow = firstVisibleRowKey.current;
+    const firstTitle = firstRow ? document.getElementById(workTitleId(firstRow)) : null;
+    (firstTitle ?? headingRef.current)?.focus({ preventScroll: true });
   }, [dialog, bulkRefreshToken, isFetching]);
 
   const { selectionState: toolbarSelectionState } = useTableSelectionState({
@@ -687,19 +730,27 @@ export default function MyWork({
     scope: WorkScope;
     kinds: readonly WorkKind[];
     urgencies: readonly WorkGroupKey[];
-  }) {
+  }, history: "replace" | "push" = "replace") {
     const nextSearch = buildMyWorkViewSearch({
       scope: canManageTeam ? next.scope : "mine",
       kinds: next.kinds,
       urgencies: next.urgencies,
     });
-    navigateSearch(nextSearch, { replace: true, settled: true });
+    navigateSearch(nextSearch, { replace: history === "replace", settled: true });
   }
 
+  /** A tab switches the scope as a new history entry, so Back returns to the scope before. */
   function changeScope(next: WorkScope) {
     if (!canManageTeam || next === activeScope) return;
     clearInteractionState();
-    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies });
+    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }, "push");
+  }
+
+  /** The queue in another scope as a link, with the kind and urgency filters kept. */
+  function scopeHref(next: WorkScope): string {
+    const params = new URLSearchParams(buildMyWorkViewSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
+    params.delete("view");
+    return workspaceHref("my-work", params);
   }
 
   function changeKinds(next: WorkKind[]) {
@@ -782,8 +833,8 @@ export default function MyWork({
     );
   }
 
-  const total = data ? workTotal(data.groups) : 0;
-  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + data.groups[key].total, 0) : 0;
+  const total = data ? workRecordTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupRecords(data.groups[key]), 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
@@ -871,6 +922,7 @@ export default function MyWork({
         <MyWorkFilterBar
           canManageTeam={canManageTeam}
           scope={activeScope}
+          scopeHref={scopeHref}
           onScopeChange={changeScope}
           kindOptions={kindOptions}
           selectedKinds={selectedKinds}
@@ -892,30 +944,20 @@ export default function MyWork({
 
   const emptyState = hasFilters ? (
     <EmptyState
-      title="No items match"
-      description="Change or clear the filters to see more work."
-      headingLevel={2}
-      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-    />
+      variant="no-results"
+      action={<Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+    >
+      No items match the filters.
+    </EmptyState>
   ) : activeScope === "no_owner" ? (
-    <EmptyState
-      title="Everything has an owner"
-      description="Open items missing an owner or assigned to someone who left the workspace appear here."
-      headingLevel={2}
-    />
+    <EmptyState variant="first-use">Everything has an owner.</EmptyState>
   ) : activeScope === "everyone" ? (
-    <EmptyState
-      title="No open work in this workspace"
-      description="Control reviews, evidence requests, remediations, checks, policies and vendor reviews appear here."
-      headingLevel={2}
-    />
+    <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
   ) : (
-    <EmptyState
-      title="Nothing is assigned to you"
-      description={askedDescription(data?.asked ?? [], access.role)}
-      headingLevel={2}
-      actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
-    />
+    <EmptyState variant="first-use">
+      Nothing is assigned to you.
+      {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
+    </EmptyState>
   );
 
   const assignDialog = dialog?.kind === "assign" ? dialog : null;
@@ -974,7 +1016,6 @@ export default function MyWork({
 
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
-    index: number,
     loaded: MyWorkData,
   ) => (
     <WorkGroupSection
@@ -993,7 +1034,6 @@ export default function MyWork({
       onRetryPage={retryGroupPage}
       onOpen={open}
       activePeekKey={activePeekKey}
-      tableRef={index === 0 ? firstTableRef : undefined}
       isBusy={isFetching}
     />
   );
@@ -1025,13 +1065,13 @@ export default function MyWork({
           {visibleViews.map((entry, index) => (
             <Fragment key={entry.key}>
               {index > 0 && <Divider />}
-              {renderSection(entry, index, data)}
+              {renderSection(entry, data)}
             </Fragment>
           ))}
           {selectionToolbar}
         </ContentStack>
       ) : (
-        visibleViews.map((entry, index) => renderSection(entry, index, data))
+        visibleViews.map((entry) => renderSection(entry, data))
       )}
     </Page>
   );

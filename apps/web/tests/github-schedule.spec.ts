@@ -1,26 +1,17 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { Overview, WorkspaceAccess } from "../src/api";
 import { waitForFiniteAnimations } from "./support/animations";
-import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 import { notifications } from "./support/toast";
 
-function emptyOverview(access: WorkspaceAccess): Overview {
-  return {
-    access,
-    total: 0,
-    passed: 0,
-    failed: 0,
-    insufficientEvidence: 0,
-    tenantCount: 0, repositoryCount: 0,
-    latestCheckedAt: null,
-    recentChecks: [],
-  };
-}
-
-async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
+async function expectAccountRole(page: Page, role: "Reviewer") {
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(nav.getByText(role, { exact: true })).toBeVisible();
+}
+
+/** The operator is still on the GitHub page: neither signed out nor refused. */
+async function expectGitHubPage(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
 }
 
 /** Opens the schedule drawer from the section's action and submits it. */
@@ -53,13 +44,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   let configured = true;
   let schedule: { enabled: boolean; intervalHours: number; nextRunAt: string | null } | null = null;
   const updates: unknown[] = [];
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, async (route) => {
     const request = route.request();
@@ -82,7 +67,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
     } });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   const opener = panel.getByRole("button", { name: "Enable schedule" });
   await expect(opener).toBeVisible();
@@ -147,29 +132,8 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...active, role }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...active, role } },
-  }));
+  await routeGitHubPage(page, () => active);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...active, role } }));
-  await page.route("**/api/my-work", (route) => route.fulfill({
-    json: {
-      access: { ...active, role },
-      asOf: "2026-11-25T09:00:00Z",
-      dueSoonDays: 7,
-      asked: [],
-      groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
-      },
-    },
-  }));
   await page.route(path, (route) => {
     scheduleRequests += 1;
     const switched = scheduleRequests === 1;
@@ -182,17 +146,17 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     } });
   });
 
-  await page.goto("/");
-  await expect(page).toHaveURL("/my-work");
+  await page.goto("/github");
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expectAccountRole(page, "Reviewer");
   await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   expect(scheduleRequests).toBe(0);
 
   role = "operator";
-  await page.goto("/");
+  await page.goto("/github");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
-  await expectAccountRole(page, "Operator");
+  await expectGitHubPage(page);
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
 });
@@ -203,13 +167,7 @@ test("requires saving a stale schedule against the current installation and disp
   let repositories: { complete: number; selected: number; notCovered: number } | null | undefined = {
     complete: 2, selected: 3, notCovered: 1,
   };
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, async (route) => {
     if (route.request().method() === "POST") {
@@ -225,7 +183,7 @@ test("requires saving a stale schedule against the current installation and disp
     } });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
   await expect(panel.getByText("Save the schedule again to use the current GitHub App installation.")).toBeVisible();
@@ -254,13 +212,7 @@ test("backfills an over-limit run only after confirmation, shows populated incom
   const cutoff = "2026-11-24T09:37:12.765432Z";
   const captures: unknown[] = [];
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
@@ -280,7 +232,7 @@ test("backfills an over-limit run only after confirmation, shows populated incom
     }
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   const history = panel.getByRole("region", { name: "Run history" });
   await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
@@ -332,13 +284,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   const secondCutoff = "2026-11-24T07:30:00Z";
   const captures: unknown[] = [];
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
@@ -356,7 +302,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
     await route.fulfill({ status: 409, json: { error: "backfill_scope_changed" } });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await panel.getByRole("button", { name: "Backfill a shorter window" }).nth(1).click();
   const form = panel.getByRole("form", { name: "Backfill a shorter window" });
@@ -386,13 +332,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   let sessionChecks = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview(active),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: active },
-  }));
+  await routeGitHubPage(page, () => active);
   await page.route("**/api/session", (route) => {
     sessionChecks += 1;
     return route.fulfill({ json: active });
@@ -419,36 +359,36 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
     json: { error: nextBackfillStatus === 401 ? "sign_in_required" : "permission_denied" },
   }));
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 
-  // Schedule POST 403 from stale operator A -> replacement operator B recovers Overview.
+  // Schedule POST 403 from stale operator A -> replacement operator B recovers the GitHub page.
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
   await enableSchedule(page, panel);
-  await expectAccountRole(page, "Operator");
+  await expectGitHubPage(page);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 
-  // Backfill POST 401 from stale operator B -> replacement operator C in another workspace recovers Overview.
+  // Backfill POST 401 from stale operator B -> replacement operator C in another workspace recovers the GitHub page.
   await panel.getByRole("button", { name: "Backfill a shorter window" }).click();
   let form = panel.getByRole("form", { name: "Backfill a shorter window" });
   await form.getByLabel("Cutoff (UTC, exclusive)").fill(cutoff);
   active = { workspaceId: "replacement", memberId: "operator-c", role: "operator" };
   nextBackfillStatus = 401;
   await form.getByRole("button", { name: "Collect backfill window" }).click();
-  await expectAccountRole(page, "Operator");
-  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toHaveCount(0);
+  await expectGitHubPage(page);
+  await expect(page.getByRole("heading", { name: "Sign in to view the GitHub connection" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 
-  // Backfill POST 403 from stale operator C -> replacement operator D recovers Overview.
+  // Backfill POST 403 from stale operator C -> replacement operator D recovers the GitHub page.
   await panel.getByRole("button", { name: "Backfill a shorter window" }).click();
   form = panel.getByRole("form", { name: "Backfill a shorter window" });
   await form.getByLabel("Cutoff (UTC, exclusive)").fill(cutoff);
   active = { workspaceId: "final-workspace", memberId: "operator-d", role: "operator" };
   nextBackfillStatus = 403;
   await form.getByRole("button", { name: "Collect backfill window" }).click();
-  await expectAccountRole(page, "Operator");
+  await expectGitHubPage(page);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(panel.getByText("Scheduled runs will appear here.")).toBeVisible();
   expect(sessionChecks).toBeGreaterThanOrEqual(3);
@@ -458,24 +398,10 @@ test("shows sign-in or denied without looping when session revalidation confirms
   let sessionStatus: 200 | 401 = 200;
   let scheduleGetStatus: 200 | 403 = 200;
   let schedulePostStatus: 200 | 401 = 401;
-  let checksGets = 0;
-  let overviewGets = 0;
   let scheduleGets = 0;
 
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => {
-    overviewGets += 1;
-    return route.fulfill({
-      json: emptyOverview({ ...scope, role: "operator" }),
-    });
-  });
-  await routeChecks(page, (route) => {
-    checksGets += 1;
-    return route.fulfill({
-      json: { checks: [], access: { ...scope, role: "operator" } },
-    });
-  });
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => sessionStatus === 401
     ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
     : route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -492,7 +418,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
     } });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
 
@@ -500,38 +426,24 @@ test("shows sign-in or denied without looping when session revalidation confirms
   schedulePostStatus = 401;
   await enableSchedule(page, panel);
   await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the GitHub connection" })).toBeVisible();
 
   sessionStatus = 200;
   scheduleGetStatus = 403;
-  checksGets = 0;
-  overviewGets = 0;
   scheduleGets = 0;
   await page.reload();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  expect(checksGets).toBe(0);
-  expect(overviewGets).toBeLessThanOrEqual(2);
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
-test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", async ({ page }) => {
+test("keeps the GitHub page mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
-  let checksGets = 0;
-  let overviewGets = 0;
   let sessionGets = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => {
-    overviewGets += 1;
-    return route.fulfill({ json: emptyOverview({ ...scope, role: "operator" }) });
-  });
-  await routeChecks(page, (route) => {
-    checksGets += 1;
-    return route.fulfill({ json: { checks: [], access: { ...scope, role: "operator" } } });
-  });
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => {
     sessionGets += 1;
     return route.fulfill({ json: { ...scope, role: "operator" } });
@@ -552,14 +464,9 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
     json: { error: "permission_denied" },
   }));
 
-  const initialOverview = page.waitForResponse("**/api/overview");
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-  await initialOverview;
-  const initialOverviews = overviewGets;
-  expect(initialOverviews).toBeGreaterThanOrEqual(1);
-  expect(checksGets).toBe(0);
 
   await enableSchedule(page, panel);
   const drawer = page.getByRole("dialog", { name: "Enable schedule" });
@@ -567,10 +474,8 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
   await waitForFiniteAnimations(page);
-  await expectAccountRole(page, "Operator");
+  await expectGitHubPage(page);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
-  expect(checksGets).toBe(0);
-  expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThanOrEqual(1);
 
   const sessionBeforeBackfill = sessionGets;
@@ -584,27 +489,19 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
 
   await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
   await expect(field).toBeFocused();
-  await expectAccountRole(page, "Operator");
+  await expectGitHubPage(page);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
-  expect(checksGets).toBe(0);
-  expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });
 
-test("shows a first-load skeleton, reports a failed first read in Home's one banner, and recovers on Retry", async ({ page }) => {
+test("shows a first-load skeleton, reports a failed first read inside the region, and recovers on Retry", async ({ page }) => {
   let releaseFirstLoad!: () => void;
   const firstLoad = new Promise<void>((resolve) => { releaseFirstLoad = resolve; });
   let reads = 0;
 
   // Every read the test does not name is withdrawn, so only the schedule read can fail the page.
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/overview", (route) => route.fulfill({
-    json: emptyOverview({ ...scope, role: "operator" }),
-  }));
-  await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [], access: { ...scope, role: "operator" } },
-  }));
+  await routeGitHubPage(page, () => scope);
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
   await page.route(path, async (route) => {
     if (route.request().method() === "POST") {
@@ -627,7 +524,7 @@ test("shows a first-load skeleton, reports a failed first read in Home's one ban
     });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   try {
     await expect(panel.getByRole("heading", { name: "GitHub schedule", level: 2, exact: true })).toBeVisible();
@@ -638,11 +535,11 @@ test("shows a first-load skeleton, reports a failed first read in Home's one ban
     releaseFirstLoad();
   }
 
-  const loadBanner = page.getByRole("alert").filter({ hasText: "Could not load the GitHub schedule" });
-  await expect(loadBanner).toHaveCount(1);
-  await expect(panel.getByRole("alert")).toHaveCount(0);
-  await expect(panel.getByText("Not available", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  // The GitHub page has no banner of its own for a region: the failure and its Retry sit in the region.
+  await expect(panel.getByRole("alert").filter({ hasText: "Could not load the GitHub schedule" })).toHaveCount(1);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  await panel.getByRole("button", { name: "Retry", exact: true }).click();
 
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub connection unavailable", exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub schedule connection changed", exact: true })).toBeVisible();

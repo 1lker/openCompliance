@@ -679,8 +679,9 @@ fn fixture_groups() -> WorkGroups {
             "dueOn": due_on, "waitingSince": null, "count": 1
         })
     };
-    let group =
-        |items: Vec<Value>| json!({ "total": items.len(), "items": items, "nextCursor": null });
+    let group = |items: Vec<Value>| {
+        json!({ "total": items.len(), "records": items.len(), "items": items, "nextCursor": null })
+    };
     serde_json::from_value(json!({
         "overdue": group(vec![item("Backup restore test", "2026-11-28")]),
         "dueSoon": group(vec![item("Access review", "2026-12-04")]),

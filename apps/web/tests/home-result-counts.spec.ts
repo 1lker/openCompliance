@@ -86,9 +86,6 @@ async function routeHomeAndEvidence(page: Page, checks: readonly Check[]) {
   await page.route("**/api/workspace/setup-checklist", (route) => route.fulfill({
     status: 404, json: { error: "not_found" },
   }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, entries: [], nextBefore: null },
   }));

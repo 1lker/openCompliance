@@ -231,60 +231,60 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   const headings = page.getByRole("heading", { level: 2 });
   await expect(headings).toHaveText(["Overdue", "Due soon", "Upcoming", "No due date"]);
-  await expect(page.getByText("Due within 7 days")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Due soon" }).getByText("Within 7 days", { exact: true })).toBeVisible();
   await expect(page.getByText(/^5 items · As of /)).toContainText("As of 3 Dec 2026, 09:15 UTC");
 
   const overdue = page.getByRole("region", { name: "Overdue" });
-  const requestRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
+  const requestRow = overdue.getByRole("listitem").filter({ hasText: "Production change approval" });
   const requestHref = "/controls?control=701&request=301";
   const wide = isWide(page);
   await expect(requestRow.getByRole("link", { name: "Production change approval" })).toHaveAttribute("href", requestHref);
   await expect(requestRow.getByRole("button", { name: /^Actions for / })).toHaveCount(0);
-  await expect(requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late")).toBeVisible();
+  await expect(requestRow.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(requestRow.getByText("5 days late", { exact: true })).toBeVisible();
   await expect(requestRow.getByText("Evidence request", { exact: true })).toBeVisible();
   await expect(requestRow.locator('time[datetime="2026-11-28"]')).toHaveText("28 Nov 2026");
-  const exceptionRow = overdue.getByRole("row").filter({ hasText: "Branch protection exception" });
+  const exceptionRow = overdue.getByRole("listitem").filter({ hasText: "Branch protection exception" });
   await expect(exceptionRow.getByText("Expired exception", { exact: true })).toBeVisible();
-  await expect(exceptionRow.getByText("Overdue · due 30 Nov 2026 · 3 days late")).toBeVisible();
+  await expect(exceptionRow.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(exceptionRow.locator('time[datetime="2026-11-30"]')).toHaveText("30 Nov 2026");
+  await expect(exceptionRow.getByText("3 days late", { exact: true })).toBeVisible();
   await expect(exceptionRow.getByRole("link", { name: "Branch protection exception" })).toHaveAttribute(
     "href",
     "/evidence?check=chk-failed-102&renew=9",
   );
-  if (wide) {
-    await expect(overdue.getByRole("columnheader")).toHaveText(["Item", "Why"]);
-  } else {
-    await expect(overdue.getByRole("columnheader")).toHaveText(["Item"]);
-  }
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
   await expect(page.getByText(/\bYou\b/)).toHaveCount(0);
 
-  const reviewRow = page.getByRole("region", { name: "Due soon" }).getByRole("row").filter({ hasText: "Access review" });
+  const reviewRow = page.getByRole("region", { name: "Due soon" }).getByRole("listitem").filter({ hasText: "Access review" });
   await expect(reviewRow.getByRole("link", { name: "Access review" }))
     .toHaveAttribute("href", "/controls/702?revision=3");
   await expect(reviewRow.getByText("Due 6 Dec 2026")).toBeVisible();
   await expect(reviewRow.locator('time[datetime="2026-12-06"]')).toHaveText("6 Dec 2026");
 
   const upcoming = page.getByRole("region", { name: "Upcoming" });
-  await expect(rowLink(page, upcoming.getByRole("row").filter({ hasText: "Quarterly independent" }), /Quarterly independent/, "Review control"))
+  await expect(rowLink(page, upcoming.getByRole("listitem").filter({ hasText: "Quarterly independent" }), /Quarterly independent/, "Review control"))
     .toHaveAttribute("href", "/controls/703?revision=1");
   await expect(upcoming.getByText("Due 17 Dec 2026")).toBeVisible();
 
   const undated = page.getByRole("region", { name: "No due date" });
   // A check's remediation task opens in place: clicking the row opens the drawer directly without a repeated per-row button.
-  const taskRow = undated.getByRole("row").filter({ hasText: "Enable branch protection" });
+  const taskRow = undated.getByRole("listitem").filter({ hasText: "Enable branch protection" });
   await expect(taskRow.getByRole("link", { name: /Enable branch protection/ })).toBeVisible();
   await expect(taskRow.getByRole("link", { name: "Open check" })).toHaveCount(0);
-  await expect(undated.getByRole("row").getByText("No due date")).toHaveCount(0);
-  await expect(undated.getByRole("columnheader")).toHaveText(["Item"]);
+  await expect(undated.getByRole("listitem").getByText("No due date")).toHaveCount(0);
 
   await expect(page.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await expect(page.getByText(/sha256:/)).toHaveCount(0);
   await expect(page.getByText(/chk-failed/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
 
-  await expectRowHasSingleTitleLink(page, page.getByRole("main").getByRole("row").filter({ has: page.getByRole("cell") }));
+  const queueRows = page.getByRole("main").getByRole("region").getByRole("listitem");
+  await expectRowHasSingleTitleLink(page, queueRows);
   if (!wide) {
-    for (const action of await page.getByRole("main").getByRole("table").getByRole("link").all()) {
-      const box = await action.boundingBox();
+    // The whole row is the touch target on a phone.
+    for (const row of await queueRows.all()) {
+      const box = await row.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   }
@@ -299,14 +299,14 @@ test("lists decisions that wait on an approver by how long they have waited, nev
 
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Waiting for you", "No due date"]);
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const rows = waiting.getByRole("row");
-  await expect(rows.nth(1)).toContainText("Signed releases exception");
-  await expect(rows.nth(1).getByText("Waiting since 12 Nov 2026")).toBeVisible();
-  await expect(rows.nth(1).locator('time[datetime="2026-11-12"]')).toHaveText("12 Nov 2026");
-  await expect(rows.nth(2)).toContainText("Backup encryption exception");
-  await expect(rows.nth(2).getByText("Waiting since 1 Dec 2026")).toBeVisible();
+  const rows = waiting.getByRole("listitem");
+  await expect(rows.nth(0)).toContainText("Signed releases exception");
+  await expect(rows.nth(0).getByText("Waiting since 12 Nov 2026")).toBeVisible();
+  await expect(rows.nth(0).locator('time[datetime="2026-11-12"]')).toHaveText("12 Nov 2026");
+  await expect(rows.nth(1)).toContainText("Backup encryption exception");
+  await expect(rows.nth(1).getByText("Waiting since 1 Dec 2026")).toBeVisible();
   // A decision is recorded on the live check, not on the read-only revision the exception was proposed on.
-  await expect(rows.nth(1).getByRole("link", { name: "Signed releases exception" })).toHaveAttribute("href", "/evidence?check=chk-failed-201");
+  await expect(rows.nth(0).getByRole("link", { name: "Signed releases exception" })).toHaveAttribute("href", "/evidence?check=chk-failed-201");
   await expect(page.getByText(/Overdue|Decide by/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
@@ -331,23 +331,23 @@ test("pages one group with Pagination instead of Show more and returns to the fi
   const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await expect(overdue.getByRole("button", { name: "Show more" })).toHaveCount(0);
-  await expect(overdue.getByRole("row")).toHaveCount(31);
+  await expect(overdue.getByRole("listitem")).toHaveCount(30);
   await expect(overdue.getByText("Control review 134")).toHaveCount(0);
 
   await pages.getByRole("button", { name: "Go to next page" }).click();
-  await expect(overdue.getByRole("row")).toHaveCount(6);
+  await expect(overdue.getByRole("listitem")).toHaveCount(5);
   expect(pageRequests).toEqual([`/api/my-work/overdue?${new URLSearchParams({ cursor: firstCursor })}`]);
   await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
-  await expect(rowLink(page, overdue.getByRole("row").filter({ hasText: "Control review 130" }), "Control review 130", "Review control"))
+  await expect(rowLink(page, overdue.getByRole("listitem").filter({ hasText: "Control review 130" }), "Control review 130", "Review control"))
     .toBeFocused();
   await expect(overdue.getByText("Control review 100", { exact: true })).toHaveCount(0);
 
   await pages.getByRole("button", { name: "Go to previous page" }).click();
-  await expect(overdue.getByRole("row")).toHaveCount(31);
+  await expect(overdue.getByRole("listitem")).toHaveCount(30);
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await expect(overdue.getByText("Control review 100", { exact: true })).toBeVisible();
-  await expect(rowLink(page, overdue.getByRole("row").filter({ hasText: "Control review 100" }), "Control review 100", "Review control"))
+  await expect(rowLink(page, overdue.getByRole("listitem").filter({ hasText: "Control review 100" }), "Control review 100", "Review control"))
     .toBeFocused();
   await expectNoHorizontalOverflow(page);
 });
@@ -365,11 +365,11 @@ test("keeps the current page when the next page fails to load and recovers throu
   const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
   await pages.getByRole("button", { name: "Go to next page" }).click();
   await expect(overdue.getByText("More items could not be loaded")).toBeVisible();
-  await expect(overdue.getByRole("row")).toHaveCount(31);
+  await expect(overdue.getByRole("listitem")).toHaveCount(30);
 
   status = 200;
   await overdue.getByRole("button", { name: "Retry" }).click();
-  await expect(overdue.getByRole("row")).toHaveCount(2);
+  await expect(overdue.getByRole("listitem")).toHaveCount(1);
   await expect(overdue.getByText("Showing 31 of 31")).toBeVisible();
   await expect(overdue.getByText("More items could not be loaded")).toHaveCount(0);
 });
@@ -468,19 +468,14 @@ test("omits Due soon when the deployment sets no window and shows how many items
   await expect(page.getByText(/Due within/)).toHaveCount(0);
 });
 
-for (const [access, text] of [
-  [operator, "Control reviews, evidence requests, remediation tasks, exception decisions, expired exceptions, reviews of vendors you own, failed checks, checks with insufficient evidence, policy approvals, records without an owner and connections that need attention appear here."],
-  [reviewer, "Audit engagements appear here. An operator of this workspace invites you to an audit."],
-  [tester, "Findings assigned to you appear here. An operator of this workspace assigns them to you."],
-  [participant, "Evidence requests and policies to acknowledge appear here. Your compliance team assigns them."],
-] as const) {
+for (const access of [operator, reviewer, tester, participant]) {
   test(`shows one neutral empty state for ${access.role}`, async ({ page }) => {
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));
     await page.goto("/?view=my-work");
-    await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
     const main = page.getByRole("main");
-    await expect(main.getByText(text)).toBeVisible();
+    await expect(main.getByRole("status").filter({ hasText: "Nothing is assigned to you." })).toHaveCount(1);
     await expect(main.getByText("Nothing is assigned to you")).toHaveCount(1);
+    await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
     await expect(main.getByRole("alert")).toHaveCount(0);
     await expect(main.getByRole("region")).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
@@ -531,7 +526,7 @@ test("is reachable from the navigation of every role", { tag: "@narrow" }, async
     await link.click();
     await expect(page).toHaveURL("/my-work");
     await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+    await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   }
 });
 
@@ -544,7 +539,7 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   }));
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-  const row = rowLink(page, page.getByRole("row").filter({ hasText: "Acceptable use policy" }), /Acceptable use policy/, "Acknowledge");
+  const row = rowLink(page, page.getByRole("listitem").filter({ hasText: "Acceptable use policy" }), /Acceptable use policy/, "Acknowledge");
   await expect(row).toHaveAttribute("href", "/assigned-policies?assignment=37");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
@@ -568,7 +563,7 @@ test("does not offer Program overview to a reviewer on My work", async ({ page }
     }),
   }));
   await page.goto("/?view=my-work");
-  await expect(rowLink(page, page.getByRole("row").filter({ hasText: "FY2026 SOC 2 Type II audit" }), /FY2026 SOC 2 Type II audit/, "Review"))
+  await expect(rowLink(page, page.getByRole("listitem").filter({ hasText: "FY2026 SOC 2 Type II audit" }), /FY2026 SOC 2 Type II audit/, "Review"))
     .toHaveAttribute("href", "/audits/engagements?engagement=12");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("search")).toHaveCount(0);
@@ -596,7 +591,7 @@ test("an Okta connection that needs attention is named Okta and opens the Okta s
     }),
   }));
   await page.goto("/?view=my-work");
-  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "Okta" });
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("listitem").filter({ hasText: "Okta" });
   await expect(rowLink(page, row, "Okta", "Open connection")).toHaveAttribute("href", "/okta");
 });
 
@@ -608,7 +603,7 @@ test("a JumpCloud connection that needs attention opens the JumpCloud screen", a
     }),
   }));
   await page.goto("/?view=my-work");
-  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "JumpCloud" });
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("listitem").filter({ hasText: "JumpCloud" });
   await expect(rowLink(page, row, "JumpCloud", "Open connection")).toHaveAttribute("href", "/jumpcloud");
 });
 
@@ -625,11 +620,11 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
   }));
   await page.goto("/?view=my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const intuneRow = waiting.getByRole("row").filter({ hasText: "Microsoft Intune" });
+  const intuneRow = waiting.getByRole("listitem").filter({ hasText: "Microsoft Intune" });
   await expect(rowLink(page, intuneRow, "Microsoft Intune", "Open connection")).toHaveAttribute("href", "/intune");
-  const jamfRow = waiting.getByRole("row").filter({ hasText: "Jamf Pro" });
+  const jamfRow = waiting.getByRole("listitem").filter({ hasText: "Jamf Pro" });
   await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
-  const kandjiRow = waiting.getByRole("row").filter({ hasText: "Kandji (Iru)" });
+  const kandjiRow = waiting.getByRole("listitem").filter({ hasText: "Kandji (Iru)" });
   await expect(rowLink(page, kandjiRow, "Kandji (Iru)", "Open connection")).toHaveAttribute("href", "/kandji");
 });
 
@@ -654,27 +649,27 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   }));
   await page.goto("/?view=my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const falconRow = waiting.getByRole("row").filter({ hasText: "CrowdStrike Falcon" });
+  const falconRow = waiting.getByRole("listitem").filter({ hasText: "CrowdStrike Falcon" });
   await expect(rowLink(page, falconRow, "CrowdStrike Falcon", "Open connection")).toHaveAttribute("href", "/crowdstrike-falcon");
-  const defenderRow = waiting.getByRole("row").filter({ hasText: "Microsoft Defender for Endpoint" });
+  const defenderRow = waiting.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint" });
   await expect(rowLink(page, defenderRow, "Microsoft Defender for Endpoint", "Open connection")).toHaveAttribute("href", "/microsoft-defender-endpoint");
-  const datadogRow = waiting.getByRole("row").filter({ hasText: "Datadog" });
+  const datadogRow = waiting.getByRole("listitem").filter({ hasText: "Datadog" });
   await expect(rowLink(page, datadogRow, "Datadog", "Open connection")).toHaveAttribute("href", "/datadog");
-  const knowbe4Row = waiting.getByRole("row").filter({ hasText: "KnowBe4" });
+  const knowbe4Row = waiting.getByRole("listitem").filter({ hasText: "KnowBe4" });
   await expect(rowLink(page, knowbe4Row, "KnowBe4", "Open connection")).toHaveAttribute("href", "/knowbe4");
-  const onepasswordRow = waiting.getByRole("row").filter({ hasText: "1Password" });
+  const onepasswordRow = waiting.getByRole("listitem").filter({ hasText: "1Password" });
   await expect(rowLink(page, onepasswordRow, "1Password", "Open connection")).toHaveAttribute("href", "/onepassword");
-  const pagerdutyRow = waiting.getByRole("row").filter({ hasText: "PagerDuty" });
+  const pagerdutyRow = waiting.getByRole("listitem").filter({ hasText: "PagerDuty" });
   await expect(rowLink(page, pagerdutyRow, "PagerDuty", "Open connection")).toHaveAttribute("href", "/pagerduty");
-  const bamboohrRow = waiting.getByRole("row").filter({ hasText: "BambooHR" });
+  const bamboohrRow = waiting.getByRole("listitem").filter({ hasText: "BambooHR" });
   await expect(rowLink(page, bamboohrRow, "BambooHR", "Open connection")).toHaveAttribute("href", "/bamboohr");
-  const deelRow = waiting.getByRole("row").filter({ hasText: "Deel" });
+  const deelRow = waiting.getByRole("listitem").filter({ hasText: "Deel" });
   await expect(rowLink(page, deelRow, "Deel", "Open connection")).toHaveAttribute("href", "/deel");
-  const jiraRow = waiting.getByRole("row").filter({ hasText: "Jira Cloud" });
+  const jiraRow = waiting.getByRole("listitem").filter({ hasText: "Jira Cloud" });
   await expect(rowLink(page, jiraRow, "Jira Cloud", "Open connection")).toHaveAttribute("href", "/jira");
-  const linearRow = waiting.getByRole("row").filter({ hasText: "Linear" });
+  const linearRow = waiting.getByRole("listitem").filter({ hasText: "Linear" });
   await expect(rowLink(page, linearRow, "Linear", "Open connection")).toHaveAttribute("href", "/linear");
-  const snykRow = waiting.getByRole("row").filter({ hasText: "Snyk" });
+  const snykRow = waiting.getByRole("listitem").filter({ hasText: "Snyk" });
   await expect(rowLink(page, snykRow, "Snyk", "Open connection")).toHaveAttribute("href", "/snyk");
 });
 
@@ -704,7 +699,7 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   await page.goto("/?view=my-work");
 
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const decision = waiting.getByRole("row").filter({ hasText: "Shared cloud console" });
+  const decision = waiting.getByRole("listitem").filter({ hasText: "Shared cloud console" });
   await expect(decision.getByText("Risk acceptance", { exact: true })).toBeVisible();
   await expect(decision.getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(decision.getByRole("link", { name: /Shared cloud console/ })).toHaveAttribute(
@@ -712,7 +707,7 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
     "/risk-register?risk=31&tab=acceptance",
   );
 
-  const ownerAcceptance = waiting.getByRole("row").filter({ hasText: "Unencrypted backup archive" });
+  const ownerAcceptance = waiting.getByRole("listitem").filter({ hasText: "Unencrypted backup archive" });
   await expect(ownerAcceptance.getByText("Residual risk acceptance", { exact: true })).toBeVisible();
   await expect(ownerAcceptance.getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(ownerAcceptance.getByRole("link", { name: /Unencrypted backup archive/ })).toHaveAttribute(
@@ -720,9 +715,10 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
     "/risk-register?risk=33&tab=acceptance",
   );
 
-  const review = page.getByRole("region", { name: "Overdue" }).getByRole("row").filter({ hasText: "Legacy settlement batch" });
+  const review = page.getByRole("region", { name: "Overdue" }).getByRole("listitem").filter({ hasText: "Legacy settlement batch" });
   await expect(review.getByText("Risk acceptance review", { exact: true })).toBeVisible();
-  await expect(review.getByText(/^Overdue · due 30 Nov 2026/)).toBeVisible();
+  await expect(review.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(review.locator('time[datetime="2026-11-30"]')).toHaveText("30 Nov 2026");
   await expect(review.getByRole("link", { name: /Legacy settlement batch/ })).toHaveAttribute(
     "href",
     "/risk-register?risk=29&tab=acceptance",
@@ -833,7 +829,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
 
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const row = waiting.getByRole("row").filter({ hasText: check.title });
+  const row = waiting.getByRole("listitem").filter({ hasText: check.title });
   await expect(row.getByText("Auditor follow-up", { exact: true })).toBeVisible();
   await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(row.getByRole("link", { name: check.title, exact: true })).toHaveAttribute("href", `/evidence?check=${check.id}&followUp=17`);
@@ -859,7 +855,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
 
   await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
   await expect(page).toHaveURL("/my-work");
-  await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+  await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   expect(myWorkReads).toBeGreaterThan(readsBeforeRespond);
 });
 
@@ -906,7 +902,7 @@ test("routes workspace setup steps, required policies, and required evidence fro
     ["Quarterly access review", "Collect evidence", "/controls/701?tab=evidence"],
   ];
   for (const [title, _label, href] of firstExpected) {
-    const row = noDate.getByRole("row").filter({ hasText: title });
+    const row = noDate.getByRole("listitem").filter({ hasText: title });
     const titleLink = row.getByRole("link", { name: title, exact: true });
     await expect(titleLink, title).toHaveAttribute("href", href);
   }
@@ -941,7 +937,7 @@ test("routes workspace setup steps, required policies, and required evidence fro
     ["Invite an auditor to engagement", "Invite an auditor", "/audits/engagements"],
   ];
   for (const [title, _label, href] of secondExpected) {
-    const row = noDate.getByRole("row").filter({ hasText: title });
+    const row = noDate.getByRole("listitem").filter({ hasText: title });
     const titleLink = row.getByRole("link", { name: title, exact: true });
     await expect(titleLink, title).toHaveAttribute("href", href);
   }
@@ -1015,7 +1011,7 @@ test("shows role-appropriate setup items for a control owner, an administrator, 
     await page.goto("/my-work");
     const noDate = page.getByRole("region", { name: "No due date" });
     for (const [title, kindLabel, _label, href] of scenario.expected) {
-      const row = noDate.getByRole("row").filter({ hasText: title });
+      const row = noDate.getByRole("listitem").filter({ hasText: title });
       await expect(row.getByText(kindLabel, { exact: true }), `${scenario.access.memberId}: ${title}`).toBeVisible();
       const titleLink = row.getByRole("link", { name: title, exact: true });
       await expect(titleLink, `${scenario.access.memberId}: ${title}`).toHaveAttribute("href", href);
@@ -1062,7 +1058,7 @@ function buildFilteredQueue(
   };
 }
 
-test("starts the item, owner and why columns at the same place in every group, also in a group with nothing to select", { tag: "@narrow" }, async ({ page }) => {
+test("starts every row title and heading at the same place in every group, also in a group with nothing to select", { tag: "@narrow" }, async ({ page }) => {
   const everyone = buildFilteredQueue(operator, "everyone", {
     overdue: [
       item({
@@ -1093,31 +1089,24 @@ test("starts the item, owner and why columns at the same place in every group, a
     ["Upcoming", "Payroll provider review"],
     ["No due date", "Enable branch protection"],
   ];
-  const starts = new Map<string, number[]>();
-  const startOf = async (name: string, locator: Locator) => {
-    const box = await locator.boundingBox();
-    expect(box, name).not.toBeNull();
-    starts.set(name, [...(starts.get(name) ?? []), Math.round(box!.x)]);
-  };
+  const titleStarts: number[] = [];
+  const headingStarts: number[] = [];
   for (const [name, title] of groups) {
     const region = page.getByRole("region", { name });
-    await startOf("Item", region.getByRole("link", { name: title, exact: true }));
-    if (!isWide(page)) continue;
-    for (const header of ["Item", "Owner", "Why"]) {
-      // Every group names its columns, a group with nothing to select too. No due date has no Why column when no row
-      // has a reason, so it shares its width over two columns and only its item column compares with the others.
-      if (name === "No due date" && header !== "Item") continue;
-      const column = region.getByRole("columnheader", { name: header, exact: true });
-      await expect(column, `${name} ${header}`).toBeVisible();
-      await startOf(`${header} column`, column);
-    }
+    const link = await region.getByRole("link", { name: title, exact: true }).boundingBox();
+    const heading = await region.getByRole("heading", { level: 2, name, exact: true }).boundingBox();
+    expect(link, `${name} title`).not.toBeNull();
+    expect(heading, `${name} heading`).not.toBeNull();
+    titleStarts.push(Math.round(link!.x));
+    headingStarts.push(Math.round(heading!.x));
   }
-  for (const [column, xs] of starts) {
-    expect(new Set(xs).size, `${column} starts at ${xs.join(", ")}`).toBe(1);
-  }
-  // Only a group with something to select offers select-all.
+  expect(new Set(titleStarts).size, `row titles start at ${titleStarts.join(", ")}`).toBe(1);
+  expect(new Set(headingStarts).size, `headings start at ${headingStarts.join(", ")}`).toBe(1);
+  // The selection slot stays, empty, where a row cannot be selected, so its title lines up with the selectable rows.
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Waiting" }).getByRole("checkbox")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Select all rows" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Select every item in Overdue" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("checkbox", { name: "Select Production change approval" })).toBeVisible();
 });
 
 test("lets an operator switch between mine, everyone, and no owner, filter by kind and urgency, and hides the switch from non-managers", async ({ page }) => {
@@ -1253,20 +1242,18 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   });
 
   await page.goto("/my-work");
-  const scopeGroup = page.getByRole("radiogroup", { name: "Queue scope" });
-  await expect(scopeGroup.getByRole("radio")).toHaveText(["Mine", "Everyone", "No owner"]);
-  await expect(scopeGroup.getByRole("radio", { name: "Mine", exact: true })).toBeChecked();
+  const scopeGroup = page.getByRole("navigation", { name: "Queue scope" });
+  await expect(scopeGroup.getByRole("link")).toHaveText(["Mine", "Everyone", "No owner"]);
+  await expect(scopeGroup.getByRole("link", { name: "Mine", exact: true })).toHaveAttribute("aria-current", "page");
   expect(queries).toEqual(["/api/my-work"]);
 
-  // Switch to Everyone: Owner column appears with Person display names (never raw member IDs).
-  await scopeGroup.getByRole("radio", { name: "Everyone", exact: true }).click();
+  // Switch to Everyone: each row names its owner on its meta line by display name (never raw member IDs).
+  await scopeGroup.getByRole("link", { name: "Everyone", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Upcoming", "No due date"]);
   const overdue = page.getByRole("region", { name: "Overdue" });
-  for (const header of ["Item", "Owner", "Why"]) {
-    await expect(overdue.getByRole("columnheader", { name: header, exact: true })).toBeVisible();
-  }
-  const danaRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
+  const danaRow = overdue.getByRole("listitem").filter({ hasText: "Production change approval" });
   await expect(danaRow).toContainText("Dana Lee");
   await expect(danaRow).not.toContainText("dana-lee");
   // Another member's evidence request links to the request record rather than opening the assignee submit drawer.
@@ -1274,20 +1261,20 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
     .toHaveAttribute("href", "/controls?control=701&request=301");
   await expect(danaRow.getByRole("button", { name: "Upload evidence", exact: true })).toHaveCount(0);
   await expect(danaRow.getByRole("button", { name: /^Actions for / })).toHaveCount(0);
-  const formerRow = overdue.getByRole("row").filter({ hasText: "Firewall review export" });
-  await expect(formerRow).toContainText("Marco Alvarez");
-  await expect(formerRow).toContainText("Left the workspace");
-  await expect(formerRow).toContainText("Overdue · due 25 Nov 2026");
-  const waitingRow = page.getByRole("region", { name: "Waiting" }).getByRole("row").filter({ hasText: "Branch protection" });
+  const formerRow = overdue.getByRole("listitem").filter({ hasText: "Firewall review export" });
+  await expect(formerRow).toContainText(/Marco Alvarez \(left the workspace\)/i);
+  await expect(formerRow.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(formerRow).toContainText("Due 25 Nov 2026");
+  const waitingRow = page.getByRole("region", { name: "Waiting" }).getByRole("listitem").filter({ hasText: "Branch protection" });
   await expect(waitingRow).toContainText("Workspace");
   const noDateRegion = page.getByRole("region", { name: "No due date" });
-  const noDateRow = noDateRegion.getByRole("row").filter({ hasText: "Encryption key rotation" });
+  const noDateRow = noDateRegion.getByRole("listitem").filter({ hasText: "Encryption key rotation" });
   await expect(noDateRow).toContainText("No owner");
-  const policyRow = noDateRegion.getByRole("row").filter({ hasText: "Acceptable use policy" });
+  const policyRow = noDateRegion.getByRole("listitem").filter({ hasText: "Acceptable use policy" });
   await expect(policyRow.getByRole("link", { name: "Acceptable use policy", exact: true }))
     .toHaveAttribute("href", "/policies/501?tab=acknowledgements");
   await expect(policyRow.getByRole("link", { name: "Acknowledge", exact: true })).toHaveCount(0);
-  const findingRow = noDateRegion.getByRole("row").filter({ hasText: "External pentest finding" });
+  const findingRow = noDateRegion.getByRole("listitem").filter({ hasText: "External pentest finding" });
   await expect(findingRow.getByRole("link", { name: "External pentest finding", exact: true })).toBeVisible();
   await expect(findingRow.getByRole("link", { name: "Record report", exact: true })).toHaveCount(0);
 
@@ -1301,11 +1288,11 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
-  await expect(overdue.getByRole("row")).toHaveCount(3);
+  await expect(overdue.getByRole("listitem")).toHaveCount(2);
   await expect(page.getByText(/^2 items · As of /)).toBeVisible();
 
   // Switch to No owner and clear filters: lists exactly open unowned items with count.
-  await scopeGroup.getByRole("radio", { name: "No owner", exact: true }).click();
+  await scopeGroup.getByRole("link", { name: "No owner", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner&kind=evidence_request");
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner");
@@ -1313,9 +1300,9 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "No due date"]);
   // Work whose owner the queue cannot set cannot be chosen for bulk assignment, and opens the
   // record where one is named: the exception's renewal on its live check, and the risk.
-  const exceptionRow = overdue.getByRole("row").filter({ hasText: "Branch protection exception" });
-  const reviewRow = overdue.getByRole("row").filter({ hasText: "Legacy settlement batch" });
-  await expect(overdue.getByRole("row").filter({ hasText: "Firewall review export" }).getByRole("checkbox")).toHaveCount(1);
+  const exceptionRow = overdue.getByRole("listitem").filter({ hasText: "Branch protection exception" });
+  const reviewRow = overdue.getByRole("listitem").filter({ hasText: "Legacy settlement batch" });
+  await expect(overdue.getByRole("listitem").filter({ hasText: "Firewall review export" }).getByRole("checkbox")).toHaveCount(1);
   await expect(exceptionRow.getByRole("checkbox")).toHaveCount(0);
   await expect(reviewRow.getByRole("checkbox")).toHaveCount(0);
   await expect(exceptionRow.getByRole("link", { name: "Branch protection exception", exact: true }))
@@ -1340,7 +1327,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
     });
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-    await expect(page.getByRole("radiogroup", { name: "Queue scope" }), restricted.role).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Queue scope" }), restricted.role).toHaveCount(0);
     expect(seen.every((search) => search === "")).toBe(true);
   }
 });
@@ -1404,7 +1391,7 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
   });
 
   await page.goto("/my-work");
-  await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+  await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
   const overdue = page.getByRole("region", { name: "Overdue" });
   await expect(overdue.getByText("Dana Lee")).toBeVisible();
   await expect(overdue.getByText("No owner")).toBeVisible();
@@ -1579,7 +1566,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
   });
 
   await page.goto("/my-work");
-  await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+  await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
   const overdue = page.getByRole("region", { name: "Overdue" });
   const dueSoon = page.getByRole("region", { name: "Due soon" });
 
@@ -1764,8 +1751,8 @@ test("assigns five selected items across urgency groups to a new owner in one st
       { kind: "control_review", id: "803" },
     ],
   });
-  await expect(overdue.getByRole("row").filter({ hasText: "Change approval log" })).toContainText("Omar Haddad");
-  await expect(dueSoon.getByRole("row").filter({ hasText: "Vendor onboarding review" })).toContainText("Omar Haddad");
+  await expect(overdue.getByRole("listitem").filter({ hasText: "Change approval log" })).toContainText("Omar Haddad");
+  await expect(dueSoon.getByRole("listitem").filter({ hasText: "Vendor onboarding review" })).toContainText("Omar Haddad");
 
   // Mixed selection: names ineligible items and items already owned by the chosen owner under
   // Skipped items, and leaves skipped items out of the submit button count.
@@ -1835,7 +1822,7 @@ test("moves due dates only for movable selected items, rejects past dates, and n
   });
 
   await page.goto("/my-work");
-  await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+  await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
   const overdue = page.getByRole("region", { name: "Overdue" });
   await overdue.getByRole("checkbox", { name: "Access export" }).check();
   await overdue.getByRole("checkbox", { name: "Scheduled control review" }).check();
@@ -1992,12 +1979,12 @@ test("keeps toolbar mounted without leaking stale rows on scope error, and disab
   await expect(nextPage).toBeEnabled();
 
   // Switch to No owner: while pending and after 500, toolbar stays mounted and prior Mine rows are never shown.
-  const scopeGroup = page.getByRole("radiogroup", { name: "Queue scope" });
+  const scopeGroup = page.getByRole("navigation", { name: "Queue scope" });
   const noOwnerGate = deferred();
   holdNoOwner = noOwnerGate;
   const noOwnerStarted = page.waitForRequest((req) => new URL(req.url()).searchParams.get("scope") === "no_owner");
   try {
-    await scopeGroup.getByRole("radio", { name: "No owner", exact: true }).click();
+    await scopeGroup.getByRole("link", { name: "No owner", exact: true }).click();
     await noOwnerStarted;
     await expect(scopeGroup).toBeVisible();
     await expect(page.getByText("Mine only control review", { exact: true })).toHaveCount(0);
@@ -2271,8 +2258,8 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   });
 
   await page.goto("/my-work");
-  const scopeGroup = page.getByRole("radiogroup", { name: "Queue scope" });
-  await scopeGroup.getByRole("radio", { name: "Everyone", exact: true }).click();
+  const scopeGroup = page.getByRole("navigation", { name: "Queue scope" });
+  await scopeGroup.getByRole("link", { name: "Everyone", exact: true }).click();
   await page.getByRole("combobox", { name: "Kind" }).click();
   await page.getByRole("option", { name: "Evidence request", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -2302,7 +2289,7 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   // Reloading restores exact scope, kind, and urgency from the URL.
   await page.reload();
   await expect.poll(urlParams).toEqual(expectedFiltered);
-  await expect(scopeGroup.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
+  await expect(scopeGroup.getByRole("link", { name: "Everyone", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   const lastApi = new URL(apiQueries.at(-1) ?? "", "http://127.0.0.1");
   expect({
@@ -2318,11 +2305,11 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   // Browser Back and Forward restore filters and clear stale selection/dialog state on popstate.
   await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
   await expect(page).toHaveURL(/\/my-work$/);
-  await expect(scopeGroup.getByRole("radio", { name: "Mine", exact: true })).toBeChecked();
+  await expect(scopeGroup.getByRole("link", { name: "Mine", exact: true })).toHaveAttribute("aria-current", "page");
 
   await page.goBack();
   await expect.poll(urlParams).toEqual(expectedFiltered);
-  await expect(scopeGroup.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
+  await expect(scopeGroup.getByRole("link", { name: "Everyone", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
 
   const overdue = page.getByRole("region", { name: "Overdue" });
@@ -2332,7 +2319,7 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
 
   await page.goForward();
   await expect(page).toHaveURL(/\/my-work$/);
-  await expect(scopeGroup.getByRole("radio", { name: "Mine", exact: true })).toBeChecked();
+  await expect(scopeGroup.getByRole("link", { name: "Mine", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("dialog", { name: "Assign owner" })).toHaveCount(0);
   await expect(page.getByRole("toolbar", { name: "Selected work items" })).toHaveCount(0);
 
@@ -2354,7 +2341,7 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
 
   await page.goto("/my-work?scope=everyone&kind=evidence_request");
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-  await expect(page.getByRole("radiogroup", { name: "Queue scope" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Queue scope" })).toHaveCount(0);
   await expect.poll(() => new URL(page.url()).searchParams.get("scope")).toBeNull();
   expect(nonManagerQueries.every((search) => !search.includes("scope=everyone") && !search.includes("scope=no_owner"))).toBe(true);
 });
@@ -2423,16 +2410,16 @@ test("moves focus to the page heading when a bulk update empties the queue and h
     refetchGate.resolve();
   }
 
-  await expect(page.getByRole("heading", { level: 2, name: "Everything has an owner" })).toBeVisible();
+  await expect(page.getByText("Everything has an owner.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Kind" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeFocused();
 
-  // Switching to Everyone afterwards does not unexpectedly steal focus to the table.
-  const everyoneRadio = page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true });
-  await everyoneRadio.click();
+  // Switching to Everyone afterwards keeps focus on the tab instead of moving it into the rows.
+  const everyoneTab = page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true });
+  await everyoneTab.click();
   await expect(page.getByText("Active review", { exact: true })).toBeVisible();
-  await expect(everyoneRadio).toBeFocused();
-  await expect(page.getByRole("table")).not.toBeFocused();
+  await expect(everyoneTab).toBeFocused();
+  await expect(page.getByRole("link", { name: "Active review", exact: true })).not.toBeFocused();
 });
 
 test("validates bulk due dates against server asOf UTC day and reports singular skipped count", async ({ page }) => {
@@ -2627,10 +2614,10 @@ test("lists due, overdue, and undated items from all five registers and incident
   await page.goto("/my-work");
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(expectedRows.length);
+  await expect(main.getByRole("region").getByRole("listitem")).toHaveCount(expectedRows.length);
   for (const entry of expectedRows) {
     const row = page.getByRole("region", { name: entry.region, exact: true })
-      .getByRole("row")
+      .getByRole("listitem")
       .filter({ hasText: entry.title });
     await expect(row).toHaveCount(1);
     await expect(row.locator(`a[href="${entry.href}"]`)).toHaveCount(1);
@@ -2652,8 +2639,7 @@ test("lists due, overdue, and undated items from all five registers and incident
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
   const homePreview = expectedRows.slice(0, 5);
   await expect(needsAttention.getByText(`Showing ${homePreview.length} of ${expectedRows.length} open · most urgent first`, { exact: true })).toBeVisible();
-  await expect(needsAttention.getByRole("row").filter({ has: page.getByRole("cell") }))
-    .toHaveCount(homePreview.length);
+  await expect(needsAttention.getByRole("listitem")).toHaveCount(homePreview.length);
   for (const entry of homePreview) {
     await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
   }

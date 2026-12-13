@@ -426,8 +426,8 @@ test.describe("empty start screens", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const main = page.getByRole("main");
-      const empty = main.getByRole("heading", { level: 2 });
-      await expect(empty).toHaveCount(1);
+      await expect(main.getByRole("status").filter({ hasText: "Nothing is assigned to you." })).toHaveCount(1);
+      await expect(main.getByRole("region")).toHaveCount(0);
       await expect(main.getByRole("alert")).toHaveCount(0);
       const next = main.locator(`a[href="${roleLists[access.role]}"]`);
       await expect(next).toHaveCount(1);

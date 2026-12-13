@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { FilterBar } from "../ui/layout";
+import { FilterBar, ViewTabs } from "../ui/layout";
 import {
   allWorkKinds,
   workGroupKeys,
@@ -117,9 +116,17 @@ export function availableKindOptions(
   return ordered.map((kind) => ({ value: kind, label: kindFilterLabels[kind] }));
 }
 
+/** The queue's views for a member who manages the team's work, in tab order. */
+const SCOPE_TABS: readonly { id: WorkScope; label: string }[] = [
+  { id: "mine", label: "Mine" },
+  { id: "everyone", label: "Everyone" },
+  { id: "no_owner", label: "No owner" },
+];
+
 export function MyWorkFilterBar({
   canManageTeam,
   scope,
+  scopeHref,
   onScopeChange,
   kindOptions,
   selectedKinds,
@@ -136,7 +143,10 @@ export function MyWorkFilterBar({
 }: {
   canManageTeam: boolean;
   scope: WorkScope;
-  onScopeChange: (next: WorkScope) => void;
+  /** The address of the queue in another scope, with the filters kept. */
+  scopeHref: (scope: WorkScope) => string;
+  /** Switches the scope in place on a plain click on a tab, keeping the page and the focused tab mounted. */
+  onScopeChange: (scope: WorkScope) => void;
   kindOptions: readonly { value: WorkKind; label: string }[];
   selectedKinds: readonly WorkKind[];
   onKindsChange: (next: WorkKind[]) => void;
@@ -165,11 +175,6 @@ export function MyWorkFilterBar({
       {visibleTotal} {visibleTotal === 1 ? "item" : "items"} · As of <DateText value={asOf} withTime />
     </Text>
   ) : undefined;
-
-  const hasControls = canManageTeam || showKindFilter || showUrgencyFilter || hasFilters;
-  if (!hasControls) {
-    return countNode ?? null;
-  }
 
   const hasSecondaryControls = showKindFilter || showUrgencyFilter;
   const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);
@@ -200,23 +205,9 @@ export function MyWorkFilterBar({
     </>
   ) : null;
 
-  return (
+  const hasFilterControls = hasSecondaryControls || hasFilters;
+  const filterBar = hasFilterControls ? (
     <FilterBar label="Filter work queue" count={countNode}>
-      {canManageTeam && (
-        <SegmentedControl
-          label="Queue scope"
-          value={scope}
-          onChange={(value) => {
-            if (value === "mine" || value === "everyone" || value === "no_owner") {
-              onScopeChange(value);
-            }
-          }}
-        >
-          <SegmentedControlItem value="mine" label="Mine" />
-          <SegmentedControlItem value="everyone" label="Everyone" />
-          <SegmentedControlItem value="no_owner" label="No owner" />
-        </SegmentedControl>
-      )}
       {hasSecondaryControls && (narrow ? (
         <Collapsible
           defaultIsOpen={secondaryCount > 0}
@@ -233,5 +224,19 @@ export function MyWorkFilterBar({
       ) : secondaryControls)}
       {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
     </FilterBar>
+  ) : countNode;
+
+  if (!canManageTeam) {
+    return filterBar ?? null;
+  }
+
+  return (
+    <ViewTabs
+      label="Queue scope"
+      tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
+      currentId={scope}
+      onSelect={(id) => onScopeChange(id as WorkScope)}
+      end={filterBar}
+    />
   );
 }

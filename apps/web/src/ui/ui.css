@@ -1008,6 +1008,21 @@ a:has(.oc-break-at-separators) {
   grid-row: 1;
 }
 
+/* A region with bulk selection: its select-all checkbox in the same slot as the row checkboxes (`ListRow selection`). */
+.oc-region-title[data-has-selection="true"] {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-region-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-sm);
+}
+
 .oc-region-description {
   grid-column: 1 / -1;
   grid-row: 2;

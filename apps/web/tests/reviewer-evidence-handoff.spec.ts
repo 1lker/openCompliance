@@ -653,7 +653,7 @@ test(
 
       await opPage.goto("/my-work");
       await expect(opPage.getByText("H1 2026 SOC 2 Type II · Production change approval")).toBeVisible();
-      await expect(opPage.getByRole("table").getByText("Auditor follow-up")).toBeVisible();
+      await expect(opPage.getByRole("main").getByRole("listitem").getByText("Auditor follow-up")).toBeVisible();
 
       // Operator opens the engagement's Reviewer feedback ledger, checks Complete engagement warning counts,
       // sees visible View thread + Waiting on operator, and replies with reference + document attachment.

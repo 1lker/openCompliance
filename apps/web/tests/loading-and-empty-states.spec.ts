@@ -6,7 +6,6 @@ import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { askedDescription } from "../src/my-work/askedDescription";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
@@ -451,7 +450,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
-  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
   "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
@@ -488,7 +487,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
   "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
-  "src/overdue-evidence/OverdueEvidenceRequests.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
   "src/pagerduty-connection/PagerDutyNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, scope, throttling, pagination, and plan notices." },
   "src/policies/PlaceholderRefusal.tsx": { count: 1, reason: "Unfilled policy draft placeholders submission refusal." },
   "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
@@ -520,7 +518,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/risk-register/RiskRegister.tsx": { count: 1, reason: "Saved-revision focus-target receipt banner with heading ref." },
   "src/risk-register/TreatmentControls.tsx": { count: 1, reason: "Risk revision optimistic-concurrency conflict warning." },
   "src/risk-register/TreatmentItemsSection.tsx": { count: 1, reason: "Treatment item optimistic-concurrency conflict warning." },
-  "src/scoped-control-evidence/ScopedControlEvidence.tsx": { count: 2, reason: "Home section scope-withdrawal unavailable notices." },
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
   "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/starter-controls/ControlListImport.tsx": { count: 1, reason: "Starter control list import validation problems error." },
@@ -986,19 +983,6 @@ test("the EmptyState guard leaves the shared EmptyState alone and still checks t
   const { count, violations } = emptyStateViolations({ "src/sample.tsx": sample }, "src/sample.tsx");
   expect(count).toBe(1);
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([4]);
-});
-
-test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
-  const roles: ReadonlyArray<WorkspaceAccess["role"]> = ["operator", "reviewer", "tester", "participant"];
-  for (const role of roles) {
-    const fallback = askedDescription([], role);
-    expect(typeof fallback).toBe("string");
-    expect(fallback.trim().length).toBeGreaterThan(0);
-  }
-  const fallback = askedDescription([], "operator");
-  const specific = askedDescription(["control_review"], "operator");
-  expect(specific).not.toBe(fallback);
-  expect(specific.trim().length).toBeGreaterThan(0);
 });
 
 test("no screen file outside src/ui renders a loading Spinner", () => {

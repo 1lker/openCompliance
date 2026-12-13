@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type PolicySummary = components["schemas"]["PolicySummary"];
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -232,8 +233,8 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   expect(olderAttempts).toBe(2);
 });
 
-test("Fixes in progress on Home uses Home's shared PageFailure banner on load failure and recovers on Retry", async ({ page }) => {
-  let failTasks = true;
+test("Home's framework counts use Home's shared PageFailure banner on load failure and recover on Retry", async ({ page }) => {
+  let failPacks = true;
   let readsAfterFlip = 0;
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -260,59 +261,44 @@ test("Fixes in progress on Home uses Home's shared PageFailure banner on load fa
       ],
     },
   }));
-  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
-    if (failTasks) {
+  await page.route("**/api/framework-packs", (route) => {
+    if (failPacks) {
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
     readsAfterFlip += 1;
     return route.fulfill({
       json: {
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        tasks: [{
-          id: "45",
-          sourceKind: "connector_check",
-          sourceId: "check-45",
-          checkId: "check-45",
-          title: "Service change approval",
-          provider: "github",
-          failedAt: "2026-12-07T14:05:00Z",
-          owner: { id: operator.memberId, displayName: "Ilker Yoru", active: true },
-          unowned: false,
-          severity: "high",
-          defaultDueOn: "2027-01-06",
-          dueOn: "2027-01-06",
-          dueReason: null,
-          overdue: false,
-          status: "open",
-          closedBy: null,
-          fixDocument: null,
-          fixedAt: null,
-          fixedBy: null,
-          selfVerified: false,
-          fixerMayVerify: false,
-          verifiedAt: null,
-          verifiedBy: null,
-          checkDetail: null,
-          history: [],
+        access: operator,
+        packs: [{
+          origin: "shipped",
+          framework: "aicpa-soc2-security",
+          edition: "2017",
+          name: "SOC 2 Security",
+          requirementCount: 61,
+          mappedRequirementCount: 12,
+          active: true,
+          activation: null,
+          recorded: null,
+          licenceNote: "",
+          sourceNote: "",
+          readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 0, notMet: 48, notApplicable: 1 },
         }],
-        nextBefore: null,
       },
     });
   });
 
   await page.goto("/");
-  const alert = page.getByRole("alert").filter({ hasText: /fixes in progress/i });
+  const alert = page.getByRole("alert").filter({ hasText: /framework counts/i });
   await expect(alert).toBeVisible();
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
 
-  failTasks = false;
+  failPacks = false;
   await retry.click();
 
   await expect(alert).toHaveCount(0);
-  const region = page.getByRole("region", { name: "Fixes in progress", exact: true });
-  await expect(region.getByText("Service change approval")).toBeVisible();
+  const region = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(region.getByRole("link", { name: /^SOC 2 Security readiness/ })).toBeVisible();
   expect(readsAfterFlip).toBeGreaterThanOrEqual(1);
 });
 
@@ -429,6 +415,7 @@ test("RetireScopeDialog shows PageFailure with Retry on open-work load failure, 
     listReads += 1;
     return route.fulfill({ json: { access: operator, entries: [entry], nextBefore: null } });
   });
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) => {
     detailReads += 1;
     return route.fulfill({

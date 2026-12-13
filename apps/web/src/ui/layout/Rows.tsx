@@ -1,3 +1,4 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -129,6 +130,36 @@ export function DividerRows({
 }
 
 /**
+ * A group of rows under a muted label ("Today", "12 Dec 2026"), as claude.ai groups its list by day (list-row.md,
+ * group label at the supporting step, medium weight, secondary ink). Groups follow one another at the sibling gap.
+ */
+export function RowGroup({ label, children }: { label: ReactNode; children?: ReactNode }) {
+  return (
+    <VStack gap={1}>
+      <Text type="supporting" weight="medium" color="secondary">{label}</Text>
+      {children}
+    </VStack>
+  );
+}
+
+/** Day groups of a log, one after another at the sibling gap. */
+export function RowGroups({ children }: { children?: ReactNode }) {
+  return <VStack gap={3}>{children}</VStack>;
+}
+
+/**
+ * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
+ * `Collapsible`, closed by default, its chevron at the start so the trigger text starts on the list's left edge.
+ */
+export function FoldedRows({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+      {children}
+    </Collapsible>
+  );
+}
+
+/**
  * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
  * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
  * visible on coarse pointers and narrow viewports (R5).
@@ -166,6 +197,14 @@ export type ListRowProps = {
   triggerRef?: Ref<HTMLAnchorElement>;
   /** Id of the region the row's trigger opens or updates (`aria-controls`), such as a split inspector's detail. */
   controls?: string;
+  /** ID of the row's title trigger, for a page that moves focus to a row (after paging or a bulk change). */
+  titleId?: string;
+  /**
+   * Leading selection slot for bulk actions, in front of the title: a `CheckboxInput` (label hidden), or `null` for
+   * a row that cannot be selected, which keeps the slot empty so its title starts where the selectable rows' titles
+   * do. Leave it out on a list without selection.
+   */
+  selection?: ReactNode;
 };
 
 /**
@@ -196,6 +235,8 @@ export function ListRow({
   isCurrent,
   triggerRef,
   controls,
+  titleId,
+  selection,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
@@ -220,6 +261,7 @@ export function ListRow({
     <Link
       ref={triggerRef}
       href={href}
+      id={titleId}
       color="inherit"
       className="oc-list-row-trigger"
       label={activateLabel}
@@ -237,6 +279,7 @@ export function ListRow({
   ) : onActivate ? (
     <button
       type="button"
+      id={titleId}
       className="oc-list-row-trigger"
       aria-label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
@@ -258,8 +301,10 @@ export function ListRow({
       data-rows-kind={kind}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
+      data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
         <div className="oc-list-row-summary">
           <div className="oc-list-row-head">

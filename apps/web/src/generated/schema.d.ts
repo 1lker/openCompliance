@@ -32251,7 +32251,13 @@ export interface components {
             nextCursor: string | null;
             /**
              * Format: int64
-             * @description Every item in the group at asOf.
+             * @description Records the group's rows stand for at asOf: a grouped row counts every record it stands for,
+             *     so this equals `total` when no row is grouped.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for.
              */
             total: number;
         };

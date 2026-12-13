@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
-import { routeChecks } from "./support/checkRoutes";
+import { routeGitHubPage } from "./support/githubPage";
 
 const access: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const asOf = "2026-12-03T09:00:00Z";
@@ -36,22 +36,7 @@ const current: Coverage = {
 
 async function mockWorkspace(page: Page, coverage: () => Coverage | null, enabled: () => boolean = () => true) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/overview", (route) =>
-    route.fulfill({
-      json: {
-        access,
-        total: 0,
-        passed: 0,
-        failed: 0,
-        insufficientEvidence: 0,
-        repositoryCount: 0,
-        latestCheckedAt: null,
-        recentChecks: [],
-      },
-    }),
-  );
-  await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access } }));
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await routeGitHubPage(page, () => access);
   await page.route("**/api/connectors/github/coverage", (route) => {
     const lag = coverage();
     return route.fulfill({
@@ -104,7 +89,7 @@ test("shows how far collection is behind, why the last run stopped, and when it 
   let coverage: Coverage | null = behind;
   let scheduleEnabled = true;
   await mockWorkspace(page, () => coverage, () => scheduleEnabled);
-  await page.goto("/");
+  await page.goto("/github");
 
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   const indicator = panel.locator('[data-coverage-state="behind"]');

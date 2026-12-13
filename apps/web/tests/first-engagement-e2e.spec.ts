@@ -181,8 +181,7 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   await expect(queueRegion.getByText("Not available", { exact: true })).toHaveCount(0);
   await expect(
     queueRegion
-      .getByRole("heading", { name: "Nothing is waiting for you", exact: true })
-      .or(queueRegion.getByRole("table"))
+      .getByText("Nothing is waiting for you.", { exact: true })
       .or(queueRegion.getByRole("list")),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toBeVisible();
@@ -194,8 +193,14 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
 
 async function expectStageDone(page: Page, stageTitle: string) {
   const row = stageRow(page, stageTitle);
-  await expect(row).toBeVisible();
-  await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0);
+  // A stage that is done leaves the open ones and sits folded behind the "stages done" trigger.
+  await expect(async () => {
+    if (!(await row.isVisible())) {
+      await checklistRegion(page).getByRole("button", { name: /^\d+ stages? done$/ }).click({ timeout: 1_000 });
+    }
+    await expect(row).toBeVisible({ timeout: 1_000 });
+    await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
+  }).toPass();
 }
 
 async function signInUi(page: Page, path: string, code: string) {
