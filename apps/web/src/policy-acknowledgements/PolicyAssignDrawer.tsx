@@ -319,6 +319,7 @@ export default function PolicyAssignDrawer({
       {dueMode === "days" ? (
         <TextInput
           label="Due window (days)"
+          description="Calendar days after issue until acknowledgement is due."
           inputMode="numeric"
           value={dueDaysText}
           isDisabled={submitting || overviewLoading}
