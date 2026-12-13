@@ -507,16 +507,12 @@ export default function FrameworkPageShell({
   const activeTab: "requirements" | "applicability" =
     params.get("tab") === "applicability" ? "applicability" : "requirements";
   const viewingStatement = activeTab === "applicability" && params.has("statement");
+  const frameworkSections = [
+    { id: "requirements", label: "Requirements", href: packHref(pack) },
+    { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
+  ];
   const frameworkTabs = (
-    <AreaNav
-      label={`${packSummary.name} sections`}
-      currentId={activeTab}
-      hasDivider={false}
-      items={[
-        { id: "requirements", label: "Requirements", href: packHref(pack) },
-        { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
-      ]}
-    />
+    <AreaNav label={`${packSummary.name} sections`} currentId={activeTab} hasDivider={false} items={frameworkSections} />
   );
 
   return (
@@ -530,12 +526,13 @@ export default function FrameworkPageShell({
           { label: packSummary.name, href: packHref(pack) },
         ]}
         breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability statements" : undefined}
-        areaTabs={viewingStatement ? undefined : frameworkTabs}
+        areaTabs={activeTab === "applicability" ? undefined : frameworkTabs}
       >
         {activeTab === "applicability" ? (
           <FrameworkApplicabilitySection
             access={access}
             pack={packSummary}
+            tabs={{ label: `${packSummary.name} sections`, items: frameworkSections, currentId: "applicability" }}
             search={search}
             onNavigateSearch={onNavigateSearch}
             onAccessChange={onAccessChange}

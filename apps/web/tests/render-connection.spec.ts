@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { ControlApiError } from "../src/controls/transport";
 import {
@@ -601,7 +602,7 @@ for (const member of [controlOwner, complianceManager]) {
     await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Connect Render" })).toHaveCount(0);
     const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
-    if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    if (narrow) await navigationToggle(page).click();
     const navigation = narrow
       ? page.getByRole("dialog", { name: "Navigation", exact: true })
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });

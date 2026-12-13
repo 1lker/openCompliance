@@ -281,6 +281,27 @@ async fn a_rule_lists_the_controls_that_name_it_apart_from_those_that_pin_it_and
         other_detail["intendedControls"].as_array().unwrap().len(),
         1
     );
+
+    // A retired control is neither intended for the rule nor listed as pinning its results.
+    for (control, request) in [(&second, "retire-second"), (&pinned, "retire-pinned")] {
+        let (status, retired) = post(
+            &app,
+            &format!("/api/controls/{control}/retire"),
+            &operator,
+            json!({"workspaceId": workspace, "memberId": "operator", "requestId": request}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{retired}");
+    }
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    let intended: Vec<&str> = detail["intendedControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|control| control["controlId"].as_str().unwrap())
+        .collect();
+    assert_eq!(intended, [first.as_str()]);
+    assert_eq!(detail["controls"], json!([]));
 }
 
 #[tokio::test]

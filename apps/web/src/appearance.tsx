@@ -223,20 +223,16 @@ const appMotion = { tempo: 1, character: "crisp" } as const;
 /**
  * A checkbox-selected table row and a just-saved row highlight (`--oc-row-saved-bg`, animated by
  * `oc-row-saved-highlight` in `src/ui/motion.css`) take the accent's muted fill in light mode
- * (`var(--color-accent-muted)`). A peek-open current row (`--oc-row-current-bg`, drawn by `RegisterTable` for rows
- * carrying `aria-current="true"`) uses the calmer 95 stop of the accent's light palette so tall rows and `Person`
- * avatars stay readable and visually distinct from checkbox selection while keeping secondary text well above 4.5:1
- * across all eight accents. In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary text
- * below 4.5:1, so selected, saved, and current rows all take the 20 stop of the same hue there. Tables that select
- * rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it.
+ * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
+ * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
+ * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
+ * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
  */
 function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
-  const currentFill = `light-dark(${palette.light["95"]}, ${palette.dark["20"]})`;
   return {
     "table-row": {
       base: {
-        "--oc-row-current-bg": currentFill,
         "--oc-row-saved-bg": selectedFill,
       },
       "selected:selected": {

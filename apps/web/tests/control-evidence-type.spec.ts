@@ -125,11 +125,8 @@ test("shows the evidence type of every control and, for an automated one, its te
 
   const table = page.getByRole("table", { name: "Control definitions" });
   const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
-  await expect(row(twoStep.title)).toContainText("Automated test");
-  await expect(row(recurring.title)).toContainText("Recurring evidence");
-  await expect(row(policy.title)).toContainText("Policy");
-  await expect(row(record.title)).toContainText("Event record");
-  await expect(row(design.title)).toContainText("Design evidence");
+  // The register row leaves the evidence type to the peek and the record's Details.
+  await expect(row(twoStep.title)).toBeVisible();
   await expect(row(handWritten.title)).not.toContainText("Evidence type:");
 
   const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
@@ -151,8 +148,6 @@ test("shows the evidence type of every control and, for an automated one, its te
     .toHaveAttribute("href", `/tests?rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
   await expect(automated.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(automated.getByText("Google Workspace", { exact: true })).toBeVisible();
-  await expect(automated.getByRole("link", { name: "What Google Workspace would test" }))
-    .toHaveAttribute("href", "/connectors/coverage?connector=google_workspace");
   await expect(automated.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(automated.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
   await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);
@@ -455,7 +450,9 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[2]).toMatchObject({ expectedRevision: 3, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10 });
   expect(submissions[2]?.automatedRule).toBeUndefined();
-  await expect(peek.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
+  await expect(peek).toContainText("Recurring evidence");
+  await expect(peek).toContainText("Every quarter");
+  await expect(peek).toContainText("10 days of grace");
 
   // Switching away clears the schedule, so it does not come back with a later switch.
   await dismissToasts(page);

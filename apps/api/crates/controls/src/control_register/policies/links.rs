@@ -24,6 +24,7 @@ use crate::{
     access::{self, Member},
     control_register::{
         ControlQuery, PAGE_SIZE, current_control_definitions, invalid, positive_id,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control},
     },
     errors,
@@ -239,8 +240,8 @@ pub(crate) struct RequiredPolicyLink {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AcknowledgementCounts {
-    assigned: i64,
-    acknowledged: i64,
+    pub(crate) assigned: i64,
+    pub(crate) acknowledged: i64,
 }
 
 /// Why one active framework lists a required policy.
@@ -689,6 +690,7 @@ pub async fn link(
     let mut revisions = Vec::with_capacity(ids.len());
     for control in &ids {
         require_control(&mut tx, &member, *control, true).await?;
+        require_not_retired(&mut tx, &member, *control).await?;
         revisions.push(current_revision(&mut tx, &member, *control).await?);
     }
     let already = sqlx::query_scalar::<_, bool>(
@@ -800,6 +802,8 @@ pub async fn unlink(
             }
         }
         _ => {
+            require_control(&mut tx, &member, control, true).await?;
+            require_not_retired(&mut tx, &member, control).await?;
             let reused = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
                  WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",
@@ -904,6 +908,7 @@ pub async fn restore(
             if by == member.member_id && request == input.unlink_request_id =>
         {
             require_control(&mut tx, &member, control, true).await?;
+            require_not_retired(&mut tx, &member, control).await?;
             let relinked = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM program_policy_control_links
                  WHERE workspace_id = $1 AND policy_id = $2 AND control_id = $3 AND unlinked_at IS NULL)",
@@ -1314,14 +1319,23 @@ async fn acknowledgement_counts(
     member: &Member,
     standings: impl Iterator<Item = &PolicyStanding>,
 ) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
-    let mut policies = Vec::new();
-    let mut revisions = Vec::new();
+    let mut targets = Vec::new();
     for standing in standings {
         if let Some(revision) = standing.in_force_revision {
-            policies.push(positive_id(&standing.policy_id)?);
-            revisions.push(revision);
+            targets.push((positive_id(&standing.policy_id)?, revision));
         }
     }
+    in_force_acknowledgement_counts(connection, member, &targets).await
+}
+
+/// Live acknowledgement assignments of the given `(policy, revision in force)` pairs, by policy and revision. A pair
+/// with nobody assigned has no entry.
+pub(crate) async fn in_force_acknowledgement_counts(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[(i64, i32)],
+) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
+    let (policies, revisions): (Vec<i64>, Vec<i32>) = targets.iter().copied().unzip();
     if policies.is_empty() {
         return Ok(HashMap::new());
     }

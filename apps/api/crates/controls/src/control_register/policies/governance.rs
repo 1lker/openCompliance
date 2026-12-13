@@ -755,8 +755,9 @@ pub async fn review_due(
         &PolicyListFilters::default(),
     )
     .await?;
+    let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(page.into_page(member)))
+    Ok(Json(page.into_page(member, acknowledgements)))
 }
 
 #[derive(Deserialize, ToSchema)]

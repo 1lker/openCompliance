@@ -25,6 +25,7 @@ use crate::{
     },
     check_review_store as reviews,
     connector_contract::exception_coverage,
+    control_register::retirement::require_not_retired,
     errors::{conflict, forbidden, invalid, invalid_code, not_found},
     limits, valid_id,
     validation::{multiline_text, positive_id},
@@ -40,7 +41,7 @@ use crate::{
         (status = 401, description = "Sign-in required", body = ReviewErrorBody),
         (status = 403, description = "Origin, actor or operator role refused", body = ReviewErrorBody),
         (status = 404, description = "Check, owner or selected control revision unavailable in scope", body = ReviewErrorBody),
-        (status = 409, description = "Stale revision, ineligible check or conflicting proposal", body = ReviewErrorBody),
+        (status = 409, description = "Stale revision, ineligible check, retired compensating control (control_retired) or conflicting proposal", body = ReviewErrorBody),
         (status = 500, description = "Exception could not be recorded", body = ReviewErrorBody)
     )
 )]
@@ -129,6 +130,9 @@ pub async fn propose(
     }
     if !control_available {
         return Err(not_found());
+    }
+    if let Some((control_id, _)) = control_pin {
+        require_not_retired(&mut tx, &member, control_id).await?;
     }
     let revision = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     let renews_check = match renews {

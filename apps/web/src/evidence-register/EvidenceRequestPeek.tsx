@@ -46,6 +46,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import DueDateDialog from "./DueDateDialog";
+import { groupRequirements } from "./requirements";
 import type { RegisterPeekTarget } from "./route";
 import { changeDueDates, type RegisterRequest } from "./transport";
 
@@ -388,6 +389,10 @@ export default function EvidenceRequestPeek({
   const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
 
   const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
+  // The control's requirements, every code under its framework's name: the register row shows them short.
+  const requirementLines = summary && (!request || summary.controlId === request.controlId)
+    ? groupRequirements(summary.requirements)
+    : [];
   const subtitle = request ? `Revision ${request.controlRevision}` : undefined;
   const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
 
@@ -474,6 +479,13 @@ export default function EvidenceRequestPeek({
                     <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
                   )}
                 </MetadataListItem>
+                {requirementLines.length > 0 && (
+                  <MetadataListItem label="Requirements">
+                    <TightStack>
+                      {requirementLines.map((line) => <Text key={line}>{line}</Text>)}
+                    </TightStack>
+                  </MetadataListItem>
+                )}
                 {request.period && (
                   <MetadataListItem label="Period">
                     <DateText value={request.period.start} /> – <DateText value={request.period.end} />

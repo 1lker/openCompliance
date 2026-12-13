@@ -472,7 +472,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   // 2. Switch to the assigned operator: My work routes directly to /assigned-policies?assignment=77.
   activeActor = assignee;
   await page.goto("/my-work");
-  const ackRow = page.getByRole("row").filter({ hasText: POLICY_TITLE });
+  const ackRow = page.getByRole("listitem").filter({ hasText: POLICY_TITLE });
   await expect(ackRow).toBeVisible();
   const ackLink = ackRow.getByRole("link").first();
   await expect(ackLink).toHaveAttribute("href", `/assigned-policies?assignment=${assignmentId}`);

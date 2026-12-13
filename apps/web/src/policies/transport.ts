@@ -27,7 +27,13 @@ type BulkReassignPolicyOwner = paths["/api/program/policies/reassign-owner"]["po
 export type ReassignedPolicy = Schemas["ReassignedPolicy"];
 export type SkippedPolicyOwner = Schemas["SkippedPolicyOwner"];
 export type BulkPolicyOwnerOutcome = Schemas["BulkPolicyOwnerOutcome"];
-export type Policy = OptionalPeople<Schemas["PolicySummary"], "owner" | "createdBy">;
+/**
+ * A listed policy. `acknowledgements` comes with the register's list only: who the revision in force is assigned to
+ * now and how many acknowledged it (absent while nothing is in force, and on policies read any other way).
+ */
+export type Policy = OptionalPeople<Schemas["PolicySummary"], "owner" | "createdBy"> & {
+  acknowledgements?: { assigned: number; acknowledged: number };
+};
 export type PolicyDetail = Omit<Schemas["PolicyDetail"], "policy" | "currentRevision" | "inForceRevision" | "lastPublishedRevision"> & {
   policy: Policy;
   currentRevision: PolicyRevision;
@@ -260,7 +266,31 @@ export async function listPolicies(
   const rawOwners = isRecord(payload) ? payload.owners : undefined;
   if (rawOwners !== undefined && !Array.isArray(rawOwners)) throw new ControlScopeError();
   const owners = rawOwners ? rawOwners.map(decodeOwnerRef) : undefined;
-  return owners !== undefined ? { ...page, owners } : page;
+  const counted = withAcknowledgements(page, isRecord(payload) ? payload.acknowledgements : undefined);
+  return owners !== undefined ? { ...counted, owners } : counted;
+}
+
+/** Puts each listed policy's acknowledgement counts on it when they are for its revision in force. */
+function withAcknowledgements(page: ScopePage<Policy>, raw: unknown): ScopePage<Policy> {
+  if (raw === undefined) return page;
+  if (!Array.isArray(raw)) throw new ControlScopeError();
+  const counts = new Map<string, { revision: number; assigned: number; acknowledged: number }>();
+  for (const value of raw) {
+    if (!isRecord(value)) throw new ControlScopeError();
+    const { policyId, revision, assigned, acknowledged } = value;
+    if (!isProgramRecordId(policyId) || !isNonNegativeSafeInteger(revision) || !isNonNegativeSafeInteger(assigned)
+      || !isNonNegativeSafeInteger(acknowledged) || acknowledged > assigned) throw new ControlScopeError();
+    counts.set(policyId, { revision, assigned, acknowledged });
+  }
+  return {
+    ...page,
+    items: page.items.map((policy) => {
+      const count = counts.get(policy.id);
+      return count && count.revision === policy.inForceRevision
+        ? { ...policy, acknowledgements: { assigned: count.assigned, acknowledged: count.acknowledged } }
+        : policy;
+    }),
+  };
 }
 
 function isReassignedPolicy(value: unknown): value is ReassignedPolicy {

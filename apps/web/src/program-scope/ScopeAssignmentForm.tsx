@@ -19,32 +19,33 @@ function toScopeEntry(item: ScopeSelectionItem | undefined): ScopeEntry | undefi
   };
 }
 
-export default function ScopeAssignmentForm({ access, revision, busy, error, onAccessError, save, cancel }: {
+export default function ScopeAssignmentForm({ access, controlTitle, busy, error, onAccessError, save, cancel }: {
   access: WorkspaceAccess;
-  revision: number;
+  controlTitle: string;
   busy: boolean;
   error: string;
   onAccessError: (failure: unknown) => void;
-  save: (entry: ScopeEntry) => void;
+  save: (entries: ScopeEntry[]) => void;
   cancel: () => void;
 }) {
   const [selection, setSelection] = useState<ScopeSelectionItem[]>([]);
-  const selected = toScopeEntry(selection[0]);
+  const selectedEntries = selection.map(toScopeEntry).filter((entry): entry is ScopeEntry => entry !== undefined);
+  const singleSelected = selectedEntries.length === 1 ? selectedEntries[0] : undefined;
 
   function submit() {
-    if (!busy && selected) save(selected);
+    if (!busy && selectedEntries.length > 0) save(selectedEntries);
   }
 
   return (
     <FormDrawer
       title="Assign scope entry"
-      subtitle={`Control revision ${revision}`}
+      subtitle={controlTitle}
       size="wide"
-      submitLabel="Save scope assignment"
+      submitLabel={selectedEntries.length > 1 ? `Assign ${selectedEntries.length} scope entries` : "Save scope assignment"}
       isSubmitting={busy}
-      isSubmitDisabled={!selected}
-      disabledReason={!selected ? "Choose a scope entry." : undefined}
-      isDirty={selected !== undefined}
+      isSubmitDisabled={selectedEntries.length === 0}
+      disabledReason={selectedEntries.length === 0 ? "Choose at least one scope entry." : undefined}
+      isDirty={selectedEntries.length > 0}
       error={error || undefined}
       onSubmit={submit}
       onClose={cancel}
@@ -54,15 +55,15 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
         mode="register"
         selected={selection}
         onChange={setSelection}
-        limit={1}
+        limit={20}
         trayPlacement="drawer-footer"
         disabled={busy}
         emptyText="No scope entries yet. Add an entry in Program scope."
         onAccessError={onAccessError}
       />
-      {selected && (
+      {singleSelected && (
         <WrittenText as="p" id="selected-scope-description">
-          {selected.description}
+          {singleSelected.description}
         </WrittenText>
       )}
     </FormDrawer>

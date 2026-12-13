@@ -22,6 +22,7 @@ import {
   InlineFacts,
   MachineText,
   PageFailure,
+  ProgressFigure,
   Region,
   RegisterTable,
   RowHoverActions,
@@ -59,6 +60,30 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
   if (length === "short") return `${figure.percent}% · ${figure.met} of ${figure.applicable}`;
   const dueSoon = figure.dueSoon > 0 ? ` · ${figure.dueSoon} due soon` : "";
   return `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met${dueSoon}`;
+}
+
+/**
+ * An active framework's readiness as one bar with its percentage and count ("0% · 0 of 33"): Home's framework tile, the
+ * framework list's rows and the framework peek all draw it through this, so the figure reads alike everywhere.
+ */
+export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
+  return (
+    <ProgressFigure
+      label="Ready"
+      isLabelHidden={isLabelHidden}
+      value={figure.met}
+      max={Math.max(figure.applicable, 1)}
+      facts={readinessFigureFacts(figure)}
+    />
+  );
+}
+
+/** The two facts under a readiness bar: the percentage and the count it is made of. */
+export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode, ReactNode] {
+  return [
+    <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{`${figure.met} of ${figure.applicable}`}</Text>,
+  ];
 }
 
 /** The one rule, kept short so the readiness header stays scannable. */
@@ -389,12 +414,17 @@ function ControlLink({
 
 /** Concise blocker lines explaining why an unmet requirement is held back, derived from readiness gaps. */
 function requirementBlockerReasons(
-  identifier: string,
+  row: FrameworkReadiness["requirements"][number],
   readiness: FrameworkReadiness,
   requirementMap: ReadonlyMap<string, Requirement>,
 ): string[] {
+  const { identifier } = row;
+  const retired = row.retiredControlCount ?? 0;
+  const noControl = retired > 0
+    ? (retired === 1 ? "Mapped control retired" : `${retired} mapped controls retired`)
+    : "No control mapped";
   const req = requirementMap.get(identifier);
-  if (req && req.state === "no_control") return ["No control mapped"];
+  if (req && req.state === "no_control") return [noControl];
   const reasons: string[] = [];
   if (readiness.controls.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Control evidence missing");
@@ -408,7 +438,7 @@ function requirementBlockerReasons(
   if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
     reasons.push("Policy not in force");
   }
-  return reasons.length > 0 ? reasons : ["No control mapped"];
+  return reasons.length > 0 ? reasons : [noControl];
 }
 
 type Column<T extends Record<string, unknown>> = {
@@ -545,14 +575,14 @@ export function MissingList({
             key: "reason", header: "Blocker", narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
               <TightStack>
-                {requirementBlockerReasons(row.identifier, readiness, requirementMap).map((reason) => (
+                {requirementBlockerReasons(row, readiness, requirementMap).map((reason) => (
                   <Text key={reason} type={isNarrowCell ? "supporting" : undefined} color="secondary">
                     {reason}
                   </Text>
                 ))}
               </TightStack>
             ),
-            renderPieces: (row) => requirementBlockerReasons(row.identifier, readiness, requirementMap),
+            renderPieces: (row) => requirementBlockerReasons(row, readiness, requirementMap),
           },
           { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
           ...(onMapRequirement ? [{

@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -129,4 +130,33 @@ export function ActivityReviewText({
       noDateText="No review date"
     />
   );
+}
+
+/**
+ * The next review as a row's date fact, the wording and ink of the vendor register's `ReviewFact`: primary ink only
+ * while the server's review state is due soon or overdue, muted otherwise. The peek keeps `ActivityReviewText`.
+ */
+export function ActivityReviewFact({
+  activity,
+}: {
+  activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
+}) {
+  const date = activity.nextReviewDueOn;
+  if (!date) return <>No review date</>;
+  const never = activity.lastReviewedOn === null;
+  if (activity.reviewState === "overdue") {
+    return (
+      <Text type="supporting" color="primary">
+        {never ? "Never reviewed, overdue " : "Review overdue, "}<DateText value={date} />
+      </Text>
+    );
+  }
+  if (activity.reviewState === "due_soon") {
+    return (
+      <Text type="supporting" color="primary">
+        {never ? "Never reviewed, due " : "Review due "}<DateText value={date} />
+      </Text>
+    );
+  }
+  return <>{never ? "Never reviewed, due " : "Review "}<DateText value={date} /></>;
 }

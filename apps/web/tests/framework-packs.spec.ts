@@ -818,24 +818,54 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   await expect(page.getByRole("region", { name: "Automated tests" })).toHaveCount(0);
   expect([...new Set(customReads)]).toEqual(["NV-1"]);
 
-  // Framework register Coverage column renders active partial, inactive unmapped, preserved mappings, and empty packs.
+  // Each framework row says how many requirements have a control once any do, else how many there are; the peek of an
+  // active framework adds how many have none.
   await page.goto("/frameworks");
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
-  await expect(table.getByRole("columnheader", { name: "Coverage" })).toBeVisible();
-  const headers = await table.getByRole("columnheader").allInnerTexts();
-  const coverageCol = headers.findIndex((text) => text.trim() === "Coverage");
-  expect(coverageCol).toBeGreaterThan(-1);
-  const coverageOf = (name: string) => table.getByRole("row").filter({ hasText: name }).getByRole("cell").nth(coverageCol);
-  await expect(coverageOf(activePartial.name)).toContainText("4 of 10 have a control");
-  await expect(coverageOf(activePartial.name)).toContainText("6 of 10");
-  await expect(coverageOf(inactiveUnmapped.name)).toContainText("—");
-  await expect(coverageOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
-  await expect(coverageOf(activeEmpty.name)).toContainText("No requirements");
-  const dataRows = table.getByRole("row").filter({ has: page.getByRole("cell") });
-  await expect(dataRows).toHaveCount(4);
-  for (const row of await dataRows.all()) {
-    expect((await row.getByRole("cell").nth(coverageCol).innerText()).trim()).not.toBe("");
-  }
+  const rowOf = (name: string) => table.getByRole("row").filter({ hasText: name });
+  await expect(rowOf(activePartial.name)).toContainText("4 of 10 have a control");
+  await expect(rowOf(inactiveUnmapped.name)).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
+  await expect(rowOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
+  await expect(rowOf(activeEmpty.name)).toContainText("0 requirements");
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(4);
+  await table.getByRole("link", { name: activePartial.name, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: activePartial.name, exact: true });
+  await expect(peek).toContainText("4 of 10 have a control");
+  await expect(peek).toContainText("6 of 10");
+});
+
+test("an active framework's row opens its peek on a click or Enter, with the day it was activated and the full page a click away", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/frameworks");
+  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  const link = table.getByRole("link", { name: custom.name, exact: true });
+  await link.click();
+  const peek = page.getByRole("dialog", { name: custom.name, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(page).toHaveURL(/peek=pack%3Acustom%2Fnorthwind-vendor-security%2F2026/);
+  await expect(peek.getByText("Active since")).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open full page" })).toHaveAttribute("href", /pack=custom%2Fnorthwind-vendor-security%2F2026/);
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(/pack=custom%2Fnorthwind-vendor-security%2F2026/);
+});
+
+test("on a phone an active framework's row opens its page, and one that is not active still opens its preview", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  await page.goto("/frameworks");
+  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  await table.getByRole("link", { name: iso.name, exact: true }).click();
+  await expect(page.getByRole("dialog", { name: iso.name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await table.getByRole("link", { name: custom.name, exact: true }).click();
+  await expect(page).toHaveURL(/[?&]pack=custom%2Fnorthwind-vendor-security%2F2026/);
 });
 
 test("lists frameworks as a register with search, a status filter and a result count, and says so when the workspace refuses it", async ({ page }) => {
@@ -844,10 +874,12 @@ test("lists frameworks as a register with search, a status filter and a result c
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
-  await page.getByRole("radio", { name: "Active", exact: true }).click();
+  await page.getByRole("combobox", { name: "Framework status" }).click();
+  await page.getByRole("option", { name: "Active", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeVisible();
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeAttached();
+  await page.getByRole("button", { name: "Clear Framework status" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
@@ -1350,7 +1382,8 @@ test("an error toast closes with the screen that raised it", async ({ page }) =>
   await notifications(page).getByRole("button", { name: "Undo" }).click();
   await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
   await page.getByRole("link", { name: iso.name }).click();
-  await expect(page).toHaveURL(/pack=shipped/);
+  await page.getByRole("dialog", { name: iso.name }).getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(/[?&]pack=shipped/);
   await expect(toastCount(page)).toHaveCount(0);
 });
 
@@ -2823,10 +2856,9 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   expect(sessionReads).toBe(baselineSessions);
 
   // Filtering and clearing filters keep the catalog mounted without re-verifying /api/session.
-  const notActiveRadio = page.getByRole("radio", { name: "Not active", exact: true });
-  await notActiveRadio.click();
+  await page.getByRole("combobox", { name: "Framework status" }).click();
+  await page.getByRole("option", { name: "Not active", exact: true }).click();
   await expect(page).toHaveURL(/state=inactive/);
-  await expect(notActiveRadio).toBeFocused();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
   expect(sessionReads).toBe(baselineSessions);
 

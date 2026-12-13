@@ -694,7 +694,7 @@ test("preserves unapproved-implementation warning on closed changes and labels s
   await page.goto("/changes");
   const closedRow = page.getByRole("row").filter({ hasText: closedUnapproved.title });
   await expect(closedRow.getByText("Closed", { exact: true })).toBeVisible();
-  await expect(closedRow.getByText("Implemented without approval", { exact: true })).toBeVisible();
+  await expect(closedRow.locator('[data-status-form="attention"]')).toContainText("without approval");
 
   await closedRow.getByRole("link", { name: closedUnapproved.title }).click();
   const peek = page.getByRole("dialog", { name: closedUnapproved.title });
@@ -1043,16 +1043,14 @@ test("register emergency rows keep their state label beside the due date with a 
   await expect(table).toBeVisible();
 
   const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
-  const pendingStateCell = pendingRow.getByRole("cell").nth(1);
-  await expect(pendingStateCell.locator("[data-status-form]")).toHaveCount(1);
-  await expect(pendingStateCell).toContainText("Waiting for review");
-  await expect(pendingStateCell).toContainText(/due 13 Dec 2026/i);
+  await expect(pendingRow.locator("[data-status-form]")).toHaveCount(1);
+  await expect(pendingRow).toContainText("Waiting for review");
+  await expect(pendingRow).toContainText(/Review due 13 Dec 2026/);
 
   const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
-  const overdueStateCell = overdueRow.getByRole("cell").nth(1);
-  await expect(overdueStateCell.locator("[data-status-form]")).toHaveCount(1);
-  await expect(overdueStateCell).toContainText("Follow-up approval overdue");
-  await expect(overdueStateCell).toContainText(/due 10 Dec 2026/i);
+  await expect(overdueRow.locator("[data-status-form]")).toHaveCount(1);
+  await expect(overdueRow).toContainText("Follow-up approval overdue");
+  await expect(overdueRow).toContainText(/Review was due 10 Dec 2026/);
 });
 
 test("overdue emergency implementation renders a single overdue status mark", async ({ page }) => {
@@ -1170,4 +1168,37 @@ test("linked document peek opened inside a change record preserves the change br
   await page.keyboard.press("Escape");
   await expect(docPeek).toBeHidden();
   await expect(page).toHaveTitle(expectedTitle);
+});
+
+test("a linked document that no longer exists opens as not found, not as a denied warning", async ({ page }) => {
+  const changeWithEvidence: ChangeRecord = {
+    ...unapprovedNormalChange,
+    id: "311",
+    title: "Renew edge CDN wildcard TLS certificate",
+    implementedBy: null,
+    evidenceDocumentCount: 1,
+  };
+
+  await mockSession(page, operator);
+  await mockChangeRoutes(page, operator, {
+    details: {
+      "311": {
+        change: changeWithEvidence,
+        evidenceDocuments: [linkedEvidence],
+        history: changeHistory,
+      },
+    },
+  });
+  await page.route(/\/api\/documents\/501(?:\?|$)/, (route) => route.fulfill({
+    status: 404,
+    json: { error: "not_found" },
+  }));
+
+  await page.goto("/changes/311?tab=implementation");
+  await page.getByRole("link", { name: linkedEvidence.title }).click();
+
+  const docPeek = page.getByRole("dialog", { name: "Document" });
+  await expect(docPeek.getByRole("heading", { level: 3, name: "Document not found" })).toBeVisible();
+  await expect(docPeek.getByRole("alert")).toHaveCount(0);
+  await expect(docPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });

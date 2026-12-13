@@ -17,16 +17,27 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 
-/** An outcome's name, the same words its status mark shows in the review history. */
-export const OUTCOME_LABEL = Object.fromEntries(
-  reviewOutcomes.map((outcome) => [outcome, lifecycleEntry("control_review", outcome).label]),
-) as Record<ControlReviewOutcome, string>;
+/** An outcome's name shown in the review drawer, aligned with control applicability wording. */
+export const OUTCOME_LABEL: Record<ControlReviewOutcome, string> = {
+  ...(Object.fromEntries(
+    reviewOutcomes.map((outcome) => [outcome, lifecycleEntry("control_review", outcome).label]),
+  ) as Record<ControlReviewOutcome, string>),
+  not_applicable: "Exclude control",
+};
 
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
-  confirmed_unchanged: "The control still describes what is done. No new revision.",
-  changed: "Edit the definition next. The saved revision is recorded with this review.",
-  not_applicable: "The control is excluded from now on, with your note as the reason.",
-  needs_work: "What is done falls short. A remediation item is opened for the fix.",
+  confirmed_unchanged: "Still accurate. No new revision.",
+  changed: "Edit the control next and save a new revision.",
+  not_applicable: "Mark excluded using your note as the reason.",
+  needs_work: "Open a remediation item for the gap.",
+};
+
+/** Default remediation due windows matching server SLA limits (`apps/api/crates/core/src/limits.rs`). */
+const SEVERITY_SLA_DAYS: Record<Severity, number> = {
+  critical: 30,
+  high: 30,
+  medium: 90,
+  low: 180,
 };
 
 const OUTCOMES = reviewOutcomes;
@@ -97,7 +108,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {asksForDate && (
         <DateField label="Next review" value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          description="The day the next review is due. Leave empty if the control has none." isOptional isDisabled={busy} />
+          description="Leave empty if none." isOptional isDisabled={busy} />
       )}
       {needsWork && (
         <>
@@ -105,9 +116,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
           <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy}
-            description="Sets the due date of the remediation item."
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
-            {severities.map((item) => <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]} />)}
+            {severities.map((item) => (
+              <RadioListItem key={item} value={item} label={`${SEVERITY_LABEL[item]} · ${SEVERITY_SLA_DAYS[item]} days`} />
+            ))}
           </RadioList>
         </>
       )}
@@ -147,7 +159,7 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, retur
       error={error || undefined}
     >
       <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-        description="The next review is due this long after the latest one. Leave empty to let each review decide when the next one is due."
+        description="Leave empty to set each review date manually."
         hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
         status={invalid ? { type: "error", message: invalid } : undefined} />
     </FormDialog>

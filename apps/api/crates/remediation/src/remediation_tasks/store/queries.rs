@@ -48,6 +48,12 @@ pub(crate) async fn list(
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
            AND ($7::text IS NULL OR task.owner_member_id = $7)
+           AND ($5::text IS NOT NULL OR task.source_kind <> 'control_review'
+                OR EXISTS (
+                    SELECT 1 FROM program_controls rc
+                    WHERE (rc.workspace_id, rc.id) = (control_review.workspace_id, control_review.control_id)
+                      AND rc.retired_at IS NULL
+                ))
            {status_clause}
            AND {current_org}
          ORDER BY task.id DESC LIMIT $3",
@@ -265,14 +271,16 @@ pub(super) async fn source(
         SourceKind::ControlReview => {
             source.parse::<i64>().map_err(|_| Error::NotFound)?;
             "SELECT review.id::text, (review.reviewed_at AT TIME ZONE 'UTC')::date, NULL::text,
-                    review.outcome = 'needs_work' AND NOT EXISTS (
+                    c.retired_at IS NULL AND review.outcome = 'needs_work' AND NOT EXISTS (
                         SELECT 1 FROM remediation_tasks task
                         WHERE (task.workspace_id, task.source_kind, task.source_id)
                             = (review.workspace_id, 'control_review', review.id::text)
                           AND task.verified_at IS NOT NULL)
              FROM program_control_reviews review
+             JOIN program_controls c
+               ON (c.workspace_id, c.id) = (review.workspace_id, review.control_id)
              WHERE review.workspace_id = $1 AND review.id = $2::bigint
-             FOR SHARE OF review"
+             FOR SHARE OF review, c"
         }
     };
     let (subject, discovered_on, first_failure, eligible) =

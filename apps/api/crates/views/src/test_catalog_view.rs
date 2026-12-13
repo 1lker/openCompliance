@@ -794,6 +794,7 @@ pub(crate) async fn intended_controls(
              SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
          ) snapshot
          WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
+           AND c.retired_at IS NULL
          ORDER BY c.id"
     ))
     .bind(viewer.workspace)
@@ -885,6 +886,7 @@ pub(crate) async fn intended_controls_of_rules(
              SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
          ) snapshot
          WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
+           AND c.retired_at IS NULL
          ORDER BY c.id"
     ))
     .bind(viewer.workspace)
@@ -1082,6 +1084,7 @@ pub async fn rule(
              {LATEST_CONTROL_REVISION}
              WHERE link.workspace_id = $1 AND record.rule_id = $2
                AND record.target_id NOT LIKE 'prowler:%'
+               AND c.retired_at IS NULL
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
         ))
         .bind(viewer.workspace)

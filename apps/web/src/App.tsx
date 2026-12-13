@@ -35,7 +35,7 @@ import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
@@ -327,9 +327,6 @@ function WorkspaceApp({
         oktaHeaderAction
       ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
         ripplingHeaderAction
-      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-        && !lacksViewCapability(access, "overview") ? (
-        <Link href={views.overview.href} color="secondary">Program overview</Link>
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
         <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

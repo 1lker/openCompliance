@@ -59,7 +59,8 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            current_control_revision_join_sql, item_state, latest_covering_evidence_on_sql,
+            current_control_revision_join_sql, item_state_with_fallback,
+            latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, freshness_join_on, period_answer_on,
@@ -172,6 +173,7 @@ struct ControlRow {
     #[sqlx(json(nullable))]
     owner: Option<PersonRef>,
     excluded: bool,
+    evidence_interval: Option<String>,
     freshness: DbJson<Freshness>,
     checks: DbJson<Vec<PinnedCheck>>,
 }
@@ -301,6 +303,10 @@ pub(crate) struct DocumentGap {
     requirements: Vec<String>,
 }
 
+fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
 /// A requirement that applies and is not met.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -308,6 +314,10 @@ pub(crate) struct RequirementGap {
     identifier: String,
     title: String,
     state: RequirementReadiness,
+    /// Number of retired controls still mapped to this requirement when no active control covers it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    retired_control_count: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -426,8 +436,10 @@ pub(crate) struct PackTarget<'a> {
 pub(crate) struct PreloadedPack {
     /// `(requirement_id, identifier, title, is_section)` in `r.position` order.
     pub(crate) requirements: Vec<(i64, String, String, bool)>,
-    /// `(requirement_id, control_id)` in `m.id` order.
+    /// `(requirement_id, control_id)` in `m.id` order (active controls only).
     pub(crate) mappings: Vec<(i64, i64)>,
+    /// Count of retired controls still mapped to each requirement.
+    pub(crate) retired_controls: HashMap<i64, i64>,
 }
 
 /// Public summary of a control gap for cross-crate consumers (`open-compliance-views`).
@@ -607,11 +619,14 @@ pub(crate) async fn compute_many(
             .or_default()
             .push((id, identifier, title, is_section));
     }
-    let mapping_rows = sqlx::query_as::<_, (i64, i64, i64)>(
-        "SELECT r.pack_id, m.requirement_id, m.control_id
+    let mapping_rows = sqlx::query_as::<_, (i64, i64, i64, bool)>(
+        "SELECT r.pack_id, m.requirement_id, m.control_id,
+                (c.retired_at IS NOT NULL AND ($3::timestamptz IS NULL OR c.retired_at < $3)) AS retired
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
          WHERE m.workspace_id = $1 AND r.pack_id = ANY($2)
+           AND ($3::timestamptz IS NULL OR c.created_at < $3)
            AND (($3::timestamptz IS NULL AND m.unmapped_at IS NULL)
                 OR ($3::timestamptz IS NOT NULL AND m.mapped_at < $3
                     AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)))
@@ -624,11 +639,20 @@ pub(crate) async fn compute_many(
     .await
     .map_err(database_unavailable)?;
     let mut mappings_by_pack: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
-    for (pack_id, requirement_id, control_id) in mapping_rows {
-        mappings_by_pack
-            .entry(pack_id)
-            .or_default()
-            .push((requirement_id, control_id));
+    let mut retired_by_pack: HashMap<i64, HashMap<i64, i64>> = HashMap::new();
+    for (pack_id, requirement_id, control_id, retired) in mapping_rows {
+        if retired {
+            *retired_by_pack
+                .entry(pack_id)
+                .or_default()
+                .entry(requirement_id)
+                .or_default() += 1;
+        } else {
+            mappings_by_pack
+                .entry(pack_id)
+                .or_default()
+                .push((requirement_id, control_id));
+        }
     }
     finish_batch(
         connection,
@@ -642,6 +666,7 @@ pub(crate) async fn compute_many(
             window,
             requirements_by_pack,
             mappings_by_pack,
+            retired_by_pack,
             include_excluded_policies: false,
         },
     )
@@ -668,6 +693,7 @@ pub(crate) async fn compute_with_preloaded(
     let target = [PackTarget { id: pack, path }];
     let requirements_by_pack = HashMap::from([(pack, preloaded.requirements)]);
     let mappings_by_pack = HashMap::from([(pack, preloaded.mappings)]);
+    let retired_by_pack = HashMap::from([(pack, preloaded.retired_controls)]);
     finish_batch(
         connection,
         member,
@@ -680,6 +706,7 @@ pub(crate) async fn compute_with_preloaded(
             window,
             requirements_by_pack,
             mappings_by_pack,
+            retired_by_pack,
             include_excluded_policies,
         },
     )
@@ -697,6 +724,7 @@ struct BatchInput<'a> {
     window: Option<DueSoonWindow>,
     requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>>,
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
+    retired_by_pack: HashMap<i64, HashMap<i64, i64>>,
     include_excluded_policies: bool,
 }
 
@@ -714,6 +742,7 @@ async fn finish_batch(
         window,
         mut requirements_by_pack,
         mut mappings_by_pack,
+        mut retired_by_pack,
         include_excluded_policies,
     } = input;
     let workspace = &member.workspace_id;
@@ -735,6 +764,8 @@ async fn finish_batch(
             "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
+                    CASE WHEN latest.definition IS NOT NULL THEN latest.definition->>'evidenceInterval'
+                         ELSE c.evidence_interval::text END AS evidence_interval,
                     jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on) AS freshness,
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('checkId', pinned.check_id, 'title', pinned.check_title,
@@ -761,7 +792,8 @@ async fn finish_batch(
              {revision}
              {freshness}
              WHERE c.workspace_id = $1 AND c.id = ANY($2)
-               AND ($4::timestamptz IS NULL OR c.created_at < $4)",
+               AND ($4::timestamptz IS NULL OR c.created_at < $4)
+               AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
             revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
@@ -823,6 +855,7 @@ async fn finish_batch(
              {revision}
              WHERE entry.workspace_id = $1 AND entry.library_entry_id = ANY($2)
                AND ($3::timestamptz IS NULL OR (adoption.recorded_at < $3 AND c.created_at < $3))
+               AND (c.retired_at IS NULL OR ($3::timestamptz IS NOT NULL AND c.retired_at >= $3))
              ORDER BY c.id",
             revision = control_revision_then("$3::timestamptz"),
         ))
@@ -924,6 +957,7 @@ async fn finish_batch(
         }
         let pack_requirements = requirements_by_pack.remove(&target.id).unwrap_or_default();
         let pack_mappings = mappings_by_pack.remove(&target.id).unwrap_or_default();
+        let pack_retired_controls = retired_by_pack.remove(&target.id).unwrap_or_default();
         let pack_mapped_ids: HashSet<i64> =
             pack_mappings.iter().map(|(_, control)| *control).collect();
         let pack_controls: Vec<ControlRow> = pack_mapped_ids
@@ -988,6 +1022,7 @@ async fn finish_batch(
                 due_soon_days,
                 requirements: pack_requirements,
                 mappings: pack_mappings,
+                retired_controls: pack_retired_controls,
                 controls: pack_controls,
                 policies: pack_policies,
                 items: pack_items,
@@ -1006,6 +1041,7 @@ struct Reads {
     due_soon_days: Option<u16>,
     requirements: Vec<(i64, String, String, bool)>,
     mappings: Vec<(i64, i64)>,
+    retired_controls: HashMap<i64, i64>,
     controls: Vec<ControlRow>,
     /// By control ID: the policies linked to each applicable mapped control and each carrier.
     policies: HashMap<i64, Vec<PolicyStanding>>,
@@ -1032,6 +1068,7 @@ fn judge(reads: Reads) -> Judged {
         due_soon_days,
         requirements,
         mappings,
+        retired_controls,
         controls,
         policies,
         items,
@@ -1068,8 +1105,13 @@ fn judge(reads: Reads) -> Judged {
         .into_iter()
         .filter_map(|item| {
             let control = controls.get(&item.control_id)?;
-            let (state, due_on) = item_state(
+            let fallback_interval = control
+                .evidence_interval
+                .as_deref()
+                .and_then(parse_interval);
+            let (state, due_on) = item_state_with_fallback(
                 &item.definition.0,
+                fallback_interval,
                 EvidenceItemStatus::Active,
                 item.latest_on,
                 today,
@@ -1210,12 +1252,16 @@ fn judge(reads: Reads) -> Judged {
                 cites.push(identifier.clone());
             }
         }
-        let applicable: Vec<&ControlRow> = mapped
+        let mapped_controls: Vec<&ControlRow> = mapped
             .iter()
             .filter_map(|control| controls.get(control))
+            .collect();
+        let applicable: Vec<&ControlRow> = mapped_controls
+            .iter()
+            .copied()
             .filter(|control| !control.excluded)
             .collect();
-        let state = if mapped.is_empty() {
+        let state = if mapped_controls.is_empty() {
             RequirementReadiness::NotMet
         } else if applicable.is_empty() {
             RequirementReadiness::NotApplicable
@@ -1244,10 +1290,16 @@ fn judge(reads: Reads) -> Judged {
             }
             RequirementReadiness::NotMet => {
                 figure.not_met += 1;
+                let retired_control_count = if mapped_controls.is_empty() {
+                    retired_controls.get(id).copied().unwrap_or(0)
+                } else {
+                    0
+                };
                 gaps.push(RequirementGap {
                     identifier: identifier.clone(),
                     title: title.clone(),
                     state,
+                    retired_control_count,
                 });
             }
             RequirementReadiness::NotApplicable => figure.not_applicable += 1,
@@ -1869,6 +1921,7 @@ mod tests {
             title: format!("Control {id}"),
             owner: None,
             excluded,
+            evidence_interval: None,
             freshness: freshness(state),
             checks: DbJson(
                 checks
@@ -1902,6 +1955,7 @@ mod tests {
             due_soon_days: None,
             requirements,
             mappings,
+            retired_controls: HashMap::new(),
             controls,
             policies: HashMap::new(),
             items: Vec::new(),

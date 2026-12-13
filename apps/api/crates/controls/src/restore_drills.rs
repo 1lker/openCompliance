@@ -26,6 +26,7 @@ use crate::{
     control_register::{
         ControlActivity, ControlQuery, PAGE_SIZE, TEXT_MAX, invalid, not_found, positive_id,
         record_activity,
+        retirement::require_not_retired,
         revisions::{current_revision, require_control, require_own_control},
     },
     errors,
@@ -577,6 +578,7 @@ pub async fn attach_to_control(
 
     require_control(&mut tx, &member, control_id, true).await?;
     require_own_control(&mut tx, &member, control_id).await?;
+    require_not_retired(&mut tx, &member, control_id).await?;
 
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM restore_drills WHERE workspace_id = $1 AND id = $2 FOR SHARE",
