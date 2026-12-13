@@ -113,8 +113,11 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
 /// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's
 /// result and that rule is not reported at `at` ([`reported_at`]), judged from the results
 /// received before `received_before` (a `timestamptz` expression; every result when it or the
-/// value is null). False for any other check. A passed check whose rule is not reported does not
-/// count as passing: framework readiness and scoped control readiness both judge it so.
+/// value is null) and by the cadence of the rule's definition in force then: its version recorded
+/// last before the cut-off, its first when none was, and its current one without a cut-off. An
+/// edit made later never changes what a past day showed. False for any other check. A passed
+/// check whose rule is not reported does not count as passing: framework readiness and scoped
+/// control readiness both judge it so.
 pub fn check_not_reported(
     workspace: &str,
     check: &str,
@@ -124,7 +127,22 @@ pub fn check_not_reported(
     let received = received_before.map_or_else(String::new, |before| {
         format!(" AND ({before} IS NULL OR other.received_at < {before})")
     });
-    let reported = reported_at("latest_result.at", "rule.cadence_hours", at);
+    let cadence = received_before.map_or_else(
+        || "rule.cadence_hours".to_owned(),
+        |before| {
+            format!(
+                "(CASE WHEN {before} IS NULL THEN rule.cadence_hours ELSE (
+                     SELECT in_force.cadence_hours
+                     FROM custom_rule_versions in_force
+                     WHERE (in_force.workspace_id, in_force.rule_id) = (rule.workspace_id, rule.id)
+                       AND (in_force.version = 1 OR in_force.recorded_at < {before})
+                     ORDER BY in_force.version DESC
+                     LIMIT 1
+                 ) END)"
+            )
+        },
+    );
+    let reported = reported_at("latest_result.at", &cadence, at);
     format!(
         "COALESCE((
              SELECT NOT {reported}

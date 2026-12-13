@@ -1695,6 +1695,174 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
     );
 }
 
+/// A closed audit period is judged by the definition of the rule in force on its last day: an
+/// edit of the cadence made after it ended, shorter or longer, leaves its readiness as it was,
+/// while today's figure follows the current definition.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_edit_of_the_cadence_leaves_a_closed_audit_periods_readiness_as_it_was() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 48).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // Every date comes from the database's UTC day, with twelve hours of margin around each
+    // cadence the test compares an age with, so it reads the same across midnight.
+    let day: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let at = |days_ago: u64, hour: u32| {
+        (day - chrono::Days::new(days_ago))
+            .and_hms_opt(hour, 0, 0)
+            .unwrap()
+            .and_utc()
+    };
+    let observed = at(3, 12);
+    let mut body = result("orders-db", "passed", complete(), 0);
+    body["observedAt"] = json!(timestamp(observed));
+    let answer = push_value(&app, &value, RULE_A, "restore", &body).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let pushed = answer.body["resultId"].as_str().unwrap().to_owned();
+    let imported = send(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "cadence-pack",
+            "format": "csv", "content": "identifier,title,parent\nR1,Backups restore,\n",
+            "framework": "cadence-ops", "name": "Cadence operations", "edition": "2026",
+            "sourceNote": "Written by the operator", "licenceNote": "Internal use",
+        })),
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.text);
+    let pack = "/api/framework-packs/custom/cadence-ops/2026";
+    let control = pin_to_control(&pool, &workspace, &pushed).await;
+    let mapped = send(
+        &app,
+        Method::POST,
+        &format!("{pack}/mappings"),
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "map-backups",
+            "requirementIdentifier": "R1", "controlId": control,
+        })),
+    )
+    .await;
+    assert_eq!(mapped.status, StatusCode::CREATED, "{}", mapped.text);
+    // Everything, the rule and its first version included, was recorded when the result was
+    // observed.
+    for statement in [
+        "UPDATE custom_rules SET created_at = $2 WHERE workspace_id = $1",
+        "UPDATE custom_rule_versions SET recorded_at = $2 WHERE workspace_id = $1",
+        "UPDATE custom_rule_results SET received_at = $2 WHERE workspace_id = $1",
+        "UPDATE program_controls SET created_at = $2 WHERE workspace_id = $1",
+        "UPDATE framework_requirement_mappings SET mapped_at = $2 WHERE workspace_id = $1",
+        "UPDATE control_evidence_links SET linked_at = $2 WHERE workspace_id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .bind(observed)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut periods = Vec::new();
+    for (request, until) in [("cadence-audit", 1), ("cadence-audit-later", 0)] {
+        let period = sqlx::query_scalar::<_, String>(
+            "INSERT INTO audit_engagements
+                (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+                 request_digest, framework_pack_id)
+             SELECT $1, 'Backups audit', $3::date - 30, $3, 'operator', $2, sha256($2::bytea), p.id
+             FROM framework_packs p
+             WHERE p.workspace_id = $1 AND p.framework = 'cadence-ops'
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(request)
+        .bind(day - chrono::Days::new(until))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        periods.push(period);
+    }
+    // The figure, the checks and the unmet requirements of the readiness as of a period, or today.
+    let judged = |period: Option<String>| {
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let query = period.map_or_else(String::new, |period| format!("?period={period}"));
+            let answer = get(&app, &cookie, &format!("{pack}/readiness{query}")).await;
+            assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+            let readiness = &answer.body["readiness"];
+            json!([
+                readiness["figure"],
+                readiness["checks"],
+                readiness["requirements"]
+            ])
+        }
+    };
+    let met = |seen: &Value| (seen[1]["met"].clone(), seen[1]["total"].clone());
+    // The earlier period's last day was two days ago: the result was then 36 hours old, inside
+    // the rule's 48, so the check passed. The later one's was yesterday: 60 hours, so the rule
+    // was not reported and the check did not pass.
+    let earlier = judged(Some(periods[0].clone())).await;
+    let later = judged(Some(periods[1].clone())).await;
+    assert_eq!(met(&earlier), (json!(1), json!(1)), "{earlier}");
+    assert_eq!(met(&later), (json!(0), json!(1)), "{later}");
+    let gap = find_by(&later[1]["missing"], "checkId", &pushed);
+    assert_eq!(gap["notReported"], json!(true));
+    // Today the result is about 72 hours old.
+    assert_eq!(met(&judged(None).await), (json!(0), json!(1)));
+
+    // A shorter cadence would hold the earlier period back, and a longer one would let the later
+    // one pass: neither changes what either period showed.
+    for (version, cadence, today) in [(1, 24, 0), (2, 2160, 1)] {
+        let mut edit = revision_body(&format!("cadence-{cadence}"), version);
+        edit["cadenceHours"] = json!(cadence);
+        let answer = revise(&app, &cookie, RULE_A, edit).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+        assert_eq!(answer.body["rule"]["cadenceHours"], json!(cadence));
+        assert_eq!(
+            judged(Some(periods[0].clone())).await,
+            earlier,
+            "{cadence} hours"
+        );
+        assert_eq!(
+            judged(Some(periods[1].clone())).await,
+            later,
+            "{cadence} hours"
+        );
+        // Today's figure follows the current definition.
+        assert_eq!(
+            met(&judged(None).await),
+            (json!(today), json!(1)),
+            "{cadence} hours"
+        );
+    }
+
+    // Had both edits been made yesterday morning, the later period, which ended at yesterday's
+    // end, is judged by the 2160 hours then in force; the earlier one still by the first 48.
+    sqlx::query(
+        "UPDATE custom_rule_versions SET recorded_at = $2::timestamptz + (version - 2) * interval '1 hour'
+         WHERE workspace_id = $1 AND version > 1",
+    )
+    .bind(&workspace)
+    .bind(at(1, 5))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(judged(Some(periods[0].clone())).await, earlier);
+    let later = judged(Some(periods[1].clone())).await;
+    assert_eq!(met(&later), (json!(1), json!(1)), "{later}");
+}
+
 /// The custom-rule checks My Work asks the operator about.
 /// The given checks My work lists, each with whether it is labelled self-reported.
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
