@@ -225,7 +225,7 @@ export default function CustomRules({
     </>
   );
 
-  if (isTabbed) return <ContentStack>{body}</ContentStack>;
+  if (isTabbed) return <ContentStack as="section" aria-label="Custom rules">{body}</ContentStack>;
   return (
     <Region
       title="Custom rules"

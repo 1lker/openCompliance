@@ -516,7 +516,7 @@ export function ProwlerScansPage({
         )
       ) : (
         route.tab === "settings" ? (
-          <ContentStack aria-busy={settingsHook.isFetching || undefined}>
+          <ContentStack as="section" aria-label="Import settings" aria-busy={settingsHook.isFetching || undefined}>
             {!settings ? (
               settingsLoadFailed ? (
                 <Text color="secondary">Not available</Text>

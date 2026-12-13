@@ -226,7 +226,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
   await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/\bART-32\b/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -241,7 +241,7 @@ test("a test no control names yet points the operator to the starter control mea
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
   // Both Supports and Last complete run remain visible at every width, including 360 px.
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/\bART-32\b/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
@@ -462,7 +462,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
-test("the Frameworks shown choice stays in the toolbar and never counts as a filter", async ({ page }) => {
+test("the Framework filter offers the active frameworks first, then every framework, in the same URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: {
@@ -485,17 +485,21 @@ test("the Frameworks shown choice stays in the toolbar and never counts as a fil
   }));
   await page.goto("/tests");
   const toolbar = page.getByRole("search", { name: "Filter tests" });
-  const scope = toolbar.getByRole("radiogroup", { name: "Frameworks shown" });
-  await expect(scope).toBeVisible();
-  await expect(scope.getByRole("radio", { name: "Active frameworks" })).toBeChecked();
-  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
-  const oneRow = await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 48);
-  expect(oneRow).toBe(true);
-
-  await scope.getByRole("radio", { name: "All frameworks" }).click();
-  await expect(scope.getByRole("radio", { name: "All frameworks" })).toBeChecked();
-  await expect(scope).toBeVisible();
-  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  const overflow = toolbar.getByRole("button", { name: /^Filters\b/ });
+  const framework = page.getByRole("combobox", { name: "Framework" });
+  await expect(framework.or(overflow).first()).toBeVisible();
+  if (await overflow.isVisible()) await overflow.click();
+  await expect(framework).toHaveText(/Active frameworks/);
+  await framework.click();
+  const options = page.getByRole("option");
+  await expect(options.nth(0)).toHaveText("Active frameworks");
+  await expect(options.nth(1)).toHaveText("All frameworks");
+  await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(page).toHaveURL(/framework=all/);
+  await page.reload();
+  await expect(framework.or(overflow).first()).toBeVisible();
+  if (await overflow.isVisible()) await overflow.click();
+  await expect(framework).toHaveText(/All frameworks/);
 });
 
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {

@@ -347,8 +347,9 @@ function CatalogList({
     if (!searchable || entries.length === 0) return null;
 
     // One column of two-line rows at every width (list-row spec): the test with its latest result at the end of the
-    // title line, over its source, the requirements it supports and how it runs (or why it could not decide), with
-    // its last complete run in the end slot of that line, under the result.
+    // title line, over its source, the requirements it supports and how it runs, with its last complete run in the
+    // end slot of that line, under the result. A result that could not decide gives its reason second, in ink, in
+    // place of how it runs, so a phone's cut line keeps it.
     const columns: TableColumn<TestCatalogEntry>[] = [{
       key: "title",
       header: "Test",
@@ -385,10 +386,14 @@ function CatalogList({
             status={<NarrowEntryState entry={entry} reviewer={reviewer} />}
             meta={(
               <InlineFacts
-                items={[
+                items={reason ? [
+                  providerDisplay[entry.provider].label,
+                  <Text key="reason" type="supporting" color="primary">{reason}</Text>,
+                  supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
+                ] : [
                   disabled ? disabledReason(entry) : providerDisplay[entry.provider].label,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
-                  reason ? <Text key="reason" type="supporting" color="primary">{reason}</Text> : cadenceText(entry.cadence, reviewer),
+                  cadenceText(entry.cadence, reviewer),
                 ]}
               />
             )}
