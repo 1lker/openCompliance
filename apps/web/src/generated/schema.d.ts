@@ -18306,7 +18306,7 @@ export interface components {
             tests: components["schemas"]["GoogleCloudTest"][];
         };
         /** @enum {string} */
-        GoogleCloudCredentialSource: "application_default" | "key_file";
+        GoogleCloudCredentialSource: "application_default" | "host_identity" | "key_file";
         /** @enum {string} */
         GoogleCloudCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
         GoogleCloudProject: {

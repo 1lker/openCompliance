@@ -95414,6 +95414,7 @@
         "type": "string",
         "enum": [
           "application_default",
+          "host_identity",
           "key_file"
         ]
       },
