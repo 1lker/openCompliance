@@ -472,6 +472,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/snyk"),
         (Method::POST, "/api/connectors/snyk/runs"),
         (Method::POST, "/api/connectors/snyk/schedule"),
+        (Method::GET, "/api/connectors/sophos-central"),
+        (Method::POST, "/api/connectors/sophos-central/runs"),
+        (Method::POST, "/api/connectors/sophos-central/schedule"),
         (Method::GET, "/api/connectors/snowflake"),
         (Method::POST, "/api/connectors/snowflake/runs"),
         (Method::POST, "/api/connectors/snowflake/schedule"),
@@ -973,6 +976,7 @@ const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
 const SNYK: &str = "/api/connectors/snyk";
+const SOPHOS_CENTRAL: &str = "/api/connectors/sophos-central";
 const SNOWFLAKE: &str = "/api/connectors/snowflake";
 const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
@@ -1003,7 +1007,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 169] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1240,6 +1244,20 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 169] = [
     (Preset::Administrator, "GET", SNYK, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", SNYK, Pinned::Refused),
     (Preset::Contributor, "GET", SNYK, Pinned::Refused),
+    // And Sophos Central.
+    (
+        Preset::Administrator,
+        "GET",
+        SOPHOS_CENTRAL,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        SOPHOS_CENTRAL,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", SOPHOS_CENTRAL, Pinned::Refused),
     // And Snowflake.
     (Preset::Administrator, "GET", SNOWFLAKE, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", SNOWFLAKE, Pinned::Refused),

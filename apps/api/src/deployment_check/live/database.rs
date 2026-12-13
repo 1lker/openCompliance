@@ -260,6 +260,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let sophos_central = match &target.sophos_central {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let snowflake = match &target.snowflake {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -302,6 +306,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
         (ProbeId::SnykWorkspace, snyk),
+        (ProbeId::SophosCentralWorkspace, sophos_central),
         (ProbeId::SnowflakeWorkspace, snowflake),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {

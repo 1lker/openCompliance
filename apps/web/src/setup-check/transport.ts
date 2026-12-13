@@ -33,6 +33,7 @@ const probeIds = new Set<string>([
   "deel_connection", "deel_workspace",
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "snyk_connection", "snyk_workspace",
+  "sophos_central_connection", "sophos_central_workspace",
   "snowflake_connection", "snowflake_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);

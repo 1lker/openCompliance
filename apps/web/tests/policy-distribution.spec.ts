@@ -960,7 +960,7 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
 
   await page.goBack();
   await expect(page).toHaveURL(/\/policies$/);
-  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
 
   // Direct deep-link to a page-2 policy loads that record immediately.
   await page.goto(`/policies?policy=${POLICY_ID}`);
@@ -972,7 +972,7 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
     .getByRole("link", { name: "Policies", exact: true })
     .click();
   await expect(page).toHaveURL(/\/policies$/);
-  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
 });
 
 test("starting a renewal round after assign stays on round 2 and switching to a failing round clears stale rows until retry", async ({

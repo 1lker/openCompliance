@@ -38,7 +38,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   const entry = catalog.data ? entryOf(catalog.data.value.entries, rule) : undefined;
   const loading = catalog.status === "loading" && !catalog.data;
   const notConnected = entry?.connectorHealth === "not_configured" || entry?.connectorHealth === "revoked";
-  const setup = entry ? providerDisplay[entry.provider].setup : undefined;
+  const provider = entry ? providerDisplay[entry.provider] : undefined;
   const canOpenSetup = entry ? canOpenProviderSetup(access, entry.provider) : false;
 
   return (
@@ -76,22 +76,20 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
             : entry ? (
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
-                {notConnected && setup && (
-                  setup.href !== null ? (
-                    <Text type="supporting" color="secondary">
-                      {hasLinkedChecks
+                {notConnected && provider && (
+                  <Text type="supporting" color="secondary">
+                    {provider.connectControlPrompt
+                      ?? (hasLinkedChecks
                         ? "Past checks stay readable; new checks need a connection."
-                        : "Connect this source to run automated checks."}
-                      {canOpenSetup && (
-                        <>{" "}<Link href={setup.href} type="inherit" color="primary">{setup.label}</Link></>
+                        : "Connect this source to run automated checks.")}
+                    {provider.setup.href !== null
+                      ? canOpenSetup && (
+                        <>{" "}<Link href={provider.setup.href} type="inherit" color="primary">{provider.setup.label}</Link></>
+                      )
+                      : (
+                        <>{" "}<Link href={setupGuideHref(entry.provider)} isExternalLink type="inherit" color="primary">{provider.setup.label}</Link></>
                       )}
-                    </Text>
-                  ) : (
-                    <Text type="supporting" color="secondary">
-                      Connect an HR system and import records to run this test.{" "}
-                      <Link href={setupGuideHref(entry.provider)} isExternalLink type="inherit" color="primary">Open setup guide</Link>
-                    </Text>
-                  )
+                  </Text>
                 )}
               </TightStack>
             ) : <Text as="span" color="secondary">{NOT_AVAILABLE}</Text>}

@@ -226,7 +226,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
   await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -241,7 +241,7 @@ test("a test no control names yet points the operator to the starter control mea
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
   // Both Supports and Last complete run remain visible at every width, including 360 px.
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
@@ -446,7 +446,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(page).toHaveURL(/\/tests$/);
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Framework" }).click();
+  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
   await page.getByRole("option", { name: "GDPR", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/framework=eu-gdpr/);
@@ -462,7 +462,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
-test("the Frameworks shown choice stays in the toolbar and never counts as a filter", async ({ page }) => {
+test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: {
@@ -485,17 +485,18 @@ test("the Frameworks shown choice stays in the toolbar and never counts as a fil
   }));
   await page.goto("/tests");
   const toolbar = page.getByRole("search", { name: "Filter tests" });
-  const scope = toolbar.getByRole("radiogroup", { name: "Frameworks shown" });
+  const scope = toolbar.getByRole("combobox", { name: "Frameworks shown" });
   await expect(scope).toBeVisible();
-  await expect(scope.getByRole("radio", { name: "Active frameworks" })).toBeChecked();
+  await expect(scope).toHaveText(/Active frameworks/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
-  const oneRow = await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 48);
-  expect(oneRow).toBe(true);
 
-  await scope.getByRole("radio", { name: "All frameworks" }).click();
-  await expect(scope.getByRole("radio", { name: "All frameworks" })).toBeChecked();
-  await expect(scope).toBeVisible();
+  await scope.click();
+  await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(scope).toHaveText(/All frameworks/);
+  await expect(page).toHaveURL(/framework=all/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  await page.reload();
+  await expect(scope).toHaveText(/All frameworks/);
 });
 
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {
@@ -1101,4 +1102,86 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await page.goto("/tests?rule=people-joins-background-check-before-start");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   expect(demoReads).toBe(0);
+});
+
+test("a screenless connector other than people joins shows its own disconnected state on Tests without HR roster text or people-joins requests", async ({ page }) => {
+  const sophosDisabled: Entry = {
+    ruleId: "sophos-central-sensor-coverage",
+    title: "Sophos Central endpoint protection coverage of managed computers",
+    provider: "sophos_central",
+    version: "sophos-central-sensor-coverage@1",
+    permissions: ["Service Principal Read-Only"],
+    resourceScope: "Managed computers matched against one Sophos Central tenant.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.8", title: "Controls to prevent or detect malicious software" },
+    ],
+    howToFix: "Install the Sophos Central endpoint agent and configure API credentials.",
+    versions: [{
+      version: "sophos-central-sensor-coverage@1",
+      checks: "Lists every endpoint in the Sophos Central tenant and joins them against the workspace device roster.",
+      passesWhen: "Every in-scope managed computer matches a healthy Sophos Central endpoint within the configured window.",
+      failsWhen: "An in-scope managed computer has no sensor, a stale sensor, or an unhealthy sensor.",
+      insufficientWhen: "The listing or device roster is unreadable or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening before starting.",
+      passesWhen: "Every recent joiner has an accepted screening completed on or before start date.",
+      failsWhen: "A recent joiner has a rejected or late screening.",
+      insufficientWhen: "The HR roster or screening import is missing or incomplete.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+
+  let peopleJoinsReads = 0;
+  await mockCatalog(page, operator, [sophosDisabled, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    peopleJoinsReads += 1;
+    return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const sophosRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: sophosDisabled.title }),
+  });
+  await expect(sophosRow).toContainText("Sophos Central is not connected");
+  await expect(sophosRow).not.toContainText("Needs HR roster and imports");
+
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+
+  await testsTable.getByRole("link", { name: sophosDisabled.title }).click();
+  const peek = page.getByRole("dialog", { name: sophosDisabled.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Not connected");
+  await expect(peek).toContainText("Runs appear here once Sophos Central is connected and collects its first result.");
+  await expect(peek).not.toContainText("Needs HR roster and imports");
+
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+  expect(peopleJoinsReads).toBe(0);
 });

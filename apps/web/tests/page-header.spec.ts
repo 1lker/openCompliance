@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -40,7 +41,7 @@ async function signedInAsTester(page: Page) {
  */
 const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
-  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
+  { name: "My work", path: viewPaths["my-work"], actions: [] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
   { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },
@@ -360,7 +361,7 @@ function actionLabels(header: Locator) {
 async function openNavigation(page: Page) {
   const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
     ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+    : (await navigationToggle(page).click(),
       page.getByRole("dialog", { name: "Navigation", exact: true }));
   await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
   return nav;
@@ -371,9 +372,10 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
   // Restrict aria-busy and spinner checks to visible nodes so hidden loading states inside closed drawers are ignored.
+  // A spinner is a progress bar without a value; a bar with a value (Home's setup progress) is content, not loading.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('[role="progressbar"]:not([aria-valuenow])').filter({ visible: true })).toHaveCount(0);
 }
 
 const VIEW_BATCH_SIZE = 10;
@@ -436,13 +438,17 @@ test("the Frameworks header places Import custom pack and Add starter controls l
       .toBeLessThanOrEqual(titleBox!.height);
     return;
   }
-  await expect(menu, "the menu sits beside the title").toBeVisible();
+  // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
+  // and the primary wrap under it together, at the end of the header, the primary at its own width.
+  await expect(menu, "the menu sits beside the primary").toBeVisible();
   const menuBox = await menu.boundingBox();
-  expect(menuBox!.y, "menu shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
-  expect(menuBox!.y + menuBox!.height, "menu shares the title line").toBeGreaterThan(titleBox!.y);
-  expect(primaryBox!.y, "primary is under the title line").toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
-  expect(primaryBox!.width, `primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-    .toBeGreaterThanOrEqual(headerBox!.width - 2);
+  expect(titleBox!.height, "the title keeps one line").toBeLessThan(48);
+  expect(menuBox!.y, "menu shares the primary's line").toBeLessThan(primaryBox!.y + primaryBox!.height);
+  expect(menuBox!.y + menuBox!.height, "menu shares the primary's line").toBeGreaterThan(primaryBox!.y);
+  expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
+  expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
+  expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+    .toBeLessThan(headerBox!.width - 40);
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();

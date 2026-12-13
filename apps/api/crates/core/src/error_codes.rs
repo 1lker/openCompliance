@@ -615,6 +615,7 @@ define_error_codes! {
     SlackUnavailable => "slack_unavailable",
     SnowflakeRunInProgress => "snowflake_run_in_progress",
     SnykRunInProgress => "snyk_run_in_progress",
+    SophosCentralRunInProgress => "sophos_central_run_in_progress",
     SourceAuthenticationFailed => "source_authentication_failed",
     SourceCoverageIncomplete => "source_coverage_incomplete",
     SourcePageLimit => "source_page_limit",

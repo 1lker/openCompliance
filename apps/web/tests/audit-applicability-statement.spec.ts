@@ -194,10 +194,10 @@ test("rechecks a missing statement once and waits for an explicit retry", async 
   await view.click();
   await refresh;
   await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
-  await expect(pinned.getByRole("table", { name: "Statement controls" })).toHaveCount(0);
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   expect(reads).toBe(1);
   await pinned.getByRole("button", { name: "Retry" }).click();
-  await expect(pinned.getByRole("table", { name: "Statement controls" })).toContainText(entry.controlTitle);
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toContainText(entry.controlTitle);
   expect(reads).toBe(2);
 });
 

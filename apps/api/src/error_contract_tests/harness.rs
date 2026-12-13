@@ -449,6 +449,12 @@ impl TestHarness {
             synthetic_origin.clone(),
             secret_path.clone(),
         )))
+        .layer(Extension(crate::sophos_central::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            crate::sophos_central::test_support::CLIENT_ID,
+            secret_path.clone(),
+        )))
         .layer(Extension(crate::snowflake::Config::with_origin_for_test(
             &workspace,
             crate::snowflake::test_support::ACCOUNT,

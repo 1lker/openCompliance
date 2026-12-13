@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE: /run/secrets/supabase_token
+    secrets:
+      - supabase_token
+
+secrets:
+  supabase_token:
+    file: "${OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE:?Set the host path to the Supabase Scoped Personal Access Token}"

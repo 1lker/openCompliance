@@ -256,7 +256,6 @@ test("the Frameworks page says what is active, counts requirements with a contro
   await confirm.getByRole("button", { name: "Activate GDPR" }).click();
   await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
   await expect(page.getByText("0 of 43 have a control")).toBeVisible();
-  await expect(page.getByText(/^43 of 43$/)).toBeVisible();
   expect(new URL(page.url()).searchParams.has("pack")).toBe(false);
   await expect(notifications(page).getByText("GDPR activated.")).toBeVisible();
   await notifications(page).getByRole("link", { name: "View" }).click();

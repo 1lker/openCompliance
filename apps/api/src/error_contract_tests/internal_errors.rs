@@ -1060,6 +1060,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log_in_scrat
         },
     )
     .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "sophos_central_claim_now",
+            table: "sophos_central_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/sophos-central/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
 
     assert_constraint_returns_500_and_logs(
         pool,

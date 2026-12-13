@@ -26,7 +26,7 @@ use open_compliance_core::{
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
-use open_compliance_identity::members;
+use open_compliance_identity::{assignment_members, members};
 use open_compliance_remediation::remediation_tasks;
 
 pub use routes::routes;

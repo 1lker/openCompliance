@@ -487,7 +487,7 @@ test(
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
       sessionGate = null;
       betaPolicyGate.release.resolve();
-      await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
     }
 
@@ -1099,7 +1099,7 @@ test(
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
     await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
     await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
-    await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+    await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
     await expect(page).toHaveURL(/scope=everyone/);
     const dueSoon = page.getByRole("region", { name: "Due soon" });
     await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();

@@ -13,7 +13,7 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "people_joins" | "snowflake";
+export type ScreenlessConnectorProvider = "people_joins" | "sophos_central" | "snowflake";
 export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
 
 export const PROVIDER_VIEW = {

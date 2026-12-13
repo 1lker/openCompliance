@@ -467,17 +467,20 @@ test(
       })
       .toBeLessThanOrEqual(4);
 
-    // Verify SplitView keeps the list pane mounted (preserving list focus & selection) and toggles its ResizeHandle across 1024 px.
+    // Beside the list the open check stays selected; below 1024 px the check takes the list's place.
     await setViewportAndWait(page, initial);
     await resizeAcrossSplit1024(
       page,
       async () => {
-        await selectedCheckLink.focus();
-        await expect(selectedCheckLink).toBeFocused();
+        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
       },
       async ({ width }) => {
-        await expect(selectedCheckLink).toBeFocused();
-        await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        if (width < 1024) {
+          await expect(page.getByRole("heading", { level: 2, name: failedCheck.title, exact: true })).toBeVisible();
+          await expect(selectedCheckLink).toBeHidden();
+        } else {
+          await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+        }
         await expectSplitResizeControl(page, "Resize selected check", width);
       },
     );
@@ -647,6 +650,8 @@ test("SplitView resets detail scroll to the top when another check opens on comp
   expect(compactSaved.detailTop).toBeGreaterThan(200);
 
   await setViewportAndWait(page, COMPACT);
+  // On the compact layout the check replaces the list; "Checks" leads back to it.
+  await page.getByRole("link", { name: "Checks", exact: true }).click();
   const nextLink = page.getByRole("link", { name: `${longNextCheck.title} ${longNextCheck.repository}`, exact: true });
   await nextLink.click();
   const nextHeading = page.getByRole("heading", { level: 2, name: longNextCheck.title, exact: true });
@@ -663,14 +668,14 @@ test("SplitView resets detail scroll to the top when another check opens on comp
   expect(midBounds.detailMax).toBeGreaterThan(300);
   const midSaved = await setEvidenceScroll(page, { detail: Math.min(500, Math.floor(midBounds.detailMax * 0.6)) });
   expect(midSaved.detailTop).toBeGreaterThan(200);
-  // Focus waits on the first check's link, so Enter alone opens it: no pointer and no focus move.
   const firstLink = page.getByRole("link", { name: `${failedCheck.title} ${failedCheck.repository}`, exact: true });
-  await firstLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
 
   await setViewportAndWait(page, COMPACT);
   await capPaneContent(page, DETAIL_PANE, 40);
   await pauseClock(page);
   await setViewportAndWait(page, DESKTOP);
+  // Focus moves to the first check's link without scrolling, so Enter alone opens it while the restore is pending.
+  await firstLink.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
   await expect(firstLink).toBeFocused();
 
   await page.keyboard.press("Enter");

@@ -202,7 +202,8 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await routeInventory(page, githubAccess, () => [github]);
     await page.goto("/connectors");
     const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
-    for (const part of githubParts) await expect(row, name).toContainText(part);
+    // A verified connection's row shows its last complete run in place of the word.
+    for (const part of githubParts.filter((text) => text !== "Verified")) await expect(row, name).toContainText(part);
   }
 });
 

@@ -10,6 +10,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -585,12 +586,13 @@ for (const member of nonAdminMembers) {
 
 test("Connectors table lists Vercel, links to /vercel and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["vercel"]));
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem()] },
   }));
   await page.goto("/connectors");
   const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Vercel" });
   await expect(row.getByRole("link", { name: "Vercel", exact: true })).toHaveAttribute("href", "/vercel");
-  if ((page.viewportSize()?.width ?? 1440) >= 640) await expect(row).toContainText("vercel_token");
+  await expect(await connectorPeekSecret(page, "Vercel")).toContainText("vercel_token");
   await expectNoHorizontalOverflow(page);
 });

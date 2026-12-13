@@ -1,18 +1,16 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { workGroupKeys, workTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
+import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
-import { askedDescription } from "../my-work/askedDescription";
-import { queueRows, WorkTable } from "../my-work/MyWork";
+import { queueRows } from "../my-work/MyWork";
+import { WorkRows } from "../my-work/WorkTable";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/layout";
+import { EmptyState, Region } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -21,7 +19,6 @@ import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads
 const HEADING_ID = "home-queue-heading";
 /** Rows reserved while loading until this device has seen the member's queue once. */
 const DEFAULT_QUEUE_ROWS = 3;
-const MAX_SKELETON_ROWS_NARROW = 16;
 
 function queueRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-queue-rows:${sessionScopeKey(access).join("|")}`;
@@ -47,23 +44,12 @@ function rememberQueueRows(access: WorkspaceAccess, count: number) {
   }
 }
 
-/** Maps a narrow queue row count to `RegionSkeleton` bars (48 px stride) matching the stacked `WorkTable` height. */
-function narrowQueueSkeletonRows(count: number): number {
-  const bars = Math.round((36 + 136 * count + 8) / 48);
-  return Math.min(MAX_SKELETON_ROWS_NARROW, Math.max(2, bars));
-}
-
-/**
- * The queue's placeholder: the `WorkTable` it stands for, as many rows as this device last listed. On a wide screen it
- * is the table's heading row and two-line rows; stacked below 640 px, the estimate of the stacked rows; three bars where
- * this device last saw the empty state.
- */
-function QueueSkeleton({ rowCount, narrow }: { rowCount: number | undefined; narrow: boolean }) {
+/** The queue's placeholder: as many list rows as this device last listed, or three bars where it last saw the empty line. */
+function QueueSkeleton({ rowCount }: { rowCount: number | undefined }) {
   const label = "Loading your work";
   const count = rowCount ?? DEFAULT_QUEUE_ROWS;
-  if (count === 0) return <RegionSkeleton label={label} rows={3} />;
-  if (narrow) return <RegionSkeleton label={label} rows={narrowQueueSkeletonRows(count)} />;
-  return <DividerRowsSkeleton kind="log" label={label} rows={count} header />;
+  if (count === 0) return <RegionSkeleton label={label} rows={1} />;
+  return <DividerRowsSkeleton label={label} rows={count} />;
 }
 
 /** Setup kinds covered by the Home setup checklist for members who hold program management. */
@@ -82,50 +68,47 @@ function firstPage(work: MyWork, omitSetup: boolean) {
 }
 
 /**
- * Total items shown in Home's queue, and whether that total is exact. When program management sees
- * the setup checklist directly beneath Needs attention, setup kinds (all in `noDate`, sorting after
- * non-setup kinds by `kind COLLATE "C"`) are omitted from HomeQueue so Home does not duplicate the
- * checklist. If page 1 of `noDate` holds no setup items yet `nextCursor` is non-null, page 2+ may
- * mix non-setup and setup items, so the exact non-setup total is unknown and `exact` is `false`.
+ * Open work in Home's queue, counted in records as My work counts it (a row of many reviews counts every review), and
+ * whether that total is exact. When program management sees the setup checklist directly beneath Needs attention,
+ * setup kinds (all in `noDate`, sorting after non-setup kinds by `kind COLLATE "C"`) are omitted from HomeQueue so
+ * Home does not duplicate the checklist. If page 1 of `noDate` holds no setup items yet `nextCursor` is non-null,
+ * page 2+ may mix non-setup and setup items, so the exact non-setup total is unknown and `exact` is `false`.
  */
 function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; exact: boolean } {
-  if (!omitSetup) return { total: workTotal(work.groups), exact: true };
+  if (!omitSetup) return { total: workRecordTotal(work.groups), exact: true };
   const { overdue, waiting, dueSoon, upcoming, noDate } = work.groups;
-  const visibleNoDate = noDate.items.filter((item) => !isSetupWorkKind(item.kind)).length;
-  const omittedNoDate = noDate.items.length - visibleNoDate;
-  const datedAndWaiting = overdue.total + waiting.total + dueSoon.total + upcoming.total;
+  const visibleNoDateItems = noDate.items.filter((item) => !isSetupWorkKind(item.kind));
+  const visibleNoDate = visibleNoDateItems.reduce((sum, item) => sum + item.count, 0);
+  const omittedNoDate = noDate.items.length - visibleNoDateItems.length;
+  const datedAndWaiting = groupRecords(overdue) + groupRecords(waiting) + groupRecords(dueSoon) + groupRecords(upcoming);
   if (omittedNoDate === 0 && noDate.nextCursor !== null) {
     return { total: datedAndWaiting + visibleNoDate, exact: false };
   }
-  const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : noDate.total;
+  const visibleNoDateTotal = omittedNoDate > 0 ? visibleNoDate : groupRecords(noDate);
   return { total: datedAndWaiting + visibleNoDateTotal, exact: true };
 }
 
 /** How many rows are open and in which order, with the total when known and the first page holds fewer. */
-function queueMeta(shown: number, total: number, exact: boolean) {
+function queueMeta(shown: number, shownRecords: number, total: number, exact: boolean) {
   if (!exact) return `Showing ${shown} open · most urgent first`;
-  return `${shown < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
+  return `${shownRecords < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
 }
 
 /**
  * What needs the operator: the most urgent rows of the same query My work reads, so Home and My work
  * list the same work in the same order. Home previews the first `HOME_PREVIEW_LIMIT` rows with the open
- * total and `View all`; each row carries its own action. A `?peek=` link to an open item further down the same
+ * total and `View all`; the whole row opens the item. A `?peek=` link to an open item further down the same
  * first page still opens its peek, without stepping to rows the preview does not list.
  */
 export default function HomeQueue({
   access,
   onAccessChange,
-  onSubmitted,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  /** Evidence was submitted from the queue, so other sections listing the request read it again. */
-  onSubmitted?: () => void;
 }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange });
-  const narrow = useIsNarrow();
   const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
@@ -161,13 +144,12 @@ export default function HomeQueue({
   }, [access, data, shown]);
   if (status === "unavailable") return null;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
-  const asked = data ? (omitSetup ? data.asked.filter((kind) => !isSetupWorkKind(kind)) : data.asked) : [];
   return (
     <Region
       title="Needs attention"
       headingId={HEADING_ID}
       meta={data && metaLine([
-        shown > 0 && queueMeta(shown, summary.total, summary.exact),
+        shown > 0 && queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<Link href={views["my-work"].href} color="secondary">View all</Link>}
@@ -176,18 +158,13 @@ export default function HomeQueue({
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <QueueSkeleton rowCount={rememberedQueueRows(access)} narrow={narrow} />
+          <QueueSkeleton rowCount={rememberedQueueRows(access)} />
         )
       ) : (
         shown === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Nothing is waiting for you"
-            description={askedDescription(asked, access.role)}
-          />
+          <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
         ) : (
-          <WorkTable
+          <WorkRows
             rows={rows}
             headingId={HEADING_ID}
             asOf={data.asOf}
@@ -210,10 +187,9 @@ export default function HomeQueue({
         onStartAction={(item) => open(item, "action")}
         onCloseAction={() => setActionItem(undefined)}
         onAccessError={onAccessError}
-        onMutated={(message, submitted) => {
+        onMutated={(message) => {
           toast.done(message);
           retry();
-          if (submitted) onSubmitted?.();
         }}
       />
     </Region>

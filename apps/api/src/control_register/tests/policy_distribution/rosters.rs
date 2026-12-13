@@ -192,11 +192,9 @@ async fn leaver_deactivation_and_directory_leave_close_pending_as_not_required_p
     }
 
     // Overview overdue policy acknowledgements count drops to 0.
-    let (status, attention) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
-    assert_eq!(status, StatusCode::OK, "{attention}");
     assert_eq!(
-        attention["groups"]["overduePolicyAcknowledgements"]["total"],
-        0
+        owner_work(&f, "policy_acknowledgements_overdue").await,
+        Vec::<Value>::new()
     );
 
     // 3. Ending p-excl's exclusion reopens their open-round recipient and restores participant grant.

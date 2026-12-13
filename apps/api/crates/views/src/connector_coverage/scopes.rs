@@ -25,7 +25,8 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, render_connector, rippling, snowflake, snyk, supabase,
+    onepassword, pagerduty_connector, render_connector, rippling, snowflake, snyk, sophos_central,
+    supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -182,6 +183,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
         Provider::Snyk => ScopeKind::Organization,
+        Provider::SophosCentral => ScopeKind::Tenant,
         Provider::PeopleJoins => ScopeKind::Workspace,
         Provider::Snowflake => ScopeKind::Account,
     }
@@ -209,6 +211,7 @@ pub(super) struct Configured {
     jira_decided: BTreeSet<&'static str>,
     linear_decided: BTreeSet<&'static str>,
     snyk_decided: BTreeSet<&'static str>,
+    sophos_central_decided: bool,
     snowflake_decided: BTreeSet<&'static str>,
     people_joins_decided: BTreeSet<&'static str>,
     sending_domains: BTreeSet<String>,
@@ -646,7 +649,24 @@ impl Configured {
             }
         }
         listed.push((Provider::Snyk, Listed::Only(snyk_scopes)));
-
+        let mut sophos_central_scopes = BTreeSet::new();
+        let mut sophos_central_decided = false;
+        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
+            names.insert(
+                (
+                    Provider::SophosCentral.as_str(),
+                    ScopeKind::Tenant,
+                    sophos_central::TARGET_ID.to_owned(),
+                ),
+                sophos_central::TARGET_NAME.to_owned(),
+            );
+            sophos_central_scopes.insert(sophos_central::TARGET_ID.to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &sophos_central::PARAMETERS).await?;
+            sophos_central_decided =
+                sophos_central::latest_run_decided(connection, workspace, &settings).await?;
+        }
+        listed.push((Provider::SophosCentral, Listed::Only(sophos_central_scopes)));
         let mut snowflake_scopes = BTreeSet::new();
         let mut snowflake_decided = BTreeSet::new();
         if let Some(config) = snowflake::routes::configured_for(&platforms.snowflake, workspace) {
@@ -899,6 +919,7 @@ impl Configured {
             jira_decided,
             linear_decided,
             snyk_decided,
+            sophos_central_decided,
             snowflake_decided,
             people_joins_decided,
             sending_domains,
@@ -949,6 +970,7 @@ impl Configured {
             Provider::Jira => self.jira_decided.contains(rule_id),
             Provider::Linear => self.linear_decided.contains(rule_id),
             Provider::Snyk => self.snyk_decided.contains(rule_id),
+            Provider::SophosCentral => self.sophos_central_decided,
             Provider::Snowflake => self.snowflake_decided.contains(rule_id),
             Provider::PeopleJoins => self.people_joins_decided.contains(rule_id),
             _ => true,

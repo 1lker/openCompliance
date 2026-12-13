@@ -600,6 +600,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("bamboohr_schedule_configured", "BambooHR schedule updated"),
     ("deel_collected", "Deel check run"),
     ("deel_schedule_configured", "Deel schedule updated"),
+    ("sophos_central_collected", "Sophos Central check run"),
+    (
+        "sophos_central_schedule_configured",
+        "Sophos Central schedule updated",
+    ),
     (
         "iso27001_soa_draft_created",
         "ISO 27001 Statement of Applicability draft created",
@@ -809,7 +814,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0223_snowflake_connector.sql");
+        include_str!("../../../../migrations/0224_snowflake_connector.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

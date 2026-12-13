@@ -17,6 +17,7 @@ define_openapi! {
         audit_engagement::github_window_sample::detail,
         audit_engagement::github_window_sample::attach,
         audit_engagement::revoke,
+        audit_engagement::team::list_reviewers,
         audit_engagement::team::invite,
         audit_engagement::team::remove,
         audit_engagement::team::release,

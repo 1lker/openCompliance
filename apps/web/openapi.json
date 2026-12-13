@@ -1001,6 +1001,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/reviewers": {
+      "get": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "listAuditReviewers",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReviewerDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewers unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviewers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}": {
       "get": {
         "tags": [
@@ -16418,7 +16509,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or snowflake",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
             "required": true,
             "schema": {
               "type": "string"
@@ -16490,7 +16581,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or snowflake",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
             "required": true,
             "schema": {
               "type": "string"
@@ -16562,7 +16653,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or snowflake",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
             "required": true,
             "schema": {
               "type": "string"
@@ -16654,7 +16745,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or snowflake",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
             "required": true,
             "schema": {
               "type": "string"
@@ -16756,7 +16847,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or snowflake",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
             "required": true,
             "schema": {
               "type": "string"
@@ -21338,239 +21429,6 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
-    "/api/connectors/snowflake": {
-      "get": {
-        "tags": [
-          "snowflake::routes"
-        ],
-        "operationId": "readSnowflakeConnection",
-        "responses": {
-          "200": {
-            "description": "The workspace's Snowflake connection, required read-only roles with reasons, current test parameters, and latest run evidence",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnowflakeConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Operator access is required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The connection could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/snowflake/runs": {
-      "post": {
-        "tags": [
-          "snowflake::routes"
-        ],
-        "operationId": "runSnowflakeCheck",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SnowflakeOperatorRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnowflakeConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Snowflake connection is configured for this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A run is already in progress (snowflake_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The run could not be started",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
-    "/api/connectors/snowflake/schedule": {
-      "post": {
-        "tags": [
-          "snowflake::routes"
-        ],
-        "operationId": "scheduleSnowflakeCheck",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SnowflakeScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The schedule is saved; returns the updated connection",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SnowflakeConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or schedule interval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No Snowflake connection is configured for this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The schedule could not be saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "workspace_administration:workspace"
-      }
-    },
     "/api/connectors/snyk": {
       "get": {
         "tags": [
@@ -21772,6 +21630,239 @@
           },
           "404": {
             "description": "No Snyk connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central": {
+      "get": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "readSophosCentralConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Sophos Central connection, required role, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central/runs": {
+      "post": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "runSophosCentralNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SophosCentralOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sophos Central tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (sophos_central_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central/schedule": {
+      "post": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "configureSophosCentralSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SophosCentralScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sophos Central tenant is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -66683,9 +66774,7 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits",
-          "overduePolicyAcknowledgements",
-          "policyAcknowledgementRenewalsDue"
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -66712,10 +66801,6 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
-          "overduePolicyAcknowledgements": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
-          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -66723,10 +66808,6 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
-          },
-          "policyAcknowledgementRenewalsDue": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -66762,7 +66843,6 @@
           "remediation",
           "exception",
           "policy",
-          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -67837,6 +67917,35 @@
           },
           "report": {
             "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditReviewerDirectory": {
+        "type": "object",
+        "required": [
+          "access",
+          "signInMethod",
+          "reviewers",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReviewer"
+            }
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod"
           }
         }
       },
@@ -69575,6 +69684,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Azure identity used for this verification (signed-in CLI user or service principal ID)."
           },
           "requiredPermissions": {
             "type": "array",
@@ -73176,6 +73292,16 @@
               }
             ]
           },
+          "blockers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            },
+            "description": "Active holders blocking deletion of this check's receipts; present only for members who\nmay read record retention status."
+          },
           "check": {
             "$ref": "#/components/schemas/Check"
           },
@@ -75289,7 +75415,7 @@
           "linear",
           "snyk",
           "people_joins",
-          "snowflake"
+          "sophos_central"
         ]
       },
       "ConnectorResourceCheck": {
@@ -75560,6 +75686,13 @@
               "ownerActive": {
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
+              },
+              "requirementRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Identifiers of the active framework requirements mapped to the current revision, ordered by\nframework then requirement position (`CC6.1`); empty on older revisions."
               },
               "retirement": {
                 "oneOf": [
@@ -89830,8 +89963,8 @@
           "slack_team_mismatch",
           "slack_token_refused",
           "slack_unavailable",
-          "snowflake_run_in_progress",
           "snyk_run_in_progress",
+          "sophos_central_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
           "source_page_limit",
@@ -95642,6 +95775,7 @@
         "type": "string",
         "enum": [
           "application_default",
+          "host_identity",
           "key_file"
         ]
       },
@@ -95889,6 +96023,13 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Google Cloud identity (service account email) used for this verification."
+          },
           "projects": {
             "type": "array",
             "items": {
@@ -95905,6 +96046,13 @@
               "type": "string"
             },
             "description": "Every permission the shipped tests read with."
+          },
+          "sourceIdentity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When impersonating a service account, the source identity that requested the token."
           }
         }
       },
@@ -120090,6 +120238,33 @@
           }
         }
       },
+      "PolicyAcknowledgementCount": {
+        "type": "object",
+        "description": "Acknowledgements of one listed policy's revision in force.",
+        "required": [
+          "policyId",
+          "revision",
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PolicyAcknowledgementDetail": {
         "type": "object",
         "required": [
@@ -121782,11 +121957,19 @@
         "required": [
           "access",
           "policies",
-          "nextBefore"
+          "nextBefore",
+          "acknowledgements"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementCount"
+            },
+            "description": "Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and\nhow many of them acknowledged it. The same counts as the policy's row in Required policies."
           },
           "nextBefore": {
             "type": [
@@ -122992,8 +123175,8 @@
           "linear_workspace",
           "snyk_connection",
           "snyk_workspace",
-          "snowflake_connection",
-          "snowflake_workspace",
+          "sophos_central_connection",
+          "sophos_central_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -137587,584 +137770,6 @@
           }
         }
       },
-      "SnowflakeAdminHolder": {
-        "type": "object",
-        "required": [
-          "userName",
-          "active",
-          "adminRoles"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "adminRoles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "userName": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SnowflakeConnection": {
-        "type": "object",
-        "description": "Full connection response for `GET /api/connectors/snowflake` and POST mutations.",
-        "required": [
-          "access",
-          "configured",
-          "account",
-          "user",
-          "role",
-          "warehouse",
-          "credentialSource",
-          "setupGuide",
-          "health",
-          "healthReason",
-          "healthCoverageReason",
-          "disconnected",
-          "schedule",
-          "nextRunAt",
-          "running",
-          "permissions",
-          "parameters",
-          "latestRun"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "account": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "configured": {
-            "type": "boolean"
-          },
-          "credentialSource": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "disconnected": {
-            "type": "boolean"
-          },
-          "health": {
-            "$ref": "#/components/schemas/ConnectorHealth"
-          },
-          "healthCoverageReason": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorCoverageReason"
-              }
-            ]
-          },
-          "healthReason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "latestRun": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SnowflakeRun"
-              }
-            ]
-          },
-          "nextRunAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "parameters": {
-            "$ref": "#/components/schemas/SnowflakeParametersView"
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SnowflakePermission"
-            }
-          },
-          "role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "running": {
-            "type": "boolean"
-          },
-          "schedule": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SnowflakeSchedule"
-              }
-            ]
-          },
-          "setupGuide": {
-            "type": "string"
-          },
-          "user": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "warehouse": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "SnowflakeEvaluatedUser": {
-        "type": "object",
-        "required": [
-          "userId",
-          "name",
-          "loginName",
-          "userType",
-          "active",
-          "hasMfa",
-          "extAuthnDuo",
-          "hasPassword",
-          "hasSsoLogin",
-          "roles",
-          "adminRoles",
-          "standing"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "adminRoles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "bypassMfaUntil": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "extAuthnDuo": {
-            "type": "boolean"
-          },
-          "hasMfa": {
-            "type": "boolean"
-          },
-          "hasPassword": {
-            "type": "boolean"
-          },
-          "hasSsoLogin": {
-            "type": "boolean"
-          },
-          "lastLoginAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "loginName": {
-            "type": "string"
-          },
-          "matchedRosterPersonId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "matchedRosterStatus": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "standing": {
-            "$ref": "#/components/schemas/SnowflakeUserMfaStanding"
-          },
-          "userId": {
-            "type": "string"
-          },
-          "userType": {
-            "$ref": "#/components/schemas/SnowflakeUserType"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SnowflakeOperatorRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId"
-        ],
-        "properties": {
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SnowflakeOutcome": {
-        "type": "string",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
-      "SnowflakeParametersView": {
-        "type": "object",
-        "description": "Current operator test parameters for Snowflake checks.",
-        "required": [
-          "leaverGraceDays",
-          "maxRosterAgeDays"
-        ],
-        "properties": {
-          "leaverGraceDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 0
-          },
-          "maxRosterAgeDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "SnowflakePermission": {
-        "type": "object",
-        "description": "Required Snowflake database role or privilege, why it is needed, and whether the latest run held it.",
-        "required": [
-          "permission",
-          "purpose",
-          "granted"
-        ],
-        "properties": {
-          "granted": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "permission": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          }
-        }
-      },
-      "SnowflakeRun": {
-        "type": "object",
-        "description": "Latest recorded Snowflake collection run, evidence per user, admin role holders, and checks.",
-        "required": [
-          "trigger",
-          "startedAt",
-          "finishedAt",
-          "outcome",
-          "complete",
-          "failure",
-          "mfaCheckId",
-          "leaversCheckId",
-          "totalUsers",
-          "activeHumanUsers",
-          "mfaOrSsoUsers",
-          "failingUsers",
-          "adminHolders",
-          "users",
-          "missingRoles",
-          "unreadableViews",
-          "planLimitedViews",
-          "tests"
-        ],
-        "properties": {
-          "activeHumanUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "adminHolders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SnowflakeAdminHolder"
-            }
-          },
-          "complete": {
-            "type": "boolean"
-          },
-          "failingUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "failure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SnowflakeRunFailure"
-              }
-            ]
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "leaversCheckId": {
-            "type": "string"
-          },
-          "mfaCheckId": {
-            "type": "string"
-          },
-          "mfaOrSsoUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "missingRoles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/SnowflakeOutcome"
-          },
-          "planLimitedViews": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "tests": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SnowflakeTestSummary"
-            }
-          },
-          "totalUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "trigger": {
-            "$ref": "#/components/schemas/SnowflakeRunTrigger"
-          },
-          "unreadableViews": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "users": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SnowflakeEvaluatedUser"
-            }
-          }
-        }
-      },
-      "SnowflakeRunFailure": {
-        "type": "string",
-        "enum": [
-          "key_unreadable",
-          "authentication_failed",
-          "rate_limited",
-          "unavailable"
-        ]
-      },
-      "SnowflakeRunTrigger": {
-        "type": "string",
-        "enum": [
-          "scheduled",
-          "manual"
-        ]
-      },
-      "SnowflakeSchedule": {
-        "type": "object",
-        "required": [
-          "enabled",
-          "intervalHours"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "SnowflakeScheduleRequest": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "intervalHours",
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "intervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SnowflakeTestSummary": {
-        "type": "object",
-        "description": "Per-rule summary shown in the latest run's Tests table.",
-        "required": [
-          "ruleId",
-          "title",
-          "outcome",
-          "coverage",
-          "coverageReasons",
-          "missingParameters",
-          "checkId"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/ConnectorCoverage"
-          },
-          "coverageReasons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCoverageReason"
-            }
-          },
-          "missingParameters": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/SnowflakeOutcome"
-          },
-          "ruleId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "SnowflakeUserMfaStanding": {
-        "type": "string",
-        "enum": [
-          "mfa_on",
-          "sso_verified",
-          "mfa_and_sso_off",
-          "mfa_bypassed",
-          "service_account",
-          "disabled_or_deleted"
-        ]
-      },
-      "SnowflakeUserType": {
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "person"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": [
-              "service"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legacy_service"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": [
-              "unset"
-            ]
-          },
-          {
-            "type": "object",
-            "required": [
-              "other"
-            ],
-            "properties": {
-              "other": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Value of `SNOWFLAKE.ACCOUNT_USAGE.USERS.TYPE`."
-      },
       "SnykConnection": {
         "type": "object",
         "description": "Full connection response for `GET /api/connectors/snyk` and POST mutations.",
@@ -139154,6 +138759,583 @@
             "description": "Populated ONLY on operator-viewed draft SoA versions; always absent on approved versions,\nreviewer reads, exports, and content digests."
           }
         }
+      },
+      "SophosCentralAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "rosterSource",
+          "rosterComplete",
+          "inScope",
+          "covered",
+          "unhealthy",
+          "stale",
+          "unmatched",
+          "undecided",
+          "excluded",
+          "withoutSerial",
+          "computers",
+          "unmatchedComputers",
+          "unmatchedEndpoints"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "covered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of unset parameters that block deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SophosCentralOutcome"
+          },
+          "rosterComplete": {
+            "type": "boolean",
+            "description": "Whether the latest device roster was complete."
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable name of the device connector that supplied the roster, if any."
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unhealthy": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedComputers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Device IDs of in-scope computers that matched no Sophos Central endpoint."
+          },
+          "unmatchedEndpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralUnmatchedEndpoint"
+            },
+            "description": "Sophos Central endpoints that matched no in-scope computer."
+          },
+          "withoutSerial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralComputerResult": {
+        "type": "object",
+        "description": "Per-computer result stored in the full DB receipt.",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "hostname",
+          "platform",
+          "matchedEndpointId",
+          "matchedBy",
+          "healthOverall",
+          "lastSeenAt",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "healthOverall": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "matchedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralMatchedBy"
+              }
+            ]
+          },
+          "matchedEndpointId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicesStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SophosCentralComputerStanding"
+          },
+          "tamperProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "threatsStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralComputerStanding": {
+        "type": "string",
+        "description": "What the rule established for one device on the roster.",
+        "enum": [
+          "covered",
+          "unhealthy",
+          "stale",
+          "unmatched",
+          "ambiguous",
+          "health_unknown",
+          "last_seen_unknown",
+          "no_match_key",
+          "platform_unknown",
+          "excluded",
+          "out_of_scope",
+          "not_decided"
+        ]
+      },
+      "SophosCentralConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "clientId",
+          "tenantId",
+          "dataRegion",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "roles",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Non-secret Sophos API client ID when configured; null otherwise."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Sophos Central credential configured in deployment settings."
+          },
+          "dataRegion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Discovered Sophos Central regional data host (such as `https://api-us03.central.sophos.com`),\nif known."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SophosCentralParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralRoleScope"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Discovered Sophos Central tenant ID from the latest run's `/whoami/v1` response, if known."
+          }
+        }
+      },
+      "SophosCentralMatchedBy": {
+        "type": "string",
+        "description": "How a roster computer was matched to a Sophos Central endpoint.",
+        "enum": [
+          "serial",
+          "hostname"
+        ]
+      },
+      "SophosCentralOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "SophosCentralParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "maxDaysSinceLastSeen",
+          "maxComputersWithoutSerial",
+          "excludedSerialNumbers"
+        ],
+        "properties": {
+          "excludedSerialNumbers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none)."
+          },
+          "maxComputersWithoutSerial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum allowed computers without a serial number; null while unset.",
+            "minimum": 0
+          },
+          "maxDaysSinceLastSeen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longest whole number of days since `lastSeenAt`; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralRoleScope": {
+        "type": "object",
+        "required": [
+          "role",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's endpoint listing was allowed under this role; null before the\nfirst run or when token issuance failed before Sophos Central answered on roles."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "SophosCentralRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/SophosCentralAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralRunFailure",
+                "description": "Why no token was obtained; null when a token was issued."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SophosCentralOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SophosCentralRunTrigger"
+          }
+        }
+      },
+      "SophosCentralRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading endpoints.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "SophosCentralRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SophosCentralSchedule": {
+        "type": "object",
+        "description": "The workspace's Sophos Central schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "SophosCentralScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralUnmatchedEndpoint": {
+        "type": "object",
+        "description": "A Sophos Central endpoint that matched no in-scope managed computer on the roster.",
+        "required": [
+          "id",
+          "hostname",
+          "osPlatform",
+          "healthOverall",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "endpointType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "healthOverall": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "osPlatform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "SourceCoverage": {
         "type": "string",
@@ -146708,13 +146890,16 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "send_reminders",
+          "start_renewal"
         ]
       },
       "WorkGroup": {
         "type": "object",
         "required": [
           "total",
+          "records",
           "items",
           "nextCursor"
         ],
@@ -146733,10 +146918,15 @@
             ],
             "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
           },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the group's rows stand for at asOf: a grouped row counts every record it stands for,\nso this equals `total` when no row is grouped."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every item in the group at asOf."
+            "description": "Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for."
           }
         }
       },
@@ -146961,7 +147151,9 @@
           "vulnerability",
           "change_record",
           "security_incident",
-          "incident_follow_up"
+          "incident_follow_up",
+          "policy_acknowledgements_overdue",
+          "policy_acknowledgement_renewal"
         ]
       },
       "WorkScope": {
@@ -147051,6 +147243,32 @@
           },
           "settings": {
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
+      },
+      "WorkspaceReviewer": {
+        "type": "object",
+        "description": "An active reviewer member available to invite to an audit engagement.",
+        "required": [
+          "memberId",
+          "displayName",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
           }
         }
       },

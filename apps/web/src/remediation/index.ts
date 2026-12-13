@@ -3,11 +3,6 @@ export {
   default,
   type EvidenceRemediationWorkflowProps,
 } from "./EvidenceRemediationWorkflow";
-export {
-  OverviewRemediationSection,
-  OverviewRemediationSection as GitHubRemediationSection,
-  type OverviewRemediationSectionProps,
-} from "./OverviewRemediationSection";
 export { RemediationOwnerPanel, type RemediationOwnerPanelProps } from "./RemediationOwnerPanel";
 export {
   RemediationStatusText,

@@ -3,7 +3,10 @@
 
 use axum::{
     Extension, Json,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
@@ -18,12 +21,14 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role, ended as access_ended},
+    assignment_members,
     capabilities::UNCHANGED_INTERNAL_MEMBER,
     errors::{self, conflict, invalid, not_found},
+    limits,
     members::{
         replay::{self, Request},
         store,
-        types::{AddMember, NewMember, OneTimeCode, SignInSetup},
+        types::{AddMember, NewMember, OneTimeCode, SignInMethod, SignInSetup},
     },
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -481,6 +486,106 @@ pub(crate) async fn end_closed_sessions(
     access_ended::end_team_sessions(connection, workspace, engagement)
         .await
         .map_err(errors::database_unavailable)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewerDirectoryQuery {
+    after: Option<String>,
+    search: Option<String>,
+}
+
+/// An active reviewer member available to invite to an audit engagement.
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceReviewer {
+    pub member_id: String,
+    #[schema(required = true)]
+    pub display_name: Option<String>,
+    #[schema(required = true)]
+    pub contact_email: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditReviewerDirectory {
+    pub access: Member,
+    pub sign_in_method: SignInMethod,
+    pub reviewers: Vec<WorkspaceReviewer>,
+    #[schema(required = true)]
+    pub next_after: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/reviewers", operation_id = "listAuditReviewers",
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method", body = AuditReviewerDirectory),
+        (status = 400, description = "Invalid page cursor or search", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management capability required", body = ApiError),
+        (status = 404, description = "Reviewers unavailable in this mode", body = ApiError),
+        (status = 500, description = "Reviewers could not be read", body = ApiError)
+    )
+)]
+pub async fn list_reviewers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ReviewerDirectoryQuery>, QueryRejection>,
+) -> Result<Json<AuditReviewerDirectory>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
+        return Err(invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > limits::EMAIL_MAX)
+    {
+        return Err(invalid());
+    }
+    let page_size = assignment_members::PAGE_SIZE;
+    let display_name = profile_display_name_sql!("p");
+    let mut reviewers = sqlx::query_as::<_, WorkspaceReviewer>(&format!(
+        "SELECT m.member_id, {display_name} AS display_name, p.contact_email
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p
+           ON (p.workspace_id, p.member_id) = (m.workspace_id, m.member_id)
+         WHERE m.workspace_id = $1
+           AND m.role = 'reviewer'
+           AND ($2::text IS NULL OR m.member_id > $2)
+           AND ($3::text IS NULL
+                OR strpos(lower(COALESCE({display_name}, '')), lower($3)) > 0
+                OR strpos(lower(COALESCE(p.contact_email, '')), lower($3)) > 0)
+         ORDER BY m.member_id
+         LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(query.after.as_deref())
+    .bind(search)
+    .bind((page_size + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_after = if reviewers.len() > page_size {
+        reviewers.truncate(page_size);
+        reviewers.last().map(|row| row.member_id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AuditReviewerDirectory {
+        access: member,
+        sign_in_method: SignInMethod::for_policy(&state.access),
+        reviewers,
+        next_after,
+    }))
 }
 
 #[utoipa::path(

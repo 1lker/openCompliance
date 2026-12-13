@@ -1,6 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
 import { hrefForViewSearch } from "../routes/paths";
-import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
@@ -98,9 +97,4 @@ export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assi
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
 export function PackStatus({ pack, size }: { pack: Pick<PackSummary, "active" | "activation">; size?: StatusTextSize }) {
   return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} size={size} />;
-}
-
-export function ActiveSince({ pack }: { pack: Pick<PackSummary, "active" | "activation"> }) {
-  if (!pack.active || !pack.activation) return null;
-  return <Text type="supporting">Since <DateText value={pack.activation.recordedAt} /></Text>;
 }

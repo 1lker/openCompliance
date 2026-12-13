@@ -64,6 +64,7 @@ pub enum Provider {
     Linear,
     Snyk,
     PeopleJoins,
+    SophosCentral,
     Snowflake,
 }
 
@@ -107,6 +108,7 @@ impl Provider {
             Self::Linear => "linear",
             Self::Snyk => "snyk",
             Self::PeopleJoins => "people_joins",
+            Self::SophosCentral => "sophos_central",
             Self::Snowflake => "snowflake",
         }
     }

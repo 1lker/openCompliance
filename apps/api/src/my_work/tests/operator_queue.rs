@@ -215,6 +215,7 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         [row("control_review", overdue[0], 3)]
     );
     assert_eq!(body["groups"]["overdue"]["total"], 1);
+    assert_eq!(body["groups"]["overdue"]["records"], 3);
     assert_eq!(
         body["groups"]["overdue"]["items"][0]["dueOn"],
         json!(behind(today, 9))
@@ -271,6 +272,85 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         .await
         .unwrap();
     assert_eq!(due.items.len(), 4);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_group_reports_the_records_its_rows_stand_for_when_the_grouped_row_is_on_a_later_page() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let today = today(&pool).await;
+
+    // Three overdue reviews are one row. It ranks after thirty-two older evidence requests, so
+    // the first page holds none of the records it stands for.
+    let mut controls = Vec::new();
+    for (title, days) in [
+        ("Access review", 3),
+        ("Backup restore test", 2),
+        ("Vendor review", 1),
+    ] {
+        controls
+            .push(seed::control(&pool, &workspace, "priya-shah", title, behind(today, days)).await);
+    }
+    for i in 0..32_u64 {
+        seed::evidence_request(
+            &pool,
+            &workspace,
+            controls[0],
+            "priya-shah",
+            &format!("Request {i:02}"),
+            behind(today, 10 + i % 5),
+        )
+        .await;
+    }
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let overdue = &body["groups"]["overdue"];
+    assert_eq!(overdue["total"], 33, "{body}");
+    assert_eq!(overdue["records"], 35, "{body}");
+    let first_page = rows(&body, "overdue");
+    assert_eq!(first_page.len(), 30);
+    assert!(first_page.iter().all(|(_, _, count)| *count == 1));
+    let cursor = overdue["nextCursor"].as_str().expect("a second page");
+    for group in ["dueSoon", "upcoming", "waiting", "noDate"] {
+        assert_eq!(
+            body["groups"][group]["records"], body["groups"][group]["total"],
+            "{group}"
+        );
+    }
+
+    let (status, page) = call(
+        &app,
+        &format!("{MY_WORK}/overdue?cursor={cursor}"),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["group"]["total"], 33, "{page}");
+    assert_eq!(page["group"]["records"], 35, "{page}");
+    let counts: Vec<i64> = page["group"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["count"].as_i64().unwrap())
+        .collect();
+    assert_eq!(counts, [1, 1, 3]);
+
+    // Everyone lists a row per record and reports the same records.
+    let (status, everyone) = call(
+        &app,
+        &format!("{MY_WORK}?scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{everyone}");
+    assert_eq!(everyone["groups"]["overdue"]["total"], 35, "{everyone}");
+    assert_eq!(everyone["groups"]["overdue"]["records"], 35, "{everyone}");
 }
 
 #[tokio::test]

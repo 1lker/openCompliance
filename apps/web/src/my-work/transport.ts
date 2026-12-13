@@ -35,13 +35,17 @@ export type WorkScope = Schemas["WorkScope"];
 export const workScopes: readonly WorkScope[] = ["mine", "everyone", "no_owner"];
 export type WorkKind = Schemas["WorkKind"];
 export type WorkAction = Schemas["WorkAction"];
-export type WorkGroup = Schemas["WorkGroup"];
-export type WorkGroups = Schemas["WorkGroups"];
+/**
+ * One urgency group. `records` counts every record its rows stand for (a grouped row of many reviews counts all of
+ * them); an API that does not send it yet leaves it out, and the group then counts its rows.
+ */
+export type WorkGroup = Omit<Schemas["WorkGroup"], "records"> & { records?: number };
+export type WorkGroups = { [Key in keyof Schemas["WorkGroups"]]: WorkGroup };
 export type WorkGroupKey = keyof WorkGroups;
 export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
-export type MyWork = Schemas["MyWork"];
-export type MyWorkPage = Schemas["MyWorkPage"];
+export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
+export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
@@ -87,6 +91,8 @@ const workActions: readonly WorkAction[] = [
   "open_change_record",
   "open_incident",
   "open_incident_follow_up",
+  "send_reminders",
+  "start_renewal",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -137,6 +143,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
+  "policy_acknowledgements_overdue",
+  "policy_acknowledgement_renewal",
 ];
 const workKinds = allWorkKinds;
 
@@ -178,6 +186,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  sophos_central: "connectors",
   snowflake: "connectors",
   people_joins: "connectors",
 };
@@ -252,13 +261,16 @@ function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): W
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
+  if (value.records !== undefined && (!isNonNegativeSafeInteger(value.records) || value.records < value.total)) {
+    throw new MyWorkScopeError();
+  }
   const items = value.items.map((item) => decodeItem(item, group));
   const { total, nextCursor } = value;
   if (items.length > total || (nextCursor !== null && items.length === 0)
     || (firstPage && (nextCursor !== null) !== total > items.length)) {
     throw new MyWorkScopeError();
   }
-  return { total, items, nextCursor };
+  return value.records === undefined ? { total, items, nextCursor } : { total, records: value.records, items, nextCursor };
 }
 
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
@@ -451,9 +463,19 @@ export function bulkMoveWorkDueDate(
   return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
 }
 
-/** Total items across every group. */
+/** Total rows across every group. */
 export function workTotal(groups: WorkGroups): number {
   return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
+}
+
+/** The records a group's rows stand for: a row of many reviews counts every review (its rows, from an API that does not say). */
+export function groupRecords(group: WorkGroup): number {
+  return group.records ?? group.total;
+}
+
+/** Records across every group, the count My work and Home both show. */
+export function workRecordTotal(groups: WorkGroups): number {
+  return workGroupKeys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
 }
 
 /** True when the row stands for every item of its kind in its group: the same task across many records. */
@@ -607,5 +629,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
         : views.incidents.href;
+    // The policy owner's follow-up of an open round opens the policy's acknowledgements, where the
+    // round's reminders and its renewal are sent.
+    case "policy_acknowledgements_overdue":
+      return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
+    case "policy_acknowledgement_renewal":
+      return policyRecordHref(item.id, { tab: "acknowledgements" });
   }
 }

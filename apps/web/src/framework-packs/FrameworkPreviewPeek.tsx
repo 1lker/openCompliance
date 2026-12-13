@@ -9,12 +9,17 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { ContentStack, Facts, FilterBar, InlineFacts, MachineText, PageFailure, TightStack } from "../ui/layout";
+import { DateText } from "../ui/DateText";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { RecordSections } from "../ui/overlay/RecordSections";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
-import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
+import { frameworkApplicabilityHref } from "./FrameworkApplicabilitySection";
+import { FrameworkCoverage } from "./FrameworkCoverage";
+import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
+import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
 import type { PackSummary, Requirement } from "./transport";
@@ -251,6 +256,74 @@ export function FrameworkPreviewPeek({
       )}
     >
       <InactivePackPreviewBody access={access} pack={pack} onAccessChange={onAccessChange} />
+    </PeekPanel>
+  );
+}
+
+/**
+ * Side peek opened when clicking an active framework on `/frameworks`: its status with the day it was activated, its
+ * readiness (the same figure as Home's tile) and coverage, and the framework page's sections. The row's "⋯" keeps
+ * Deactivate; "Open full page" opens the framework.
+ */
+export function ActiveFrameworkPeek({
+  pack,
+  isIso,
+  isOpen,
+  onClose,
+}: {
+  pack: PackSummary;
+  /** ISO/IEC 27001 opens on its own sections instead of Requirements and Applicability statements tabs. */
+  isIso: boolean;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
+  const figure = pack.readiness;
+  const readiness = !figure
+    ? undefined
+    : figure.percent === null || figure.percent === undefined
+      ? <Text color="secondary">{readinessWords(figure, "short")}</Text>
+      : <ReadinessFigure figure={figure} />;
+  return (
+    <PeekPanel
+      isOpen={isOpen}
+      onClose={onClose}
+      title={pack.name}
+      mark={{ kind: "framework", id: pack.framework }}
+      focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
+      footer={<Button label="Open full page" variant="secondary" href={packHref(pack)} />}
+    >
+      <ContentStack>
+        <PeekBlock title="Summary">
+          <TightStack>
+            <Facts
+              placement="peek"
+              aria-label="Framework summary"
+              items={[
+                { label: "Status", value: <PackStatus pack={pack} /> },
+                {
+                  label: "Active since",
+                  value: pack.activation ? <Text><DateText value={pack.activation.recordedAt} /></Text> : undefined,
+                },
+                { label: "Edition", value: <Text>{formatPackEdition(pack)}</Text> },
+                { label: "Readiness", value: readiness },
+                { label: "Coverage", value: <FrameworkCoverage pack={pack} /> },
+              ]}
+            />
+            {(pack.origin === "custom" || pack.assignedIdentifiers) && (
+              <InlineFacts items={[<OriginLabel key="origin" pack={pack} />]} />
+            )}
+          </TightStack>
+        </PeekBlock>
+        {!isIso && (
+          <RecordSections
+            label={`${pack.name} sections`}
+            sections={[
+              { label: "Requirements", href: packHref(pack), count: pack.requirementCount },
+              { label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
+            ]}
+          />
+        )}
+      </ContentStack>
     </PeekPanel>
   );
 }

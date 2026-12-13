@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE: /run/secrets/azure_devops_pat
+    secrets:
+      - azure_devops_pat
+
+secrets:
+  azure_devops_pat:
+    file: "${OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE:?Set the host path to the Azure DevOps Services personal access token}"

@@ -977,8 +977,7 @@ test("migrated GitHub task changes owner inline without severity, VerifiedRetest
   expect(reviewerRemediationCalls).toBe(0);
 });
 
-test("Home Fixes in progress requests status=open, links nonconformity and control_review records, and RemediationTaskDrawer shows accurate nonconformity closure", async ({ page }) => {
-  const remediationQueries: string[] = [];
+test("RemediationTaskDrawer shows accurate nonconformity closure", async ({ page }) => {
   const ncTask = {
     id: "701",
     sourceKind: "nonconformity",
@@ -1010,14 +1009,6 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
     verifiedBy: null,
     checkDetail: null,
     history: [{ kind: "assigned", actor: priya, owner: priya, recordedAt: CHECKED_AT }],
-  };
-  const crTask = {
-    ...ncTask,
-    id: "702",
-    sourceKind: "control_review",
-    sourceId: "88",
-    title: "Quarterly access review",
-    controlReview: { controlId: "15", controlRevision: 2, reviewId: "88" },
   };
   const myWork: MyWork = {
     access: operator,
@@ -1067,31 +1058,7 @@ test("Home Fixes in progress requests status=open, links nonconformity and contr
     },
   }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: myWork }));
-  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
-    json: { access: operator, events: [], nextBefore: null },
-  }));
   await page.route("**/api/remediations/701", (route) => route.fulfill({ json: ncTask }));
-  await page.route(/\/api\/remediations(?:\?|$)/, (route) => {
-    remediationQueries.push(new URL(route.request().url()).search);
-    return route.fulfill({
-      json: {
-        workspaceId: operator.workspaceId,
-        memberId: operator.memberId,
-        tasks: [ncTask, crTask],
-        nextBefore: null,
-      },
-    });
-  });
-
-  await page.goto("/");
-  const fixes = page.getByRole("region", { name: "Fixes in progress", exact: true });
-  await expect(fixes).toBeVisible();
-  expect(remediationQueries).toContain("?status=open");
-  await expect(fixes.getByRole("button", { name: /Open task|Open nonconformity|Open control/ })).toHaveCount(0);
-  await expect(fixes.getByRole("link", { name: new RegExp(`${ncTask.title}.*Open nonconformity`) }))
-    .toHaveAttribute("href", "/audits/internal?nonconformity=44");
-  await expect(fixes.getByRole("link", { name: new RegExp(`${crTask.title}.*Open control`) }))
-    .toHaveAttribute("href", "/controls/15?revision=2");
 
   // Opening the nonconformity task in RemediationTaskDrawer from My work shows the effectiveness-review
   // closure hint (never the false check-run hint) and an Open nonconformity footer link.
