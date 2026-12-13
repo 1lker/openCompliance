@@ -7,7 +7,7 @@ import { SettingsDialog } from "../ui/SettingsDialog";
 import { startHref } from "../workspace-nav";
 import { readPageBehind } from "./pageBehind";
 import {
-  SETTINGS_GROUP_ORDER,
+  SETTINGS_GROUPS,
   settingsSectionForView,
   visibleSettingsSections,
   type SettingsSectionView,
@@ -41,7 +41,7 @@ function settingsItem(): HTMLElement | null {
  * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
-  const { access, search, onNavigateSearch } = useWorkspaceRoute();
+  const { access, onNavigateSearch } = useWorkspaceRoute();
   const currentSection = view === "settings" ? undefined : settingsSectionForView(view);
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
@@ -51,8 +51,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
     [access],
   );
 
-  const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
-  const title = isImportSubRoute ? undefined : currentSection?.label;
+  const title = currentSection?.label;
 
   const close = useCallback(() => {
     if (closing.current) return;
@@ -74,7 +73,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
   return (
     <SettingsDialog
       sections={visibleSections}
-      groupOrder={SETTINGS_GROUP_ORDER}
+      groups={SETTINGS_GROUPS}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
       initialSheetLevel={behind ? "list" : "section"}
@@ -88,11 +87,14 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
 }
 
 /**
- * A Settings section that opens as its own page (the Activity log): a settings page titled with the section's name,
- * with `Settings / <Section>` breadcrumbs whose first step opens the Settings dialog over it.
+ * A Settings section that opens as its own page (the Activity log, Import): a settings page titled with the section's
+ * name, with `Settings / <Section>` breadcrumbs whose first step opens the Settings dialog over it. Import's new-import
+ * flow and report keep their own titles.
  */
 export function SettingsPageHost({ view, children }: { view: SettingsSectionView; children: ReactNode }): ReactNode {
+  const { search } = useWorkspaceRoute();
   const section = settingsSectionForView(view);
+  const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
   const breadcrumbs = useMemo(
     () => [
       { label: "Settings", href: workspaceHref("settings") },
@@ -101,7 +103,7 @@ export function SettingsPageHost({ view, children }: { view: SettingsSectionView
     [section.href, section.label],
   );
   return (
-    <PageHostProvider pageType="settings" title={section.label} areaBreadcrumbs={breadcrumbs}>
+    <PageHostProvider pageType="settings" title={isImportSubRoute ? undefined : section.label} areaBreadcrumbs={breadcrumbs}>
       {children}
     </PageHostProvider>
   );

@@ -1,11 +1,12 @@
 /*
  * Settings dialog frame (IAN-897). A large dialog over the page the person was on, as claude.ai draws its own
- * Settings. Every size is a theme token (`--oc-settings-dialog-*` in appearance.tsx) or an Astryx token.
+ * Settings. Its size is the Astryx settings-dialog template's: 1120 wide and min(800px, the viewport less 2rem) high,
+ * with a gutter of --spacing-4 on every side, as a standard Astryx Dialog clamps to the viewport. The section list is an
+ * Astryx SideNav at its own default width.
  *
- * It is not a native modal <dialog>: a modal dialog makes every element outside it inert, and the peeks a Settings
- * section opens (member, scope entry, restore drill) are popovers outside it. The layer sits one stacking level above
- * the shell's own (the sticky header and the rail footer at 1), and below the top layer where peeks, drawers, menus
- * and toasts open.
+ * It is not a native modal <dialog>: a modal dialog makes every element outside it inert, and the drawers, dialogs,
+ * menus and toasts a Settings section opens are top-layer elements outside it. The layer sits one stacking level above
+ * the shell's own (the sticky header and the rail footer at 1), and below the top layer where those open.
  */
 
 /* The page behind is a still copy laid out exactly where the page was. */
@@ -20,15 +21,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-8);
+  padding: var(--spacing-4);
   background-color: var(--color-overlay);
+}
+
+/*
+ * A drawer or dialog a section opens draws over Settings with no scrim of its own: the Settings dim is the one
+ * backdrop, so the page never darkens twice.
+ */
+:root:has(.oc-settings-layer) dialog::backdrop {
+  background-color: transparent;
 }
 
 .oc-settings-dialog {
   display: flex;
   flex-direction: column;
-  inline-size: min(var(--oc-settings-dialog-width), 100%);
-  block-size: min(var(--oc-settings-dialog-height), 100%);
+  inline-size: min(1120px, 100%);
+  block-size: min(800px, 100%);
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--oc-radius-dialog);
@@ -58,24 +67,34 @@
   min-block-size: 0;
 }
 
+/* SideNav sets its width but no flex-shrink, so without this the pane would take its width back. */
 .oc-settings-dialog-nav {
-  display: flex;
-  flex-direction: column;
   flex-shrink: 0;
-  gap: var(--spacing-2);
-  inline-size: var(--oc-settings-nav-width);
-  padding: var(--spacing-2);
-  overflow-y: auto;
   border-inline-end: 1px solid var(--color-border);
 }
 
 .oc-settings-dialog-nav-divider {
-  padding-inline: var(--spacing-2);
+  padding: var(--spacing-2);
 }
 
-/* A section that opens as its own page sits at the foot of the list, as claude.ai pins the link that leaves Settings. */
+/* The current item is the selected fill alone, as on the rail: no weight change. */
+.oc-settings-nav-item:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-settings-nav-item[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-settings-nav-item[aria-current="page"]:hover {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/* Sections that open as their own page sit at the foot of the list, as claude.ai pins the link that leaves Settings. */
 .oc-settings-dialog-nav-foot {
-  margin-block-start: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .oc-settings-dialog-nav-empty {
@@ -109,6 +128,6 @@
 
 .oc-settings-layer[data-sheet="true"] .oc-settings-dialog-nav {
   flex: 1 1 auto;
-  inline-size: auto;
+  inline-size: 100%;
   border-inline-end: 0;
 }

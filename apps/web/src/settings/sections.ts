@@ -1,4 +1,6 @@
+import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
+import type { OcIconName } from "../ui/icons";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -26,36 +28,50 @@ export type SettingsSectionView = Extract<
 >;
 
 /**
- * The three groups of the Settings dialog's list, in the order claude.ai groups its own Settings: who the workspace
- * is and who is in it, how the product behaves, and the tools and data around it.
+ * The three groups of the Settings dialog's list, split by short dividers: the workspace and who is in it, what the
+ * program covers and who hears about it, and the records it keeps and the access tools have to it. Sections that open
+ * as their own page sit apart at the foot of the list.
  */
-export type SettingsSectionGroup = "workspace" | "behaviour" | "tools";
+export type SettingsSectionGroup = "workspace" | "program" | "data";
 
-export const SETTINGS_GROUP_ORDER: readonly SettingsSectionGroup[] = ["workspace", "behaviour", "tools"];
+/** The groups in list order, with the name a screen reader announces for each (the list shows no group titles). */
+export const SETTINGS_GROUPS: readonly { readonly id: SettingsSectionGroup; readonly label: string }[] = [
+  { id: "workspace", label: "Workspace and members" },
+  { id: "program", label: "Program" },
+  { id: "data", label: "Records and access" },
+];
 
 export type SettingsSection = {
   readonly id: SettingsSectionId;
   readonly label: string;
   readonly view: SettingsSectionView;
   readonly group: SettingsSectionGroup;
+  /** The section's icon in the dialog's list. */
+  readonly icon: IconName | OcIconName;
   /**
-   * The section is a working register, not a setting: it opens as its own page, and the dialog lists it at the foot
-   * of the section list as a link that leaves the dialog. The Activity log is one: filters, a pager, and a peek that
-   * steps through events need the page's full width.
+   * The section is a working register or a multi-step flow, not a setting: it opens as its own page, and the dialog
+   * lists it at the foot of the section list as a link that leaves the dialog. The Activity log (filters, a pager, and
+   * a peek that steps through events) and Import (a multi-step form and wide report tables) need the page's full width.
    */
   readonly opensAsPage?: true;
   readonly href: string;
 };
 
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
-  { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace" },
-  { id: "members", label: "Members", view: "members", group: "workspace" },
-  { id: "notifications", label: "Notifications", view: "notifications", group: "behaviour" },
-  { id: "program-scope", label: "Program scope", view: "program-scope", group: "behaviour" },
-  { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention", group: "behaviour" },
-  { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "tools" },
-  { id: "import", label: "Import", view: "migrations", group: "tools" },
-  { id: "activity", label: "Activity log", view: "activity", group: "tools", opensAsPage: true },
+  { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
+  { id: "members", label: "Members", view: "members", group: "workspace", icon: "oc:members" },
+  { id: "program-scope", label: "Program scope", view: "program-scope", group: "program", icon: "oc:programScope" },
+  { id: "notifications", label: "Notifications", view: "notifications", group: "program", icon: "oc:notifications" },
+  {
+    id: "evidence-retention",
+    label: "Evidence retention",
+    view: "evidence-retention",
+    group: "data",
+    icon: "oc:evidenceRetention",
+  },
+  { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
+  { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
+  { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
 
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */

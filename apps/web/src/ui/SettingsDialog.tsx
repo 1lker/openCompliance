@@ -1,8 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import {
@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { useIsNarrow } from "./breakpoints";
+import type { OcIconName } from "./icons";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
 import "./settings-dialog.css";
 
@@ -86,10 +87,17 @@ export type SettingsDialogSection = {
   readonly id: string;
   readonly label: string;
   readonly href: string;
-  /** The list group the section belongs to; groups are split by a short divider, with no title. */
+  readonly icon: IconName | OcIconName;
+  /** The list group the section belongs to; groups are split by a short divider, with no visible title. */
   readonly group: string;
-  /** The section opens as its own page: it sits at the foot of the list and its link leaves the dialog. */
+  /** The section opens as its own page: it sits at the foot of the list, marked as a link that leaves the dialog. */
   readonly opensAsPage?: boolean;
+};
+
+export type SettingsDialogGroup = {
+  readonly id: string;
+  /** The group's name for screen readers; the list draws only the divider. */
+  readonly label: string;
 };
 
 const FOCUSABLE = [
@@ -110,8 +118,8 @@ function focusableIn(container: HTMLElement): HTMLElement[] {
 export type SettingsDialogProps = {
   /** The sections the signed-in member may open, in list order. */
   sections: readonly SettingsDialogSection[];
-  /** The order of the list's groups. */
-  groupOrder: readonly string[];
+  /** The list's groups, in order. */
+  groups: readonly SettingsDialogGroup[];
   /** The section on show; undefined while the address resolves to a section. */
   activeId: string | undefined;
   /** Still copy of the page the dialog opened over, drawn dimmed behind it. */
@@ -135,7 +143,7 @@ export type SettingsDialogProps = {
  */
 export function SettingsDialog({
   sections,
-  groupOrder,
+  groups: groupList,
   activeId,
   pageBehind,
   initialSheetLevel,
@@ -177,10 +185,13 @@ export function SettingsDialog({
 
   const groups = useMemo(
     () =>
-      groupOrder
-        .map((group) => ({ group, items: filtered.filter((section) => section.group === group && !section.opensAsPage) }))
+      groupList
+        .map((group) => ({
+          group,
+          items: filtered.filter((section) => section.group === group.id && !section.opensAsPage),
+        }))
         .filter((entry) => entry.items.length > 0),
-    [filtered, groupOrder],
+    [filtered, groupList],
   );
   const pages = useMemo(() => filtered.filter((section) => section.opensAsPage), [filtered]);
 
@@ -238,38 +249,60 @@ export function SettingsDialog({
   );
 
   const nav = showsList ? (
-    <nav aria-label="Settings sections" className="oc-settings-dialog-nav">
-      <TextInput
-        type="search"
-        label="Search settings"
-        isLabelHidden
-        placeholder="Search"
-        startIcon="search"
-        value={query}
-        onChange={(value) => setQuery(value)}
-      />
+    <SideNav
+      aria-label="Settings sections"
+      className="oc-settings-dialog-nav"
+      topContent={(
+        <TextInput
+          type="search"
+          label="Search settings"
+          isLabelHidden
+          placeholder="Search"
+          startIcon="search"
+          value={query}
+          onChange={(value) => setQuery(value)}
+        />
+      )}
+      footer={pages.length > 0 ? (
+        <div className="oc-settings-dialog-nav-foot">
+          {pages.map((section) => (
+            <SideNavItem
+              key={section.id}
+              label={section.label}
+              href={section.href}
+              size={isSheet ? "lg" : "md"}
+              icon={<Icon icon={section.icon} size="sm" color="primary" />}
+              endContent={<Icon icon="externalLink" size="sm" color="secondary" />}
+              className="oc-settings-nav-item"
+            />
+          ))}
+        </div>
+      ) : undefined}
+    >
       {groups.length === 0 && pages.length === 0 ? (
         <div className="oc-settings-dialog-nav-empty">
           <Text color="secondary">No settings match</Text>
         </div>
       ) : (
         groups.map(({ group, items }, index) => (
-          <Fragment key={group}>
+          <Fragment key={group.id}>
             {index > 0 && (
               <div className="oc-settings-dialog-nav-divider">
                 <Divider />
               </div>
             )}
-            <List density="compact">
+            <SideNavSection title={group.label} isHeaderHidden>
               {items.map((section) => {
                 const isSelected = section.id === activeId && !(isSheet && sheetLevel === "list");
                 return (
-                  <ListItem
+                  <SideNavItem
                     key={section.id}
-                    label={<Text>{section.label}</Text>}
+                    label={section.label}
                     href={section.href}
+                    size={isSheet ? "lg" : "md"}
+                    icon={<Icon icon={section.icon} size="sm" color="primary" />}
                     isSelected={isSelected}
-                    aria-current={isSelected ? "page" : undefined}
+                    className="oc-settings-nav-item"
                     onClick={
                       isSheet && section.id === activeId
                         ? (event) => {
@@ -281,25 +314,15 @@ export function SettingsDialog({
                   />
                 );
               })}
-            </List>
+            </SideNavSection>
           </Fragment>
         ))
       )}
-      {pages.length > 0 && (
-        <div className="oc-settings-dialog-nav-foot">
-          <List density="compact">
-            {pages.map((section) => (
-              <ListItem key={section.id} label={<Text>{section.label}</Text>} href={section.href} />
-            ))}
-          </List>
-        </div>
-      )}
-    </nav>
+    </SideNav>
   ) : null;
 
   return (
     <>
-      <div ref={pageBehindRef} className="oc-settings-page-behind" inert aria-hidden="true" />
       <div
         ref={layerRef}
         className="oc-settings-layer"
@@ -336,6 +359,8 @@ export function SettingsDialog({
           </div>
         </div>
       </div>
+      {/* After the dialog, so a lookup of the first heading or scroll area on the page finds the section's. */}
+      <div ref={pageBehindRef} className="oc-settings-page-behind" inert aria-hidden="true" />
     </>
   );
 }
