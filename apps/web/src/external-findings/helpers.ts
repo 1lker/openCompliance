@@ -163,9 +163,6 @@ export type RequestCache = {
   requestId: string;
 };
 
-/** The outcome a retest drawer opens with. */
-export const DEFAULT_RETEST_OUTCOME: RetestOutcome = "resolved";
-
 export const RETEST_OUTCOMES: ReadonlyArray<{
   value: RetestOutcome;
   label: string;
@@ -349,6 +346,7 @@ export interface RecordReportValidation {
   docRefError?: string;
   docDigestError?: string;
   summaryError?: string;
+  retestOutcomeError?: string;
   isValid: boolean;
 }
 
@@ -380,6 +378,7 @@ export function validateRecordReport(
   summary: string,
   isRetest: boolean,
   latestAssessedOn?: string,
+  retestOutcome: RetestOutcome | null = null,
 ): RecordReportValidation {
   const { mode, documentReference, documentDigest } = document;
   const normalizedAssessedOn = assessedOn.trim();
@@ -404,6 +403,7 @@ export function validateRecordReport(
     : codePointLength(normalizedSummary) > TEXT_MAX
       ? "Summary must be 2,000 characters or fewer."
       : undefined;
+  const retestOutcomeError = isRetest && retestOutcome === null ? "Choose the retest outcome." : undefined;
 
   return {
     normalizedAssessedOn,
@@ -415,6 +415,7 @@ export function validateRecordReport(
     docRefError,
     docDigestError,
     summaryError,
-    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
+    retestOutcomeError,
+    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError && !retestOutcomeError,
   };
 }

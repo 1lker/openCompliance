@@ -11,6 +11,7 @@ import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/d
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { recordsInWordsViolations } from "./support/recordsInWords";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
@@ -459,6 +460,11 @@ test(
     // Step 2: verify identity from the header primary action; pause action disappears once verified
     await page.getByRole("button", { name: "Verify identity", exact: true }).click();
     const verifyDialog = page.getByRole("dialog", { name: "Update identity verification" });
+    // It opens on the request's current status, never on Verified
+    await expect(verifyDialog.getByRole("combobox", { name: /^Verification status/ })).toContainText("Pending");
+    await expect(verifyDialog.getByLabel(/^Verified on/)).toHaveCount(0);
+    await verifyDialog.getByRole("combobox", { name: /^Verification status/ }).click();
+    await page.getByRole("option", { name: "Verified", exact: true }).click();
     await verifyDialog.getByRole("textbox", { name: /^Verification method/ }).fill("Authenticated account session");
     await verifyDialog.getByLabel(/^Verified on/).fill("2026-02-07");
     await verifyDialog.getByRole("button", { name: "Save verification", exact: true }).click();
@@ -483,6 +489,12 @@ test(
     // Step 4: record an on-time response
     await page.getByRole("button", { name: "Record response", exact: true }).first().click();
     const responseDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    // It opens with no outcome chosen, and recording without one sends nothing
+    await expect(responseDialog.getByRole("radio", { checked: true })).toHaveCount(0);
+    await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
+    await expectGroupUnanswered(responseDialog.getByRole("radiogroup", { name: /^Outcome/ }));
+    expect(calls.filter((call) => call.name === "response")).toHaveLength(0);
+    await responseDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await responseDialog.getByLabel(/^Response date/).fill("2026-02-20");
     await responseDialog.getByRole("textbox", { name: /^Evidence reference/ }).fill("TICKET-8841");
     await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
@@ -533,15 +545,18 @@ test(
     await openHeaderAction(page, "Extend deadline");
     const dialog = page.getByRole("dialog", { name: "Extend statutory deadline" });
 
-    // Refused when both notification date and reason are blank
+    // It opens with no number of months chosen; refused when months, notification date and reason are all blank
+    await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
+    await expectGroupUnanswered(dialog.getByRole("radiogroup", { name: /^Additional months/ }));
     await expect(dialog.getByLabel(/^Requester notified on/)).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByRole("textbox", { name: /^Extension reason/ })).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.locator("form").getByText(/date the requester was notified/i).last()).toBeVisible();
     await expect(dialog.locator("form").getByText(/reason for extending/i).last()).toBeVisible();
 
     // Refused when notification date is after the initial one-month due date
+    await dialog.getByRole("radio", { name: "2 further calendar months" }).check();
     await dialog.getByLabel(/^Requester notified on/).fill("2026-03-05");
     await dialog.getByRole("textbox", { name: /^Extension reason/ }).fill("Multiple archived stores require manual review.");
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
@@ -626,6 +641,7 @@ test(
     await page.goto("/data-subject-requests?request=203");
     await page.getByRole("button", { name: "Record response", exact: true }).first().click();
     const responseDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await responseDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await responseDialog.getByLabel(/^Response date/).fill("2026-03-10");
     await expect(responseDialog.getByText(/permanently marked as answered late/i)).toBeVisible();
     await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
@@ -997,11 +1013,13 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
   await openHeaderAction(page, "Extend deadline");
   const overlay = page.getByRole("dialog", { name: /Extend statutory deadline/i });
   await expect(overlay).toBeVisible();
+  await overlay.getByRole("radio", { name: "2 further calendar months" }).check();
   await overlay.getByLabel(/^Requester notified on/).fill("2026-03-03");
   await overlay.getByRole("textbox", { name: /^Extension reason/ }).fill("Multi-system legal archive review.");
   await overlay.getByRole("button", { name: "Extend deadline", exact: true }).click();
 
   await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]?.additionalMonths).toBe(2);
   expect(posted[0]?.extensionNotifiedOn).toBe("2026-03-03");
 });
 
@@ -1658,6 +1676,7 @@ test(
     await expect(recordResponse).toBeVisible();
     await recordResponse.click();
     const closeDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await closeDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await closeDialog.getByLabel(/^Response date/).fill("2026-02-12");
     await closeDialog.getByRole("button", { name: "Record response", exact: true }).click();
     await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();

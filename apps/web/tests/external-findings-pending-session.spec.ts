@@ -74,6 +74,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   // A report submitted meanwhile also gets a 404.
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record retest" });
+  await drawer.getByRole("radio", { name: /^Resolved/ }).check();
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-21");
   await drawer.getByLabel(/Document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
   await drawer.getByLabel(/Revision fingerprint/i).fill(`sha256:${"c".repeat(64)}`);

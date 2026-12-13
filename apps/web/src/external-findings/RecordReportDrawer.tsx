@@ -9,7 +9,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { DEFAULT_RETEST_OUTCOME, RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
+import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
 export interface RecordReportDrawerProps {
@@ -31,7 +31,7 @@ export interface RecordReportDrawerProps {
   onDocumentDigestChange: (value: string) => void;
   summary: string;
   onSummaryChange: (value: string) => void;
-  retestOutcome: RetestOutcome;
+  retestOutcome: RetestOutcome | null;
   onRetestOutcomeChange: (value: RetestOutcome) => void;
   submitted: boolean;
   busy: boolean;
@@ -80,15 +80,16 @@ export function RecordReportDrawer({
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
-      isDirty={(isRetest && retestOutcome !== DEFAULT_RETEST_OUTCOME) || assessedOn !== "" || file !== null
+      isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
     >
       {isRetest && (
         <RadioList
           label="Retest outcome"
-          value={retestOutcome}
+          value={retestOutcome ?? ""}
           onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
+          status={submitted && validation.retestOutcomeError ? { type: "error", message: validation.retestOutcomeError } : undefined}
           isDisabled={busy}
         >
           {RETEST_OUTCOMES.map((option) => (
