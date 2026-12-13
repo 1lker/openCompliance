@@ -165,7 +165,7 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
 function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChange: (value: string) => void; isDisabled: boolean }) {
   return (
     <TextArea label="Reason there is no data processing agreement"
-      description="This vendor receives personal data and has no agreement reference."
+      description="This vendor receives personal data and has no agreement reference or link."
       value={value} onChange={onChange} rows={3} maxLength={TEXT_MAX} isDisabled={isDisabled} />
   );
 }
@@ -263,7 +263,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const firstShownBadLink = linkFields.find(([key]) => showBadLink(key))?.[0];
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
-  const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
+  const hasDpa = Boolean(fields.dpaReference?.trim() || fields.dpaUrl.trim());
+  const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !hasDpa;
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
       : !fields.ownerMemberId ? "Choose the owner."
@@ -378,7 +379,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       <TextInput label="Data processing agreement" isOptional value={fields.dpaReference ?? ""}
-        description={personal ? "Needed for approval when the vendor receives personal data, unless you record why there is none." : undefined}
+        description={personal ? "Needed for approval when the vendor receives personal data, unless you link it or record why there is none." : undefined}
         onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
         <DateField label="Agreement signed" value={dateValue(fields.dpaSignedOn)}
@@ -519,7 +520,8 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const [conditions, setConditions] = useState("");
   const [reason, setReason] = useState("");
   const write = useWrite(onAccessChange);
-  const needsReason = (vendor.dataShared === "personal" || vendor.dataShared === "special_category") && !vendor.dpaReference;
+  const needsReason = (vendor.dataShared === "personal" || vendor.dataShared === "special_category")
+    && !vendor.dpaReference && !vendor.dpaUrl;
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
