@@ -378,11 +378,17 @@ async function expectHeaderActions(
       .toBeLessThanOrEqual(titleBox!.height);
     expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
   } else {
-    expect(menuBox!.y, `${label} menu shares the title line`).toBeLessThan(titleBox!.y + titleBox!.height);
-    expect(menuBox!.y + menuBox!.height, `${label} menu shares the title line`).toBeGreaterThan(titleBox!.y);
-    expect(primaryBox!.y, `${label} primary shares the title line`).toBeLessThan(titleBox!.y + titleBox!.height);
-    expect(primaryBox!.y + primaryBox!.height, `${label} primary shares the title line`).toBeGreaterThan(titleBox!.y);
+    // The "..." and a lone primary share one line: the title's, or, when the title leaves no room, the line under it,
+    // ending at the header's end.
+    expect(menuBox!.y, `${label} menu shares the primary's line`).toBeLessThan(primaryBox!.y + primaryBox!.height);
+    expect(menuBox!.y + menuBox!.height, `${label} menu shares the primary's line`).toBeGreaterThan(primaryBox!.y);
     expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+    const besideTitle = primaryBox!.y < titleBox!.y + titleBox!.height && primaryBox!.y + primaryBox!.height > titleBox!.y;
+    if (!besideTitle) {
+      expect(primaryBox!.y, `${label} wrapped actions sit under the title`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+      expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), `${label} wrapped primary ends at the header's end`)
+        .toBeLessThanOrEqual(2);
+    }
     expect(primaryBox!.width, `${label} primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
       .toBeLessThan(headerBox!.width - 40);
     if (expected.secondary) {
