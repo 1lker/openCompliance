@@ -26,15 +26,15 @@ export function StatementDecision({ entry }: { entry: StatementEntry }) {
 /** The statement's own rationale, the control's rationale (muted, named when both exist), and the control's scope. */
 function EntryBody({ entry }: { entry: StatementEntry }) {
   return (
-    <TightStack>
-      {entry.rationale && <WrittenText as="p">{entry.rationale}</WrittenText>}
+    <>
+      {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
-        <WrittenText as="p" type="supporting" color="secondary">
+        <WrittenText type="supporting" color="secondary">
           {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
-      <WrittenText as="p" type="supporting" color="secondary">Scope: {entry.controlScope}</WrittenText>
-    </TightStack>
+      <WrittenText type="supporting" color="secondary">Scope: {entry.controlScope}</WrittenText>
+    </>
   );
 }
 

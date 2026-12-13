@@ -112,7 +112,6 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   }
   const activeTab: "frameworks" | "applicability" =
     params.get("tab") === "applicability" ? "applicability" : "frameworks";
-  const viewingStatement = activeTab === "applicability" && params.has("statement");
   const frameworksTabs = (
     <AreaNav
       label="Frameworks sections"
