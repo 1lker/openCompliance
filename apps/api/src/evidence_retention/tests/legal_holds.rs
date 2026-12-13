@@ -2129,13 +2129,13 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
         &[Preset::ComplianceManager],
     )
     .await;
-    let contributor = sign_in_as(
+    let approver = sign_in_as(
         &pool,
         &app,
         &workspace,
-        "contrib-only",
+        "approver-only",
         Role::Operator,
-        &[Preset::Contributor],
+        &[Preset::Approver],
     )
     .await;
     insert_check_with_observation(
@@ -2173,16 +2173,18 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
     let (status, detail) =
         send_json(&app, Method::GET, "/api/checks/chk-held", &manager, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    let blockers = detail["blockers"].as_array().expect("blockers for a compliance manager");
+    let blockers = detail["blockers"]
+        .as_array()
+        .expect("blockers for a compliance manager");
     assert_eq!(blockers.len(), 1, "{detail}");
     assert_eq!(blockers[0]["kind"], "legal_hold", "{detail}");
     assert_eq!(blockers[0]["label"], "Regulatory inquiry", "{detail}");
 
     let (status, detail) =
-        send_json(&app, Method::GET, "/api/checks/chk-held", &contributor, None).await;
+        send_json(&app, Method::GET, "/api/checks/chk-held", &approver, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert!(
         detail.get("blockers").is_none(),
-        "a contributor cannot read record retention status, so the field is absent: {detail}"
+        "an approver cannot read record retention status, so the field is absent: {detail}"
     );
 }

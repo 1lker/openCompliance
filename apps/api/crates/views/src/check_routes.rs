@@ -22,8 +22,8 @@ use crate::{
     access::{self, DEMO_WORKSPACE, Role},
     audit_engagement,
     checks::{
-        self, Check, CheckCursor, CheckSummaries, CheckSummaryFilters,
-        CollectionPauseNotice, Overview,
+        self, Check, CheckCursor, CheckSummaries, CheckSummaryFilters, CollectionPauseNotice,
+        Overview,
         export::{ExportRequest, finish_export, scoped_export},
     },
     connector_contract::Provider,
