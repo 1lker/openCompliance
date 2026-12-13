@@ -1324,7 +1324,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
     requiredRequested.resolve();
     await requiredRelease.promise;
-    return route.fulfill({ json: { access: operator, required: [], nextAfter: null } });
+    return route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } });
   });
 
   await page.goto("/policies");
@@ -1337,6 +1337,9 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(listRows.first()).toBeVisible();
 
   policiesRelease.resolve();
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+
+  await page.goto("/policies?tab=required");
   await requiredRequested.promise;
   await expect(page.getByRole("status", { name: "Loading required policies" })).toBeAttached();
   const requiredBusy = page.locator('[aria-busy="true"][aria-label="Loading required policies"]');
@@ -1348,7 +1351,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   }
 
   requiredRelease.resolve();
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
 test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {

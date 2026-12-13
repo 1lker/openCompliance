@@ -12,7 +12,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import { policyRecordHref } from "./policyRoute";
-import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import PolicyStatus, { acknowledgementText, PolicyNextReview } from "./PolicyStatus";
 import type { Policy } from "./transport";
 
 /**
@@ -94,6 +94,11 @@ export default function PolicyPeek({
               <MemberPerson person={policy.owner} inline />
             )}
           </MetadataListItem>
+          {policy.acknowledgements && (
+            <MetadataListItem label="Acknowledgements">
+              <Text hasTabularNumbers>{acknowledgementText(policy.acknowledgements)}</Text>
+            </MetadataListItem>
+          )}
           <MetadataListItem label={sameAsInForce ? "Effective from" : "In force"}>
             {policy.inForceRevision === null ? (
               <Text color="secondary">Nothing in force yet</Text>

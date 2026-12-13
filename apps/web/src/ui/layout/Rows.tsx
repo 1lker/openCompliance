@@ -179,6 +179,12 @@ export type RowSummaryProps = {
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
   date?: ReactNode;
+  /**
+   * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
+   * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
+   * sits beside the status, under the title. The row's whole-row click runs it.
+   */
+  action?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
   menu?: ReactNode;
   /**
@@ -186,6 +192,10 @@ export type RowSummaryProps = {
    * mark ends on one x down the list.
    */
   keepsMenuSlot?: boolean;
+  /** Id of the status, so the row's title link can name it in `aria-describedby`. */
+  statusId?: string;
+  /** Id of the meta line, so the row's title link can name it in `aria-describedby`. */
+  metaId?: string;
 };
 
 /**
@@ -193,12 +203,15 @@ export type RowSummaryProps = {
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
  * title cell, so a stacked register row and a list row are the same two lines.
  */
-export function RowSummary({ title, status, meta, metaTitle, date, menu, keepsMenuSlot = false }: RowSummaryProps) {
+export function RowSummary({
+  title, status, meta, metaTitle, date, action, menu, keepsMenuSlot = false, statusId, metaId,
+}: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
-        {status && <span className="oc-list-row-status">{status}</span>}
+        {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
+        {action && <span className="oc-list-row-action">{action}</span>}
         {menu ? (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>
@@ -208,7 +221,7 @@ export function RowSummary({ title, status, meta, metaTitle, date, menu, keepsMe
       {(meta || date) && (
         <div className="oc-list-row-meta-line">
           {meta && (
-            <div className="oc-list-row-meta" title={metaTitle}>
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>
               {meta}
             </div>
           )}

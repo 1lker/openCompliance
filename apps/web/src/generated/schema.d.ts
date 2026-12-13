@@ -24955,6 +24955,16 @@ export interface components {
             state: components["schemas"]["ParticipantAcknowledgementState"];
             title: string;
         };
+        /** @description Acknowledgements of one listed policy's revision in force. */
+        PolicyAcknowledgementCount: {
+            /** Format: int64 */
+            acknowledged: number;
+            /** Format: int64 */
+            assigned: number;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+        };
         PolicyAcknowledgementDetail: {
             access: components["schemas"]["Member"];
             assignment: components["schemas"]["PolicyAcknowledgementAssignment"];
@@ -25392,6 +25402,11 @@ export interface components {
         PolicyOwnerSkipReason: "unchanged" | "retired";
         PolicyPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and
+             *     how many of them acknowledged it. The same counts as the policy's row in Required policies.
+             */
+            acknowledgements: components["schemas"]["PolicyAcknowledgementCount"][];
             nextBefore: string | null;
             /** @description Distinct owners across all policies in the workspace, for the register Owner filter. */
             owners?: components["schemas"]["PersonRef"][];

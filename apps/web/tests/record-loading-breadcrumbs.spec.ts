@@ -231,7 +231,7 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
     await expect(backLink).toBeVisible();
 
     await backLink.click();
-    await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unexpectedApiUrls).toEqual([]);
   } finally {

@@ -1343,7 +1343,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // Policies list stays read-only (no New policy / Start from template).
   await page.goto("/policies");
-  await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New policy" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
 

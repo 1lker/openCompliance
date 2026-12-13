@@ -240,8 +240,8 @@ pub(crate) struct RequiredPolicyLink {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AcknowledgementCounts {
-    assigned: i64,
-    acknowledged: i64,
+    pub(crate) assigned: i64,
+    pub(crate) acknowledged: i64,
 }
 
 /// Why one active framework lists a required policy.
@@ -1319,14 +1319,23 @@ async fn acknowledgement_counts(
     member: &Member,
     standings: impl Iterator<Item = &PolicyStanding>,
 ) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
-    let mut policies = Vec::new();
-    let mut revisions = Vec::new();
+    let mut targets = Vec::new();
     for standing in standings {
         if let Some(revision) = standing.in_force_revision {
-            policies.push(positive_id(&standing.policy_id)?);
-            revisions.push(revision);
+            targets.push((positive_id(&standing.policy_id)?, revision));
         }
     }
+    in_force_acknowledgement_counts(connection, member, &targets).await
+}
+
+/// Live acknowledgement assignments of the given `(policy, revision in force)` pairs, by policy and revision. A pair
+/// with nobody assigned has no entry.
+pub(crate) async fn in_force_acknowledgement_counts(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[(i64, i32)],
+) -> Result<HashMap<(i64, i32), AcknowledgementCounts>, AppError> {
+    let (policies, revisions): (Vec<i64>, Vec<i32>) = targets.iter().copied().unzip();
     if policies.is_empty() {
         return Ok(HashMap::new());
     }

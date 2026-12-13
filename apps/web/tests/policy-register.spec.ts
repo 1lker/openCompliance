@@ -136,14 +136,10 @@ test("All policies shows state and in-force revision once per row", async ({ pag
   await expect(draftRow.getByText(/Nothing in force/i)).toHaveCount(1);
   await expect(draftRow).not.toContainText(/in force\s+in force/i);
 
-  // Folded overdue Next review date text from the removed 640 px clipping test.
-  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
-  const nextReviewColumn = headers.indexOf("Next review");
-  expect(nextReviewColumn).toBeGreaterThanOrEqual(0);
+  // An overdue review reads on the row's muted line with its date.
   const overdueRow = table.getByRole("row").filter({ hasText: overduePolicy.title });
-  const cell = overdueRow.getByRole("cell").nth(nextReviewColumn);
-  await expect(cell).toContainText("Overdue · due 28 Nov 2026");
-  await expect(cell.locator('time[datetime="2026-11-28"]')).toBeVisible();
+  await expect(overdueRow).toContainText("Overdue · due 28 Nov 2026");
+  await expect(overdueRow.locator('time[datetime="2026-11-28"]')).toBeVisible();
 });
 
 test("wide All policies rows keep the owner and in-force revision inside the policy cell so the title has the room", async ({ page }) => {
@@ -167,7 +163,7 @@ test("stacked All policies rows name each state and in-force revision once and o
 
   const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
   await expect(draftRow.getByText(/Draft/i)).toHaveCount(1);
-  await expect(draftRow).not.toContainText(/in force/i);
+  await expect(draftRow.getByText(/Nothing in force/i)).toHaveCount(1);
 
   const inForceRow = table.getByRole("row").filter({ hasText: inForcePolicy.title });
   await expect(inForceRow.getByText(/In force/i)).toHaveCount(1);
