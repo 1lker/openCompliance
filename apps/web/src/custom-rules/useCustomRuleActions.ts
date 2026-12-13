@@ -5,6 +5,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useCustomRuleSaved, useCustomRuleStale } from "./queries";
 import {
@@ -80,10 +81,14 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
       toast.done(done(result));
     } catch (failure) {
       if (signal.aborted) return;
-      if (failure instanceof ControlScopeError || isAuthError(failure)) {
+      if (isAuthError(failure)) {
+        // The open Edit drawer holds the refusal with what was typed; anything else closes as the session takes it.
+        refuseUnlessDeferred(onAccessChange, failure, () => setOverlay(null));
+        return;
+      }
+      if (failure instanceof ControlScopeError) {
         setOverlay(null);
-        if (isAuthError(failure)) onAccessChange(failure);
-        else onWithdrawn();
+        onWithdrawn();
         return;
       }
       const code = apiErrorCode(failure);

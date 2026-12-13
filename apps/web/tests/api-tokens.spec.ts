@@ -550,3 +550,40 @@ test("members without workspace administration open no API tokens", async ({ pag
     expect(reads).toBe(0);
   }
 });
+
+test("a refused create keeps the drawer and the typed name, and the retry creates the token", async ({ page }) => {
+  await mockSession(page);
+  let refuse = true;
+  const posts: Create[] = [];
+  await page.route(tokensPath, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({ json: { access: operator, tokens: [nightly], nextAfter: null, expiry, requestsPerMinute: 60 } });
+    }
+    const body: Create = route.request().postDataJSON();
+    posts.push(body);
+    if (refuse) return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    const token: Row = {
+      ...nightly, id: "8", name: body.name, scopes: body.scopes, hint: value.slice(0, 20),
+      createdAt: "2026-12-06T10:00:00Z", expiresAt: `${body.expiresOn}T00:00:00Z`, lastUsedAt: null,
+    };
+    return route.fulfill({ json: { access: operator, token, value } });
+  });
+  await page.goto("/?view=api-tokens");
+  await page.getByRole("button", { name: "Create API token", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
+  const name = drawer.getByRole("textbox", { name: /Name/ });
+  await name.fill("Deploy pipeline");
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+
+  // The refusal stays in the drawer: the typed name, the register behind it and a way to save again.
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(name).toHaveValue("Deploy pipeline");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+
+  refuse = false;
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  await expect(drawer).toBeHidden();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.name).toBe("Deploy pipeline");
+});

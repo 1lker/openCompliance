@@ -1321,3 +1321,28 @@ test("a self-reported check names its token and coverage instead of a connector"
   await expect(fact("Coverage")).toContainText("Two tables were skipped");
   await expect(details.getByRole("term").filter({ hasText: /^Repository$/ })).toHaveCount(0);
 });
+
+test("a refused define keeps the drawer and what was typed, and the retry defines the rule", async ({ page }) => {
+  await signIn(page, operator);
+  let refuse = true;
+  const { writes } = await mockCatalog(page, operator, [reported], {
+    define: () => (refuse ? { status: 403, json: { error: "role_not_allowed" } } : undefined),
+  });
+  await page.goto("/?view=tests");
+  const drawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+
+  // The refusal stays in the drawer with every field as typed, and the catalog behind it stays.
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed");
+  await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveValue(firewall.id);
+  expect(writes).toHaveLength(1);
+
+  refuse = false;
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await expect(page.getByRole("region", { name: "Custom rules" }).getByRole("link", { name: "Firewall rules reviewed" })).toBeVisible();
+});
