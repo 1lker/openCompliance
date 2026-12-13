@@ -64900,7 +64900,7 @@
           },
           "canSignOff": {
             "type": "boolean",
-            "description": "Whether the viewer may sign the review off once it is ready."
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\nthe reviewer and decided none of its accounts."
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"

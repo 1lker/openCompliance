@@ -9624,7 +9624,10 @@ export interface components {
             accounts: components["schemas"]["AccessReviewAccount"][];
             /** @description Whether the viewer may decide accounts (other than their own) and record removals. */
             canDecide: boolean;
-            /** @description Whether the viewer may sign the review off once it is ready. */
+            /**
+             * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
+             *     the reviewer and decided none of its accounts.
+             */
             canSignOff: boolean;
             review: components["schemas"]["AccessReview"];
         };
