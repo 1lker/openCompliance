@@ -7,6 +7,7 @@ import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
+import { overlaysOverSettings } from "./support/settingsDialog";
 import { notifications } from "./support/toast";
 import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
@@ -137,9 +138,9 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(page).toHaveURL(/[?&]entry=24$/);
   const createdPeek = page.getByRole("dialog", { name: "Billing service", exact: true });
   await expect(createdPeek).toBeVisible();
-  await createdPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await createdPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(createdPeek).toBeHidden();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(overlaysOverSettings(page)).toHaveCount(0);
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
@@ -218,9 +219,9 @@ test("adding an entry states its first day in scope: today unless an earlier day
     await expect(form).toBeHidden();
     const peek = page.getByRole("dialog", { name, exact: true });
     await expect(peek).toBeVisible();
-    await peek.getByRole("button", { name: "Close", exact: true }).click();
+    await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
     await expect(peek).toBeHidden();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(overlaysOverSettings(page)).toHaveCount(0);
   }
 
   await add("Billing service");
@@ -507,7 +508,7 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(notifications(page).getByText(`${environment.name} retires on 31 Dec 2026.`)).toBeVisible();
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Retires on");
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
   const retiringRow = table.getByRole("row").filter({ hasText: environment.name });
   await expect(retiringRow).toContainText("Retires on");
@@ -545,7 +546,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await page.goto(`/?view=program-scope&show=retired&entry=${retired.id}`);
   const retiredPeek = page.getByRole("dialog", { name: retired.name });
   await expect(retiredPeek).toBeVisible();
-  await retiredPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await retiredPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(retiredPeek).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/program-scope\?show=retired$/);
   await expect(page.getByRole("combobox", { name: /^Show/ })).toContainText("Retired");
@@ -646,7 +647,7 @@ test("shows a scope entry retired on its first day without an inverted date rang
   await expect(periodsList).toContainText("Out of scope from 5 Dec 2026");
   await expect(periodsList).not.toContainText("4 Dec 2026");
 
-  await detail.getByRole("button", { name: "Close", exact: true }).click();
+  await detail.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(detail).toBeHidden();
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
@@ -738,7 +739,7 @@ test("opens a full-width register without a placeholder, links rows to their pee
   const table = page.getByRole("table", { name: "Scope entries" });
   await expect(table).toBeVisible();
   await expect(page.getByRole("heading", { name: "Select a scope entry" })).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(overlaysOverSettings(page)).toHaveCount(0);
   await expect(table.getByRole("button")).toHaveCount(0);
 
   const prodLink = table.getByRole("link", { name: environment.name, exact: true });
@@ -855,7 +856,7 @@ test("editing from the peek hides the peek, asks before discarding unsaved input
   const editDrawer = page.getByRole("dialog", { name: `Edit ${environment.name}`, exact: true });
   await expect(editDrawer).toBeVisible();
   await expect(peek).toBeHidden();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(overlaysOverSettings(page)).toHaveCount(1);
 
   await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -1191,7 +1192,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(correctionsList).toContainText("Recorded after FY25 audit period started.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
   const updatedRow = page.getByRole("table", { name: "Scope entries", exact: true })
     .getByRole("row")

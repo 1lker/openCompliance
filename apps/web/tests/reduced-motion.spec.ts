@@ -329,6 +329,8 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
   await expectNoMotion(page);
 
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
+  await expectNoMotion(page);
   await nav.getByRole("link", { name: "Trust Center", exact: true }).click();
   await expect(page).toHaveURL(/\/trust-center(?:$|\?)/);
   await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();

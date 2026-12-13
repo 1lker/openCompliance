@@ -219,21 +219,21 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   expect(retryReads).toBeGreaterThanOrEqual(1);
 });
 
-test("a Settings section row follows its link when clicked in the row's padding, outside the link text", async ({ page }) => {
+test("a Settings section row follows its link when clicked in the row's padding, outside the label text", async ({ page }) => {
   await mockSettingsWorkspace(page);
   await page.goto("/settings/workspace");
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsNav.getByRole("link", { name: "Workspace", exact: true })).toHaveAttribute("aria-current", "page");
 
   const clickRowPadding = async (name: string, edge: "end" | "top") => {
-    const link = settingsNav.getByRole("link", { name, exact: true });
-    const row = settingsNav.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
+    const row = settingsNav.getByRole("link", { name, exact: true });
+    const label = row.getByText(name, { exact: true });
     const rowBox = (await row.boundingBox())!;
-    const linkBox = (await link.boundingBox())!;
+    const labelBox = (await label.boundingBox())!;
     const point = edge === "end"
       ? { x: rowBox.x + rowBox.width - 2, y: rowBox.y + rowBox.height / 2 }
       : { x: rowBox.x + rowBox.width / 2, y: rowBox.y + 2 };
-    expect(point.x > linkBox.x + linkBox.width || point.y < linkBox.y).toBe(true);
+    expect(point.x > labelBox.x + labelBox.width || point.y < labelBox.y).toBe(true);
     await page.mouse.click(point.x, point.y);
   };
 
