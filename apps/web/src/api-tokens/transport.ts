@@ -4,6 +4,7 @@ import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isNonBlankString, isRecord, isTimestamp } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 
 export type ApiTokenRow = components["schemas"]["ApiTokenRow"];
 export type ApiTokenScope = components["schemas"]["ApiTokenScope"];
@@ -101,8 +102,10 @@ export type UploadTargetPage<T> = { items: T[]; nextAfter: string | null };
 
 async function listUploadTargets<T>(kind: "controls" | "evidence-requests", key: "controls" | "evidenceRequests",
   isItem: (value: unknown) => value is T, access: WorkspaceAccess, after: string | null,
-  signal: AbortSignal): Promise<UploadTargetPage<T>> {
-  const path = `${tokensPath}/upload-targets/${kind}${after ? `?${new URLSearchParams({ after })}` : ""}`;
+  signal: AbortSignal, q?: string): Promise<UploadTargetPage<T>> {
+  // A picker's read always says what it searches for, blank included, so it is never taken for the list's own read.
+  const params = new URLSearchParams({ ...(after ? { after } : {}), ...(q !== undefined ? { q } : {}) }).toString();
+  const path = `${tokensPath}/upload-targets/${kind}${params ? `?${params}` : ""}`;
   const payload = await requestControlPayload(path, access, { signal });
   const items = payload[key];
   const { nextAfter } = payload;
@@ -118,6 +121,26 @@ export function listUploadControls(access: WorkspaceAccess, after: string | null
 
 export function listUploadEvidenceRequests(access: WorkspaceAccess, after: string | null, signal: AbortSignal) {
   return listUploadTargets("evidence-requests", "evidenceRequests", isUploadEvidenceRequest, access, after, signal);
+}
+
+/**
+ * One server answer for the upload pickers: with no text the first targets, with text the targets that hold it (a
+ * control by its title, a request by its prompt or its control's title). Text longer than the server takes finds none.
+ */
+async function searchUploadTargets<T>(kind: "controls" | "evidence-requests", key: "controls" | "evidenceRequests",
+  isItem: (value: unknown) => value is T, access: WorkspaceAccess, text: string, signal: AbortSignal) {
+  const q = text.trim();
+  if ([...q].length > TITLE_MAX) return { items: [] as T[], hasMore: false };
+  const { items, nextAfter } = await listUploadTargets(kind, key, isItem, access, null, signal, q);
+  return { items, hasMore: nextAfter !== null };
+}
+
+export function searchUploadControls(access: WorkspaceAccess, text: string, signal: AbortSignal) {
+  return searchUploadTargets("controls", "controls", isUploadControl, access, text, signal);
+}
+
+export function searchUploadEvidenceRequests(access: WorkspaceAccess, text: string, signal: AbortSignal) {
+  return searchUploadTargets("evidence-requests", "evidenceRequests", isUploadEvidenceRequest, access, text, signal);
 }
 
 function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {

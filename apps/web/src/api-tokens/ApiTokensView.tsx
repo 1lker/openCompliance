@@ -28,8 +28,9 @@ import { personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ApiTokenValueDialog from "./ApiTokenValueDialog";
-import CreateApiTokenDrawer from "./CreateApiTokenDrawer";
+import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
 import { isFailure, useApiTokens, type ApiTokenFailure } from "./useApiTokens";
 
@@ -225,16 +226,21 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
  * DESIGN.md pattern 1 (register list), with pattern 2 (create in a form drawer), pattern 11 (revoke from the row's
  * menu, confirmed) and pattern 12 (the new value, shown once).
  */
-export default function ApiTokensView({ access, createRequest, onCreateReady, onAccessChange }: {
+export default function ApiTokensView({ access, createRequest, search: routeSearch = "", onCreateReady, onNavigateSearch,
+  onAccessChange }: {
   access: WorkspaceAccess;
   createRequest: number;
+  /** The route's search: `create=push_results` (with `rule`) opens the create form for that custom rule. */
+  search?: string;
   /** Whether the header's create action can open the drawer: only once the register, with its expiry dates, is loaded. */
   onCreateReady: (ready: boolean) => void;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useApiTokens(access, onAccessChange);
   const toast = useActionToast();
   const [creating, setCreating] = useState(false);
+  const [preset, setPreset] = useState<CreateApiTokenPreset>();
   const [createError, setCreateError] = useState<ApiTokenFailure>();
   const [task, setTask] = useState<Task>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
@@ -262,8 +268,28 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
     seenRequest.current = createRequest;
     toast.clearFailures();
     setCreateError(undefined);
+    setPreset(undefined);
     setCreating(true);
   }, [createRequest]);
+
+  // A custom rule's "Create API token" link: once the form can open, it opens for that rule, and the link's
+  // parameters leave the address so a reload or Back does not open it again.
+  const linked = useMemo<CreateApiTokenPreset | undefined>(() => {
+    const params = new URLSearchParams(routeSearch);
+    if (params.get("create") !== "push_results") return undefined;
+    const rule = params.get("rule");
+    return { scope: "push_results", ...(rule ? { rule } : {}) };
+  }, [routeSearch]);
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
+  useEffect(() => {
+    if (!linked || !canCreate) return;
+    toast.clearFailures();
+    setCreateError(undefined);
+    setPreset(linked);
+    setCreating(true);
+    onNavigateSearchRef.current?.("", { replace: true, settled: true });
+  }, [linked, canCreate]);
 
   useEffect(() => () => {
     closeFocusCleanupRef.current?.();
@@ -396,6 +422,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
           requestsPerMinute={register.requestsPerMinute}
           busy={vm.busy}
           error={createError}
+          preset={preset}
           onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
           onSubmit={(input) => void create(input)}
           onAccessChange={onAccessChange}
