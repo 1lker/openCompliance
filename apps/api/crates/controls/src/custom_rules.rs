@@ -906,13 +906,16 @@ pub async fn push(
     else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
+    // The rule stays locked until the result is stored: a retirement or an edit committing
+    // meanwhile is waited for, so no result lands after a retirement or under a replaced version.
     let rule = sqlx::query_as::<_, (String, String, String, i32, bool)>(
         "SELECT rule.title, rule.description, rule.passes_when, rule.version,
                 rule.retired_at IS NOT NULL
          FROM api_token_custom_rules granted
          JOIN custom_rules rule
            ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
-         WHERE granted.workspace_id = $1 AND granted.token_id = $2 AND granted.rule_id = $3",
+         WHERE granted.workspace_id = $1 AND granted.token_id = $2 AND granted.rule_id = $3
+         FOR SHARE OF rule",
     )
     .bind(&token.workspace_id)
     .bind(token.id)

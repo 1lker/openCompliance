@@ -1863,6 +1863,69 @@ async fn an_edit_of_the_cadence_leaves_a_closed_audit_periods_readiness_as_it_wa
     assert_eq!(met(&later), (json!(1), json!(1)), "{later}");
 }
 
+/// A push that reads the rule while its retirement is being saved waits for it, and is refused
+/// once the retirement commits: no result lands after a rule is retired.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_that_meets_a_retirement_being_saved_waits_and_is_refused() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // The operator's retirement, as the retire route saves it, not committed yet.
+    let mut retirement = pool.begin().await.unwrap();
+    let pid = backend(&mut retirement).await;
+    for statement in [
+        "SELECT 1 FROM custom_rules WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        "UPDATE custom_rules
+         SET retired_at = statement_timestamp(), retired_by_member_id = 'operator',
+             retirement_request_id = 'retire-race'
+         WHERE workspace_id = $1 AND id = $2",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .bind(RULE_A)
+            .execute(&mut *retirement)
+            .await
+            .unwrap();
+    }
+    let request = tokio::spawn({
+        let (app, value) = (app.clone(), value.clone());
+        async move {
+            push_value(
+                &app,
+                &value,
+                RULE_A,
+                "during-retire",
+                &result("orders-db", "passed", complete(), 0),
+            )
+            .await
+        }
+    });
+    assert!(
+        waiting_for(&pool, pid, &request).await.is_some(),
+        "the push did not wait for the retirement"
+    );
+    retirement.commit().await.unwrap();
+    let answer = request.await.unwrap();
+    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.text);
+    assert_eq!(answer.error(), "custom_rule_retired");
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1 AND rule_id = $2",
+    )
+    .bind(&workspace)
+    .bind(RULE_A)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 0);
+}
+
 /// The custom-rule checks My Work asks the operator about.
 /// The given checks My work lists, each with whether it is labelled self-reported.
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
