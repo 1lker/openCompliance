@@ -162,6 +162,9 @@ test(
     await routeMembers(page, [owner, reviewer, duplicateOne, duplicateTwo]);
     const table = page.getByRole("table", { name: "Workspace members" });
     const width = page.viewportSize()!.width;
+    // Stacked (a box under 640 px, such as the Settings pane at tablet width), the first cell also holds the status sentence.
+    const showsColumns = await table.evaluate((element) =>
+      [...element.querySelectorAll(":scope > tbody > tr:first-child > td")].filter((cell) => cell.getClientRects().length > 0).length > 1);
 
     // Single-fact supporting line: Olivia Operator (olivia@example.test).
     const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
@@ -178,7 +181,7 @@ test(
     const marcusLine = marcusRow.locator(".oc-facts-line");
     expect((await selectElementText(marcusLine)).trim()).toBe("marcus@example.test");
     expect(await marcusLine.ariaSnapshot()).not.toContain("·");
-    if (width >= 640) {
+    if (showsColumns) {
       const cellSelection = await selectElementText(marcusCell);
       expect(cellSelection).toContain("Marcus Lee");
       expect(cellSelection).toContain("marcus@example.test");
@@ -209,7 +212,7 @@ test(
       const idBox = (await samFacts.nth(1).boundingBox())!;
       expect(idBox.y).toBeGreaterThan(emailBox.y);
     }
-    if (width >= 640) {
+    if (showsColumns) {
       const samCellSelection = await selectElementText(samCell);
       expect(samCellSelection).toContain(duplicateTwo.contactEmail!);
       expect(samCellSelection).toContain(duplicateTwo.memberId);

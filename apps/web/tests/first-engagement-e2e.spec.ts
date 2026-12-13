@@ -378,7 +378,6 @@ test(
         [/^Environment\b/i, "Production", "Customer-facing production environment"],
       ];
       for (const [kindLabel, name, description] of scopeEntries) {
-        await closeAnyDialog(page);
         await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
         const scopeDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
         await expect(scopeDrawer).toBeVisible();
@@ -387,10 +386,11 @@ test(
         await scopeDrawer.getByLabel(/^Description/).fill(description);
         await scopeDrawer.getByRole("button", { name: "Save scope entry", exact: true }).click();
         await expect(scopeDrawer).toBeHidden();
-        // Saving opens the newly created entry's peek drawer; dismiss it before adding the next entry.
+        // Saving opens the newly created entry in the Settings pane; its back row returns to the list for the next entry.
         const entryPeek = page.getByRole("dialog", { name, exact: true });
         await expect(entryPeek).toBeVisible();
-        await closeAnyDialog(page);
+        await entryPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
+        await expect(entryPeek).toBeHidden();
       }
 
       const afterScope = await goHomeAndReadChecklist(page);
