@@ -20,8 +20,7 @@ import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, Row
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { Person, personFact } from "../ui/Person";
-import { UNNAMED_PERSON_LABEL } from "../ui/personName";
+import { Person, personFact, UNNAMED_PERSON_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reviewState } from "./AccessReviewList";
@@ -212,7 +211,7 @@ export default function AccessReviewRecord({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (account) => {
       const action = actionFor(account);
-      const name = review.source === "workspace_members" ? accountLabel(review, account) : account.account;
+      const name = byName ? accountLabel(review, account) : account.account;
       return (
         <RowSummary
           title={action ? (
@@ -225,7 +224,7 @@ export default function AccessReviewRecord({
             >
               <bdi>{name}</bdi>
             </Link>
-          ) : <Text type="body"><bdi>{name}</bdi></Text>}
+          ) : <Text><bdi>{name}</bdi></Text>}
           status={<LifecycleText kind="access_review_account" state={account.state} />}
           meta={<InlineFacts items={accountFacts(account, byName)} />}
           metaTitle={accountTitle(account, byName)}

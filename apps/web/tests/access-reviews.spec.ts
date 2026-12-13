@@ -94,7 +94,7 @@ async function routeReviews(page: Page) {
       });
       return route.fulfill({ status: 201, json: detail("7") });
     }
-    const id = path.split("/")[3];
+    const id = path.split("/")[3] ?? "";
     const held = reviews.get(id)!;
     if (path.endsWith("/decisions")) {
       held.accounts = held.accounts.map((row) => row.id !== body.accountId ? row : {
