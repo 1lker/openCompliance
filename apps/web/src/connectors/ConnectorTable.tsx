@@ -123,7 +123,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
 /** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorRow): string {
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
-  if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) return row.read.connection.summary;
+  // A screen's own summary is a sentence; in the meta line it is one fact, without its full stop.
+  if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) {
+    return row.read.connection.summary.replace(/\.$/, "");
+  }
   return providerDisplay[row.provider].resources;
 }
 
@@ -169,13 +172,13 @@ function statusDetail(row: ConnectorRow): ReactNode {
 function lastRunFact(row: ConnectorRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
-      ? <>Last complete run <DateText value={row.connector.lastCompleteRunAt} withTime /></>
+      ? <>Last complete run <DateText value={row.connector.lastCompleteRunAt} /></>
       : undefined;
   }
   if (row.kind !== "own") return undefined;
   if (row.read.status === "failed") return `Last run: ${NOT_AVAILABLE}`;
   if (row.read.status !== "ready" || row.read.connection.lastRunAt === null) return undefined;
-  return <>Last run <DateText value={row.read.connection.lastRunAt} withTime /></>;
+  return <>Last run <DateText value={row.read.connection.lastRunAt} /></>;
 }
 
 /** The test count, which opens the connector's tests peek. */
@@ -352,6 +355,8 @@ export default function ConnectorTable({
   onAction: (connector: Connector, action: ConnectorAction) => void;
   emptyState?: ReactNode;
 }) {
+  // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
+  const anyMenu = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
   const column: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
@@ -383,6 +388,7 @@ export default function ConnectorTable({
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
           ) : undefined}
+          keepsMenuSlot={anyMenu}
         />
       );
     },

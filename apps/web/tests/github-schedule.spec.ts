@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { waitForFiniteAnimations } from "./support/animations";
 import { routeGitHubPage } from "./support/githubPage";
@@ -14,9 +14,16 @@ async function expectGitHubPage(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
 }
 
-/** Opens the schedule drawer from the section's action and submits it. */
-async function enableSchedule(page: Page, panel: Locator) {
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
+/** The page's facts strip, where the schedule is a fact with its Edit and Disable actions beside it. */
+const factsOf = (page: Page) => page.getByRole("region", { name: "Connection", exact: true });
+/** The scheduled runs, their own region on the GitHub page. */
+const historyOf = (page: Page) => page.getByRole("region", { name: "Run history", exact: true });
+/** The header's Enable schedule, shown while the schedule is off. */
+const enableOpener = (page: Page) => page.getByRole("main").getByRole("button", { name: "Enable schedule", exact: true });
+
+/** Opens the schedule dialog from the header's action and submits it. */
+async function enableSchedule(page: Page) {
+  await enableOpener(page).click();
   const drawer = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -68,12 +75,13 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const opener = panel.getByRole("button", { name: "Enable schedule" });
+  const facts = factsOf(page);
+  const opener = enableOpener(page);
   await expect(opener).toBeVisible();
+  await expect(facts.getByText("Off", { exact: true })).toBeVisible();
   const enableDrawer = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(enableDrawer).toBeHidden();
-  await expect(panel.getByLabel("Interval (hours)")).toBeHidden();
+  await expect(page.getByLabel("Interval (hours)")).toBeHidden();
   await opener.click();
   await expect(enableDrawer).toBeVisible();
   const interval = enableDrawer.getByLabel("Interval (hours)");
@@ -83,23 +91,25 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await interval.fill("6");
   await enable.click();
   await expect(enableDrawer).toBeHidden();
-  await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
-  await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
-  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await expect(facts.getByText("Every 6 hours", { exact: true })).toBeVisible();
+  await expect(opener).toHaveCount(0);
+  await expect(facts.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
+  await facts.getByRole("button", { name: "Edit schedule" }).click();
   const editDrawer = page.getByRole("dialog", { name: "Edit schedule" });
   await expect(editDrawer).toBeVisible();
   await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("6");
   await editDrawer.getByLabel("Interval (hours)").fill("12");
   await editDrawer.getByRole("button", { name: "Save schedule" }).click();
   await expect(editDrawer).toBeHidden();
-  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await expect(facts.getByText("Every 12 hours", { exact: true })).toBeVisible();
+  await facts.getByRole("button", { name: "Edit schedule" }).click();
   await expect(editDrawer).toBeVisible();
   await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("12");
   await editDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(editDrawer).toBeHidden();
-  await expect(panel.getByRole("button", { name: "Edit schedule" })).toBeFocused();
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toBeFocused();
 
-  const history = panel.getByRole("region", { name: "Run history" });
+  const history = historyOf(page);
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   // Run coverage is a coverage fact: a complete run is done, an incomplete one asks for attention.
   await expect(history.locator('[data-status-form="done"]').first()).toBeVisible();
@@ -117,10 +127,10 @@ test("manages the schedule and pages one UTC run history page at a time", async 
 
   configured = false;
   await page.reload();
-  await expect(panel.getByText("GitHub connection unavailable")).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "Disable schedule" }).click();
-  await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(history.getByText("GitHub connection unavailable")).toBeVisible();
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await facts.getByRole("button", { name: "Disable schedule" }).click();
+  await expect(facts.getByText("Off", { exact: true })).toBeVisible();
   expect(updates).toEqual([
     { ...scope, intervalHours: 6, enabled: true },
     { ...scope, intervalHours: 12, enabled: true },
@@ -149,13 +159,12 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   await page.goto("/github");
   await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expectAccountRole(page, "Reviewer");
-  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
+  await expect(historyOf(page)).toHaveCount(0);
   expect(scheduleRequests).toBe(0);
 
   role = "operator";
   await page.goto("/github");
-  await expect(page.getByRole("region", { name: "GitHub schedule" })
-    .getByText("Scheduled runs will appear here.")).toBeVisible();
+  await expect(historyOf(page).getByText("Scheduled runs will appear here.")).toBeVisible();
   await expectGitHubPage(page);
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
@@ -184,23 +193,24 @@ test("requires saving a stale schedule against the current installation and disp
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByText("2 of 3 selected repositories complete")).toBeVisible();
-  await expect(panel.getByText("Save the schedule again to use the current GitHub App installation.")).toBeVisible();
-  await expect(panel.getByText("Next run", { exact: true })).toHaveCount(0);
-  await expect(panel.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  const facts = factsOf(page);
+  const history = historyOf(page);
+  await expect(history.getByText("2 of 3 selected repositories complete")).toBeVisible();
+  await expect(history.getByText("Save the schedule again to use the current GitHub App installation.")).toBeVisible();
+  await expect(facts.getByText("Next run", { exact: true })).toHaveCount(0);
+  await expect(page.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
+  await expect(history.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
+  await facts.getByRole("button", { name: "Edit schedule" }).click();
   await page.getByRole("dialog", { name: "Edit schedule" }).getByRole("button", { name: "Save schedule" }).click();
-  await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
-  await expect(panel.getByText("GitHub schedule connection changed")).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
-  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
+  await expect(facts.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
+  await expect(page.getByText("GitHub schedule connection changed")).toHaveCount(0);
+  await expect(history.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
+  await expect(history.getByText(/selected repositories complete/)).toHaveCount(0);
 
   repositories = null;
   await page.reload();
-  await expect(panel.getByRole("button", { name: "Edit schedule" })).toBeVisible();
-  await expect(panel.getByText(/selected repositories complete/)).toHaveCount(0);
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toBeVisible();
+  await expect(history.getByText(/selected repositories complete/)).toHaveCount(0);
 });
 
 test("backfills an over-limit run only after confirmation, shows populated incomplete run details, and preserves exact cutoff and checkpoint", async ({ page }) => {
@@ -233,8 +243,8 @@ test("backfills an over-limit run only after confirmation, shows populated incom
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const history = panel.getByRole("region", { name: "Run history" });
+  const panel = historyOf(page);
+  const history = panel;
   await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(history.getByText("Partly covered", { exact: true })).toBeVisible();
   await expect(history.getByText("The window exceeded the pull request limit.", { exact: true })).toBeVisible();
@@ -303,7 +313,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const panel = historyOf(page);
   await panel.getByRole("button", { name: "Backfill a shorter window" }).nth(1).click();
   const form = panel.getByRole("form", { name: "Backfill a shorter window" });
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
@@ -360,12 +370,12 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   }));
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  const panel = historyOf(page);
+  await expect(enableOpener(page)).toBeVisible();
 
   // Schedule POST 403 from stale operator A -> replacement operator B recovers the GitHub page.
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
-  await enableSchedule(page, panel);
+  await enableSchedule(page);
   await expectGitHubPage(page);
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
@@ -419,12 +429,12 @@ test("shows sign-in or denied without looping when session revalidation confirms
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  const panel = historyOf(page);
+  await expect(enableOpener(page)).toBeVisible();
 
   sessionStatus = 401;
   schedulePostStatus = 401;
-  await enableSchedule(page, panel);
+  await enableSchedule(page);
   await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view the GitHub connection" })).toBeVisible();
 
@@ -465,10 +475,10 @@ test("keeps the GitHub page mounted and shows panel alerts when schedule or back
   }));
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  const panel = historyOf(page);
+  await expect(enableOpener(page)).toBeVisible();
 
-  await enableSchedule(page, panel);
+  await enableSchedule(page);
   const drawer = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(drawer.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
@@ -494,7 +504,7 @@ test("keeps the GitHub page mounted and shows panel alerts when schedule or back
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });
 
-test("shows a first-load skeleton, reports a failed first read inside the region, and recovers on Retry", async ({ page }) => {
+test("shows a first-load skeleton, reports a failed first read inside Run history, and recovers on Retry", async ({ page }) => {
   let releaseFirstLoad!: () => void;
   const firstLoad = new Promise<void>((resolve) => { releaseFirstLoad = resolve; });
   let reads = 0;
@@ -525,9 +535,9 @@ test("shows a first-load skeleton, reports a failed first read inside the region
   });
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const panel = historyOf(page);
   try {
-    await expect(panel.getByRole("heading", { name: "GitHub schedule", level: 2, exact: true })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Run history", level: 2, exact: true })).toBeVisible();
     await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
     await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
     await expect(panel.getByRole("progressbar")).toHaveCount(0);
@@ -546,7 +556,7 @@ test("shows a first-load skeleton, reports a failed first read inside the region
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
 
   // A failed disable has no form open, so it is a toast with Retry and no banner in the section or on the page.
-  await panel.getByRole("button", { name: "Disable schedule", exact: true }).click();
+  await factsOf(page).getByRole("button", { name: "Disable schedule", exact: true }).click();
   await expect(notifications(page).getByText("Could not update the schedule. Try again.", { exact: true })).toBeVisible();
   await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
