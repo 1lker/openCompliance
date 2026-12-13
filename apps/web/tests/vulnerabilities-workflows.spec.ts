@@ -12,6 +12,7 @@ import type {
   VulnerabilitySummary,
 } from "../src/vulnerabilities/types";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -1917,7 +1918,10 @@ test("starts status toggle and Undo from a fresher list entry instead of a stale
       updatedAt: "2026-12-12T05:05:00Z",
     };
     holdSecondDetail = true;
-    await page.getByRole("link", { name: "Open: 1", exact: true }).click();
+    const statusFilter = await revealFilterCombobox(page, "Status");
+    await statusFilter.click();
+    await page.getByRole("option", { name: "Open", exact: true }).click();
+    await expect(page).toHaveURL(/\/vulnerabilities\?status=open$/);
     await expect(table.getByRole("link", { name: "Updated title from scan", exact: true })).toBeVisible();
 
     // 3. Re-open peek while its background detail refetch is still in flight; toggling status must start from T2, not T1.
