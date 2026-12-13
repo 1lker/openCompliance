@@ -1,31 +1,14 @@
-import { Link } from "@astryxdesign/core/Link";
-import {
-  proportional,
-  useTableSelection,
-  useTableSelectionState,
-  type TableColumn,
-  type TablePlugin,
-} from "@astryxdesign/core/Table";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useMemo, type ReactNode, type Ref } from "react";
+import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
-import {
-  InlineFacts,
-  ItemLines,
-  ListRow,
-  RegisterTable,
-  Rows,
-  SELECTION_COLUMN_KEY,
-  TightStack,
-} from "../ui/layout";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { Person } from "../ui/Person";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { NO_OWNER_LABEL, Person, personFact } from "../ui/Person";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -214,23 +197,10 @@ function namesOtherOwner(item: WorkItem): boolean {
   return item.primaryAction === "assign_remediation" && item.ownerActive === false;
 }
 
-/** Owner cell shown in "everyone" and "no owner" scopes; workspace-wide triage items carry no owner slot. */
-function OwnerCell({ item, inline = false, size = "body" }: {
-  item: WorkItem;
-  inline?: boolean;
-  size?: "body" | "supporting";
-}) {
-  if (item.owner !== undefined && item.owner !== null) {
-    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline={inline} size={size} />;
-  }
-  if (item.ownerActive === false) {
-    return <Person person={null} inline={inline} size={size} />;
-  }
-  return (
-    <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
-      Workspace
-    </Text>
-  );
+/** The owner as one plain fact on the meta line, with the status `Person` would show ("left the workspace"). */
+function ownerFact(item: WorkItem): string {
+  if (item.owner !== undefined && item.owner !== null) return personFact(item.owner, [], item.ownerActive ?? undefined);
+  return item.ownerActive === false ? NO_OWNER_LABEL : "Workspace";
 }
 
 /**
@@ -243,233 +213,18 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "exception_decision",
 ]);
 
-function ItemTitle({ item, access, onOpen, isCurrent, notSelectableReason }: {
-  item: QueueRow;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  isCurrent: boolean;
-  notSelectableReason?: string;
-}) {
-  const title = rowTitle(item);
-  const opensDirectTask = opensTaskInPlace(item, access);
-  const peekable = isPeekableWorkItem(item, access);
-  const label = (
-    <Link
-      href={workRowHref(item, item.group, access)}
-      id={workTitleId(item.rowKey)}
-      color="inherit"
-      aria-current={isCurrent ? "true" : undefined}
-      onClick={opensDirectTask || peekable ? (event) => {
-        if (!isPlainLinkClick(event)) return;
-        event.preventDefault();
-        onOpen(item, opensDirectTask ? "action" : "peek");
-      } : undefined}
-    >
-      {title}
-    </Link>
-  );
-  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
-    ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
-    : null;
-  const kindNode = <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
-  const extraFacts: ReactNode[] = [];
-  if (notSelectableReason) {
-    extraFacts.push(
-      <Text key="not-selectable" as="span" type="supporting" color="secondary">{notSelectableReason}</Text>,
-    );
-  }
-  if (detailText) {
-    extraFacts.push(
-      <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
-    );
-  }
-  return (
-    <ItemLines
-      lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      supporting={extraFacts.length > 0 ? <InlineFacts items={[kindNode, ...extraFacts]} /> : kindNode}
-    />
-  );
-}
-
-const EMPTY_SELECTION = new Set<string>();
-
-/**
- * A group with nothing to select keeps the selection column, so its items start where the items of the
- * other groups do, but its header offers no select-all that would select nothing.
- */
-const withoutSelectAll: TablePlugin<QueueRow> = {
-  rowModel: "flat",
-  transformColumns: (columns) => columns.map((column) => (
-    column.key === SELECTION_COLUMN_KEY ? { ...column, header: <VisuallyHidden>Selection</VisuallyHidden> } : column
-  )),
-};
-
-/**
- * The rows of a work queue. Clicking a row opens its peek (whose footer holds `Open full record`
- * and `Upload evidence`) or direct record/drawer; modified clicks on the row title or whitespace
- * open the record in a new tab/window. Below 640 px each row stacks its title, owner, and why.
- */
-export function WorkTable({
-  rows,
-  headingId,
-  asOf,
-  access,
-  onOpen,
-  activePeekKey = null,
-  showWhy = true,
-  showOwner = false,
-  selectedKeys,
-  onSelectedKeysChange,
-  hasSelectionColumn,
-  pagination,
-  tableRef,
-  isBusy,
-}: {
-  rows: QueueRow[];
-  headingId: string;
-  asOf: string;
-  access: WorkspaceAccess;
-  onOpen: OpenItem;
-  activePeekKey?: string | null;
-  showWhy?: boolean;
-  showOwner?: boolean;
-  selectedKeys?: Set<string>;
-  onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
-  /** Whether the table carries the selection column. A queue that lists several groups sets it for all of them, so each item column starts at the same place; by default a table has it when one of its rows can be selected. */
-  hasSelectionColumn?: boolean;
-  pagination?: ReactNode;
-  tableRef?: Ref<HTMLTableElement>;
-  isBusy?: boolean;
-}) {
-  const hasSelectableRows = Boolean(onSelectedKeysChange) && rows.some(isBulkSelectable);
-  const showsSelectionColumn = Boolean(onSelectedKeysChange) && (hasSelectionColumn ?? hasSelectableRows);
-  const groupRowKeys = useMemo(() => new Set(rows.map((row) => row.rowKey)), [rows]);
-  const groupSelectedKeys = useMemo(() => {
-    if (!selectedKeys || selectedKeys.size === 0) return EMPTY_SELECTION;
-    const subset = new Set<string>();
-    for (const key of selectedKeys) {
-      if (groupRowKeys.has(key)) subset.add(key);
-    }
-    return subset;
-  }, [selectedKeys, groupRowKeys]);
-
-  const setGroupSelectedKeys = useCallback(
-    (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => {
-      if (!onSelectedKeysChange) return;
-      onSelectedKeysChange((previous) => {
-        const previousSubset = new Set<string>();
-        for (const key of previous) {
-          if (groupRowKeys.has(key)) previousSubset.add(key);
-        }
-        const nextSubset = typeof updater === "function" ? updater(previousSubset) : updater;
-        const merged = new Set<string>();
-        for (const key of previous) {
-          if (!groupRowKeys.has(key)) merged.add(key);
-        }
-        for (const key of nextSubset) {
-          merged.add(key);
-        }
-        return merged;
-      });
-    },
-    [groupRowKeys, onSelectedKeysChange],
-  );
-
-  const { selectionConfig } = useTableSelectionState({
-    data: rows,
-    idKey: "rowKey",
-    getIsItemSelectable: isBulkSelectable,
-    selectedKeys: groupSelectedKeys,
-    setSelectedKeys: setGroupSelectedKeys,
-  });
-  const selection = useTableSelection({
-    ...selectionConfig,
-    getRowLabel: (item) => rowTitle(item),
-    hasRowHighlight: false,
-  });
-  const plugins = useMemo(
-    () => (showsSelectionColumn ? { selection, ...(hasSelectableRows ? {} : { withoutSelectAll }) } : undefined),
-    [showsSelectionColumn, hasSelectableRows, selection],
-  );
-
-  const columns: TableColumn<QueueRow>[] = [
-    {
-      key: "item",
-      header: "Item",
-      width: showOwner ? proportional(2.1, { minWidth: 140 }) : proportional(2.3, { minWidth: 150 }),
-      renderCell: (item: QueueRow) => (
-        <ItemTitle
-          item={item}
-          access={access}
-          onOpen={onOpen}
-          isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-          notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
-        />
-      ),
-    },
-    ...(showOwner ? [{
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.2, { minWidth: 120 }),
-      renderCell: (item: QueueRow) => <OwnerCell item={item} />,
-    }] : []),
-    ...(showWhy ? [{
-      key: "why",
-      header: "Why",
-      width: showOwner
-        ? proportional(1.8, { minWidth: CHECK_RESULT_COLUMN_WIDTH })
-        : proportional(2.0, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
-      renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} showOwner={showOwner} />,
-    }] : []),
-  ];
-  const narrowColumns: TableColumn<QueueRow>[] = [
-    {
-      key: "item",
-      header: "Item",
-      width: proportional(1),
-      renderCell: (item: QueueRow) => (
-        <TightStack>
-          <ItemTitle
-            item={item}
-            access={access}
-            onOpen={onOpen}
-            isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-            notSelectableReason={hasSelectableRows && !isBulkSelectable(item) ? "Update on record" : undefined}
-          />
-          {showOwner && <OwnerCell item={item} inline size="supporting" />}
-          {showWhy && <Why item={item} asOf={asOf} showOwner={showOwner} />}
-        </TightStack>
-      ),
-    },
-  ];
-  return (
-    <RegisterTable
-      kind="records"
-      aria-labelledby={headingId}
-      aria-busy={isBusy}
-      tableRef={tableRef}
-      data={rows}
-      idKey="rowKey"
-      columns={columns}
-      narrowColumns={narrowColumns}
-      plugins={plugins}
-      pagination={pagination}
-    />
-  );
-}
-
 /**
  * The end of a queue row as a list row: a state worth noticing (a result, a health, an overdue date, a missing owner) on
  * the title line, and the governing date on the meta line. Plain dates stay plain text in the date slot.
  */
-function rowEnd(item: QueueRow, asOf: string): { status?: ReactNode; date?: ReactNode } {
+function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence") {
     return {
       status: <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
       date: item.waitingSince ? <>Checked <DateText value={item.waitingSince} /></> : undefined,
     };
   }
-  if (hasReason(item)) return { status: <Why item={item} asOf={asOf} /> };
+  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
   switch (item.group) {
     case "overdue": {
       if (!item.dueOn) return { status: <StatusMark form="attention" label="Overdue" /> };
@@ -489,10 +244,23 @@ function rowEnd(item: QueueRow, asOf: string): { status?: ReactNode; date?: Reac
   }
 }
 
+/** Why a row a team manager cannot select has no checkbox: the change is made on its record. */
+const NOT_SELECTABLE_NOTE = "Update on record";
+
+/** The selection a queue offers a member who may act on many items at once. */
+export type WorkRowSelection = {
+  selectedKeys: ReadonlySet<string>;
+  onSelectedChange: (row: QueueRow, isSelected: boolean) => void;
+};
+
 /**
- * The rows of a work queue as shared list rows (list-row.md): the title, one muted meta line with the kind and its
- * subject, and the end slot with the state and the date. No header row; the whole row opens the item's peek, its form
- * drawer or its record, as the title link of `WorkTable` does.
+ * The rows of a work queue as shared list rows (list-row.md): the title; one muted meta line with the kind, the owner
+ * (in a team scope) and the subject; the end slot with the state and the date. No header row; the whole row opens the
+ * item's peek, its form drawer or its record.
+ *
+ * With `selection`, every row carries the selection slot: a checkbox when the row can be updated in bulk, an empty
+ * slot otherwise. In a group that has rows to select, a row without a checkbox says "Update on record" as the last
+ * fact of its meta line, or at the end of its date line when the meta line already holds three facts.
  */
 export function WorkRows({
   rows,
@@ -501,6 +269,9 @@ export function WorkRows({
   access,
   onOpen,
   activePeekKey = null,
+  showOwner = false,
+  selection,
+  isBusy,
 }: {
   rows: QueueRow[];
   headingId: string;
@@ -508,9 +279,14 @@ export function WorkRows({
   access: WorkspaceAccess;
   onOpen: OpenItem;
   activePeekKey?: string | null;
+  /** Team scopes name each item's owner on its meta line. */
+  showOwner?: boolean;
+  selection?: WorkRowSelection;
+  isBusy?: boolean;
 }) {
+  const groupHasSelectableRows = Boolean(selection) && rows.some(isBulkSelectable);
   return (
-    <Rows aria-labelledby={headingId}>
+    <Rows aria-labelledby={headingId} aria-busy={isBusy}>
       {rows.map((item) => {
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
@@ -518,18 +294,49 @@ export function WorkRows({
         const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
-        const { status, date } = rowEnd(item, asOf);
+        const { status, date } = rowEnd(item, asOf, showOwner);
+        const selectable = isBulkSelectable(item);
+        const notesNotSelectable = groupHasSelectableRows && !selectable;
+        const metaFacts: ReactNode[] = [kindLabels[item.kind]];
+        const metaText: string[] = [kindLabels[item.kind]];
+        if (showOwner) {
+          metaFacts.push(ownerFact(item));
+          metaText.push(ownerFact(item));
+        }
+        if (detailText) {
+          metaFacts.push(detailText);
+          metaText.push(detailText);
+        }
+        const noteOnMeta = notesNotSelectable && metaFacts.length < 3;
+        if (noteOnMeta) {
+          metaFacts.push(NOT_SELECTABLE_NOTE);
+          metaText.push(NOT_SELECTABLE_NOTE);
+        }
+        const dateLine = notesNotSelectable && !noteOnMeta
+          ? <InlineFacts items={[date, NOT_SELECTABLE_NOTE]} />
+          : date;
         return (
           <ListRow
             key={item.rowKey}
+            titleId={workTitleId(item.rowKey)}
             title={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
-            date={date}
-            meta={<InlineFacts items={[kindLabels[item.kind], detailText]} />}
-            metaTitle={detailText ? `${kindLabels[item.kind]} · ${detailText}` : kindLabels[item.kind]}
+            date={dateLine}
+            meta={<InlineFacts items={metaFacts} />}
+            metaTitle={metaText.join(" · ")}
             href={workRowHref(item, item.group, access)}
             onActivate={opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined}
             isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
+            selection={selection ? (
+              selectable ? (
+                <CheckboxInput
+                  label={`Select ${title}`}
+                  isLabelHidden
+                  value={selection.selectedKeys.has(item.rowKey)}
+                  onChange={(checked) => selection.onSelectedChange(item, checked)}
+                />
+              ) : null
+            ) : undefined}
           />
         );
       })}

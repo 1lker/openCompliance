@@ -125,3 +125,56 @@
     min-block-size: var(--spacing-11);
   }
 }
+
+/*
+ * ViewTabs: the tabs and the list's quiet filters on one row (tabs.md, toolbar.md). The tabs keep their width and
+ * scroll sideways inside it when the row is short; the end slot takes the rest of the row and starts its controls at
+ * its right end.
+ */
+.oc-view-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-view-tabs > .oc-area-nav {
+  inline-size: auto;
+  flex: 0 1 auto;
+}
+
+.oc-view-tabs-end {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+.oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
+  justify-content: flex-start;
+}
+
+.oc-view-tabs-end > .oc-filter-bar {
+  flex: 1 1 auto;
+}
+
+.oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end .oc-filter-bar-controls {
+  justify-content: flex-end;
+}
+
+@media (width < 40rem) {
+  .oc-view-tabs {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .oc-view-tabs > .oc-area-nav {
+    inline-size: 100%;
+  }
+
+  .oc-view-tabs-end {
+    justify-content: flex-start;
+  }
+}

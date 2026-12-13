@@ -746,14 +746,14 @@ test("a contributor who signs in with a code at the start page lands on their wo
   expect(called).toEqual([]);
 });
 
-test("My work offers Program overview only to a member who may open it", async ({ page }) => {
-  for (const [access, offered] of [[contributor, 0], [administrator, 0], [complianceManager, 1]] as const) {
+test("My work's header offers no Program overview link to any member, since Home is one rail item away", async ({ page }) => {
+  for (const access of [contributor, administrator, complianceManager]) {
     await page.unrouteAll();
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
     await page.goto("/my-work");
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(0);
   }
 });
 
@@ -1311,7 +1311,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.
-  await page.getByRole("row").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: policySummary.title }).getByRole("link", { name: policySummary.title, exact: true }).click();
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
@@ -1346,7 +1346,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 3. Check exception decision from My work -> CheckPeek -> Evidence -> decide without proposing or editing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: failedCheck.title }).getByRole("link", { name: failedCheck.title, exact: true }).click();
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
   await checkPeek.getByRole("link", { name: "Open full record", exact: true }).click();
@@ -1364,7 +1364,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 4. Risk acceptance decision from My work -> Acceptance tab directly -> decide without editing/proposing.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: riskRecord.title }).getByRole("link", { name: riskRecord.title, exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register\?risk=29&tab=acceptance$/);
   await expect(page.getByRole("heading", { name: riskRecord.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();

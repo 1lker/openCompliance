@@ -2043,7 +2043,7 @@ test("completing a management review invalidates the My work queue cache", async
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My work" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
+  await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   await expect(page.getByText(currentReview.title)).toHaveCount(0);
   expect(myWorkReads).toBeGreaterThan(initialReads);
 });
