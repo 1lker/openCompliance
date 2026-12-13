@@ -1378,10 +1378,31 @@ pub fn evaluate_background_check(
     let mut hr_key_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut hr_known_keys: BTreeSet<String> = BTreeSet::new();
     for person in &recorded.roster.people {
-        let keys = person_match_keys(person, match_key);
-        for value in keys.all_keys() {
-            *hr_key_counts.entry(value.to_owned()).or_default() += 1;
-            hr_known_keys.insert(value.to_owned());
+        if match_key == ScreeningMatchKey::CandidateId {
+            // Keep `person_match_keys` on `person.candidate_id` so Active joiners never match a
+            // stale Leaver source, while indexing every contributing source's `candidate_id` once
+            // per person for known-key tracking and cross-person collision detection.
+            let mut person_candidate_ids: BTreeSet<String> = BTreeSet::new();
+            let keys = person_match_keys(person, match_key);
+            person_candidate_ids.extend(keys.all_keys().map(str::to_owned));
+            for source in &person.sources {
+                if let Some(raw) = source.candidate_id.as_deref() {
+                    let cand = raw.trim();
+                    if !cand.is_empty() {
+                        person_candidate_ids.insert(cand.to_owned());
+                    }
+                }
+            }
+            for cand in person_candidate_ids {
+                *hr_key_counts.entry(cand.clone()).or_default() += 1;
+                hr_known_keys.insert(cand);
+            }
+        } else {
+            let keys = person_match_keys(person, match_key);
+            for value in keys.all_keys() {
+                *hr_key_counts.entry(value.to_owned()).or_default() += 1;
+                hr_known_keys.insert(value.to_owned());
+            }
         }
     }
     for conflict in &recorded.roster.conflicts {
@@ -1401,13 +1422,18 @@ pub fn evaluate_background_check(
                 }
             }
             ScreeningMatchKey::CandidateId => {
+                let mut conflict_candidate_ids: BTreeSet<String> = BTreeSet::new();
                 for rec in &conflict.records {
                     if let Some(raw) = rec.candidate_id.as_deref() {
                         let cand = raw.trim();
                         if !cand.is_empty() {
-                            hr_known_keys.insert(cand.to_owned());
+                            conflict_candidate_ids.insert(cand.to_owned());
                         }
                     }
+                }
+                for cand in conflict_candidate_ids {
+                    *hr_key_counts.entry(cand.clone()).or_default() += 1;
+                    hr_known_keys.insert(cand);
                 }
             }
         }

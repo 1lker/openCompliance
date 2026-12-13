@@ -2379,6 +2379,18 @@ fn multi_hr_field_disagreements_fail_closed_regardless_of_sync_order() {
         assert!(cand_conflict.observations().iter().any(|o| {
             o.detail.contains("'candidate_id'") && o.detail.contains("BambooHR and Deel")
         }));
+        assert!(
+            !cand_conflict
+                .observations()
+                .iter()
+                .any(|o| o.key.starts_with("unmatched-screening-"))
+        );
+        let cand_summary = cand_conflict
+            .observations()
+            .iter()
+            .find(|o| o.key == "summary")
+            .unwrap();
+        assert!(cand_summary.detail.contains("0 unmatched screening record(s)"));
         assert_replays("ws-412-12", &cand_conflict);
 
         let email_match_ok = evaluate_background_check(
@@ -4489,4 +4501,467 @@ fn confirmed_late_completed_screening_fails_even_when_accepted_outcomes_unset() 
     assert_eq!(on_time.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(on_time.blocking_settings(), &[ACCEPTED_OUTCOMES.key]);
     assert_replays("ws-late-unset", &on_time);
+}
+
+#[test]
+fn composed_candidate_id_conflict_is_not_misreported_as_unmatched_import() {
+    let now = utc(2026, 3, 30);
+    let bamboo_as_of = utc(2026, 3, 29);
+    let deel_as_of = utc(2026, 3, 28);
+
+    // 1. Active joiner agreeing on status/start_date but disagreeing on candidate_id
+    //    (stays in `roster.people` with `person.candidate_id == None`, IDs only in `sources`).
+    let mut b_cand = person(
+        "b-cand",
+        "cand@example.test",
+        Status::Active,
+        Some(date(2026, 3, 10)),
+    );
+    b_cand.candidate_id = Some("  cand-A  ".to_owned());
+    let mut d_cand = b_cand.clone();
+    d_cand.id = "d-cand".to_owned();
+    d_cand.candidate_id = Some("cand-B".to_owned());
+
+    // 2. Tenured composed person outside the joiner lookback with disagreeing candidate_ids.
+    let mut b_tenured = person(
+        "b-tenured",
+        "tenured@example.test",
+        Status::Active,
+        Some(date(2024, 1, 15)),
+    );
+    b_tenured.candidate_id = Some("cand-tenured-a".to_owned());
+    let mut d_tenured = b_tenured.clone();
+    d_tenured.id = "d-tenured".to_owned();
+    d_tenured.candidate_id = Some("cand-tenured-b".to_owned());
+
+    // 3. Active rehire whose candidate_id exists only on a prior Leaver source: must NOT match
+    //    the stale Leaver candidate_id, yet its historical screening row must not be unmatched.
+    let mut b_rehire = person(
+        "b-rehire",
+        "rehire@example.test",
+        Status::Active,
+        Some(date(2026, 3, 12)),
+    );
+    b_rehire.candidate_id = None;
+    let mut d_rehire = person(
+        "d-rehire",
+        "rehire@example.test",
+        Status::Leaver,
+        Some(date(2024, 1, 1)),
+    );
+    d_rehire.end_date = Some(date(2025, 6, 1));
+    d_rehire.candidate_id = Some("cand-prior-leaver".to_owned());
+
+    // 4. Composed joiner whose sources agree on candidate_id (with whitespace variance): per-person
+    //    deduplication must keep hr_key_counts == 1 so the joiner passes without self-collision.
+    let mut b_agree = person(
+        "b-agree",
+        "agree@example.test",
+        Status::Active,
+        Some(date(2026, 3, 11)),
+    );
+    b_agree.candidate_id = Some("  cand-agree  ".to_owned());
+    let mut d_agree = b_agree.clone();
+    d_agree.id = "d-agree".to_owned();
+    d_agree.candidate_id = Some("cand-agree".to_owned());
+
+    let composed_roster = compose_two(
+        bamboo_as_of,
+        vec![b_cand, b_tenured, b_rehire, b_agree.clone()],
+        deel_as_of,
+        vec![d_cand, d_tenured, d_rehire, d_agree.clone()],
+    );
+    assert!(composed_roster.roster.conflicts.is_empty());
+
+    let screening_import = screening_complete(vec![
+        ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-A".to_owned()),
+            person_id: None,
+            record_id: Some("chk-a".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2026, 3, 9)),
+        },
+        ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-B".to_owned()),
+            person_id: None,
+            record_id: Some("chk-b".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2026, 3, 9)),
+        },
+        ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-tenured-a".to_owned()),
+            person_id: None,
+            record_id: Some("chk-tenured".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2024, 1, 10)),
+        },
+        ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-prior-leaver".to_owned()),
+            person_id: None,
+            record_id: Some("chk-prior".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2023, 12, 20)),
+        },
+        ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-agree".to_owned()),
+            person_id: None,
+            record_id: Some("chk-agree".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2026, 3, 10)),
+        },
+    ]);
+
+    let inputs = RunInputs {
+        roster: Some(composed_roster),
+        screening_import,
+        training_import: ImportState::Missing,
+        api_training_snapshots: Vec::new(),
+    };
+    let bg_cfg = bg_settings(90, 5, &["clear"], &[], "candidate_id", 0);
+    let hire_cfg = hire_settings(90, 30, &[], &[], 0);
+    let annual_cfg = annual_settings(365, &[], &[], 0);
+    let run_settings = RunSettings {
+        background_check: &bg_cfg,
+        training_on_hire: &hire_cfg,
+        training_annual: &annual_cfg,
+    };
+
+    let evaluated = evaluate_run("ws-composed-cand", &inputs, run_settings, now, now);
+    let bg = &evaluated.background_check;
+    assert_eq!(bg.outcome(), Outcome::InsufficientEvidence);
+    assert!(bg.observations().iter().any(|o| {
+        o.label == "Joiner HR field conflict (candidate_id)"
+            && o.detail.contains("bamboohr:b-cand")
+            && o.detail.contains("BambooHR and Deel")
+    }));
+    assert!(bg.observations().iter().any(|o| {
+        o.label == "Joiner missing match key" && o.detail.contains("bamboohr:b-rehire")
+    }));
+    assert!(bg.observations().iter().any(|o| {
+        o.label == "Joiner screening completed on time" && o.detail.contains("bamboohr:b-agree")
+    }));
+    assert!(
+        !bg.observations()
+            .iter()
+            .any(|o| o.key.starts_with("unmatched-screening-")),
+        "composed per-source candidate_ids must not be misreported as unmatched imports: {:?}",
+        bg.observations()
+    );
+    let summary = bg
+        .observations()
+        .iter()
+        .find(|o| o.key == "summary")
+        .unwrap();
+    assert!(
+        summary.detail.contains(
+            "1 passed, 0 failed, 0 unmatched joiner(s), 2 undecided, 0 exempt, 0 HR conflict(s), 0 unmatched screening record(s)"
+        ),
+        "unexpected summary detail: {}",
+        summary.detail
+    );
+
+    let receipt = Receipt::from_evaluated(
+        "ws-composed-cand",
+        now,
+        now,
+        inputs,
+        run_settings,
+        &evaluated,
+    );
+    let replayed = receipt.replay();
+    assert_eq!(
+        replayed.background_check.outcome(),
+        Outcome::InsufficientEvidence
+    );
+    let bundle = assert_replays("ws-composed-cand", bg);
+    let bundle_bytes = serde_json::to_vec(&bundle).unwrap();
+    let bundle_digest = format!("sha256:{}", sha256_hex(&bundle_bytes));
+    let verified =
+        portable::verify_judged(bundle_bytes.as_slice(), &bundle_digest, RULES, &JUDGES).unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+
+    // Control: agreeing composed joiner alone passes cleanly (no self-collision).
+    let agree_only = compose_two(bamboo_as_of, vec![b_agree], deel_as_of, vec![d_agree]);
+    let passed = evaluate_background_check(
+        "ws-composed-cand",
+        Some(&agree_only),
+        &screening_complete(vec![ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-agree".to_owned()),
+            person_id: None,
+            record_id: Some("chk-agree-only".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("clear".to_owned()),
+            completed_on: Some(date(2026, 3, 10)),
+        }]),
+        &bg_cfg,
+        now,
+        now,
+    );
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_replays("ws-composed-cand", &passed);
+}
+
+#[test]
+fn conflicting_hr_candidate_id_collision_with_other_joiner_fails_closed_as_ambiguous() {
+    let now = utc(2026, 3, 30);
+    let bamboo_as_of = utc(2026, 3, 29);
+    let deel_as_of = utc(2026, 3, 28);
+    let bg_cfg = bg_settings(90, 5, &["clear"], &[], "candidate_id", 0);
+    let hire_cfg = hire_settings(90, 30, &[], &[], 0);
+    let annual_cfg = annual_settings(365, &[], &[], 0);
+    let run_settings = RunSettings {
+        background_check: &bg_cfg,
+        training_on_hire: &hire_cfg,
+        training_annual: &annual_cfg,
+    };
+
+    // Case 1: Second joiner shares `cand-A` with a composed `FieldConflictKind::CandidateId`
+    // person in `roster.people`. Even when the `cand-A` screening row is late and adverse, the
+    // second joiner must fail closed as `Joiner match ambiguous` instead of attributing it and
+    // forcing a false `Outcome::Failed`.
+    let mut b_cand = person(
+        "b-cand",
+        "cand@example.test",
+        Status::Active,
+        Some(date(2026, 3, 10)),
+    );
+    b_cand.candidate_id = Some("cand-A".to_owned());
+    let mut d_cand = b_cand.clone();
+    d_cand.id = "d-cand".to_owned();
+    d_cand.candidate_id = Some("cand-B".to_owned());
+
+    let mut b_other = person(
+        "b-other",
+        "other@example.test",
+        Status::Active,
+        Some(date(2026, 3, 11)),
+    );
+    b_other.candidate_id = Some("cand-A".to_owned());
+
+    let composed_collision = compose_two(
+        bamboo_as_of,
+        vec![b_cand, b_other],
+        deel_as_of,
+        vec![d_cand],
+    );
+    let composed_inputs = RunInputs {
+        roster: Some(composed_collision),
+        screening_import: screening_complete(vec![ScreeningRecord {
+            work_email: None,
+            candidate_id: Some("cand-A".to_owned()),
+            person_id: None,
+            record_id: Some("chk-collision-composed".to_owned()),
+            status: ScreeningStatus::Completed,
+            outcome_category: Some("adverse".to_owned()),
+            completed_on: Some(date(2026, 3, 25)),
+        }]),
+        training_import: ImportState::Missing,
+        api_training_snapshots: Vec::new(),
+    };
+    let evaluated_composed =
+        evaluate_run("ws-cand-coll-1", &composed_inputs, run_settings, now, now);
+    let bg_composed = &evaluated_composed.background_check;
+    assert_eq!(bg_composed.outcome(), Outcome::InsufficientEvidence);
+    assert!(bg_composed.observations().iter().any(|o| {
+        o.label == "Joiner HR field conflict (candidate_id)" && o.detail.contains("bamboohr:b-cand")
+    }));
+    assert!(
+        bg_composed.observations().iter().any(|o| {
+            o.label == "Joiner match ambiguous"
+                && o.detail.contains("bamboohr:b-other")
+                && o.detail.contains("shares match key 'cand-A'")
+        }),
+        "second joiner sharing composed conflicting candidate_id must be ambiguous: {:?}",
+        bg_composed.observations()
+    );
+    assert!(
+        !bg_composed
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("unmatched-screening-"))
+    );
+    let summary_composed = bg_composed
+        .observations()
+        .iter()
+        .find(|o| o.key == "summary")
+        .unwrap();
+    assert!(
+        summary_composed.detail.contains(
+            "0 passed, 0 failed, 0 unmatched joiner(s), 2 undecided, 0 exempt, 0 HR conflict(s), 0 unmatched screening record(s)"
+        ),
+        "unexpected composed collision summary: {}",
+        summary_composed.detail
+    );
+    let receipt_composed = Receipt::from_evaluated(
+        "ws-cand-coll-1",
+        now,
+        now,
+        composed_inputs,
+        run_settings,
+        &evaluated_composed,
+    );
+    assert_eq!(
+        receipt_composed.replay().background_check.outcome(),
+        Outcome::InsufficientEvidence
+    );
+    let bundle_composed = assert_replays("ws-cand-coll-1", bg_composed);
+    let bundle_composed_bytes = serde_json::to_vec(&bundle_composed).unwrap();
+    let bundle_composed_digest = format!("sha256:{}", sha256_hex(&bundle_composed_bytes));
+    let verified_composed = portable::verify_judged(
+        bundle_composed_bytes.as_slice(),
+        &bundle_composed_digest,
+        RULES,
+        &JUDGES,
+    )
+    .unwrap();
+    assert_eq!(verified_composed.outcome, Outcome::InsufficientEvidence);
+
+    // Case 2: Joiner in `roster.people` shares `cand-shared` with an entry in
+    // `recorded.roster.conflicts`. Must fail closed as `Joiner match ambiguous` even when the
+    // screening row is late and adverse.
+    let mut other_joiner = person(
+        "emp-other",
+        "other@example.test",
+        Status::Active,
+        Some(date(2026, 3, 11)),
+    );
+    other_joiner.candidate_id = Some("cand-shared".to_owned());
+
+    let conflict_collision = RecordedRoster {
+        provider: Provider::Bamboohr,
+        roster: Roster {
+            as_of: bamboo_as_of,
+            complete: true,
+            people: vec![other_joiner],
+            sources: Vec::new(),
+            conflicts: vec![PersonConflict {
+                work_email: "conflict@example.test".to_owned(),
+                kind: ConflictKind::ConflictingStartDate,
+                records: vec![
+                    PersonSource {
+                        provider: Provider::Bamboohr,
+                        person_id: "b-1".to_owned(),
+                        status: Status::Active,
+                        source_status: "Active".to_owned(),
+                        start_date: Some(date(2026, 3, 1)),
+                        end_date: None,
+                        department: None,
+                        title: None,
+                        country: None,
+                        candidate_id: Some("  cand-shared  ".to_owned()),
+                        screening: None,
+                    },
+                    PersonSource {
+                        provider: Provider::Deel,
+                        person_id: "d-1".to_owned(),
+                        status: Status::Active,
+                        source_status: "active".to_owned(),
+                        start_date: Some(date(2026, 3, 5)),
+                        end_date: None,
+                        department: None,
+                        title: None,
+                        country: None,
+                        candidate_id: Some("cand-other".to_owned()),
+                        screening: None,
+                    },
+                ],
+            }],
+        },
+    };
+    let conflict_inputs = RunInputs {
+        roster: Some(conflict_collision),
+        screening_import: screening_complete(vec![
+            ScreeningRecord {
+                work_email: None,
+                candidate_id: Some("cand-shared".to_owned()),
+                person_id: None,
+                record_id: Some("chk-collision-conflict".to_owned()),
+                status: ScreeningStatus::Completed,
+                outcome_category: Some("adverse".to_owned()),
+                completed_on: Some(date(2026, 3, 25)),
+            },
+            ScreeningRecord {
+                work_email: None,
+                candidate_id: Some("cand-other".to_owned()),
+                person_id: None,
+                record_id: Some("chk-conflict-other".to_owned()),
+                status: ScreeningStatus::Completed,
+                outcome_category: Some("clear".to_owned()),
+                completed_on: Some(date(2026, 3, 4)),
+            },
+        ]),
+        training_import: ImportState::Missing,
+        api_training_snapshots: Vec::new(),
+    };
+    let evaluated_conflict =
+        evaluate_run("ws-cand-coll-2", &conflict_inputs, run_settings, now, now);
+    let bg_conflict = &evaluated_conflict.background_check;
+    assert_eq!(bg_conflict.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        bg_conflict
+            .observations()
+            .iter()
+            .any(|o| o.key == "hr-roster-conflict-0")
+    );
+    assert!(
+        bg_conflict.observations().iter().any(|o| {
+            o.label == "Joiner match ambiguous"
+                && o.detail.contains("emp-other")
+                && o.detail.contains("shares match key 'cand-shared'")
+        }),
+        "joiner sharing roster.conflicts candidate_id must be ambiguous: {:?}",
+        bg_conflict.observations()
+    );
+    assert!(
+        !bg_conflict
+            .observations()
+            .iter()
+            .any(|o| o.key.starts_with("unmatched-screening-"))
+    );
+    let summary_conflict = bg_conflict
+        .observations()
+        .iter()
+        .find(|o| o.key == "summary")
+        .unwrap();
+    assert!(
+        summary_conflict.detail.contains(
+            "0 passed, 0 failed, 0 unmatched joiner(s), 1 undecided, 0 exempt, 1 HR conflict(s), 0 unmatched screening record(s)"
+        ),
+        "unexpected conflict collision summary: {}",
+        summary_conflict.detail
+    );
+    let receipt_conflict = Receipt::from_evaluated(
+        "ws-cand-coll-2",
+        now,
+        now,
+        conflict_inputs,
+        run_settings,
+        &evaluated_conflict,
+    );
+    assert_eq!(
+        receipt_conflict.replay().background_check.outcome(),
+        Outcome::InsufficientEvidence
+    );
+    let bundle_conflict = assert_replays("ws-cand-coll-2", bg_conflict);
+    let bundle_conflict_bytes = serde_json::to_vec(&bundle_conflict).unwrap();
+    let bundle_conflict_digest = format!("sha256:{}", sha256_hex(&bundle_conflict_bytes));
+    let verified_conflict = portable::verify_judged(
+        bundle_conflict_bytes.as_slice(),
+        &bundle_conflict_digest,
+        RULES,
+        &JUDGES,
+    )
+    .unwrap();
+    assert_eq!(verified_conflict.outcome, Outcome::InsufficientEvidence);
 }
