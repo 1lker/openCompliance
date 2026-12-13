@@ -55,7 +55,7 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
                 ),
                 "OPEN_COMPLIANCE_AWS_ROLE_ARN" | "OPEN_COMPLIANCE_AWS_EXTERNAL_ID" => (
                     "role_invalid",
-                    "Set OPEN_COMPLIANCE_AWS_ROLE_ARN to a role in OPEN_COMPLIANCE_AWS_ACCOUNT_ID together with OPEN_COMPLIANCE_AWS_EXTERNAL_ID, the external ID its trust policy requires, or remove both.",
+                    "Set OPEN_COMPLIANCE_AWS_ROLE_ARN to a role in OPEN_COMPLIANCE_AWS_ACCOUNT_ID together with OPEN_COMPLIANCE_AWS_EXTERNAL_ID, the external ID its trust policy requires (2 to 1224 characters of letters, digits and + = , . @ : / _ -), or remove both.",
                 ),
                 "OPEN_COMPLIANCE_AWS_REGIONS" => (
                     "regions_invalid",

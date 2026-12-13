@@ -803,6 +803,9 @@ fn the_aws_probe_names_why_the_connector_was_refused() {
             setting
         };
         assert!(hint.contains(named), "{setting}: {hint}");
+        if code == "role_invalid" {
+            assert!(hint.contains("2 to 1224 characters"), "{setting}: {hint}");
+        }
     }
 }
 
