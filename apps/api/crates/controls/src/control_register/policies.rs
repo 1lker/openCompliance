@@ -491,7 +491,11 @@ impl PolicySummaries {
             .collect())
     }
 
-    fn into_page(self, access: Member, acknowledgements: Vec<PolicyAcknowledgementCount>) -> PolicyPage {
+    fn into_page(
+        self,
+        access: Member,
+        acknowledgements: Vec<PolicyAcknowledgementCount>,
+    ) -> PolicyPage {
         let mut page = PolicyPage {
             access,
             policies: self.policies,
