@@ -20,7 +20,7 @@ import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
-import { riskListHref, type RiskTab } from "./route";
+import { riskListHref, type RiskList, type RiskTab } from "./route";
 import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
@@ -45,6 +45,7 @@ export default function RiskRecordPage({
   refreshFailure,
   tab,
   searchQuery,
+  list,
   formOpen,
   loading,
   staleTreatmentPins,
@@ -66,6 +67,8 @@ export default function RiskRecordPage({
   refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
   searchQuery?: string;
+  /** The register list the record was opened from, which its breadcrumb returns to. */
+  list?: RiskList;
   formOpen: boolean;
   loading: boolean;
   staleTreatmentPins: ReadonlySet<string>;
@@ -91,7 +94,7 @@ export default function RiskRecordPage({
     if (loadedId) heading.current?.focus();
   }, [loadedId]);
 
-  const listHref = riskListHref(searchQuery);
+  const listHref = riskListHref(searchQuery, list);
   const crumbs = (current: string) => (
     <Breadcrumbs label="Risk navigation">
       <BreadcrumbItem href={listHref}>Risks</BreadcrumbItem>

@@ -5,7 +5,7 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
-import { revealFilterCombobox } from "./support/filterBar";
+import { openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -355,7 +355,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
     return route.fulfill({ status: 201, json: { access: operator, risk: report(body) } });
   });
   await page.goto("/?view=risk-register");
-  await expect(page.getByRole("heading", { name: "No risks yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No open risks" })).toBeVisible();
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
@@ -946,6 +946,71 @@ test("a member without risk management rights sees no bulk selection or owner re
   await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });
 
+test("Open and Closed tabs read open and closed risks from the server and keep the list in the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const lena = person(owner, "Lena Fischer");
+  const openRisk: Risk = { ...original, id: "29", title: "Backups are not restored in drills", ownerMemberId: owner, ownerActive: true, owner: lena, closure: null };
+  const closedRisk: Risk = {
+    ...original,
+    id: "32",
+    title: "Legacy VPN stays reachable",
+    ownerMemberId: owner,
+    ownerActive: true,
+    owner: lena,
+    closure: { closedAt: "2026-12-02T09:00:00Z", closedByMemberId: operator.memberId, closedBy: person(operator.memberId, "Priya Shah"), reason: "VPN retired." },
+  };
+  const statuses: (string | null)[] = [];
+  await page.route(riskPath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    statuses.push(status);
+    const risks = [openRisk, closedRisk].filter((risk) => (status === "closed" ? risk.closure : !risk.closure));
+    return route.fulfill({ json: { access: operator, risks, nextBefore: null, hasMore: false, owners: [lena] } });
+  });
+
+  await page.goto("/risk-register");
+  const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
+  const openTab = lists.getByRole("link", { name: "Open", exact: true });
+  const closedTab = lists.getByRole("link", { name: "Closed", exact: true });
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(openTab).toHaveAttribute("aria-current", "page");
+  await expect(closedTab).toHaveAttribute("href", /[?&]list=closed(?:&|$)/);
+  await expect(table.getByRole("link", { name: openRisk.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: closedRisk.title, exact: true })).toHaveCount(0);
+  expect(statuses.at(-1)).toBe("open");
+
+  // The Status filter narrows the Open list to one acceptance state; Open and Closed are the tabs, not its options.
+  await (await revealFilterCombobox(page, /^Status\b/)).click();
+  await expect(page.getByRole("option", { name: "Accepted", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Open", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Closed", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Needs acceptance", exact: true }).click();
+  await expect.poll(() => statuses.at(-1)).toBe("needs_acceptance");
+  await page.keyboard.press("Escape");
+
+  await closedTab.click();
+  await expect(page).toHaveURL(/[?&]list=closed(?:&|$)/);
+  await expect(closedTab).toHaveAttribute("aria-current", "page");
+  await expect(table.getByRole("link", { name: closedRisk.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: openRisk.title, exact: true })).toHaveCount(0);
+  expect(statuses.at(-1)).toBe("closed");
+  // A closed risk is in no acceptance state, so the Closed list offers no Status filter.
+  await openOverflowFilters(page);
+  await expect(page.getByRole("combobox", { name: /^Owner\b/ })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /^Status\b/ })).toHaveCount(0);
+  // The row opens the risk without leaving the Closed list.
+  await expect(table.getByRole("link", { name: closedRisk.title, exact: true })).toHaveAttribute("href", /[?&]list=closed(?:&|$)/);
+
+  await page.reload();
+  await expect(closedTab).toHaveAttribute("aria-current", "page");
+  await expect(table.getByRole("link", { name: closedRisk.title, exact: true })).toBeVisible();
+
+  await openTab.click();
+  await expect(page).not.toHaveURL(/[?&]list=/);
+  await expect(openTab).toHaveAttribute("aria-current", "page");
+  await expect(table.getByRole("link", { name: openRisk.title, exact: true })).toBeVisible();
+  expect(statuses.at(-1)).toBe("open");
+});
+
 test("reconciles filtered register caches after create and reassessment without injecting non-matching rows", async ({ page }) => {
   await mockSession(page);
   const mitigateRisk: Risk = {
@@ -1014,27 +1079,26 @@ test("reconciles filtered register caches after create and reassessment without 
   await page.goto("/risk-register");
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(mitigateRisk.title);
 
-  // 1. Filter by Status = Closed (0 rows), create a new open risk -> must NOT inject into Closed list.
-  await (await revealFilterCombobox(page, /^Status\b/)).click();
-  await page.getByRole("option", { name: "Closed", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
+  // 1. On the Closed list (0 rows), create a new open risk -> must NOT inject into the Closed list.
+  const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
+  await lists.getByRole("link", { name: "Closed", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Newly opened API timeout");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Timeouts cascade across retries.");
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
-  // Peek opens on the newly created risk, while the underlying Status = Closed register stays empty.
+  // Peek opens on the newly created risk, while the underlying Closed list stays empty.
   const peek = page.getByRole("dialog", { name: "Newly opened API timeout", exact: true });
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
 
-  // Clearing filters refetches the cached unfiltered list and shows the newly created risk.
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  // The Open list refetches its cached page and shows the newly created risk.
+  await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
 
   // 2. Filter by Treatment = Mitigate, reassess the matching risk to Accept -> drops out of filtered list.

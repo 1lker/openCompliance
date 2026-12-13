@@ -27,6 +27,8 @@ type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loadin
 type RiskPageParam = string | number | null;
 type RiskInfiniteData = InfiniteData<RiskListPage, RiskPageParam>;
 
+const DEFAULT_LIST_STATUS = "open";
+
 function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
 }
@@ -72,16 +74,21 @@ export function useRiskRegister(
     ...(filters.rating ? { rating: filters.rating } : {}),
     ...(filters.sort && filters.sort !== "newest" ? { sort: filters.sort } : {}),
   }), [filters.owner, filters.q, filters.rating, filters.sort, filters.status, filters.treatment]);
+  // The register opens on its Open list (`status=open`), so that list with nothing else narrowing it is the default
+  // one a saved risk is written into; a risk is written there only while it is open.
   const isFiltered = Boolean(
     normalizedFilters.q
     || normalizedFilters.owner
     || normalizedFilters.treatment
-    || normalizedFilters.status
+    || (normalizedFilters.status && normalizedFilters.status !== DEFAULT_LIST_STATUS)
     || normalizedFilters.rating,
   );
   const isSorted = Boolean(normalizedFilters.sort && normalizedFilters.sort !== "newest");
   const isDefaultList = !isFiltered && !isSorted;
-  const defaultListKeyHash = useMemo(() => JSON.stringify(riskRegisterKeys.risks(access, {})), [access]);
+  const defaultListKeyHash = useMemo(
+    () => JSON.stringify(riskRegisterKeys.risks(access, { status: DEFAULT_LIST_STATUS })),
+    [access],
+  );
   const queryKey = useMemo(() => riskRegisterKeys.risks(access, normalizedFilters), [access, normalizedFilters]);
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
@@ -175,7 +182,7 @@ export function useRiskRegister(
             return {
               ...entry,
               owners,
-              items: [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 ? [item] : [])],
+              items: [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 && !item.closure ? [item] : [])],
             };
           }),
         };
