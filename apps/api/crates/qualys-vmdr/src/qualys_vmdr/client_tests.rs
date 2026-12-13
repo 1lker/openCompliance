@@ -479,7 +479,7 @@ async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
     let host_hits = fake
         .requests()
         .iter()
-        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .filter(|(_, p)| p.split('?').next() == Some(HOST_LIST_PATH))
         .count();
     assert_eq!(host_hits, 2);
 
@@ -504,7 +504,7 @@ async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
     let long_wait_host_hits = fake
         .requests()
         .iter()
-        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .filter(|(_, p)| p.split('?').next() == Some(HOST_LIST_PATH))
         .count();
     assert_eq!(long_wait_host_hits, 1);
 
@@ -532,7 +532,7 @@ async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
     let conc_host_hits = fake
         .requests()
         .iter()
-        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .filter(|(_, p)| p.split('?').next() == Some(HOST_LIST_PATH))
         .count();
     assert!(conc_host_hits > 1, "expected 409 CODE 1960 to retry");
 
@@ -564,7 +564,7 @@ async fn client_handles_qualys_409_conflict_rate_and_concurrency_limits() {
     let perm_host_hits = fake
         .requests()
         .iter()
-        .filter(|(_, p)| p.starts_with(HOST_LIST_PATH))
+        .filter(|(_, p)| p.split('?').next() == Some(HOST_LIST_PATH))
         .count();
     assert_eq!(perm_host_hits, 1);
 }
