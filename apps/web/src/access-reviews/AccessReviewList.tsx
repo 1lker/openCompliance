@@ -85,18 +85,11 @@ export default function AccessReviewList({
           </Link>
         )}
         status={<LifecycleText kind="access_review" state={reviewState(review)} />}
-        meta={(
-          <InlineFacts
-            items={[
-              `Reviewer ${personFact(review.reviewer)}`,
-              progress(review),
-              review.status === "completed" && review.signedOffAt
-                ? <>Signed off <DateText value={review.signedOffAt} /></>
-                : <>Due <DateText value={review.dueOn} /></>,
-            ]}
-          />
-        )}
+        meta={<InlineFacts items={[`Reviewer ${personFact(review.reviewer)}`, progress(review)]} />}
         metaTitle={personFact(review.reviewer)}
+        date={review.status === "completed" && review.signedOffAt
+          ? <>Signed off <DateText value={review.signedOffAt} /></>
+          : <>Due <DateText value={review.dueOn} /></>}
       />
     ),
   }];

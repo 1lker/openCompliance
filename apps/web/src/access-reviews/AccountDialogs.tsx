@@ -24,16 +24,14 @@ type DialogProps = {
   access: WorkspaceAccess;
   reviewId: string;
   account: AccessReviewAccount;
+  /** How the review names the account: the person for a workspace member, the login otherwise. */
+  label: string;
   onClose: () => void;
   onSaved: (detail: AccessReviewDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
   /** The review changed under the dialog (signed off, or the account was decided elsewhere): read it again. */
   onStale: () => void;
 };
-
-function accountName(account: AccessReviewAccount): string {
-  return account.displayName ? `${account.displayName} (${account.account})` : account.account;
-}
 
 /** Runs one write, keeping at most one in flight and dropping its answer once the dialog closed. */
 function useWrite() {
@@ -51,7 +49,7 @@ function useWrite() {
 }
 
 /** DESIGN.md pattern 11 sibling: a two-field decision dialog, keep or revoke with the reason a revoke needs. */
-export function DecideAccountDialog({ access, reviewId, account, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+export function DecideAccountDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
   const [decision, setDecision] = useState<AccessDecision | "">(account.decision ?? "");
   const [reason, setReason] = useState(account.reason ?? "");
   const [busy, setBusy] = useState(false);
@@ -99,7 +97,7 @@ export function DecideAccountDialog({ access, reviewId, account, onClose, onSave
   return (
     <FormDialog
       title="Decide access"
-      subtitle={accountName(account)}
+      subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
       onSubmit={submit}
       submitLabel="Save decision"
@@ -129,7 +127,7 @@ export function DecideAccountDialog({ access, reviewId, account, onClose, onSave
 }
 
 /** Records the date a revoked account was removed from the system, and the ticket or change that did it. */
-export function RecordRemovalDialog({ access, reviewId, account, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+export function RecordRemovalDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
   const [removedOn, setRemovedOn] = useState<ISODateString>();
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,7 +175,7 @@ export function RecordRemovalDialog({ access, reviewId, account, onClose, onSave
   return (
     <FormDialog
       title="Record removal"
-      subtitle={accountName(account)}
+      subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
       onSubmit={submit}
       submitLabel="Record removal"

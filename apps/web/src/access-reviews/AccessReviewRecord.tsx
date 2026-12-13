@@ -21,6 +21,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person, personFact } from "../ui/Person";
+import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reviewState } from "./AccessReviewList";
@@ -42,13 +43,22 @@ function tabLabel(label: string, count: number): string {
   return count > 0 ? `${label} ${count}` : label;
 }
 
+/**
+ * How the review names an account: a workspace member by their name (never their member ID), an account from
+ * a pasted list by its login, with the name the list gave it.
+ */
+function accountLabel(review: AccessReviewDetail["review"], account: AccessReviewAccount): string {
+  if (review.source === "workspace_members") return account.displayName ?? UNNAMED_PERSON_LABEL;
+  return account.displayName ? `${account.displayName} (${account.account})` : account.account;
+}
+
 /** At most three short facts per row: who the account is, then what happened to it. */
-function accountFacts(account: AccessReviewAccount) {
-  const who = account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
+function accountFacts(account: AccessReviewAccount, byName: boolean) {
+  const who = !byName && account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
   const decided = account.decidedBy && account.decidedAt
     && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>;
   if (account.state === "to_decide") {
-    return [who, account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && "Your account"];
+    return [who, !byName && account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && "Your account"];
   }
   if (account.state === "kept") return [who, decided];
   if (account.state === "removal_open") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
@@ -60,9 +70,9 @@ function accountFacts(account: AccessReviewAccount) {
 }
 
 /** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
-function accountTitle(account: AccessReviewAccount): string | undefined {
+function accountTitle(account: AccessReviewAccount, byName: boolean): string | undefined {
   const parts = [
-    account.displayName,
+    byName ? null : account.displayName,
     account.role,
     account.decision === "revoke" ? account.reason : null,
     account.decidedBy ? `Decided by ${personFact(account.decidedBy)}` : null,
@@ -195,12 +205,14 @@ export default function AccessReviewRecord({
     return { kind: "decide", account };
   };
 
+  const byName = review.source === "workspace_members";
   const columns: TableColumn<AccessReviewAccount>[] = [{
     key: "account",
     header: "Account",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (account) => {
       const action = actionFor(account);
+      const name = review.source === "workspace_members" ? accountLabel(review, account) : account.account;
       return (
         <RowSummary
           title={action ? (
@@ -211,16 +223,16 @@ export default function AccessReviewRecord({
                 setOpened(action);
               }}
             >
-              <bdi>{account.account}</bdi>
+              <bdi>{name}</bdi>
             </Link>
-          ) : <Text type="body"><bdi>{account.account}</bdi></Text>}
+          ) : <Text type="body"><bdi>{name}</bdi></Text>}
           status={<LifecycleText kind="access_review_account" state={account.state} />}
-          meta={<InlineFacts items={accountFacts(account)} />}
-          metaTitle={accountTitle(account)}
+          meta={<InlineFacts items={accountFacts(account, byName)} />}
+          metaTitle={accountTitle(account, byName)}
           menu={action?.kind === "removal" ? (
             <MoreMenu
               alignment="end"
-              label={`Actions for ${account.account}`}
+              label={`Actions for ${name}`}
               items={[
                 { label: "Record removal", onClick: () => setOpened({ kind: "removal", account }) },
                 { label: "Change decision", onClick: () => setOpened({ kind: "decide", account }) },
@@ -275,6 +287,7 @@ export default function AccessReviewRecord({
               access={access}
               reviewId={reviewId}
               account={opened.account}
+              label={accountLabel(review, opened.account)}
               onClose={() => setOpened(null)}
               onSaved={saved}
               onAuthFailure={onAccessChange}
@@ -286,6 +299,7 @@ export default function AccessReviewRecord({
               access={access}
               reviewId={reviewId}
               account={opened.account}
+              label={accountLabel(review, opened.account)}
               onClose={() => setOpened(null)}
               onSaved={saved}
               onAuthFailure={onAccessChange}

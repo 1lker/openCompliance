@@ -295,7 +295,7 @@ test("under forced colors the current area tab keeps its underline as a border",
   expect(await underlineOf('a:not([aria-current="page"])')).toMatch(/^0px /);
 });
 
-test("control owner and contributor without program management see only Corrective actions with no Audits sidebar", async ({ page }) => {
+test("control owner and contributor without program management see Corrective actions and the access reviews they review", async ({ page }) => {
   for (const member of [controlOwner, contributor]) {
     const forbiddenHits: string[] = [];
     let nonconformitiesRequests = 0;
@@ -308,6 +308,7 @@ test("control owner and contributor without program management see only Correcti
       nonconformitiesRequests += 1;
       return route.fulfill({ json: { access: member, nonconformities: [], total: 0, nextBefore: null } });
     });
+    await page.route(/\/api\/access-reviews(?:\?|$)/, (route) => route.fulfill({ json: { access: member, reviews: [], nextBefore: null } }));
     for (const pattern of [
       /\/api\/internal-audits(?:\?|$|\/)/,
       /\/api\/management-reviews(?:\?|$|\/)/,
@@ -324,7 +325,9 @@ test("control owner and contributor without program management see only Correcti
     await page.goto("/audits");
     await expect(page).toHaveURL("/audits/internal");
     await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
+    // An internal member may be asked to review access, so Access reviews sits beside Corrective actions.
+    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true }).getByRole("link"))
+      .toHaveText(["Corrective actions", "Access reviews"]);
     await expect(page.locator('nav[aria-label="Page location"] a[href="/audits"]')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Record nonconformity", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More internal audit actions", exact: true })).toHaveCount(0);
@@ -333,7 +336,10 @@ test("control owner and contributor without program management see only Correcti
     // Querying another governance section still stays on Corrective actions without calling program-management endpoints.
     await page.goto("/audits/internal?section=reviews");
     await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
+
+    await page.goto("/audits/access-reviews");
+    await expect(page.getByRole("heading", { level: 1, name: "Access reviews", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start review", exact: true })).toHaveCount(0);
 
     await page.goto("/audits/engagements");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
