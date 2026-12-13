@@ -271,11 +271,37 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
 pub struct Google {
     client: reqwest::Client,
     tokens: Tokens,
+    origin_override: Option<String>,
 }
 
 impl Google {
     pub fn new(client: reqwest::Client, tokens: Tokens) -> Self {
-        Self { client, tokens }
+        Self {
+            client,
+            tokens,
+            origin_override: None,
+        }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_origin(mut self, origin: &str) -> Self {
+        self.origin_override = Some(origin.trim_end_matches('/').to_owned());
+        self
+    }
+
+    fn resolve_url(&self, url: &str) -> Result<String, SourceError> {
+        if !is_allowed_url(url) {
+            return Err(SourceError::Unavailable);
+        }
+        let Some(origin) = &self.origin_override else {
+            return Ok(url.to_owned());
+        };
+        let parsed = Url::parse(url).map_err(|_| SourceError::Unavailable)?;
+        let path_and_query = match parsed.query() {
+            Some(query) => format!("{}?{query}", parsed.path()),
+            None => parsed.path().to_owned(),
+        };
+        Ok(format!("{origin}{path_and_query}"))
     }
 }
 
@@ -284,18 +310,18 @@ impl Fetch for Google {
         if !request.is_read() {
             return Err(SourceError::PermissionDenied);
         }
-        if !is_allowed_url(request.url()) {
-            return Err(SourceError::Unavailable);
-        }
+        let resolved_url = self.resolve_url(request.url())?;
         let token = |scope| match scope {
             TokenScope::ReadOnly => &self.tokens.read_only,
             TokenScope::Platform => &self.tokens.platform,
         };
         let builder = match &request {
-            Request::Get { url, scope } => self.client.get(url).bearer_auth(token(*scope)),
-            Request::Read { url, body, scope } => {
-                self.client.post(url).bearer_auth(token(*scope)).json(body)
-            }
+            Request::Get { scope, .. } => self.client.get(&resolved_url).bearer_auth(token(*scope)),
+            Request::Read { body, scope, .. } => self
+                .client
+                .post(&resolved_url)
+                .bearer_auth(token(*scope))
+                .json(body),
         };
         let response = builder.send().await.map_err(|_| SourceError::Unavailable)?;
         let status = response.status();

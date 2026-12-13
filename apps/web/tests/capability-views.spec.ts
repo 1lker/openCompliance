@@ -9,6 +9,13 @@ import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
+  canConfigureEvidenceClass,
+  canReadEvidenceClass,
+  canRunRetentionScope,
+  EVIDENCE_CLASS_READ_REQUIRES,
+  readableEvidenceClasses,
+} from "../src/evidence-retention/classScope";
+import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES,
   DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
@@ -181,6 +188,56 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const [section, requirement] of Object.entries(sectionRequirements)) {
     expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
   }
+  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents).toBe(contractRequirement("GET /api/documents"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.people_records).toBe(contractRequirement("GET /api/members"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.activity_log).toBe(contractRequirement("GET /api/workspace/activity"));
+});
+
+test("retention class read-scope helpers follow the API capability matrix", () => {
+  const complianceManagerOnly = member([
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(complianceManagerOnly)).toEqual(["connector_receipts", "uploaded_documents"]);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "connector_receipts")).toBe(true);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "uploaded_documents")).toBe(true);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "people_records")).toBe(false);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "activity_log")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "all")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "connector_receipts")).toBe(true);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "uploaded_documents")).toBe(true);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "people_records")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "activity_log")).toBe(false);
+
+  const adminAndManager = member([
+    ...complianceManagerOnly.capabilities!,
+    { capability: "workspace_administration", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(adminAndManager)).toEqual([
+    "connector_receipts",
+    "uploaded_documents",
+    "people_records",
+    "activity_log",
+  ]);
+  expect(canRunRetentionScope(adminAndManager, true, "all")).toBe(true);
+
+  const adminOnly = member([
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(adminOnly)).toEqual(["people_records", "activity_log"]);
+  expect(canConfigureEvidenceClass(adminOnly, false, "people_records")).toBe(false);
+  expect(canRunRetentionScope(adminOnly, false, "activity_log")).toBe(false);
+
+  const contributorOnly = member([{ capability: "contribution", reach: "assigned_work" }]);
+  expect(readableEvidenceClasses(contributorOnly)).toEqual([]);
+
+  const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "rev", role: "reviewer" };
+  expect(canReadEvidenceClass(reviewer, "connector_receipts")).toBe(false);
+  expect(readableEvidenceClasses(reviewer)).toEqual([]);
 });
 
 test("every operation in the contract names its required capability", () => {

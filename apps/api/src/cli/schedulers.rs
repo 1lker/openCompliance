@@ -15,7 +15,7 @@ use crate::{
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
     pagerduty_connector, platform_migration, render_connector, rippling, signin_throttle,
-    slack_connector, snyk, supabase, vercel,
+    slack_connector, snyk, sophos_central, supabase, vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -248,6 +248,10 @@ pub(super) async fn start_and_layer(
         let active_scm = scm_scope.for_workspace(config.workspace());
         tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
     });
+    let sophos_central = sophos_central::Config::load(&state.access, state.oidc.is_some())?;
+    let sophos_central_schedule = sophos_central
+        .clone()
+        .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
     let notifier = tokio::spawn(notifications::worker::run(
         state.clone(),
@@ -396,6 +400,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = snyk {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = sophos_central {
+        router = router.layer(Extension(config));
+    }
 
     let handles = [
         scheduler,
@@ -438,6 +445,7 @@ pub(super) async fn start_and_layer(
         jira_schedule,
         linear_schedule,
         snyk_schedule,
+        sophos_central_schedule,
     ]
     .into_iter()
     .flatten()

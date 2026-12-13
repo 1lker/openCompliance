@@ -260,6 +260,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let sophos_central = match &target.sophos_central {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -298,6 +302,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
         (ProbeId::SnykWorkspace, snyk),
+        (ProbeId::SophosCentralWorkspace, sophos_central),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

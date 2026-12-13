@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE: /run/secrets/pagerduty_api_key
+    secrets:
+      - pagerduty_api_key
+
+secrets:
+  pagerduty_api_key:
+    file: "${OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE:?Set the host path to the PagerDuty Read-only API key}"

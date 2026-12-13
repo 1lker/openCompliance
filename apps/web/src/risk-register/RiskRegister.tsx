@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot } from "../ui/layout";
+import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -38,7 +38,7 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, parseRiskRoute, type RiskTab } from "./route";
+import { buildRiskSearch, parseRiskRoute, riskListHref, type RiskList, type RiskTab } from "./route";
 import {
   readRisk,
   reassignRiskOwners,
@@ -55,6 +55,8 @@ import { useRiskRegister } from "./useRiskRegister";
 
 type BulkTarget = { id: string; title: string };
 type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
+/** The Status filter narrows the Open list to one acceptance state; the Open and Closed lists are the tabs. */
+type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
 
 const EMPTY_RISKS: Risk[] = [];
 const RISK_NOUN = { one: "risk", many: "risks" };
@@ -75,9 +77,7 @@ const TREATMENT_FILTER_OPTIONS: { value: RiskTreatmentFilter; label: string }[] 
   { value: "not_set", label: "Not set" },
 ];
 
-const STATUS_FILTER_OPTIONS: { value: RiskStatusFilter; label: string }[] = [
-  { value: "open", label: "Open" },
-  { value: "closed", label: "Closed" },
+const STATUS_FILTER_OPTIONS: { value: OpenRiskStatusFilter; label: string }[] = [
   { value: "accepted", label: "Accepted" },
   { value: "pending_acceptance", label: "Awaiting approval" },
   { value: "review_due", label: "Review due" },
@@ -105,10 +105,8 @@ function parseTreatmentFilter(value: string | null): RiskTreatmentFilter | undef
     : undefined;
 }
 
-function parseStatusFilter(value: string | null): RiskStatusFilter | undefined {
-  return value === "open"
-    || value === "closed"
-    || value === "accepted"
+function parseStatusFilter(value: string | null): OpenRiskStatusFilter | undefined {
+  return value === "accepted"
     || value === "pending_acceptance"
     || value === "review_due"
     || value === "needs_acceptance"
@@ -148,7 +146,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const scopeKey = sessionScopeKey(access).join("\0");
   const [ownerFilter, setOwnerFilter] = useState<string | undefined>(undefined);
   const [treatmentFilter, setTreatmentFilter] = useState<RiskTreatmentFilter | undefined>(undefined);
-  const [statusFilter, setStatusFilter] = useState<RiskStatusFilter | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<OpenRiskStatusFilter | undefined>(undefined);
   const [ratingFilter, setRatingFilter] = useState<RiskRatingFilter | undefined>(undefined);
   const [sortOrder, setSortOrder] = useState<NonDefaultRiskSort | undefined>(undefined);
   const [shownFilterScope, setShownFilterScope] = useState(scopeKey);
@@ -160,12 +158,20 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     setRatingFilter(undefined);
     setSortOrder(undefined);
   }
+  // Every acceptance state the Status filter offers is a state of an open risk, so the filter belongs to the Open list
+  // and is cleared when the Closed list is shown.
+  const list = route.list;
+  const [shownList, setShownList] = useState(list);
+  if (shownList !== list) {
+    setShownList(list);
+    setStatusFilter(undefined);
+  }
 
   const searchBox = useDebouncedSearch(
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(buildRiskSearch({ q: committed }), { replace: true, settled: true });
+      onNavigateSearch(buildRiskSearch({ q: committed, list }), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -174,15 +180,15 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     q: activeQuery,
     ...(ownerFilter ? { owner: ownerFilter } : {}),
     ...(treatmentFilter ? { treatment: treatmentFilter } : {}),
-    ...(statusFilter ? { status: statusFilter } : {}),
+    status: list === "closed" ? "closed" : (statusFilter ?? "open"),
     ...(ratingFilter ? { rating: ratingFilter } : {}),
     ...(sortOrder ? { sort: sortOrder } : {}),
-  }), [activeQuery, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
+  }), [activeQuery, list, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
 
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
     route.riskId
       ? `record:${route.riskId}`
-      : JSON.stringify([activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
+      : JSON.stringify([list, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
   );
 
   const openerId = useRef<string | undefined>(undefined);
@@ -191,7 +197,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       markSaved(riskId);
       if (created) {
         openerId.current = undefined;
-        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: false, settled: true });
+        // A new risk is open, so its peek opens over the Open list even when the risk was added from the Closed one.
+        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open" }), { replace: false, settled: true });
       }
     }
   }, listFilters);
@@ -247,6 +254,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     access.memberId,
     access.role,
     canBulkReassign,
+    list,
     activeQuery,
     ownerFilter ?? null,
     treatmentFilter ?? null,
@@ -381,22 +389,22 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function openPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: route.peekId !== null, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list }), { replace: route.peekId !== null, settled: true });
   }
 
   function stepPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery }), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list }), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildRiskSearch({ q: activeQuery }), { unwindPeek: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list }), { unwindPeek: true, settled: true });
   }
 
   function openControlPeek(controlId: string, revision?: number) {
     if (!route.riskId) return;
     setPeekControlRevision({ controlId, revision });
     onNavigateSearch(
-      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, peekControlId: controlId }),
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, list, peekControlId: controlId }),
       { replace: route.peekControlId !== null, settled: true },
     );
   }
@@ -405,7 +413,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     if (!route.riskId) return;
     setPeekControlRevision(null);
     onNavigateSearch(
-      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery }),
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, list }),
       { unwindPeek: true, settled: true },
     );
   }
@@ -424,7 +432,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     setRatingFilter(undefined);
     setSortOrder(undefined);
     clearSaved();
-    onNavigateSearch(buildRiskSearch({}), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ list }), { replace: true, settled: true });
+  }
+
+  function selectList(next: RiskList) {
+    if (next === list) return;
+    clearSaved();
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list: next }), { replace: true, settled: true });
   }
 
   function openBulkReassign() {
@@ -468,7 +482,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   function selectTab(tab: RiskTab) {
     if (!route.riskId) return;
     setPeekControlRevision(null);
-    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab, q: activeQuery }), { replace: true });
+    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab, q: activeQuery, list }), { replace: true });
   }
 
   if (records.status === "unavailable") {
@@ -561,6 +575,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         refreshFailure={recordRefreshFailure}
         tab={route.tab}
         searchQuery={activeQuery}
+        list={list}
         formOpen={formOpen || closureAction !== null}
         loading={loading}
         staleTreatmentPins={staleTreatmentPins}
@@ -640,16 +655,18 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         isOptional
         onChange={(value) => { clearSaved(); setTreatmentFilter(parseTreatmentFilter(value)); }}
       />
-      <Selector
-        label="Status"
-        isLabelHidden
-        options={STATUS_FILTER_OPTIONS}
-        value={statusFilter ?? null}
-        placeholder="Status"
-        hasClear
-        isOptional
-        onChange={(value) => { clearSaved(); setStatusFilter(parseStatusFilter(value)); }}
-      />
+      {list === "open" && (
+        <Selector
+          label="Status"
+          isLabelHidden
+          options={STATUS_FILTER_OPTIONS}
+          value={statusFilter ?? null}
+          placeholder="Status"
+          hasClear
+          isOptional
+          onChange={(value) => { clearSaved(); setStatusFilter(parseStatusFilter(value)); }}
+        />
+      )}
       <Selector
         label="Rating"
         isLabelHidden
@@ -727,9 +744,24 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     </SelectionToolbarFrame>
   ) : undefined;
 
-  const toolbar = filterBar || (!isAutoHeight && selectionToolbar) ? (
+  // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
+  // The tabs stay once the register has loaded, even over an empty list, so closed risks stay one click away.
+  const listTabs = hasLoadedOnce ? (
+    <ViewTabs
+      label="Risk lists"
+      tabs={[
+        { id: "open", label: "Open", href: riskListHref(activeQuery, "open") },
+        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed") },
+      ]}
+      currentId={list}
+      onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
+      end={filterBar}
+    />
+  ) : undefined;
+
+  const toolbar = listTabs || (!isAutoHeight && selectionToolbar) ? (
     <SelectionToolbarSlot
-      filterBar={filterBar}
+      filterBar={listTabs}
       selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
     />
   ) : undefined;
@@ -781,6 +813,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             disabled={loading}
             canManage={canManage}
             searchQuery={activeQuery}
+            list={list}
             focusKey={active.peekId}
             onClose={closePeek}
             onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
@@ -827,6 +860,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             tableRef={risksTableRef}
             ariaBusy={searching}
             searchQuery={activeQuery}
+            list={list}
           />
           {isAutoHeight && selectionToolbar}
         </ContentStack>
@@ -840,9 +874,15 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
                 description="Change the search or filters to see more risks."
                 actions={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
               />
+            ) : list === "closed" ? (
+              <EmptyState
+                title="No closed risks"
+                headingLevel={2}
+                description="A risk appears here once it is closed, with who closed it and why."
+              />
             ) : (
               <EmptyState
-                title={canManage ? "No risks yet" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+                title={canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
                 headingLevel={2}
                 description={canManage
                   ? "Add a risk with its owner, likelihood, impact and how it is treated."

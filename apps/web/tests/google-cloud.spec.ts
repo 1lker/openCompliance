@@ -251,4 +251,15 @@ test.describe("Google Cloud connection", () => {
     await expect(page.getByRole("link", { name: "Google Cloud" })).toHaveCount(0);
     expect(reads).toBe(0);
   });
+
+  test("distinguishes host_identity from key_file and application_default in Access facts", async ({ page }) => {
+    await open(page, { ...connected, credentialSource: "host_identity", serviceAccount: null });
+    await expect(fact(page, "Credential")).not.toHaveText("Application default credentials");
+    await expect(fact(page, "Service account")).not.toHaveText("Key file on the server");
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, { ...connected, credentialSource: "host_identity" });
+    await expect(fact(page, "Service account")).toHaveText(connected.serviceAccount!);
+    await expect(fact(page, "Credential")).not.toHaveText("Application default credentials");
+  });
 });

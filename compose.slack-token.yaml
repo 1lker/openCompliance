@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_SLACK_TOKEN_FILE: /run/secrets/slack_token
+    secrets:
+      - slack_token
+
+secrets:
+  slack_token:
+    file: "${OPEN_COMPLIANCE_SLACK_TOKEN_FILE:?Set the host path to the Slack User OAuth token}"

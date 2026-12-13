@@ -142,10 +142,10 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
   return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
 }
 
-/** Why a disabled test does not run: its source is not connected, or it needs the HR roster and imports. */
+/** Why a disabled test does not run: its provider's custom reason, or `<label> is not connected`. */
 export function disabledReason(entry: TestCatalogEntry): string {
   const provider = providerDisplay[entry.provider];
-  return provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports";
+  return provider.disabledTestReason ?? `${provider.label} is not connected`;
 }
 
 /**

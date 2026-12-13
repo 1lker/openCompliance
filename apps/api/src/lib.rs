@@ -94,6 +94,7 @@ mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;
 mod snyk;
+mod sophos_central;
 mod supabase;
 mod test_catalog;
 mod trust_center;
