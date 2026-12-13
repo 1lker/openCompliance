@@ -1220,7 +1220,15 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition", exact: true });
   await expect(dispDrawer).toBeVisible();
+  // The drawer opens with no disposition picked: a rationale alone does not record one, and nothing is sent.
+  await expect(dispDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await dispDrawer.getByLabel("Disposition rationale").fill("Verified approval record.");
+  await expect(dispDrawer.getByRole("status").filter({ hasText: "Choose a disposition." })).toBeVisible();
+  await expect(dispDrawer.getByRole("button", { name: "Record disposition", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).dispatchEvent("click");
+  await expect(dispDrawer).toBeVisible();
+  expect(postedDispositions).toHaveLength(0);
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer).toHaveCount(0);
   await expect(page).toHaveURL(/check=check-3/);

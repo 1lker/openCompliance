@@ -100,8 +100,15 @@ test("records a review that confirms the control and clears the overdue state", 
 
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await expect(drawer.getByRole("radio", { name: /Confirmed unchanged/ })).toBeChecked();
+  // The review opens with no outcome picked: a note alone does not record it, and nothing is sent.
+  await expect(drawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await drawer.getByLabel("Note").fill("Releases still need a second approver; the rule matches what we do.");
+  await expect(drawer.getByRole("status").filter({ hasText: "Choose the outcome of this review." })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Record review" })).toHaveAttribute("aria-disabled", "true");
+  await drawer.getByRole("button", { name: "Record review" }).dispatchEvent("click");
+  await expect(drawer).toBeVisible();
+  expect(posted).toHaveLength(0);
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByRole("button", { name: "Record review" }).click();
 
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -406,6 +413,7 @@ test("a retried review keeps its request ID, and a changed review gets a new one
   await openControl(page);
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(drawer.getByRole("alert").filter({ hasText: /already sent with other details/ })).toBeVisible();
@@ -519,6 +527,7 @@ test("a review of a control without an interval asks when the next review is due
   const drawer = page.getByRole("dialog", { name: "Record review" });
   const next = drawer.getByLabel("Next review");
   await expect(next).toHaveValue("");
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -529,6 +538,7 @@ test("a review of a control without an interval asks when the next review is due
 
   // A date sets the next review.
   await reviews.getByRole("button", { name: "Record review" }).click();
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Next review").fill("2027-03-01");
   await drawer.getByLabel("Note").fill("Walked through the release log again.");
   await drawer.getByRole("button", { name: "Record review" }).click();
@@ -554,6 +564,7 @@ test("a review of a control with an interval does not ask for a next review date
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await expect(drawer.getByLabel("Next review")).toHaveCount(0);
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   // An interval set after the drawer opened is answered in the drawer, which stays open.
@@ -588,6 +599,7 @@ test("a control without an interval that is due today clears next review, while 
     await reviews.getByRole("button", { name: "Record review" }).click();
     const drawer = page.getByRole("dialog", { name: "Record review" });
     await expect(drawer.getByLabel("Next review"), when).toHaveValue(offered);
+    await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
     await drawer.getByLabel("Note").fill("Releases still need a second approver.");
     await drawer.getByRole("button", { name: "Record review" }).click();
     await expect.poll(() => posted.length, { message: when }).toBe(1);
@@ -618,6 +630,7 @@ test("an invalid calendar date or non-date text in the next review keeps the rev
   const next = drawer.getByLabel("Next review");
   const submit = drawer.getByRole("button", { name: "Record review" });
   await expect(next).toHaveValue("1 Jun 2027");
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
 
   for (const [rejected, typed] of [["a date the calendar does not have", "2027-02-30"], ["text that is not a date", "Mar 2027"]] as const) {

@@ -205,8 +205,16 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await reviewRegion.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(recordButton).toBeFocused();
 
-  // Record initial disposition: Follow-up requested.
+  // Record initial disposition: Follow-up requested. The form opens with no disposition picked, and a rationale
+  // alone does not let it save.
   await recordButton.click();
+  await expect(reviewRegion.getByRole("radio", { checked: true })).toHaveCount(0);
+  await reviewRegion.getByLabel("Disposition rationale").fill("A rationale with no disposition chosen.");
+  const saveButton = reviewRegion.getByRole("button", { name: "Save disposition", exact: true });
+  await expect(saveButton).toBeDisabled();
+  await saveButton.click({ force: true });
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toBeVisible();
+  expect(capturedPayloads).toHaveLength(0);
   await reviewRegion.getByRole("radio", { name: "Follow-up requested" }).click();
   await reviewRegion.getByLabel("Disposition rationale").fill(
     "Need confirmation of the emergency change ticket prior to acceptance.",
@@ -235,6 +243,14 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
 
   // Revise disposition to Accepted and verify both revisions remain in audit history.
   await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
+  // Revising does not pre-pick the disposition already on record: the reviewer states the new one.
+  await expect(reviewRegion.getByRole("radio", { checked: true })).toHaveCount(0);
+  await reviewRegion.getByLabel("Disposition rationale").fill("A rationale with no disposition chosen.");
+  const saveRevised = reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true });
+  await expect(saveRevised).toBeDisabled();
+  await saveRevised.click({ force: true });
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toBeVisible();
+  expect(capturedPayloads).toHaveLength(1);
   await reviewRegion.getByRole("radio", { name: "Accepted" }).click();
   await reviewRegion.getByLabel("Disposition rationale").fill(
     "Verified independent reviewer approval timestamp preceded merge on the final head commit.",
@@ -604,6 +620,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
     json: { error: "revision_changed", currentRevisionDigest: digestV2 },
   }));
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
   await reviewRegion.getByLabel("Disposition rationale").fill("Approving stale revision.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   await expect(reviewRegion.getByRole("alert")).not.toContainText(digestV2);
@@ -701,6 +718,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
 
   await page.goto("/?view=evidence&check=check-42");
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
   await reviewRegion.getByLabel("Disposition rationale").fill("Submitting after cookie swap.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   await expect(reviewRegion).toHaveCount(0);
@@ -920,6 +938,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const checksBeforePost404 = checksGetCalls;
     const reviewBeforePost404 = reviewGetCalls;
     await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
+    await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
     await reviewRegion.getByLabel("Disposition rationale").fill("Submitting when review route returns same-scope 404.");
     await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
 
@@ -991,6 +1010,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const shellIdentity = await captureShellIdentity();
 
     await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
+    await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
     await reviewRegion.getByLabel("Disposition rationale").fill("Trigger conflict reload.");
     await page.unroute(dispositionPath);
     await page.route(dispositionPath, (route) =>
@@ -1051,6 +1071,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
   const checksBeforeRevokedPost = checksGetCalls;
   await reviewRegion.getByRole("button", { name: "Revise disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
   await reviewRegion.getByLabel("Disposition rationale").fill("Saving right as check-42 grant is revoked.");
   await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
 
@@ -1274,6 +1295,7 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
   await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
 
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
   await reviewRegion.getByLabel("Disposition rationale").fill("Approved initial revision before network drop.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   await expect(reviewRegion.getByRole("alert")).toContainText("Review update could not be saved");
@@ -1389,6 +1411,7 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
 
   try {
     await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+    await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
     await reviewRegion.getByLabel("Disposition rationale").fill("Committed before follow-up GET 503 outage.");
     await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
     await refreshStarted;
@@ -1444,6 +1467,7 @@ test("handles replay_acknowledged refresh and failure recovery, and closes dispo
 
   await page.reload();
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByRole("radio", { name: "Accepted" }).check();
   await reviewRegion.getByLabel("Disposition rationale").fill("Checking the conflicting request.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   unmounted = true;

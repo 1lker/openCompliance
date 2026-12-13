@@ -1999,6 +1999,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   // Record reviewer disposition on ISO SoA and verify rendered DispositionText
   await soaRegion.getByRole("button", { name: /Record disposition for ISO 27001 Statement of Applicability Version 1/ }).click();
   const soaDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await soaDispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await soaDispDrawer.getByLabel(/^Disposition rationale/).fill("All 93 Annex A entries and exclusion rationales verified.");
   await soaDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(soaDispDrawer).toHaveCount(0);

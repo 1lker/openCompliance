@@ -439,7 +439,15 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  // The drawer opens with no disposition picked: a rationale alone does not record one, and nothing is sent.
+  await expect(dispDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await dispDrawer.getByLabel("Disposition rationale").fill("Independent approval verified.");
+  await expect(dispDrawer.getByRole("status").filter({ hasText: "Choose a disposition." })).toBeVisible();
+  await expect(dispDrawer.getByRole("button", { name: "Record disposition", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).dispatchEvent("click");
+  await expect(dispDrawer).toBeVisible();
+  expect(posts).toHaveLength(0);
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer).toHaveCount(0);
 
