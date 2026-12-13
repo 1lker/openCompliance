@@ -32,7 +32,7 @@ function connectorsTabs(access: WorkspaceAccess | undefined): readonly AreaNavIt
 function ConnectorsViewTabs({ view, end }: { view: ConnectorTabView; end?: ReactNode }) {
   const { access } = useWorkspaceRoute();
   const tabs = useMemo(() => connectorsTabs(access), [access]);
-  return <ViewTabs label="Connectors views" tabs={tabs} currentId={view} end={end} />;
+  return <ViewTabs label="Connectors sections" tabs={tabs} currentId={view} end={end} />;
 }
 
 /**
@@ -110,7 +110,7 @@ export default function ConnectorsShell({
   return (
     <PageHostProvider
       title={isTabbedView ? "Connectors" : undefined}
-      areaTabs={isTabbedView ? <AreaNav label="Connectors views" currentId={view} items={tabs} /> : null}
+      areaTabs={isTabbedView ? <AreaNav label="Connectors sections" currentId={view} items={tabs} /> : null}
       areaBreadcrumbs={areaBreadcrumbs}
     >
       {children}

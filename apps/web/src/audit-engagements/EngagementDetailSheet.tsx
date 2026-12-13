@@ -166,6 +166,9 @@ function hasAnyOpenDialog(): boolean {
   );
 }
 
+/** Section tabs are links that navigate on their own click, so the strip's change callback has nothing to do. */
+function followSectionLink(): void {}
+
 function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -1841,10 +1844,17 @@ export function EngagementDetailSheet({
     />
   ) : undefined;
 
+  // Each section tab is a link to the address the section always had, so it opens like any link.
   const sectionTabs = (
-    <TabList value={activeSection} onChange={selectSection} aria-label="Audit engagement sections">
+    <TabList value={activeSection} onChange={followSectionLink} aria-label="Audit engagement sections">
       {availableSections.map((section) => (
-        <Tab key={section.id} value={section.id} label={section.label} endContent={section.endContent} />
+        <Tab
+          key={section.id}
+          value={section.id}
+          label={section.label}
+          href={engagementHref({ engagementId: engagement.id, section: section.id })}
+          endContent={section.endContent}
+        />
       ))}
     </TabList>
   );
