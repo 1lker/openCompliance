@@ -18,6 +18,7 @@ import { fieldStatus, useServerError, type FieldProblem, type FieldProblems } fr
 import { formatDate } from "../ui/format";
 import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
@@ -36,9 +37,8 @@ const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
 export type CreateApiTokenPreset = { scope: "push_results"; rule?: string };
 
 /** A request names the request by its prompt; its control's title is the line under it. */
-const requestItem = (request: ApiTokenEvidenceRequest): SearchableItem => ({
-  id: request.id, label: request.prompt.trim() || request.controlTitle, description: request.controlTitle,
-});
+const requestItem = (request: ApiTokenEvidenceRequest): SearchableItem =>
+  describedItem(request.id, request.prompt.trim() || request.controlTitle, request.controlTitle);
 const controlItem = (control: ApiTokenControl): SearchableItem => ({ id: control.id, label: control.title });
 const ids = (items: SearchableItem[]) => items.map(({ id }) => id);
 
@@ -271,6 +271,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           )}
         </>
       ))}
+      {/* A picker's change, such as a removed choice, fires no change on the form: it is an edit of its own. */}
       {uploads && (
         <>
           {canUploadRequests && (
@@ -289,7 +290,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
               emptyDescription="Use Request evidence on a control, then create a token that uploads to it."
               value={evidenceRequests} isDisabled={busy}
               status={requestTargets.choices.length ? fieldStatus(shown, "uploadTargets") : undefined}
-              onChange={(next) => { setEvidenceRequests(next); clearProblem("uploadTargets"); }}
+              onChange={(next) => { setEvidenceRequests(next); clearProblem("uploadTargets"); serverError.edited(); }}
               onAccessChange={onAccessChange} />
           )}
           {canUploadControls && (
@@ -308,7 +309,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
               emptyDescription="Create a control on Controls, then create a token that uploads to it."
               value={controls} isDisabled={busy}
               status={canUploadRequests && requestTargets.choices.length ? undefined : fieldStatus(shown, "uploadTargets")}
-              onChange={(next) => { setControls(next); clearProblem("uploadTargets"); }}
+              onChange={(next) => { setControls(next); clearProblem("uploadTargets"); serverError.edited(); }}
               onAccessChange={onAccessChange} />
           )}
         </>

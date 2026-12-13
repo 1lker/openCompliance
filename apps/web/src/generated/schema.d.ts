@@ -32834,6 +32834,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the control's current title contains, ignoring case; at most 160 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -32850,7 +32852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTokenControlChoices"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search text */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32902,6 +32904,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -32918,7 +32922,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTokenEvidenceRequestChoices"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search text */
             400: {
                 headers: {
                     [name: string]: unknown;

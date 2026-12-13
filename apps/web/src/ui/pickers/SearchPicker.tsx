@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { isScopeFailure } from "../../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../../shared/access";
+import { isRecord } from "../../shared/decoders";
 import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { PageFailure } from "../states/PageFailure";
@@ -21,6 +22,15 @@ import { UnavailableOption, useUnavailableOptionGuard } from "./PersonPicker";
 
 /** One server answer: the records that hold the text (the first ones with no text), and whether the server holds more. */
 export type SearchAnswer<T> = { items: T[]; hasMore: boolean };
+
+/** An option with a supporting line under its label, such as the control an evidence request belongs to. */
+export function describedItem(id: string, label: string, description: string): SearchableItem {
+  return { id, label, auxiliaryData: { description } };
+}
+
+function supportingLine({ auxiliaryData }: SearchableItem) {
+  return isRecord(auxiliaryData) && typeof auxiliaryData.description === "string" ? auxiliaryData.description : undefined;
+}
 
 /** What the picker says about the records it offers. */
 export type SearchPickerWords = {
@@ -45,7 +55,7 @@ type SharedProps<T> = {
   status?: TypeaheadStatus;
   /** Asks the server: with blank text, for the first records. */
   search: (access: WorkspaceAccess, text: string, signal: AbortSignal) => Promise<SearchAnswer<T>>;
-  /** The option a record shows: its ID, its label and an optional supporting line. */
+  /** The option a record shows: its ID and its label, with a supporting line when made by `describedItem`. */
   toItem: (record: T) => SearchableItem;
   words: SearchPickerWords;
   /** Why a record cannot be chosen, such as one already linked; the option shows the reason and stays unchosen. */
@@ -171,7 +181,7 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
       const reason = unavailable(item.id);
       const option = (
         <TypeaheadItem item={item} isDisabled={reason !== undefined} className="oc-person-picker-option"
-          description={reason ?? item.description} />
+          description={reason ?? supportingLine(item)} />
       );
       return reason === undefined ? option : <UnavailableOption>{option}</UnavailableOption>;
     },

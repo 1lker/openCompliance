@@ -63,15 +63,18 @@ function searchAnswer<T>(answer: (after: string | null, read: number) => Answer<
   return { items: items.filter((item) => JSON.stringify(item).toLowerCase().includes(words)), nextAfter: null };
 }
 
+/** The text of each picker search a list's mock answered, by the reads `mockTargets` returned for it. */
+const searchesOf = new WeakMap<Array<string | null>, string[]>();
+
 /**
  * Answers each read of one list of upload targets; `read` counts them from 1, and `reads` keeps each cursor. The
- * picker's searches are answered from every page and kept apart, in `searches`.
+ * picker's searches are answered apart, and `searchesOf(reads)` keeps their text.
  */
 async function mockTargets<T>(page: Page, path: RegExp, key: "controls" | "evidenceRequests",
   answer: (after: string | null, read: number) => Answer<T>) {
-  const reads: Array<string | null> & { searches?: string[] } = [];
+  const reads: Array<string | null> = [];
   const searches: string[] = [];
-  reads.searches = searches;
+  searchesOf.set(reads, searches);
   await page.route(path, (route) => {
     const text = searchText(route.request().url());
     if (text !== null) {
@@ -162,6 +165,16 @@ async function choose(drawer: Locator, list: List, label: string) {
   await field.fill(label);
   await drawer.page().getByRole("option", { name: new RegExp(`^${escaped(label)}`) }).click();
   await expect(chosen(drawer, label)).toBeVisible();
+  await closeList(field);
+}
+
+/** The list stays open for another choice; Escape closes it, as a person does before the next field. */
+async function closeList(field: Locator) {
+  const list = field.page().getByRole("listbox");
+  if (await list.isVisible()) {
+    await field.press("Escape");
+    await expect(list).toBeHidden();
+  }
 }
 
 /** A chosen target, by the button that removes it: a request is named by its prompt, a control by its title. */
@@ -203,6 +216,7 @@ test("a token that uploads evidence is created for the evidence requests and con
   await expect(page.getByRole("listbox")).not.toContainText(accessRequest.id);
   await secondKeys.click();
   await expect(chosen(drawer, keysSecondRequest.prompt)).toBeVisible();
+  await closeList(picker(drawer, "Evidence requests"));
   await expect(chosen(drawer, keysRequest.prompt)).toHaveCount(0);
   await chooseControl(drawer, access);
   await expect(drawer).not.toContainText(access.id);
@@ -327,8 +341,8 @@ test("a search finds evidence requests and controls past the first page, keeping
   await chooseControl(drawer, keys);
   expect(requestReads).toEqual([null]);
   expect(controlReads).toEqual([null]);
-  expect(requestReads.searches).toContain(keysRequest.prompt);
-  expect(controlReads.searches).toContain(keys.title);
+  expect(searchesOf.get(requestReads)).toContain(keysRequest.prompt);
+  expect(searchesOf.get(controlReads)).toContain(keys.title);
   await expect(chosen(drawer, accessRequest.prompt)).toBeVisible();
   await expect(chosen(drawer, access.title)).toBeVisible();
 
