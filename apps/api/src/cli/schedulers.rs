@@ -292,7 +292,10 @@ pub(super) async fn start_and_layer(
         let active_scm = scm_scope.for_workspace(config.workspace());
         tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
     });
-    let sophos_central = sophos_central::Config::load(&state.access, state.oidc.is_some())?;
+    let sophos_central = enabled_or_off(
+        "Sophos Central",
+        sophos_central::Config::load(&state.access, oidc),
+    );
     let sophos_central_schedule = sophos_central
         .clone()
         .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));

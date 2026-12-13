@@ -2514,7 +2514,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             public_demo: false,
             oidc: Setup::Disabled,
             github: Setup::Disabled,
-            google: Setup::Disabled,
+            google: ConnectorSetup::Disabled,
             google_cloud: Setup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
