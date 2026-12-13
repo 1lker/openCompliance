@@ -62,7 +62,10 @@ fn compose_service_env_entries(compose_yaml: &str) -> BTreeMap<String, String> {
     }
 
     assert!(in_app, "compose file does not define services.app");
-    assert!(in_env, "compose file app service does not define environment");
+    assert!(
+        in_env,
+        "compose file app service does not define environment"
+    );
     entries
 }
 
@@ -372,11 +375,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
     let overlays: &[OverlaySpec] = &[
         (
             "compose.aws-config.yaml",
-            &[(
-                "AWS_CONFIG_FILE",
-                "aws_config",
-                "/run/secrets/aws_config",
-            )],
+            &[("AWS_CONFIG_FILE", "aws_config", "/run/secrets/aws_config")],
         ),
         (
             "compose.aws-credentials.yaml",
