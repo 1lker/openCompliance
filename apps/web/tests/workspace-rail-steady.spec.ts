@@ -668,6 +668,7 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
       ["internal-audits", "?audit=1", "/audits/internal?audit=1"],
       ["internal-audits", "?review=1", "/audits/internal?review=1"],
       ["internal-audits", "?nonconformity=1", "/audits/internal?nonconformity=1"],
+      ["access-reviews", "?review=1", "/audits/access-reviews?review=1"],
       ["findings", "?finding=1", "/audits/findings?finding=1"],
       ["prowler-scans", "", "/connectors/prowler-scans/scan-42"],
     ] as const) {
@@ -682,7 +683,9 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
   expect(predictsInnerSidebar("evidence-retention", "", "/settings/evidence-retention", byName.get("privacyOnly"))).toBe(false);
   expect(predictsInnerSidebar("audits", "", "/audits", byName.get("tester"))).toBe(false);
   expect(predictsInnerSidebar("findings", "", "/audits/findings", byName.get("tester"))).toBe(false);
-  expect(predictsInnerSidebar("internal-audits", "", "/audits/internal", byName.get("controlOwner"))).toBe(false);
+  // A control owner sees Corrective actions and Access reviews; a privacy-only member sees Access reviews alone.
+  expect(predictsInnerSidebar("internal-audits", "", "/audits/internal", byName.get("controlOwner"))).toBe(true);
+  expect(predictsInnerSidebar("access-reviews", "", "/audits/access-reviews", byName.get("privacyOnly"))).toBe(false);
   expect(predictsInnerSidebar("prowler-scans", "", "/connectors/prowler-scans", byName.get("controlOwner"))).toBe(false);
   expect(predictsInnerSidebar("connectors", "", "/connectors", byName.get("demoOperator"))).toBe(false);
 });

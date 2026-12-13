@@ -68,6 +68,13 @@ function accountFacts(account: AccessReviewAccount, byName: boolean) {
   ];
 }
 
+function emptyTabDescription(tab: AccountTab, ready: boolean, canSignOff: boolean): string {
+  if (tab === "revoked") return "Accounts the reviewer revokes are listed here until their removal is recorded.";
+  if (tab === "kept") return "Accounts the reviewer keeps are listed here.";
+  if (!ready) return "Record the removal of each revoked account before the review is signed off.";
+  return canSignOff ? "Sign off the review to fix it as evidence." : "A program manager who is not the reviewer signs it off.";
+}
+
 /** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
 function accountTitle(account: AccessReviewAccount, byName: boolean): string | undefined {
   const parts = [
@@ -343,9 +350,7 @@ export default function AccessReviewRecord({
             isCompact
             headingLevel={2}
             title={tab === "to_decide" ? "Every account is decided" : tab === "revoked" ? "No access revoked" : "No access kept yet"}
-            description={tab === "to_decide" && open && ready && detail.canSignOff
-              ? "Sign off the review to fix it as evidence."
-              : undefined}
+            description={emptyTabDescription(tab, ready, detail.canSignOff)}
           />
         ) : (
           <RegisterTable
