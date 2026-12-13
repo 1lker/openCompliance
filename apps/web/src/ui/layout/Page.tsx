@@ -501,6 +501,7 @@ export function Page({
           actions={resolvedActions}
           headingId={resolvedHeadingId}
           headingRef={headingRef}
+          titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
         />
         {activeHost?.sectionPicker}

@@ -79,7 +79,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
       initialSheetLevel={behind ? "list" : "section"}
       onClose={close}
     >
-      <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS}>
+      <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS} titleSize="section">
         {children}
       </PageHostProvider>
     </SettingsDialog>

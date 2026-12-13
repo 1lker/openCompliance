@@ -38,6 +38,11 @@ export type PageHostOverrides = {
   isNarrowPane?: boolean;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
+  /**
+   * The step the page's `<h1>` is drawn at. `"section"` draws it at the section-heading step (D6), for a page hosted in
+   * a pane under a frame that already carries the large title, such as a section in the Settings dialog.
+   */
+  titleSize?: "page" | "section";
 };
 
 export type PageHostProviderProps = PageHostOverrides & {
@@ -64,6 +69,7 @@ export function PageHostProvider({
   sectionPicker,
   isNarrowPane,
   arrivalBack,
+  titleSize,
   children,
 }: PageHostProviderProps) {
   const parent = useContext(PageHostContext);
@@ -82,6 +88,7 @@ export function PageHostProvider({
       sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
+      titleSize: titleSize !== undefined ? titleSize : parent?.titleSize,
     }),
     [
       parent,
@@ -97,6 +104,7 @@ export function PageHostProvider({
       sectionPicker,
       isNarrowPane,
       arrivalBack,
+      titleSize,
     ],
   );
 
