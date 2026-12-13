@@ -137,7 +137,7 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
             supabase.assert_stayed_up();
             let refusal = supabase.refusal();
             assert!(refusal.contains("WARN"), "{refusal}");
-            assert!(refusal.contains("connector=\"Supabase\""), "{refusal}");
+            assert!(refusal.contains("connector=Supabase "), "{refusal}");
             assert!(
                 refusal.contains("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG"),
                 "{refusal}"
@@ -163,7 +163,7 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
             heroku.assert_stayed_up();
             let refusal = heroku.refusal();
             assert!(refusal.contains("WARN"), "{refusal}");
-            assert!(refusal.contains("connector=\"Heroku\""), "{refusal}");
+            assert!(refusal.contains("connector=Heroku "), "{refusal}");
             assert!(
                 refusal.contains("OPEN_COMPLIANCE_HEROKU_TOKEN_FILE"),
                 "{refusal}"
