@@ -57,7 +57,8 @@ type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; va
  * Owner, severity and due date of a remediation task. The due date starts at the severity's
  * default, which the server computes; another date needs a reason. Severity and due date are
  * chosen once, when the task is recorded. A new task starts with the owner its record already
- * names (`suggestedOwner`); a recorded task's owner can only be changed to someone else.
+ * names (`suggestedOwner`) while that member is active; a recorded task's owner can only be
+ * changed to someone else.
  */
 export default function AssignTaskDrawer({
   isOpen, access, task, suggestedOwner = null, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
@@ -84,7 +85,8 @@ export default function AssignTaskDrawer({
   const [recorded, setRecorded] = useState(false);
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
-  const initialOwner = task ? (task.owner && !task.unowned ? task.owner.id : "") : suggestedOwner?.id ?? "";
+  const suggested = suggestedOwner && suggestedOwner.active !== false ? suggestedOwner : null;
+  const initialOwner = task ? (task.owner && !task.unowned ? task.owner.id : "") : suggested?.id ?? "";
 
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
@@ -159,7 +161,7 @@ export default function AssignTaskDrawer({
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-        knownPeople={task?.owner ? [task.owner] : suggestedOwner ? [suggestedOwner] : undefined} />
+        knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (
         (task?.severity || fixedDue) && (
           <TightStack>

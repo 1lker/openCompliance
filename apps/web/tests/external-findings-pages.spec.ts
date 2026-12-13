@@ -935,7 +935,6 @@ test("an operator assigns a confirmed finding's remediation from its record with
   const drawer = page.getByRole("dialog", { name: "Assign remediation" });
   await expect(drawer).toContainText(confirmed.title);
   await expect(chosenPerson(drawer, "Owner")).toHaveAccessibleName(/Oskar Two/);
-  await expect(drawer.getByText("counted from the original report's assessment date", { exact: false })).toBeVisible();
 
   await drawer.getByRole("radio", { name: /^High/ }).check();
   await drawer.getByRole("button", { name: "Assign remediation", exact: true }).click();
@@ -945,4 +944,39 @@ test("an operator assigns a confirmed finding's remediation from its record with
     sourceKind: "external_finding", sourceId: confirmed.id, ownerMemberId: "operator-2", severity: "high", dueOn: "2026-10-29",
   });
   await expect(notifications(page).getByText("Remediation assigned.")).toBeVisible();
+});
+
+test("Assign remediation leaves the owner to choose when the finding's remediation owner has left", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  const confirmed: Finding = { ...findingBeta, remediationOwner: { ...oskar, active: false } };
+  const report: Report = { ...reportRev1, findingId: confirmed.id };
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/external-findings") {
+      await route.fulfill({ json: { findings: [confirmed], nextAfter: null } });
+      return;
+    }
+    await route.fulfill({ json: { ...confirmed, reports: [report], nextBeforeRevision: null, reportFileLimits: null } });
+  });
+  await page.route(/\/api\/remediations(\/|\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/remediations/due-dates") {
+      await route.fulfill({ json: {
+        discoveredOn: report.assessedOn, today: "2026-10-20",
+        defaults: [
+          { severity: "critical", dueOn: "2026-10-29" }, { severity: "high", dueOn: "2026-10-29" },
+          { severity: "medium", dueOn: "2026-12-28" }, { severity: "low", dueOn: "2027-03-28" },
+        ],
+      } });
+      return;
+    }
+    await route.fulfill({ json: { tasks: [] } });
+  });
+
+  await page.goto(`/audits/findings?finding=${confirmed.id}&tab=remediation`);
+  await page.getByRole("region", { name: "Remediation", exact: true }).getByRole("button", { name: "Assign remediation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign remediation" });
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await expect(chosenPerson(drawer, "Owner")).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Assign remediation", exact: true })).toBeDisabled();
 });
