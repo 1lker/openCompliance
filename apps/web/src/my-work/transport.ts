@@ -91,6 +91,8 @@ const workActions: readonly WorkAction[] = [
   "open_change_record",
   "open_incident",
   "open_incident_follow_up",
+  "send_reminders",
+  "start_renewal",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -141,6 +143,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
+  "policy_acknowledgements_overdue",
+  "policy_acknowledgement_renewal",
 ];
 const workKinds = allWorkKinds;
 
@@ -623,5 +627,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
         : views.incidents.href;
+    // The policy owner's follow-up of an open round opens the policy's acknowledgements, where the
+    // round's reminders and its renewal are sent.
+    case "policy_acknowledgements_overdue":
+      return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
+    case "policy_acknowledgement_renewal":
+      return policyRecordHref(item.id, { tab: "acknowledgements" });
   }
 }
