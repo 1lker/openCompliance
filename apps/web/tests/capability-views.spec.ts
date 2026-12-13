@@ -1307,10 +1307,11 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks"]) {
+  // Audits holds Access reviews, which any internal member may be named to review.
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks", "Audits"]) {
+  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 
