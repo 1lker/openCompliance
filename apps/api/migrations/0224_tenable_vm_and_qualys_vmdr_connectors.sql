@@ -290,7 +290,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'notification_destination_removed', 'notification_destination_secret_rotated',
     'notification_settings_updated', 'notification_delivery_retried',
     'risk_closed', 'risk_reopened',
-    'control_retired', 'control_scope_unlinked',
     'tenable_vm_collected', 'tenable_vm_schedule_configured',
     'qualys_vmdr_collected', 'qualys_vmdr_schedule_configured'
 ));
