@@ -338,7 +338,7 @@ pub(super) async fn start_and_layer(
     let sophos_central_schedule = sophos_central
         .clone()
         .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));
-    let snowflake = snowflake::Config::load(&state.access, state.oidc.is_some())?;
+    let snowflake = enabled_or_off("Snowflake", snowflake::Config::load(&state.access, oidc));
     let snowflake_schedule = snowflake
         .clone()
         .map(|config| tokio::spawn(snowflake::schedule(state.pool.clone(), config)));
