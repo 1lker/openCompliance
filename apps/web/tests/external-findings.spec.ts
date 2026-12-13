@@ -120,7 +120,7 @@ async function openFindingRecord(page: Page, title: string) {
 
 async function returnToFindingsList(
   page: Page,
-  expectedHeading: "Audits" | "External findings" = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings",
+  expectedHeading: "Audits" | "External findings" = "Audits",
 ) {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
   await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
