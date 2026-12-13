@@ -498,17 +498,13 @@ test(
       assigneeLine.locator(".oc-person-text").filter({ hasText: "Unknown member" }).locator(".oc-fact"),
     ).toHaveCount(2);
 
-    // Controls register metadata line with operator={false} (no person object) uses separate decorative facts with no literal separator.
+    // Controls register meta line with operator={false} (no person object): the owner is one fact, the status in brackets.
     await page.goto("/controls");
     const row = page.getByRole("table", { name: "Control definitions", exact: true }).getByRole("row").filter({ hasText: control.title });
-    const ownerCell = row.getByRole("cell").filter({ hasText: "Unknown member" });
-    await expect(ownerCell).toHaveCount(1);
-    await expect(ownerCell.locator(".oc-fact")).toHaveCount(2);
-    const selected = await selectElementText(ownerCell);
-    expect(selected).toContain("Unknown member");
-    expect(selected).toContain("No longer an operator");
-    expect(selected).not.toContain("·");
-    await expectAriaReadsFactsOnce(ownerCell.locator(".oc-facts-line"), ["Unknown member", "No longer an operator"]);
+    const ownerFact = row.locator(".oc-fact").filter({ hasText: "Unknown member" });
+    await expect(ownerFact).toHaveText("Unknown member (no longer an operator)");
+    await expectOneLineWithoutLiteralSeparator(ownerFact, ["Unknown member", "no longer an operator"]);
+    await expectAriaReadsFactsOnce(row.locator(".oc-list-row-meta-line"), ["Unknown member"]);
 
     // Stacked MemberPerson in ControlPeek with operator={false} (no person object).
     await row.getByRole("link", { name: control.title }).click();

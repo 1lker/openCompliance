@@ -431,10 +431,9 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", as
   await expect(firstCheckbox).toBeChecked();
   await expect(secondCheckbox).toBeChecked();
 
+  // Phones show the register without bulk checkboxes; the selection is kept for when the page widens again.
   await setViewportAcross640(page, 360);
-  await expect(firstCheckbox, "First control bulk checkbox stays checked below 640 px").toBeChecked();
-  await expect(secondCheckbox, "Second control bulk checkbox stays checked below 640 px").toBeChecked();
-  await expect(selectionToolbar).toBeVisible();
+  await expect(controlsTable.getByRole("checkbox")).toHaveCount(0);
   await expect(searchInput).toBeVisible();
   expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
 

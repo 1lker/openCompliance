@@ -160,13 +160,15 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title A–Z", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
+  // The order stays readable without opening the menu.
+  await expect(page.getByRole("button", { name: "Sort: Title A–Z", exact: true })).toHaveText("Title A–Z");
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Newest", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
@@ -174,8 +176,8 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Due first", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
   await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
@@ -188,16 +190,17 @@ test("shows server review time state and current evidence freshness in the regis
   const table = page.getByRole("table", { name: "Control definitions" });
   const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
 
-  await expect(row(baseControl.title)).toContainText("Overdue");
+  await expect(row(baseControl.title)).toContainText("Review overdue");
   await expect(row(baseControl.title).locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(row(baseControl.title)).toContainText("Current");
 
-  await expect(row(dueSoonControl.title)).toContainText("Due");
+  await expect(row(dueSoonControl.title)).toContainText("Review due");
   await expect(row(dueSoonControl.title).locator('time[datetime="2026-12-12"]')).toBeVisible();
   await expect(row(dueSoonControl.title)).toContainText("Stale");
 
-  await expect(row(excludedControl.title)).toContainText("No review date");
-  await expect(row(excludedControl.title)).toContainText("Never provided");
+  // An excluded control says so in place of its evidence state; a missing review date is left out.
+  await expect(row(excludedControl.title)).toContainText("Excluded");
+  await expect(row(excludedControl.title)).not.toContainText("Review");
 });
 
 test("pages controls with Pagination, keeps filters, and retries a failed page without dropping rows", async ({ page }) => {
@@ -284,7 +287,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
   await expect(peek).toContainText(baseControl.objective);
-  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  // The peek opens each tab of the full record, keeping the register filters for the way back.
+  await expect(peek.getByRole("link", { name: "Mappings", exact: true }))
+    .toHaveAttribute("href", "/controls/12?tab=mappings&from=applicability%3Dapplicable");
 
   const fullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecord).toHaveAttribute("href", "/controls/12?from=applicability%3Dapplicable");

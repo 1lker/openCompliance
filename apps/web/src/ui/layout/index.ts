@@ -24,8 +24,10 @@ export {
   RowGroup,
   RowGroups,
   RowHoverActions,
+  RowSummary,
   Rows,
   type ListRowProps,
+  type RowSummaryProps,
   type RowsKind,
   type RowsProps,
 } from "./Rows";

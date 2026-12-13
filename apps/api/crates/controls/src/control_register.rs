@@ -78,6 +78,7 @@ fn control_fields(due_soon: &str) -> String {
            control_health.health AS health,
            current_latest_check.latest_check AS latest_check,
            current_frameworks.frameworks AS frameworks,
+           current_frameworks.requirement_refs AS requirement_refs,
            current_section_counts.section_counts AS section_counts, ",
         retirement::retirement_sql!(),
         " AS retirement, ",
@@ -187,7 +188,24 @@ fn control_derived_joins() -> String {
                        AND mapping.unmapped_at IS NULL
                        AND {PACK_ACTIVE}
                  ) mapped
-             ), '[]'::jsonb) AS frameworks
+             ), '[]'::jsonb) AS frameworks,
+             COALESCE((
+                 SELECT jsonb_agg(
+                     requirement.identifier
+                     ORDER BY pack.name ASC, pack.id ASC, requirement.position ASC
+                 )
+                 FROM framework_requirement_mappings mapping
+                 JOIN framework_pack_requirements requirement
+                   ON (requirement.workspace_id, requirement.id)
+                       = (mapping.workspace_id, mapping.requirement_id)
+                 JOIN framework_packs pack
+                   ON (pack.workspace_id, pack.id)
+                       = (requirement.workspace_id, requirement.pack_id)
+                 WHERE rev_head.is_current
+                   AND (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
+                   AND mapping.unmapped_at IS NULL
+                   AND {PACK_ACTIVE}
+             ), '[]'::jsonb) AS requirement_refs
          ) current_frameworks
          LEFT JOIN LATERAL (
              SELECT jsonb_build_object(
@@ -694,6 +712,11 @@ struct Control {
     #[sqlx(json)]
     #[schema(required = false)]
     frameworks: Vec<ControlFramework>,
+    /// Identifiers of the active framework requirements mapped to the current revision, ordered by
+    /// framework then requirement position (`CC6.1`); empty on older revisions.
+    #[sqlx(json)]
+    #[schema(required = false)]
+    requirement_refs: Vec<String>,
     /// Live section counts for the current revision; null on older revisions.
     #[sqlx(json(nullable))]
     section_counts: Option<ControlSectionCounts>,

@@ -1,6 +1,7 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
   useCallback,
   useEffect,
@@ -90,6 +91,12 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   "aria-busy"?: boolean;
   /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
   tableRef?: Ref<HTMLTableElement>;
+  /**
+   * The register is one column of two-line rows (`RowSummary`) at every width. Its header row names
+   * nothing the rows do not show (list-row spec): without select-all it takes no height; with
+   * select-all it keeps the checkbox and hides the column's label.
+   */
+  isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
   /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
@@ -450,6 +457,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-busy": ariaBusy,
   tableRef,
   pagination,
+  isOneColumnList = false,
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
@@ -556,7 +564,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
     );
   }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
-  const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
+  const oneColumn = activeColumns.length === 1 && (narrow || isOneColumnList);
+  const hidesHeaderRow = oneColumn && !plugins;
+  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
@@ -717,6 +727,14 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
+    if (hidesHeaderLabel) {
+      nextPlugins.ocHideHeaderLabel = {
+        rowModel: "flat",
+        transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
+          ? props
+          : { ...props, content: <VisuallyHidden>{props.content}</VisuallyHidden> }),
+      };
+    }
     // R5: The whole register row is the target; clicking non-interactive space activates the row's
     // primary link or trigger without breaking text selection, checkboxes, cell links, or row menus.
     nextPlugins.ocRowClick = {
@@ -740,7 +758,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>

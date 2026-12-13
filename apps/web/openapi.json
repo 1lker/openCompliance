@@ -75327,6 +75327,13 @@
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
               },
+              "requirementRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Identifiers of the active framework requirements mapped to the current revision, ordered by\nframework then requirement position (`CC6.1`); empty on older revisions."
+              },
               "retirement": {
                 "oneOf": [
                   {
