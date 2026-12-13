@@ -164,7 +164,7 @@ export function DsrPeekDrawer({
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Identity verification">
-                <DsrVerificationText status={record.identityVerificationStatus} />
+                <DsrVerificationText status={record.identityVerificationStatus} closed={isDsrClosed(record)} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
                 <OwnerField

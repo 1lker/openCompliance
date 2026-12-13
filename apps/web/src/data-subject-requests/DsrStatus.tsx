@@ -114,9 +114,23 @@ export function DsrDeadlineText({
   );
 }
 
-/** Identity verification state (DESIGN.md 2.1/2.2). */
-export function DsrVerificationText({ status, detail }: { status: DsrVerificationStatus; detail?: ReactNode }) {
-  const entry = formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
+/**
+ * Identity verification state (DESIGN.md 2.1/2.2). On a closed request, identity that was never verified reads
+ * `Not verified` as Attention: `Pending` would say the check is still to come.
+ */
+export function DsrVerificationText({
+  status,
+  closed = false,
+  detail,
+}: {
+  status: DsrVerificationStatus;
+  closed?: boolean;
+  detail?: ReactNode;
+}) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const entry: MarkEntry = neverVerified
+    ? { form: "attention", label: "Not verified" }
+    : formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
 }
 

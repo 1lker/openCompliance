@@ -423,6 +423,7 @@ export function DataSubjectRequestDetailPage({
           <MetadataListItem label="Identity verification">
             <DsrVerificationText
               status={request.identityVerificationStatus}
+              closed={closed}
               detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
             />
           </MetadataListItem>

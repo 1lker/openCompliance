@@ -34,6 +34,7 @@ import {
   DSR_OUTCOMES,
   DSR_TEXT_MAX,
   DSR_VERIFICATION_STATUSES,
+  isIdentityVerifiedForAcceptance,
   openSystemTaskCount,
   OUTCOME_LABELS,
   todayUtcDate,
@@ -630,6 +631,9 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     : "";
 
   const willBeLate = isIsoDate(respondedOn) && respondedOn > request.effectiveDueOn;
+  // Fulfilling a request releases personal data, so an unverified identity is said before the response is recorded.
+  const warnsIdentityUnverified = !isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
+    && (outcome === "fulfilled" || outcome === "partially_fulfilled");
   const openTasks = openSystemTaskCount(request);
   const hasOpenTasks = openTasks > 0;
   const closureBlocked = request.clockPaused || hasOpenTasks;
@@ -718,6 +722,14 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           <RadioListItem key={value} value={value} label={OUTCOME_LABELS[value]} />
         ))}
       </RadioList>
+      {warnsIdentityUnverified && (
+        <Banner
+          status="warning"
+          role="status"
+          title="The requester's identity is not verified"
+          description="You can still record this response. The closed request will show identity as not verified."
+        />
+      )}
       <DateField
         label="Response date (UTC)"
         presentation="native"
