@@ -728,7 +728,7 @@ export default function ControlRegister({
     />
   ) : undefined;
 
-  const selectionToolbar = canBulkActions && selectionState.hasSelection ? (
+  const selectionToolbar = canBulkActions && !narrow && selectionState.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk control actions">
       <TableSelectionToolbar
         selection={selectionState}

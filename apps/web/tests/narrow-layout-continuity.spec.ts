@@ -434,6 +434,7 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", as
   // Phones show the register without bulk checkboxes; the selection is kept for when the page widens again.
   await setViewportAcross640(page, 360);
   await expect(controlsTable.getByRole("checkbox")).toHaveCount(0);
+  await expect(selectionToolbar, "no bulk bar for rows the phone cannot show as selected").toHaveCount(0);
   await expect(searchInput).toBeVisible();
   expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
 
