@@ -359,7 +359,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     // A bar in the end slot of a list's tabs row (ViewTabs) shares that row on purpose: the pane is the row, so a
     // short end slot folds filters into "Filters" instead of wrapping them onto lines of their own.
     const paneWidth = bar.closest<HTMLElement>(".oc-view-tabs")?.clientWidth ?? availableWidth;
+    const tabsRowEnd = bar.closest<HTMLElement>(".oc-view-tabs-end");
     if (paneWidth < NARROW_PANE_THRESHOLD_PX) {
+      tabsRowEnd?.style.removeProperty("--oc-view-tabs-end-min");
       setIsNarrowPane(true);
       setVisibleFilterCount(filterItems.length);
       return;
@@ -429,6 +431,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     };
 
     const filterCount = filterItems.length;
+    // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
+    // button), so a long tabs row scrolls inside itself instead of running under them.
+    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
       nextVisible = 0;

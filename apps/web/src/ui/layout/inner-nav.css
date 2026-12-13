@@ -146,12 +146,18 @@
 }
 
 /* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
- * settles instead of folding and unfolding in turn. */
+ * settles instead of folding and unfolding in turn. Its floor is what can never fold: the filter bar's search, count
+ * and "Filters" button (set by the bar), or plain content's own minimum, so a long tabs row scrolls instead of
+ * running under the end slot. */
 .oc-view-tabs-end {
   display: flex;
   flex: 1 1 0;
   justify-content: flex-end;
-  min-inline-size: 0;
+  min-inline-size: min-content;
+}
+
+.oc-view-tabs-end:has(> .oc-filter-bar) {
+  min-inline-size: var(--oc-view-tabs-end-min, 0);
 }
 
 .oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
