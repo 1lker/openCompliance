@@ -414,6 +414,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
     || (value.retentionDueAt !== undefined
       && value.retentionDueAt !== null
       && !isTimestamp(value.retentionDueAt))
+    || (value.blockers !== undefined && value.blockers !== null && !Array.isArray(value.blockers))
   ) {
     throw new Error("Invalid check detail payload");
   }
@@ -424,6 +425,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
     check: decodeCheck(value.check),
     ...(access !== undefined ? { access } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
+    ...(Array.isArray(value.blockers) ? { blockers: value.blockers as NonNullable<CheckDetail["blockers"]> } : {}),
   };
 }
 
