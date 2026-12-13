@@ -432,7 +432,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
 
     const filterCount = filterItems.length;
     // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
-    // button), so a long tabs row scrolls inside itself instead of running under them.
+    // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them.
     tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {

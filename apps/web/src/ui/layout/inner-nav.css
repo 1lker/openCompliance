@@ -128,15 +128,17 @@
 }
 
 /*
- * ViewTabs: the tabs and the list's quiet filters on one row (tabs.md, toolbar.md). The tabs keep their width and
- * scroll sideways inside it when the row is short; the end slot takes the rest of the row and starts its controls at
- * its right end.
+ * ViewTabs: the tabs and the list's quiet filters on one row (tabs.md, toolbar.md). The end slot takes the rest of
+ * the row and starts its controls at its right end. When every tab and the filters cannot share the row, the filters
+ * move to the line under the tabs, as below 640 px, so no tab is cut off; tabs wider than the row alone scroll
+ * sideways inside it.
  */
 .oc-view-tabs {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-3);
+  gap: var(--spacing-2) var(--spacing-3);
   min-inline-size: 0;
 }
 
@@ -147,8 +149,8 @@
 
 /* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
  * settles instead of folding and unfolding in turn. Its floor is what can never fold: the filter bar's search, count
- * and "Filters" button (set by the bar), or plain content's own minimum, so a long tabs row scrolls instead of
- * running under the end slot. */
+ * and "Filters" button (set by the bar), or plain content's own minimum, so the end slot moves under the tabs instead
+ * of running over them. */
 .oc-view-tabs-end {
   display: flex;
   flex: 1 1 0;
