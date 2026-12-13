@@ -426,20 +426,7 @@ export default function GitHubSchedule({
         )
       ) : (
         <>
-          {!summary.configured && (
-            <Banner
-              status="warning"
-              title={<Heading level={3}>GitHub connection unavailable</Heading>}
-              description="Configure a GitHub App connection to schedule checks."
-            />
-          )}
-          {summary.requiresScopeRefresh && (
-            <Banner
-              status="warning"
-              title={<Heading level={3}>GitHub schedule connection changed</Heading>}
-              description="Save the schedule again to use the current GitHub App installation."
-            />
-          )}
+          <ScheduleWarnings summary={summary} />
           {hasScheduleFacts && (
             <Facts>
               <MetadataListItem label="Schedule">
@@ -540,6 +527,28 @@ const SCHEDULE_SUBTITLE = "Scheduled runs collect from the last complete checkpo
 /** Whether the GitHub page shows the Schedule fact: until the first read answers, and then with a connection or a schedule. */
 export function showsGitHubSchedule({ summary }: GitHubScheduleState): boolean {
   return !summary || summary.configured || Boolean(summary.schedule);
+}
+
+/** Why the schedule cannot run as saved: no GitHub App connection, or a schedule saved against another installation. */
+function ScheduleWarnings({ summary }: { summary: Summary }) {
+  return (
+    <>
+      {!summary.configured && (
+        <Banner
+          status="warning"
+          title={<Heading level={3}>GitHub connection unavailable</Heading>}
+          description="Configure a GitHub App connection to schedule checks."
+        />
+      )}
+      {summary.requiresScopeRefresh && (
+        <Banner
+          status="warning"
+          title={<Heading level={3}>GitHub schedule connection changed</Heading>}
+          description="Save the schedule again to use the current GitHub App installation."
+        />
+      )}
+    </>
+  );
 }
 
 /**
@@ -671,20 +680,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
         )
       ) : (
         <>
-          {!summary.configured && (
-            <Banner
-              status="warning"
-              title={<Heading level={3}>GitHub connection unavailable</Heading>}
-              description="Configure a GitHub App connection to schedule checks."
-            />
-          )}
-          {summary.requiresScopeRefresh && (
-            <Banner
-              status="warning"
-              title={<Heading level={3}>GitHub schedule connection changed</Heading>}
-              description="Save the schedule again to use the current GitHub App installation."
-            />
-          )}
+          <ScheduleWarnings summary={summary} />
           {(summary.coverage || summary.repositories) && (
             <Facts>
               {summary.coverage && (
