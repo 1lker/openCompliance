@@ -787,6 +787,47 @@ async fn a_retried_start_repeats_its_source_note_and_accounts() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_member_known_only_by_a_long_email_is_frozen_under_it() {
+    let fixture = fixture().await;
+    let email = format!("{}@example.com", "o".repeat(188));
+    assert_eq!(email.chars().count(), 200);
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET display_name = NULL, contact_email = $3
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind("omar")
+    .bind(&email)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let detail = fixture.start_members("long-email").await;
+    let omar = detail["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["account"] == "omar")
+        .unwrap()
+        .clone();
+    assert_eq!(omar["displayName"], email.as_str());
+
+    // A pasted account may carry such a name too.
+    let (status, body) = fixture
+        .start(
+            "long-name",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "IAM users export, 3 Jan 2027",
+                "accounts": [{ "account": "omar-login", "displayName": email }]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["accounts"][0]["displayName"], email.as_str());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none() {
     let fixture = fixture().await;
     let detail = fixture.start_members("scope").await;

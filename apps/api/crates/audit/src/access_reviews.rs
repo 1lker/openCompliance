@@ -32,7 +32,7 @@ use crate::{
     capabilities::{Capability, Preset, Reach},
     control_register::PAGE_SIZE,
     errors,
-    limits::{TEXT_MAX, TITLE_MAX},
+    limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
     route_guard::ANY_INTERNAL_MEMBER,
     valid_id, validation,
@@ -418,9 +418,10 @@ impl StartAccessReview {
                     if !seen.insert(account.to_lowercase()) {
                         return Err(errors::invalid());
                     }
+                    // A member's contact email may stand in for their name, so a name fits one.
                     accounts.push((
                         account,
-                        optional_line(row.display_name.as_deref(), TITLE_MAX)?,
+                        optional_line(row.display_name.as_deref(), EMAIL_MAX)?,
                         optional_line(row.role.as_deref(), TITLE_MAX)?,
                     ));
                 }

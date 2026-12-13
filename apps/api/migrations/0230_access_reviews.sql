@@ -34,7 +34,9 @@ CREATE TABLE access_review_accounts (
     id bigint GENERATED ALWAYS AS IDENTITY,
     -- The account's identifier in the system: a member ID, a login or an email.
     account text NOT NULL CHECK (btrim(account) <> '' AND length(account) <= 2000),
-    display_name text CHECK (display_name IS NULL OR (btrim(display_name) <> '' AND length(display_name) <= 160)),
+    -- A member with no display name is frozen under their contact email, so a name fits an email
+    -- (254 characters, as in 0052).
+    display_name text CHECK (display_name IS NULL OR (btrim(display_name) <> '' AND length(display_name) <= 254)),
     role text CHECK (role IS NULL OR (btrim(role) <> '' AND length(role) <= 160)),
     -- The workspace member this account belongs to, when known: nobody decides on their own account.
     member_id text,
