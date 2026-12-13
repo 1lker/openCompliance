@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 157] {
+fn writers() -> [Writer; 159] {
     [
         Writer {
             name: "record a remediation fix",
@@ -706,6 +706,28 @@ fn writers() -> [Writer; 157] {
                 })
             },
             event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "edit a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules/backups.restore-tested/versions",
+            body: |_, _| {
+                json!({
+                    "requestId": "rule-edit-1", "version": 1,
+                    "title": "Backup restore drill",
+                    "description": "Restores the latest backup into a scratch environment.",
+                    "passesWhen": "The restore finished and the data matched.",
+                    "failsWhen": "The restore failed.", "cadenceHours": 48,
+                })
+            },
+            event: Some("custom_rule_revised"),
+        },
+        Writer {
+            name: "retire a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules/backups.restore-tested/retire",
+            body: |_, _| json!({"requestId": "rule-retire-1"}),
+            event: Some("custom_rule_retired"),
         },
         Writer {
             name: "create a vulnerability",

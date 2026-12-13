@@ -60,6 +60,8 @@ const labels = new Map<string, string>([
   ["api_token_change_recorded", "Change record pushed with an API token"],
   ["test_setting_changed", "Test setting changed"],
   ["custom_rule_created", "Custom rule defined"],
+  ["custom_rule_revised", "Custom rule edited"],
+  ["custom_rule_retired", "Custom rule retired"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_roster_changed", "Microsoft Entra ID roster decision recorded"],

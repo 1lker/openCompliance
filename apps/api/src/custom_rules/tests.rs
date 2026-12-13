@@ -864,6 +864,323 @@ async fn the_rule_list_pages_by_identifier() {
     assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
 }
 
+/// An edit of rule `id` made from `version`, under the request ID given.
+fn revision_body(request_id: &str, version: i64) -> Value {
+    json!({
+        "requestId": request_id,
+        "version": version,
+        "title": "Restore drill",
+        "description": "Restores last night's backup into an empty database.",
+        "passesWhen": "Every table restored and its row count matched.",
+        "failsWhen": "A table failed to restore or its row count differed.",
+        "cadenceHours": 48,
+    })
+}
+
+async fn revise(app: &Router, cookie: &str, id: &str, body: Value) -> Answer {
+    send(
+        app,
+        Method::POST,
+        &format!("{RULES}/{id}/versions"),
+        Credentials::Session(cookie),
+        Some(body),
+    )
+    .await
+}
+
+async fn retire(app: &Router, cookie: &str, id: &str, request_id: &str) -> Answer {
+    send(
+        app,
+        Method::POST,
+        &format!("{RULES}/{id}/retire"),
+        Credentials::Session(cookie),
+        Some(json!({ "requestId": request_id })),
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_edit_is_a_new_version_and_a_past_check_keeps_the_wording_it_was_reported_under() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let defined = define(&app, &cookie, RULE_A, 24).await;
+    assert_eq!(defined.status, StatusCode::OK, "{}", defined.text);
+    assert_eq!(defined.body["rule"]["version"], 1);
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let before = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "before-edit",
+        &result("orders-db", "passed", complete(), 2),
+    )
+    .await;
+    assert_eq!(before.status, StatusCode::CREATED, "{}", before.text);
+    let before = before.body["resultId"].as_str().unwrap().to_owned();
+
+    let edited = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+    let rule = &edited.body["rule"];
+    assert_eq!(rule["id"], RULE_A);
+    assert_eq!(rule["version"], 2);
+    assert_eq!(rule["title"], "Restore drill");
+    assert_eq!(rule["cadenceHours"], 48);
+    // The same request again returns the rule and records nothing more; another request under the
+    // same request ID, an edit of a version that is no longer current and an edit that changes
+    // nothing are refused.
+    let again = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body["rule"], edited.body["rule"]);
+    let mut other = revision_body("edit-1", 1);
+    other["title"] = json!("Another title");
+    let reused = revise(&app, &cookie, RULE_A, other).await;
+    assert_eq!(reused.status, StatusCode::CONFLICT, "{}", reused.text);
+    assert_eq!(reused.error(), "request_id_reused");
+    let mut stale = revision_body("edit-2", 1);
+    stale["title"] = json!("Another title");
+    let stale = revise(&app, &cookie, RULE_A, stale).await;
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.text);
+    assert_eq!(stale.error(), "revision_changed");
+    let unchanged = revise(&app, &cookie, RULE_A, revision_body("edit-3", 2)).await;
+    assert_eq!(unchanged.status, StatusCode::CONFLICT, "{}", unchanged.text);
+    assert_eq!(unchanged.error(), "custom_rule_unchanged");
+    let mut invalid = revision_body("edit-4", 2);
+    invalid["title"] = json!("  ");
+    let invalid = revise(&app, &cookie, RULE_A, invalid).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST, "{}", invalid.text);
+
+    let after = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "after-edit",
+        &result("orders-db", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(after.status, StatusCode::CREATED, "{}", after.text);
+    let after = after.body["resultId"].as_str().unwrap().to_owned();
+
+    // The check reported before the edit keeps the wording it was reported under; the new one has
+    // the new wording.
+    let old_check = get(&app, &cookie, &format!("/api/checks/{before}")).await;
+    assert_eq!(old_check.status, StatusCode::OK, "{}", old_check.text);
+    assert_eq!(old_check.body["title"], format!("Rule {RULE_A}"));
+    assert_eq!(
+        old_check.body["rule"],
+        "The restore finished and the restored data matched."
+    );
+    assert_eq!(
+        old_check.body["selfReported"]["ruleTitle"],
+        format!("Rule {RULE_A}")
+    );
+    let new_check = get(&app, &cookie, &format!("/api/checks/{after}")).await;
+    assert_eq!(new_check.status, StatusCode::OK, "{}", new_check.text);
+    assert_eq!(new_check.body["title"], "Restore drill");
+    assert_eq!(
+        new_check.body["rule"],
+        "Every table restored and its row count matched."
+    );
+    assert_eq!(new_check.body["selfReported"]["ruleTitle"], "Restore drill");
+    let summaries = get(&app, &cookie, "/api/check-summaries").await;
+    assert_eq!(summaries.status, StatusCode::OK, "{}", summaries.text);
+    assert_eq!(
+        find_by(&summaries.body["checks"], "id", &before)["selfReported"]["ruleTitle"],
+        format!("Rule {RULE_A}")
+    );
+    assert_eq!(
+        find_by(&summaries.body["checks"], "id", &after)["selfReported"]["ruleTitle"],
+        "Restore drill"
+    );
+
+    // The record shows the current definition.
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["rule"]["title"], "Restore drill");
+    assert_eq!(record.body["entry"]["rule"]["version"], 2);
+    assert_eq!(record.body["results"].as_array().unwrap().len(), 2);
+    let revised = of_kind(&events(&app, &cookie).await, "custom_rule_revised")
+        .into_iter()
+        .map(|event| event["customRuleId"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(revised, vec![json!(RULE_A)]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retired_rule_takes_no_result_and_is_listed_only_under_archived() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        let answer = define(&app, &cookie, rule, 24).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+    let (_, value) = token(
+        &app,
+        &cookie,
+        "Backup script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    let first = result("orders-db", "failed", complete(), 1);
+    let pushed = push_value(&app, &value, RULE_A, "before-retire", &first).await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.text);
+    let check = pushed.body["resultId"].as_str().unwrap().to_owned();
+
+    let retired = retire(&app, &cookie, RULE_A, "retire-1").await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+    assert!(retired.body["rule"]["retirement"]["retiredAt"].is_string());
+    assert_eq!(
+        retired.body["rule"]["retirement"]["retiredBy"]["id"],
+        "operator"
+    );
+    let again = retire(&app, &cookie, RULE_A, "retire-1").await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body["rule"], retired.body["rule"]);
+    let other = retire(&app, &cookie, RULE_A, "retire-2").await;
+    assert_eq!(other.status, StatusCode::CONFLICT, "{}", other.text);
+    assert_eq!(other.error(), "custom_rule_retired");
+
+    // No new result and no edit; the key it took before still returns its result.
+    let refused = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "after-retire",
+        &result("orders-db", "passed", complete(), 0),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    assert_eq!(refused.error(), "custom_rule_retired");
+    let replayed = push_value(&app, &value, RULE_A, "before-retire", &first).await;
+    assert_eq!(replayed.status, StatusCode::OK, "{}", replayed.text);
+    assert_eq!(replayed.body["resultId"], check.as_str());
+    let edit = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(edit.status, StatusCode::CONFLICT, "{}", edit.text);
+    assert_eq!(edit.error(), "custom_rule_retired");
+    let other_rule = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "other-rule",
+        &result("orders-db", "passed", complete(), 0),
+    )
+    .await;
+    assert_eq!(
+        other_rule.status,
+        StatusCode::CREATED,
+        "{}",
+        other_rule.text
+    );
+
+    // Out of the default lists and the token form's choices, listed under archived.
+    let ids = |rules: &Value, key: fn(&Value) -> &Value| {
+        rules
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| key(rule).as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let listed = get(&app, &cookie, RULES).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(ids(&listed.body["rules"], |rule| &rule["id"]), vec![RULE_B]);
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
+    assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text);
+    assert_eq!(
+        ids(&catalog.body["rules"], |entry| &entry["rule"]["id"]),
+        vec![RULE_B]
+    );
+    assert_eq!(catalog.body["total"], 1);
+    let archived = get(&app, &cookie, &format!("{CUSTOM_CATALOG}?archived=true")).await;
+    assert_eq!(archived.status, StatusCode::OK, "{}", archived.text);
+    assert_eq!(
+        ids(&archived.body["rules"], |entry| &entry["rule"]["id"]),
+        vec![RULE_A]
+    );
+    assert_eq!(archived.body["total"], 1);
+    assert_eq!(archived.body["rules"][0]["state"], "retired");
+    let refused_token = create_token(
+        &app,
+        &cookie,
+        "Retired script",
+        &["push_results"],
+        &[RULE_A],
+    )
+    .await;
+    assert_eq!(
+        refused_token.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused_token.text
+    );
+    assert_eq!(refused_token.error(), "unknown_custom_rule");
+
+    // Its record says it is retired, and its past result stays.
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["state"], "retired");
+    assert!(record.body["entry"]["rule"]["retirement"].is_object());
+    let results = record.body["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["checkId"], check.as_str());
+    let past = get(&app, &cookie, &format!("/api/checks/{check}")).await;
+    assert_eq!(past.status, StatusCode::OK, "{}", past.text);
+    assert_eq!(past.body["status"], "failed");
+    let events = events(&app, &cookie).await;
+    let retirements = of_kind(&events, "custom_rule_retired");
+    assert_eq!(retirements.len(), 1);
+    assert_eq!(retirements[0]["customRuleId"], RULE_A);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_rule_reads_exactly_like_no_rule_to_edit_or_retire() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let owner_workspace = access::random_token().unwrap();
+    let owner = operator(&pool, &app, &owner_workspace).await;
+    let defined = define(&app, &owner, RULE_A, 24).await;
+    assert_eq!(defined.status, StatusCode::OK, "{}", defined.text);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    // Its own rule this member edits and retires.
+    let own = define(&app, &cookie, RULE_B, 24).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.text);
+    let edited = revise(&app, &cookie, RULE_B, revision_body("edit-own", 1)).await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+    let retired = retire(&app, &cookie, RULE_B, "retire-own").await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+
+    let foreign = revise(&app, &cookie, RULE_A, revision_body("edit-foreign", 1)).await;
+    let missing = revise(
+        &app,
+        &cookie,
+        "no.such-rule",
+        revision_body("edit-missing", 1),
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+    assert_eq!(foreign.text, missing.text);
+    assert_eq!(foreign.status, missing.status);
+    let foreign = retire(&app, &cookie, RULE_A, "retire-foreign").await;
+    let missing = retire(&app, &cookie, "no.such-rule", "retire-missing").await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+    assert_eq!(foreign.text, missing.text);
+    assert_eq!(foreign.status, missing.status);
+
+    // The other workspace's rule is untouched.
+    let record = get(&app, &owner, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["rule"]["version"], 1);
+    assert_eq!(record.body["entry"]["state"], "not_reported");
+}
+
 /// A check the GitHub connector recorded for a change merged at `merged_at`.
 async fn connector_check(pool: &PgPool, workspace: &str, merged_at: &str) -> String {
     let mut tx = pool.begin().await.unwrap();
