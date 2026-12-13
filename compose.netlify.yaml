@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE: /run/secrets/netlify_token
+    secrets:
+      - netlify_token
+
+secrets:
+  netlify_token:
+    file: "${OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE:?Set the host path to the Netlify Personal Access Token}"

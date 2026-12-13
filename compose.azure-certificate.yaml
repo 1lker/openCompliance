@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE: /run/secrets/azure_client_certificate
+    secrets:
+      - azure_client_certificate
+
+secrets:
+  azure_client_certificate:
+    file: "${OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE:?Set the host path to the Azure client certificate PEM file}"
