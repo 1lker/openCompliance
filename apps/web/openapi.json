@@ -72943,6 +72943,16 @@
               }
             ]
           },
+          "blockers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            },
+            "description": "Active holders blocking deletion of this check's receipts; present only for members who\nmay read record retention status."
+          },
           "check": {
             "$ref": "#/components/schemas/Check"
           },

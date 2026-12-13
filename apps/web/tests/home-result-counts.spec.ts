@@ -128,7 +128,7 @@ async function pauseClock(page: Page) {
 const tileOf = (results: Locator, linkName: string) =>
   results.locator(":scope > *").filter({ has: results.page().getByRole("link", { name: linkName, exact: true }) });
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
+const checkRows = (page: Page) => page.getByRole("list", { name: "Checks", exact: true }).getByRole("link");
 
 test("each Home result count opens Evidence filtered to that result with matching checks, and Back restores prior states", async ({ page }) => {
   await page.clock.install();
@@ -401,7 +401,7 @@ test("zero-count link opens an empty filtered list that can be cleared", async (
 
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "insufficient_evidence");
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Insufficient evidence");
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Loading check" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();

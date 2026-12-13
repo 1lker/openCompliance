@@ -446,67 +446,50 @@ test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", as
   await inputHandle!.dispose();
 });
 
-test("a focused check table cell control keeps focus and DOM identity across 640 px", async ({ page }) => {
+test("a focused check row keeps focus and DOM identity across 640 px", async ({ page }) => {
   await mockEvidenceWorkspace(page);
   await setViewportAcross640(page, 768);
   await page.goto("/evidence");
 
   const checksRegion = page.getByRole("region", { name: "Checks", exact: true });
-  const headers = checksRegion.locator("table thead th");
-  await expect(headers).toHaveCount(2);
-
-  const selectedCheckLink = checksRegion.getByRole("link", { name: /Production change approval/ });
-  await expect(selectedCheckLink).toHaveAttribute("aria-current", "true");
+  const rows = checksRegion.getByRole("list", { name: "Checks", exact: true }).getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  const rowCount = await rows.count();
 
   const checkLink = checksRegion.getByRole("link", { name: /Branch protection check/ });
   await expect(checkLink).toBeVisible();
   await checkLink.focus();
   await expect(checkLink).toBeFocused();
   const linkHandle = await checkLink.elementHandle();
-  const cellHandle = await checkLink.evaluateHandle((node) => node.closest("td"));
   expect(linkHandle).not.toBeNull();
 
-  await setViewportAcross640(page, 360);
-  await expect(headers, "CheckTable switches to its single narrow column below 640 px").toHaveCount(1);
-  await expect(selectedCheckLink, "Already-selected check row keeps aria-current below 640 px").toHaveAttribute("aria-current", "true");
-  await expect(checkLink, "CheckTable row link keeps focus when shrinking below 640 px").toBeFocused();
-  expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
-  expect(await checkLink.evaluate((node, origCell) => node.closest("td") === origCell, cellHandle)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
+  for (const width of [360, 768]) {
+    await setViewportAcross640(page, width);
+    await expect(rows, `The check list keeps its rows at ${width} px`).toHaveCount(rowCount);
+    await expect(checkLink, `The row link keeps focus at ${width} px`).toBeFocused();
+    expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
+    expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
+  }
 
-  await setViewportAcross640(page, 768);
-  await expect(headers, "CheckTable restores its two desktop columns above 640 px").toHaveCount(2);
-  await expect(selectedCheckLink, "Already-selected check row keeps aria-current after widening past 640 px").toHaveAttribute("aria-current", "true");
-  await expect(checkLink, "CheckTable row link keeps focus when widening past 640 px").toBeFocused();
-  expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
-  expect(await checkLink.evaluate((node, origCell) => node.closest("td") === origCell, cellHandle)).toBe(true);
-  expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
-
-  // Activating the surviving focused link selects the check and keeps aria-current across 640 px.
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: passedCheck.title })).toBeVisible();
-  await expect(checkLink).toHaveAttribute("aria-current", "true");
-
-  // Also verify CheckTable's FilterBar selector keeps focus and selected row keeps aria-current across 640 px.
-  const resultSelector = checksRegion.getByRole("combobox", { name: "Result", exact: true });
+  // The result filter on the tabs row keeps focus and DOM identity across 640 px too.
+  const resultSelector = page.getByRole("combobox", { name: "Result", exact: true });
   await resultSelector.focus();
   await expect(resultSelector).toBeFocused();
   const selectorHandle = await resultSelector.elementHandle();
   expect(selectorHandle).not.toBeNull();
-
-  await setViewportAcross640(page, 360);
-  await expect(checkLink, "Newly selected check row keeps aria-current below 640 px").toHaveAttribute("aria-current", "true");
-  await expect(resultSelector).toBeFocused();
-  expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
-
-  await setViewportAcross640(page, 768);
-  await expect(checkLink, "Newly selected check row keeps aria-current after widening past 640 px").toHaveAttribute("aria-current", "true");
-  await expect(resultSelector).toBeFocused();
-  expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
-
-  await linkHandle!.dispose();
-  await cellHandle.dispose();
+  for (const width of [360, 768]) {
+    await setViewportAcross640(page, width);
+    await expect(resultSelector).toBeFocused();
+    expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
+  }
   await selectorHandle!.dispose();
+
+  // Below the split width the opened check takes the list's place.
+  await checkLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: passedCheck.title })).toBeVisible();
+  await expect(checksRegion.getByRole("list", { name: "Checks", exact: true })).toBeHidden();
+  await linkHandle!.dispose();
 
   // At desktop split width (>= 1024 px), keyboard resizing the SplitView separator narrows the
   // reading pane to its 320 px minimum and preserves the user-moved width across desktop resizes.

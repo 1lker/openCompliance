@@ -182,7 +182,7 @@ test("Evidence list and check detail load email_domain and google_cloud checks",
 
   await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
   await expect(page.getByText("Could not load evidence")).toHaveCount(0);
-  const table = page.getByRole("table", { name: "Checks", exact: true });
+  const table = page.getByRole("list", { name: "Checks", exact: true });
   const emailRow = table.getByRole("link", {
     name: `${emailDomainCheck.title} ${emailDomainCheck.repository}`,
     exact: true,
