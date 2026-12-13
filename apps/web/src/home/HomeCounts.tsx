@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
-import { readinessWords } from "../framework-packs/Readiness";
+import { readinessFigureFacts, readinessWords } from "../framework-packs/Readiness";
 import { packKey, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
@@ -122,10 +122,7 @@ function FrameworkTile({ pack }: { pack: PackSummary }) {
       linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
       label={label}
       progress={{ label: "Ready", value: figure.met, max: Math.max(figure.applicable, 1) }}
-      facts={[
-        <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
-        <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{`${figure.met} of ${figure.applicable}`}</Text>,
-      ]}
+      facts={readinessFigureFacts(figure)}
     />
   );
 }

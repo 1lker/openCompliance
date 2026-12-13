@@ -91,7 +91,8 @@ test("shows how far collection is behind, why the last run stopped, and when it 
   await mockWorkspace(page, () => coverage, () => scheduleEnabled);
   await page.goto("/github");
 
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const panel = page.getByRole("region", { name: "Run history", exact: true });
+  const facts = page.getByRole("region", { name: "Connection", exact: true });
   const indicator = panel.locator('[data-coverage-state="behind"]');
   await expect(indicator).toContainText("Behind");
   await expect(indicator).toContainText("5 days behind");
@@ -105,13 +106,13 @@ test("shows how far collection is behind, why the last run stopped, and when it 
 
   coverage = null;
   await page.reload();
-  await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
+  await expect(facts.getByText(/^Every \d+ hours?$/)).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
 
   // Folded: a disabled schedule shows as unscheduled, not behind.
   coverage = { ...behind, incompleteRuns: 0, lastIncompleteReason: null };
   scheduleEnabled = false;
   await page.reload();
-  await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(facts.getByText("Off", { exact: true })).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
 });

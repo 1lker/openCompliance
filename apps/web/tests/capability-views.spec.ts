@@ -882,16 +882,19 @@ test("GitHub's schedule and coverage are on the GitHub page for a member who adm
   expect(homeReads).toEqual([]);
 
   await page.goto("/github");
-  const schedule = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+  // The schedule is a fact with its actions beside it; its runs are their own region.
+  const facts = page.getByRole("region", { name: "Connection", exact: true });
+  const history = page.getByRole("region", { name: "Run history", exact: true });
+  await expect(history.getByRole("heading", { name: "Run history" })).toBeVisible();
   const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
   await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
-  await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
-  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(1);
-  await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(1);
+  await expect(facts.getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
+  await expect(facts.getByRole("button", { name: "Disable schedule" })).toHaveCount(1);
+  await expect(history.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   // The coverage region is on the GitHub page, so it names no link back to it.
   await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "GitHub schedule", exact: true })).toHaveCount(1);
+  await expect(coverage.getByRole("link", { name: "Run history", exact: true })).toHaveCount(1);
 });
 
 test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {

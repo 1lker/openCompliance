@@ -6,6 +6,7 @@ import type { OktaAccountResult, OktaConnection, OktaRun } from "../src/okta-con
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -739,6 +740,7 @@ test("reviewers have no Okta view and read nothing", async ({ page }) => {
 
 test("the Connectors screen lists Okta, links to its page and shows its key file as the secret reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["okta"]));
   const okta: Connector = {
     provider: "okta",
     collection: "connected",
@@ -761,7 +763,6 @@ test("the Connectors screen lists Okta, links to its page and shows its key file
   await page.goto("/connectors");
   const okRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Okta" });
   await expect(okRow.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
-  // The secret reference has its own column from 640 px; below that the row keeps its name, status and last run.
-  if ((page.viewportSize()?.width ?? 1440) >= 640) await expect(okRow).toContainText("okta_service_app_key");
+  await expect(await connectorPeekSecret(page, "Okta")).toContainText("okta_service_app_key");
   await expectNoHorizontalOverflow(page);
 });

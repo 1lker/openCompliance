@@ -30,8 +30,8 @@ test("drops the schedule and its run history when the session role changes while
   ));
 
   await page.goto("/github");
-  const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const history = panel.getByRole("region", { name: "Run history" });
+  const history = page.getByRole("region", { name: "Run history", exact: true });
+  const panel = history;
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   await expect(history.locator(`time[datetime="${observed}"]`)).toBeVisible();
 

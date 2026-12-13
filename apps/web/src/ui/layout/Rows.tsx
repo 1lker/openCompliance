@@ -187,6 +187,11 @@ export type RowSummaryProps = {
   action?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
   menu?: ReactNode;
+  /**
+   * In a list where some rows have a "⋯" and others none, a row without one keeps the menu's width, so every status
+   * mark ends on one x down the list.
+   */
+  keepsMenuSlot?: boolean;
   /** Id of the status, so the row's title link can name it in `aria-describedby`. */
   statusId?: string;
   /** Id of the meta line, so the row's title link can name it in `aria-describedby`. */
@@ -198,18 +203,20 @@ export type RowSummaryProps = {
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
  * title cell, so a stacked register row and a list row are the same two lines.
  */
-export function RowSummary({ title, status, meta, metaTitle, date, action, menu, statusId, metaId }: RowSummaryProps) {
+export function RowSummary({
+  title, status, meta, metaTitle, date, action, menu, keepsMenuSlot = false, statusId, metaId,
+}: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
         {action && <span className="oc-list-row-action">{action}</span>}
-        {menu && (
+        {menu ? (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>
           </div>
-        )}
+        ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
       </div>
       {(meta || date) && (
         <div className="oc-list-row-meta-line">

@@ -246,9 +246,15 @@ export default function RecordedGitHubCoverage({
           GitHub connection
         </Link>
       )}
-      <Link href="#github-schedule-heading" hasUnderline>
-        GitHub schedule
-      </Link>
+      {placement === "home" ? (
+        <Link href="#github-schedule-heading" hasUnderline>
+          GitHub schedule
+        </Link>
+      ) : (
+        <Link href="#github-runs-heading" hasUnderline>
+          Run history
+        </Link>
+      )}
     </>
   );
   const refreshAction = (
