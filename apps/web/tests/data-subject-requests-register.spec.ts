@@ -6,6 +6,7 @@ import type {
   DataSubjectRequestSummary,
   DsrPeriodExport,
 } from "../src/data-subject-requests/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -357,7 +358,7 @@ test("the Verification filter narrows the register and the API query, and Clear 
   await expect(table).toContainText("DSR-2026-002");
   await expect(table).toContainText("DSR-2026-004");
 
-  await page.getByRole("combobox", { name: "Identity verification" }).click();
+  await (await revealFilterCombobox(page, "Identity verification")).click();
   await page.getByRole("option", { name: "Requested", exact: true }).click();
   await expect(page).toHaveURL(/verificationStatus=requested/);
   await expect(table).toContainText("DSR-2026-002");

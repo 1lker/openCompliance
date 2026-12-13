@@ -266,7 +266,7 @@ test("FilterBar counts non-clearable default selectors as active only when chang
 
   await page.goto("/privacy/processing-activities");
   const toolbar = page.getByRole("search", { name: "Filter processing activities" });
-  await expect(page.getByText("Showing 2 activities · newest first", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 activities", { exact: true })).toBeVisible();
 
   // 1. At rest with default Lifecycle status ("active"), toolbar is one row, Lifecycle status is overflowed,
   //    and the button shows plain "Filters" (not "Filters (1)").
@@ -282,7 +282,7 @@ test("FilterBar counts non-clearable default selectors as active only when chang
   await expect(lifecycleCombo).toBeVisible();
   await lifecycleCombo.click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
-  await expect(page.getByText("Showing 1 activity · newest first", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 activity", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: retiredPayroll.name })).toBeVisible();
   await expect(page.getByRole("link", { name: activeBilling.name })).toHaveCount(0);
   await expect(toolbar.getByRole("button", { name: "Filters (1)", exact: true })).toBeVisible();
@@ -291,7 +291,7 @@ test("FilterBar counts non-clearable default selectors as active only when chang
   // 3. Switching to "All statuses" (still different from default "active") updates the list and keeps "Filters (1)".
   await lifecycleCombo.click();
   await page.getByRole("option", { name: "All statuses", exact: true }).click();
-  await expect(page.getByText("Showing 3 activities · newest first", { exact: true })).toBeVisible();
+  await expect(page.getByText("3 activities", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: activeBilling.name })).toBeVisible();
   await expect(page.getByRole("link", { name: retiredPayroll.name })).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "Filters (1)", exact: true })).toHaveAttribute("data-active", "true");
@@ -299,7 +299,7 @@ test("FilterBar counts non-clearable default selectors as active only when chang
   // 4. Returning to the default ("Active") restores the resting list and clears the badge back to plain "Filters".
   await lifecycleCombo.click();
   await page.getByRole("option", { name: "Active", exact: true }).click();
-  await expect(page.getByText("Showing 2 activities · newest first", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 activities", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: retiredPayroll.name })).toHaveCount(0);
   await expect(toolbar.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
   await expect(toolbar.getByRole("button", { name: "Filters", exact: true })).not.toHaveAttribute("data-active", "true");
