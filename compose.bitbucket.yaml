@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE: /run/secrets/bitbucket_token
+    secrets:
+      - bitbucket_token
+
+secrets:
+  bitbucket_token:
+    file: "${OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE:?Set the host path to the Bitbucket Cloud API token}"

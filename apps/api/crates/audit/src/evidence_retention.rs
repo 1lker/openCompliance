@@ -37,3 +37,22 @@ pub use types::{
     parse_document_version_record_id, parse_people_record_id, parse_text_key, sha256_hex,
     sha256_prefixed,
 };
+
+/// Enforces that `member` may read every record in `evidence_class` before changing its retention
+/// rule, running a manual retention pass over it, or executing DSR erasure on a record in it.
+pub(crate) fn require_class_read_access(
+    member: &crate::access::Member,
+    evidence_class: EvidenceRetentionClass,
+) -> Result<(), crate::AppError> {
+    let allowed = match evidence_class {
+        EvidenceRetentionClass::ConnectorReceipts => member.reads_workspace_checks(),
+        EvidenceRetentionClass::UploadedDocuments => member.reads_uploaded_documents(),
+        EvidenceRetentionClass::PeopleRecords => member.reads_people_records(),
+        EvidenceRetentionClass::ActivityLog => member.reads_activity_log(),
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(crate::route_guard::wrong_role_error())
+    }
+}

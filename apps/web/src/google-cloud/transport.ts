@@ -1,10 +1,11 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { isRecord } from "../shared/decoders";
+import { isNullableString, isOneOf, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type GoogleCloudConnection = components["schemas"]["GoogleCloudConnection"];
+export type GoogleCloudCredentialSource = components["schemas"]["GoogleCloudCredentialSource"];
 export type GoogleCloudProject = components["schemas"]["GoogleCloudProject"];
 export type GoogleCloudTestResult = components["schemas"]["GoogleCloudTestResult"];
 export type GoogleCloudVerification = components["schemas"]["GoogleCloudVerification"];
@@ -12,9 +13,17 @@ export type GoogleCloudSchedule = components["schemas"]["GoogleCloudSchedule"];
 
 export const GOOGLE_CLOUD_PATH = "/api/connectors/google-cloud";
 
+const CREDENTIAL_SOURCES: readonly GoogleCloudCredentialSource[] = [
+  "application_default",
+  "host_identity",
+  "key_file",
+];
+
 function isConnection(value: Record<string, unknown>): value is GoogleCloudConnection & Record<string, unknown> {
   return typeof value.configured === "boolean" && Array.isArray(value.tests) && Array.isArray(value.scope)
     && Array.isArray(value.projects) && typeof value.health === "string"
+    && isNullableString(value.serviceAccount)
+    && (value.credentialSource === null || isOneOf(CREDENTIAL_SOURCES, value.credentialSource))
     && value.projects.every((project) => isRecord(project) && typeof project.projectId === "string"
       && typeof project.projectName === "string" && Array.isArray(project.tests));
 }

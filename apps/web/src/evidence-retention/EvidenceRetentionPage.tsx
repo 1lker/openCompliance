@@ -10,8 +10,10 @@ import { useActionToast } from "../ui/feedback";
 import { FilterBar, FilterSelector, Page, PageFailure, TabPanel } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { canRunRetentionScope } from "./classScope";
 import { ConfigureRetentionDrawer } from "./ConfigureRetentionDrawer";
 import { LegalHoldsTab } from "./LegalHoldsTab";
 import { PlaceLegalHoldDrawer } from "./PlaceLegalHoldDrawer";
@@ -126,6 +128,10 @@ export default function EvidenceRetentionPage({
 
   const handleChildAccessChange = useCallback(
     (error?: ApiError) => {
+      if (error && onAccessChange) {
+        refuseUnlessDeferred(onAccessChange, error, withdraw);
+        return;
+      }
       withdraw();
       onAccessChange?.(error);
     },
@@ -238,6 +244,7 @@ export default function EvidenceRetentionPage({
     );
   }
 
+  const canRunActiveScope = canRunRetentionScope(access, canConfigureRetention, route.evidenceClass);
   const primaryAction = route.tab === "holds" && canManageLegalHolds ? (
     <Button
       label="Place legal hold"
@@ -247,7 +254,7 @@ export default function EvidenceRetentionPage({
         setPlaceHoldOpen(true);
       }}
     />
-  ) : route.tab === "preview" && canConfigureRetention && (preview?.eligibleCount ?? 0) > 0 ? (
+  ) : route.tab === "preview" && canRunActiveScope && (preview?.eligibleCount ?? 0) > 0 ? (
     <Button
       label="Run retention now"
       variant="primary"
