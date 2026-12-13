@@ -231,9 +231,13 @@ impl Config {
         let refused = |setting: &'static str, problem: &'static str| {
             io::Error::from(ConfigError::Setting { setting, problem })
         };
-        if let Some((key, _)) = keys.iter().zip(&values).find(|(_, value)| value.is_none()) {
+        if let Some((key, _)) = keys
+            .into_iter()
+            .zip(&values)
+            .find(|(_, value)| value.is_none())
+        {
             return Err(refused(
-                *key,
+                key,
                 "is required for the Google Workspace connector",
             ));
         }
