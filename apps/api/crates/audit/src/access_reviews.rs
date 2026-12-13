@@ -647,8 +647,18 @@ pub async fn start(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let valid = input.validate(&member)?;
 
-    let earlier = sqlx::query_as::<_, (i64, String, AccessReviewSource, NaiveDate, String)>(
-        "SELECT id, system_name, source, due_on, reviewer_member_id
+    let earlier = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            AccessReviewSource,
+            Option<String>,
+            NaiveDate,
+            String,
+        ),
+    >(
+        "SELECT id, system_name, source, source_note, due_on, reviewer_member_id
          FROM access_reviews
          WHERE workspace_id = $1 AND started_by_member_id = $2 AND request_id = $3",
     )
@@ -658,16 +668,34 @@ pub async fn start(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some((id, system_name, source, due_on, reviewer)) = earlier {
-        if (system_name, source, due_on, reviewer)
+    if let Some((id, system_name, source, source_note, due_on, reviewer)) = earlier {
+        if (system_name, source, source_note, due_on, reviewer)
             != (
                 valid.system_name,
                 valid.source,
+                valid.source_note,
                 valid.due_on,
                 valid.reviewer_member_id,
             )
         {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        // A workspace members review froze whoever was a member then; a pasted list is the body's.
+        if source == AccessReviewSource::PastedList {
+            let frozen = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+                "SELECT account, display_name, role
+                 FROM access_review_accounts
+                 WHERE workspace_id = $1 AND review_id = $2
+                 ORDER BY id",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if frozen != valid.accounts {
+                return Err(errors::conflict(ErrorCode::RequestIdReused));
+            }
         }
         let detail = read_detail(&mut tx, &member, id).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;

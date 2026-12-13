@@ -759,6 +759,34 @@ async fn the_database_keeps_the_list_a_review_started_with() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retried_start_repeats_its_source_note_and_accounts() {
+    let fixture = fixture().await;
+    let pasted = json!({
+        "source": "pasted_list",
+        "sourceNote": "IAM users export, 3 Jan 2027",
+        "accounts": [{ "account": "build-bot", "role": "Deployer" }, { "account": "ops@example.com" }]
+    });
+    let (status, first) = fixture.start("retry", pasted.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, again) = fixture.start("retry", pasted.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["review"]["id"], first["review"]["id"]);
+
+    let mut other_note = pasted.clone();
+    other_note["sourceNote"] = json!("IAM users export, 4 Jan 2027");
+    let mut other_accounts = pasted.clone();
+    other_accounts["accounts"] = json!([{ "account": "build-bot", "role": "Deployer" }]);
+    let mut other_role = pasted.clone();
+    other_role["accounts"][0]["role"] = json!("Administrator");
+    for body in [other_note, other_accounts, other_role] {
+        let (status, refused) = fixture.start("retry", body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"], "request_id_reused");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none() {
     let fixture = fixture().await;
     let detail = fixture.start_members("scope").await;
