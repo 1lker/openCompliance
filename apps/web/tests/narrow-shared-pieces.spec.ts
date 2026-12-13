@@ -1663,7 +1663,7 @@ test("VendorRecord header keeps Start review reachable and More actions on the t
   let currentVendor: Vendor = {
     ...payrollVendor,
     id: "19",
-    name: "Untiered Relay",
+    name: "Relay Mail",
     status: "proposed",
     dataShared: "none",
     tier: null,

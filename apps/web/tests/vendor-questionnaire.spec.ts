@@ -895,7 +895,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     const answerCount = Object.keys(draftStore.stored?.answers ?? {}).length;
     draftStore.clear();
     const nextRevision = currentVendor.revision + 1;
-    currentVendor = { ...currentVendor, revision: nextRevision, change: "reviewed" };
+    currentVendor = { ...currentVendor, revision: nextRevision, change: "reviewed", lastReviewedOn: String(body.reviewedOn) };
     const bodyFindings = (body.findings as Array<{ title: string; description?: string | null; riskId?: string | null }>) ?? [];
     const createdReview: VendorReview = {
       id: String(87 + recordedReviews.length),
