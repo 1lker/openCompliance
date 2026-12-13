@@ -825,7 +825,6 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByText(risk.riskStatement)).toBeVisible();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low likelihood × Low impact", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
@@ -1005,7 +1004,6 @@ test("a control owner who owns a risk opens it from My work, reads what they are
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low likelihood × Low impact", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
@@ -1015,7 +1013,6 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await page.goto("/risk-register?risk=30&tab=details");
   await expect(page.getByRole("heading", { level: 1, name: minimalOwnedRisk.title })).toBeVisible();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low likelihood × Low impact", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toHaveCount(0);

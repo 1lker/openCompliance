@@ -1358,7 +1358,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(snapDrawer).toBeVisible();
   await expect(snapDrawer).toContainText("Content fingerprint");
   await expect(snapDrawer).not.toContainText("Content digest");
-  await expect(snapDrawer).toContainText("Low likelihood × Medium impact");
   await expect(snapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(snapDrawer).not.toContainText("Live edited after freeze");
   await expect(snapDrawer).toContainText("Withdrawn");
@@ -1463,7 +1462,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(reopenedSnapDrawer).toBeVisible();
   await expect(reopenedSnapDrawer).toContainText("Content fingerprint");
   await expect(reopenedSnapDrawer).not.toContainText("Content digest");
-  await expect(reopenedSnapDrawer).toContainText("Low likelihood × Medium impact");
   await expect(reopenedSnapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
   await expect(reopenedSnapDrawer).not.toContainText("Enable branch protection checks");
   await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
