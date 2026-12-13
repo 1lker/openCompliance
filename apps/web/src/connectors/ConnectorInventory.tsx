@@ -407,25 +407,25 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       currentId={statusFilter}
       onSelect={(id) => selectStatus(parseStatus(id))}
       end={(
-    <FilterBar label="Filter connectors" count={countText}>
-      <TextInput
-        label="Search connectors"
-        isLabelHidden
-        placeholder="Search connectors"
-        startIcon="search"
-        hasClear
-        value={query}
-        onChange={updateSearch}
-      />
-      <FilterSelector
-        label="Category"
-        isLabelHidden
-        value={categoryFilter}
-        defaultValue="all"
-        options={CATEGORY_OPTIONS}
-        onChange={(value) => setCategoryFilter((value as CategoryFilter | undefined) ?? "all")}
-      />
-    </FilterBar>
+        <FilterBar label="Filter connectors" count={countText}>
+          <TextInput
+            label="Search connectors"
+            isLabelHidden
+            placeholder="Search connectors"
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={updateSearch}
+          />
+          <FilterSelector
+            label="Category"
+            isLabelHidden
+            value={categoryFilter}
+            defaultValue="all"
+            options={CATEGORY_OPTIONS}
+            onChange={(value) => setCategoryFilter((value as CategoryFilter | undefined) ?? "all")}
+          />
+        </FilterBar>
       )}
     />
   );

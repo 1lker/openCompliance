@@ -543,12 +543,12 @@ export function showsGitHubSchedule({ summary }: GitHubScheduleState): boolean {
 }
 
 /**
- * The next scheduled run once the schedule has answered: only while it is on, connected and saved against the current
- * installation; `undefined` before the first read, so the page can fall back to the inventory's next run.
+ * The next scheduled run once the schedule has answered for a connected installation: only while it is on and saved
+ * against the current installation; `undefined` before that read, so the page falls back to the inventory's next run.
  */
 export function scheduleNextRun({ summary, enabled }: GitHubScheduleState): string | null | undefined {
-  if (!summary) return undefined;
-  return summary.configured && enabled && !summary.requiresScopeRefresh ? summary.schedule?.nextRunAt ?? null : null;
+  if (!summary?.configured) return undefined;
+  return enabled && !summary.requiresScopeRefresh ? summary.schedule?.nextRunAt ?? null : null;
 }
 
 /**

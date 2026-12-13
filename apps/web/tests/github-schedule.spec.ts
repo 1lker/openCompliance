@@ -429,13 +429,11 @@ test("shows sign-in or denied without looping when session revalidation confirms
   });
 
   await page.goto("/github");
-  const panel = historyOf(page);
   await expect(enableOpener(page)).toBeVisible();
 
   sessionStatus = 401;
   schedulePostStatus = 401;
   await enableSchedule(page);
-  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view the GitHub connection" })).toBeVisible();
 
   sessionStatus = 200;
