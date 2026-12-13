@@ -72,5 +72,42 @@ fn risk_read_scope_limits_non_managers_to_owned_risks_and_refuses_external_roles
         assert!(!external.has_approval());
         assert!(!external.reads_workspace_vendors());
         assert!(!external.exception_approval_scope());
+        assert!(!external.has_workspace_administration());
+        assert!(!external.reads_uploaded_documents());
+        assert!(!external.reads_workspace_checks());
+        assert!(!external.reads_people_records());
+        assert!(!external.reads_activity_log());
     }
+}
+
+#[test]
+fn retention_read_scope_distinguishes_compliance_manager_from_administrator() {
+    let manager = Member::new("ws", "mgr", Role::Operator, &[Preset::ComplianceManager]);
+    assert!(manager.has_privacy());
+    assert!(!manager.has_workspace_administration());
+    assert!(manager.reads_workspace_checks());
+    assert!(manager.reads_uploaded_documents());
+    assert!(!manager.reads_people_records());
+    assert!(!manager.reads_activity_log());
+
+    let admin = Member::new("ws", "adm", Role::Operator, &[Preset::Administrator]);
+    assert!(!admin.has_privacy());
+    assert!(admin.has_workspace_administration());
+    assert!(!admin.reads_workspace_checks());
+    assert!(!admin.reads_uploaded_documents());
+    assert!(admin.reads_people_records());
+    assert!(admin.reads_activity_log());
+
+    let both = Member::new(
+        "ws",
+        "both",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    );
+    assert!(both.has_privacy());
+    assert!(both.has_workspace_administration());
+    assert!(both.reads_workspace_checks());
+    assert!(both.reads_uploaded_documents());
+    assert!(both.reads_people_records());
+    assert!(both.reads_activity_log());
 }

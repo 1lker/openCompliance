@@ -33,6 +33,7 @@ use crate::{
     oidc_provider::Config,
 };
 
+mod compose_connectors;
 mod core;
 mod endpoints_and_mdm;
 mod identity_and_hr;

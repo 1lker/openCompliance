@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { ContentStack, InlineFacts, ListRow, Rows } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { canConfigureEvidenceClass } from "./classScope";
 import {
   EVIDENCE_CLASS_DESCRIPTIONS,
   EVIDENCE_CLASS_LABELS,
@@ -47,6 +48,7 @@ export function RetentionRulesTab({
       <Rows aria-label="Retention rules by evidence class">
         {overview.rules.map((rule) => {
           const label = EVIDENCE_CLASS_LABELS[rule.evidenceClass];
+          const canConfigure = canConfigureEvidenceClass(access, overview.canConfigureRetention, rule.evidenceClass);
           return (
             <ListRow
               key={rule.evidenceClass}
@@ -71,8 +73,8 @@ export function RetentionRulesTab({
                   />
                 </>
               )}
-              onActivate={overview.canConfigureRetention ? () => onConfigure(rule) : undefined}
-              activateLabel={overview.canConfigureRetention ? `Configure ${label}` : undefined}
+              onActivate={canConfigure ? () => onConfigure(rule) : undefined}
+              activateLabel={canConfigure ? `Configure ${label}` : undefined}
             />
           );
         })}

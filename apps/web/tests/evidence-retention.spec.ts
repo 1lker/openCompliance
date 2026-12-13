@@ -419,6 +419,13 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(heldTable).toContainText("+1 more holder");
   await expect(heldTable).not.toContainText("Quarterly access review");
 
+  // Compliance manager without workspace administration cannot run across all classes; filtering to
+  // a readable class reveals Run retention now for that class only.
+  await expect(page.getByRole("button", { name: "Run retention now" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
+  await expect(page).toHaveURL(/evidenceClass=connector_receipts/);
+
   await page.getByRole("button", { name: "Run retention now" }).click();
   const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
   await expect(runDialog).toBeVisible();
@@ -431,6 +438,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
       workspaceId: WORKSPACE_ID,
       memberId: priya.id,
       requestId: expect.stringMatching(/^ret-run-/),
+      evidenceClass: "connector_receipts",
       reason: "Quarterly retention cleanup",
     },
   ]);
@@ -474,12 +482,12 @@ test(
   "a retention rule row opens its drawer from a click anywhere on the row or from the keyboard, returns focus to the row on close, and gives a viewer who cannot configure nothing to open",
   { tag: ["@narrow", "@webkit"] },
   async ({ page }) => {
-    await routeBaseSession(page, complianceManager);
+    await routeBaseSession(page, fullOperator);
     let canConfigureRetention = true;
     await page.route("**/api/retention/overview", (route) =>
       route.fulfill({
         json: {
-          access: complianceManager,
+          access: fullOperator,
           canConfigureRetention,
           canManageLegalHolds: false,
           rules: unsetRules(),
@@ -703,10 +711,17 @@ test("legal hold capability separates ComplianceManager retention operators from
     }),
   );
 
-  // ComplianceManager-only operator sees Configure and Run retention now, but NO legal hold actions.
+  // ComplianceManager-only operator sees Configure only for readable classes and Run retention now
+  // only when filtered to a readable class, with NO legal hold actions.
   await page.goto("/evidence-retention");
   await expect(page.getByRole("button", { name: "Configure Connector receipts" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Configure Uploaded documents" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Configure People records" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Configure Activity log" })).toHaveCount(0);
   await retentionTab(page, "Deletion preview").click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
   await expect(page.getByRole("button", { name: "Run retention now" })).toBeVisible();
 
   await retentionTab(page, "Legal holds").click();
@@ -4022,3 +4037,224 @@ test(
     await expect(executeErasureButton).toBeFocused();
   },
 );
+
+test("compliance manager without workspace administration only sees readable retention actions and keeps drafts when 403 role_not_allowed returns", async ({ page }) => {
+  let activeAccess: WorkspaceAccess = complianceManager;
+  const ruleWrites: string[] = [];
+  const runWrites: Array<Record<string, unknown>> = [];
+
+  await routeBaseSession(page, complianceManager);
+  await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+  await page.route("**/api/retention/overview", (route) =>
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        canConfigureRetention: true,
+        canManageLegalHolds: false,
+        rules: unsetRules(),
+        activeHoldCount: 0,
+        tombstoneCount: 0,
+        lastRun: null,
+      } satisfies RetentionOverviewResponse,
+    }),
+  );
+  await page.route("**/api/retention/rules/*", (route) => {
+    ruleWrites.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  const previewEligible: RetentionPreviewResponse["eligible"] = [
+    {
+      evidenceClass: "connector_receipts",
+      recordId: "check-old-1",
+      label: "Expired check receipt",
+      originalDigest: DIGEST_OLD_CHECK,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+    {
+      evidenceClass: "activity_log",
+      recordId: "509",
+      label: "Retention rule changed #509",
+      originalDigest: DIGEST_DOC_V1,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+    {
+      evidenceClass: "people_records",
+      recordId: "member:former-staff",
+      label: "Former staff profile",
+      originalDigest: DIGEST_DOC_V2,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+  ];
+  await page.route(/\/api\/retention\/preview(?:\?|$)/, (route) => {
+    const filter = new URL(route.request().url()).searchParams.get("evidenceClass");
+    const matched = filter ? previewEligible.filter((item) => item.evidenceClass === filter) : previewEligible;
+    return route.fulfill({
+      json: {
+        access: activeAccess,
+        evaluatedAt: "2026-12-08T10:00:00Z",
+        eligibleCount: matched.length,
+        heldCount: 0,
+        eligible: matched,
+        held: [],
+      } satisfies RetentionPreviewResponse,
+    });
+  });
+  await page.route("**/api/retention/run", (route) => {
+    runWrites.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  // 1. Rules tab: only readable classes activate Configure; unreadable rows stay visible without actions.
+  await page.goto("/evidence-retention");
+  const rulesList = page.getByRole("list", { name: "Retention rules by evidence class" });
+  await expect(rulesList.getByRole("listitem")).toHaveCount(4);
+  await expect(rulesList.getByRole("button", { name: "Configure Connector receipts" })).toBeVisible();
+  await expect(rulesList.getByRole("button", { name: "Configure Uploaded documents" })).toBeVisible();
+  await expect(rulesList.getByRole("button", { name: "Configure People records" })).toHaveCount(0);
+  await expect(rulesList.getByRole("button", { name: "Configure Activity log" })).toHaveCount(0);
+
+  await rulesList.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
+  await rulesList.getByRole("listitem").filter({ hasText: "Activity log" }).getByText("Kept indefinitely").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // 2. Configure drawer: if 403 role_not_allowed still returns, keep the typed draft and show the denied notice without locking out the page.
+  await rulesList.getByRole("button", { name: "Configure Connector receipts" }).click();
+  const configDrawer = page.getByRole("dialog", { name: "Configure connector receipts" });
+  await configDrawer.getByRole("radio", { name: "Delete after a set number of days" }).click();
+  await configDrawer.getByLabel("Retention period (days)").fill("45");
+  await configDrawer.getByLabel("Reason").fill("Preserve draft after denied rule update");
+  await configDrawer.getByRole("button", { name: "Save retention rule" }).click();
+
+  expect(ruleWrites).toEqual(["/api/retention/rules/connector_receipts"]);
+  await expect(configDrawer).toBeVisible();
+  await expect(configDrawer.getByRole("alert")).toBeVisible();
+  await expect(configDrawer.getByLabel("Retention period (days)")).toHaveValue("45");
+  await expect(configDrawer.getByLabel("Reason")).toHaveValue("Preserve draft after denied rule update");
+
+  await configDrawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(configDrawer).toHaveCount(0);
+  await expect(rulesList).toBeVisible();
+  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+
+  // 3. Deletion preview: Run retention now is omitted on All classes, Activity log, and People records,
+  // and offered only on a readable class.
+  await retentionTab(page, "Deletion preview").click();
+  await expect(page.getByRole("heading", { name: "Eligible for deletion", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Activity log", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "People records", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Evidence class" }).click();
+  await page.getByRole("option", { name: "Connector receipts", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toBeVisible();
+
+  // 4. Run retention dialog: if 403 role_not_allowed returns, keep the typed reason draft and show the denied notice without locking out the page.
+  await page.getByRole("button", { name: "Run retention now" }).click();
+  const runDialog = page.getByRole("dialog", { name: "Run retention now?" });
+  await runDialog.getByLabel("Reason").fill("Preserve draft after denied manual run");
+  await runDialog.getByRole("button", { name: "Run retention now" }).click();
+
+  expect(runWrites).toHaveLength(1);
+  expect(runWrites[0]).toMatchObject({
+    evidenceClass: "connector_receipts",
+    reason: "Preserve draft after denied manual run",
+  });
+  await expect(runDialog).toBeVisible();
+  await expect(runDialog.getByRole("alert")).toBeVisible();
+  await expect(runDialog.getByLabel("Reason")).toHaveValue("Preserve draft after denied manual run");
+
+  await runDialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(runDialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Eligible for deletion", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+
+  // 5. Administrator + ComplianceManager regains all 4 Configure triggers and all-class Run retention now.
+  activeAccess = fullOperator;
+  await page.goto("/evidence-retention");
+  await expect(rulesList.getByRole("button", { name: "Configure People records" })).toBeVisible();
+  await expect(rulesList.getByRole("button", { name: "Configure Activity log" })).toBeVisible();
+  await retentionTab(page, "Deletion preview").click();
+  await expect(page.getByRole("button", { name: "Run retention now" })).toBeVisible();
+});
+
+test("compliance manager without workspace administration only sees readable erasure classes in DSR erasure drawer and keeps drafts on 403 role_not_allowed", async ({ page }) => {
+  let activeAccess: WorkspaceAccess = complianceManager;
+  const erasurePosts: Array<Record<string, unknown>> = [];
+
+  await routeBaseSession(page, complianceManager);
+  await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: activeAccess, entries: [], nextBefore: null } }),
+  );
+  await page.route("**/api/data-subject-requests/201", (route) =>
+    route.fulfill({
+      json: {
+        access: activeAccess,
+        canReadRequesterDetails: true,
+        canManage: true,
+        settings: { dueSoonDays: 7, retentionDays: 365, updatedAt: null },
+        request: makeErasureDsrDetail("DSR-2026-085", "Scoped erasure class verification."),
+      },
+    }),
+  );
+  await page.route("**/api/data-subject-requests/201/erasure/execute", (route) => {
+    erasurePosts.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+
+  await page.goto("/data-subject-requests?request=201");
+  const erasureRegion = page.getByRole("region", { name: "Evidence erasure and legal basis" });
+  await expect(erasureRegion).toBeVisible();
+  await erasureRegion.getByRole("button", { name: "Execute erasure" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Execute evidence erasure" });
+  await expect(drawer).toBeVisible();
+
+  // Only readable classes are offered in Evidence class.
+  await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+  await expect(page.getByRole("option", { name: "Connector receipts", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Uploaded documents", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "People records", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Activity log", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Uploaded documents", exact: true }).click();
+
+  // When 403 role_not_allowed still comes back, keep the typed draft and show the denied notice without locking out the DSR page.
+  await drawer.getByLabel("Record ID").fill("12:v1");
+  await drawer.getByRole("button", { name: "Execute erasure" }).click();
+
+  expect(erasurePosts).toHaveLength(1);
+  expect(erasurePosts[0]).toMatchObject({
+    targets: [{ evidenceClass: "uploaded_documents", recordId: "12:v1" }],
+  });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByLabel("Record ID")).toHaveValue("12:v1");
+
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(erasureRegion).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
+
+  // Administrator + ComplianceManager sees all four evidence classes in the erasure drawer.
+  activeAccess = fullOperator;
+  await page.goto("/data-subject-requests?request=201");
+  await erasureRegion.getByRole("button", { name: "Execute erasure" }).click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("combobox", { name: "Evidence class" }).click();
+  await expect(page.getByRole("option", { name: "Connector receipts", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Uploaded documents", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "People records", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Activity log", exact: true })).toBeVisible();
+});

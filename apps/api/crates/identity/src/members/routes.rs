@@ -62,11 +62,7 @@ fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) ->
 }
 
 fn sign_in_method(state: &AppState) -> SignInMethod {
-    if state.access.oidc.is_some() {
-        SignInMethod::Oidc
-    } else {
-        SignInMethod::AccessCode
-    }
+    SignInMethod::for_policy(&state.access)
 }
 
 async fn finish(
