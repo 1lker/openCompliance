@@ -113,8 +113,14 @@ test("RegisterTable whole-row click opens peek, respects text selection and popu
   await expect(peekDialog).toHaveCount(0);
 
   // 2. Dragging across cell text to select it must not trigger row activation.
+  // The cell's first text is the title link, which drags as a link; select plain text outside any link.
   const evidenceTextRect = await evidenceCell.evaluate((cell) => {
-    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
+      acceptNode: (text) =>
+        text.textContent?.trim() && !text.parentElement?.closest("a")
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP,
+    });
     const node = walker.nextNode();
     if (!node) return null;
     const range = document.createRange();

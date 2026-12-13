@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { routeGitHubPage } from "./support/githubPage";
 
 type Coverage = components["schemas"]["RecordedConnectionCoverage"];
 type Window = components["schemas"]["RecordedCoverageWindow"];
@@ -29,6 +30,7 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await routeGitHubPage(page, () => actor);
   await page.route("**/api/overview", (route) => route.fulfill({ json: { access: getAccess(), total: 0, passed: 0,
     failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [] } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ json: { workspaceId: actor.workspaceId, memberId: actor.memberId,
@@ -47,9 +49,9 @@ function titled(page: Page, panel: Locator, title: string) {
   return panel.getByRole("alert").filter({ has: page.getByRole("heading", { name: title, level: 3, exact: true }) });
 }
 
-/** Home's one failure banner: an alert while a part has nothing to show, a status while each failed part keeps its earlier result. */
-function pageBanner(page: Page, role: "alert" | "status", title: string) {
-  return page.getByRole(role).filter({ hasText: title });
+/** The region's own failure: an alert while it has nothing to show, a status while it keeps its earlier result. */
+function failure(panel: Locator, role: "alert" | "status", title: string) {
+  return panel.getByRole(role).filter({ hasText: title });
 }
 
 function deferred() {
@@ -63,7 +65,8 @@ test("shows an exact complete zero or positive count, separate from freshness an
   const forbidden: string[] = [];
   page.on("request", (request) => {
     const pathname = new URL(request.url()).pathname;
-    if (pathname.startsWith("/api/connectors/github/") && !["/api/connectors/github/coverage", "/api/connectors/github/schedule"].includes(pathname)) {
+    const pageReads = ["/api/connectors/github/coverage", "/api/connectors/github/schedule", "/api/connectors/github/repositories", "/api/connectors/github/tests"];
+    if (pathname.startsWith("/api/connectors/github/") && !pageReads.includes(pathname)) {
       forbidden.push(pathname);
     }
   });
@@ -72,7 +75,7 @@ test("shows an exact complete zero or positive count, separate from freshness an
     expect(route.request().method()).toBe("GET");
     return route.fulfill({ json: { ...current, installationId: "private-installation-id", repositoryId: "private-provider-id" } });
   });
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
   await expect(panel.getByText("Current", { exact: true })).toBeVisible();
@@ -83,11 +86,12 @@ test("shows an exact complete zero or positive count, separate from freshness an
   }
   await expect(panel.getByText(/private-(installation|provider)-id/)).toHaveCount(0);
   await expect(panel.getByText(/^(Passed|Failed|Insufficient evidence)$/)).toHaveCount(0);
-  await expect(panel.getByRole("link", { name: "GitHub connection", exact: true })).toHaveAttribute("href", "/github");
-  const schedule = panel.getByRole("link", { name: "GitHub schedule", exact: true });
-  await expect(schedule).toHaveAttribute("href", "#github-schedule-heading");
-  await schedule.press("Enter");
-  await expect(page.getByRole("heading", { name: "GitHub schedule", exact: true })).toBeFocused();
+  // The region is on the GitHub connection page, so it has no link back to it.
+  await expect(panel.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+  const runs = panel.getByRole("link", { name: "Run history", exact: true });
+  await expect(runs).toHaveAttribute("href", "#github-runs-heading");
+  await runs.press("Enter");
+  await expect(page.getByRole("heading", { name: "Run history", exact: true })).toBeFocused();
   current = { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 1 } } };
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   await refresh.press("Enter");
@@ -104,7 +108,7 @@ test("keeps the last complete horizon separate from a newer incomplete window", 
   let result: Coverage = { ...recorded, freshness: "stale", coverage: { checkpoint: horizon, lastWindow: partial },
     cadence: { intervalHours: 1, nextDueAt } };
   await page.route(path, (route) => route.fulfill({ json: result }));
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
   await expect(panel.getByText("Incomplete", { exact: true })).toBeVisible();
   await expect(panel.getByText("Stale", { exact: true })).toBeVisible();
@@ -124,9 +128,9 @@ test("leaves out a connection that is not set up and distinguishes unverified fr
   let result = absent;
   await page.route(path, (route) => route.fulfill({ json: result }));
   const absentRead = page.waitForResponse(path);
-  await page.goto("/");
+  await page.goto("/github");
   await absentRead;
-  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "GitHub", level: 1, exact: true })).toBeVisible();
   const panel = coveragePanel(page);
   await expect(panel).toHaveCount(0);
   await expect(page.getByText("Not configured", { exact: true })).toHaveCount(0);
@@ -162,7 +166,7 @@ test("keeps recorded coverage during a manual refresh and ignores a superseded r
       settled.release();
     }
   });
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   const read = page.waitForRequest(path);
@@ -180,25 +184,22 @@ test("keeps recorded coverage during a manual refresh and ignores a superseded r
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
 });
 
-test("reports a load failure in Home's one banner with Retry, recovers, and rejects a response for another operator", async ({ page }) => {
+test("reports a load failure in the region with Retry, recovers, and rejects a response for another operator", async ({ page }) => {
   await workspace(page);
   let reads = 0;
   await page.route(path, (route) => {
     if (++reads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
     return route.fulfill({ json: reads === 2 ? recorded : { ...recorded, memberId: "different-operator", repository: "example/private" } });
   });
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
-  const banner = pageBanner(page, "alert", "Could not load the recorded GitHub coverage");
-  await expect(banner).toHaveCount(1);
+  await expect(failure(panel, "alert", "Could not load the recorded GitHub coverage")).toHaveCount(1);
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
-  await expect(panel.getByRole("alert")).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(panel.getByText("Not available", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   await expect(panel.locator(".oc-region-header").getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await panel.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   expect(reads).toBe(2);
@@ -233,7 +234,7 @@ test("disables Refresh during first-load skeleton and manual refresh while keepi
     });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   try {
@@ -287,24 +288,8 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await workspace(page, () => access);
   let reads = 0;
   await page.route(path, (route) => { reads += 1; return route.abort(); });
-  await page.route("**/api/my-work", (route) => route.fulfill({
-    json: {
-      access,
-      asOf: "2026-12-03T09:00:00Z",
-      dueSoonDays: 7,
-      asked: ["engagement"],
-      groups: {
-        overdue: { total: 0, items: [], nextCursor: null },
-        dueSoon: { total: 0, items: [], nextCursor: null },
-        upcoming: { total: 0, items: [], nextCursor: null },
-        waiting: { total: 0, items: [], nextCursor: null },
-        noDate: { total: 0, items: [], nextCursor: null },
-      },
-    },
-  }));
-  await page.goto("/");
-  await expect(page).toHaveURL("/my-work");
-  await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
+  await page.goto("/github");
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   access = { ...actor, workspaceId: "demo" };
   await page.goto("/");
@@ -323,30 +308,30 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
     return route.fulfill({ json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 2 } } } });
   });
 
-  await page.goto("/");
+  await page.goto("/github");
   const panel = coveragePanel(page);
   const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
 
   await refresh.click();
-  const banner = pageBanner(page, "status", "The recorded GitHub coverage could not be refreshed");
-  await expect(banner).toHaveCount(1);
+  const notice = failure(panel, "status", "Could not refresh the recorded GitHub coverage");
+  await expect(notice).toHaveCount(1);
   await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   await expect(panel.getByRole("alert")).toHaveCount(0);
-  const loadedTime = panel.locator(".oc-region-title-row").first().locator("time[datetime]").last();
+  const loadedTime = notice.locator("time[datetime]");
   const loadedDatetime = await loadedTime.getAttribute("datetime");
   expect(loadedDatetime).toBeTruthy();
   expect(loadedDatetime).not.toBe(asOf);
   expect(Number.isFinite(Date.parse(loadedDatetime!))).toBe(true);
-  await expect(panel.locator(".oc-region-title-row").first()).toContainText(/Loaded .*20\d\d/);
+  await expect(notice).toContainText(/Showing data from .*20\d\d/);
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
   await expect(panel.getByText("Current", { exact: true })).toBeVisible();
 
-  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  const retry = panel.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(panel.getByText("2 pull requests captured", { exact: true })).toBeVisible();
-  await expect(banner).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
   expect(reads).toBe(3);
 });

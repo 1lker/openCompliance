@@ -41,7 +41,7 @@ export default function SubprocessorsSection({
       key: "name",
       header: "Vendor",
       width: proportional(2),
-      renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
+      renderCell: (row) => <WrittenText><bdi>{row.name}</bdi></WrittenText>,
     },
     {
       key: "processingRole",
@@ -64,7 +64,7 @@ export default function SubprocessorsSection({
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
-          lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
+          lead={<WrittenText><bdi>{row.name}</bdi></WrittenText>}
           supporting={<Text type="supporting" color="secondary">{processingRoleLabels[row.processingRole]}</Text>}
           body={<LifecycleText kind="vendor" state={row.status} />}
         />

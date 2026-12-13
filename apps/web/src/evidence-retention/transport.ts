@@ -136,7 +136,7 @@ function decodeTrigger(value: unknown): DeletionTrigger {
   return value as DeletionTrigger;
 }
 
-function decodeBlocker(value: unknown): RetentionBlocker {
+export function decodeBlocker(value: unknown): RetentionBlocker {
   if (
     !isRecord(value)
     || typeof value.kind !== "string"

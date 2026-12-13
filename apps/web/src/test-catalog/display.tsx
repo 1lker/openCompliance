@@ -142,6 +142,26 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
   return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
 }
 
+/** Why a disabled test does not run: its source is not connected, or it needs the HR roster and imports. */
+export function disabledReason(entry: TestCatalogEntry): string {
+  const provider = providerDisplay[entry.provider];
+  return provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports";
+}
+
+/**
+ * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
+ * recorded insufficient evidence, or nothing when the test decided.
+ */
+export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
+  if (testEntryStatus(entry, reviewer) !== "insufficient_evidence") return undefined;
+  for (const scope of entry.scopes) {
+    if (scope.result !== "insufficient_evidence") continue;
+    const reason = scopeReason(scope, entry.ruleId);
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
 export function EntryState({
   entry,
@@ -158,13 +178,10 @@ export function EntryState({
         return <Text color="secondary">Shared evidence</Text>;
       }
     } else {
-      const provider = providerDisplay[entry.provider];
       return (
         <TightStack>
           <LifecycleText kind="test" state="disabled" />
-          <Text color="secondary">
-            {provider.setup.href !== null ? `${provider.label} is not connected` : "Needs HR roster and imports"}
-          </Text>
+          <Text color="secondary">{disabledReason(entry)}</Text>
         </TightStack>
       );
     }

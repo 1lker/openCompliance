@@ -1,9 +1,11 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
+import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode, type Ref } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -52,6 +54,7 @@ export function Rows({
     <RowsKindContext.Provider value={kind}>
       <SizeProvider value={kind === "log" ? "sm" : null}>
         <List
+          className="oc-rows"
           density={densityByKind[kind]}
           hasDividers
           edge="flush"
@@ -127,6 +130,36 @@ export function DividerRows({
 }
 
 /**
+ * A group of rows under a muted label ("Today", "12 Dec 2026"), as claude.ai groups its list by day (list-row.md,
+ * group label at the supporting step, medium weight, secondary ink). Groups follow one another at the sibling gap.
+ */
+export function RowGroup({ label, children }: { label: ReactNode; children?: ReactNode }) {
+  return (
+    <VStack gap={1}>
+      <Text type="supporting" weight="medium" color="secondary">{label}</Text>
+      {children}
+    </VStack>
+  );
+}
+
+/** Day groups of a log, one after another at the sibling gap. */
+export function RowGroups({ children }: { children?: ReactNode }) {
+  return <VStack gap={3}>{children}</VStack>;
+}
+
+/**
+ * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
+ * `Collapsible`, closed by default, its chevron at the start so the trigger text starts on the list's left edge.
+ */
+export function FoldedRows({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+      {children}
+    </Collapsible>
+  );
+}
+
+/**
  * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
  * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
  * visible on coarse pointers and narrow viewports (R5).
@@ -135,15 +168,85 @@ export function RowHoverActions({ children }: { children?: ReactNode }) {
   return <div className="oc-row-hover-actions">{children}</div>;
 }
 
-export type ListRowProps = {
-  /** Primary row lead (title, kind, or status). When `onActivate` or `href` is set, rendered as the primary row trigger. */
+export type RowSummaryProps = {
+  /** The title line's lead: the record's title link or trigger. */
   title: ReactNode;
-  /** Optional status or turn-state placed inline beside the title (never taking a narrow side column). */
+  /** One status mark in the end slot of the title line. */
+  status?: ReactNode;
+  /** One muted metadata line (`InlineFacts`); truncates with ellipsis. */
+  meta?: ReactNode;
+  /** Plain-text string shown on hover over the truncated metadata line. */
+  metaTitle?: string;
+  /** Optional date in the end slot of the metadata line. */
+  date?: ReactNode;
+  /**
+   * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
+   * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
+   * sits beside the status, under the title. The row's whole-row click runs it.
+   */
+  action?: ReactNode;
+  /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
+  menu?: ReactNode;
+  /**
+   * In a list where some rows have a "⋯" and others none, a row without one keeps the menu's width, so every status
+   * mark ends on one x down the list.
+   */
+  keepsMenuSlot?: boolean;
+  /** Id of the status, so the row's title link can name it in `aria-describedby`. */
+  statusId?: string;
+  /** Id of the meta line, so the row's title link can name it in `aria-describedby`. */
+  metaId?: string;
+};
+
+/**
+ * The two lines of a list row (list-row spec): title with the status end slot and the "⋯" menu, over
+ * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
+ * title cell, so a stacked register row and a list row are the same two lines.
+ */
+export function RowSummary({
+  title, status, meta, metaTitle, date, action, menu, keepsMenuSlot = false, statusId, metaId,
+}: RowSummaryProps) {
+  return (
+    <div className="oc-list-row-summary">
+      <div className="oc-list-row-head">
+        <div className="oc-list-row-title">{title}</div>
+        {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}
+        {action && <span className="oc-list-row-action">{action}</span>}
+        {menu ? (
+          <div className="oc-list-row-menu">
+            <RowHoverActions>{menu}</RowHoverActions>
+          </div>
+        ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
+      </div>
+      {(meta || date) && (
+        <div className="oc-list-row-meta-line">
+          {meta && (
+            <div className="oc-list-row-meta" title={metaTitle} id={metaId}>
+              {meta}
+            </div>
+          )}
+          {date && (
+            <span className="oc-list-row-date">
+              <Text type="supporting" color="secondary">{date}</Text>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type ListRowProps = {
+  /** Primary row lead (title, kind, or status); a long title wraps. When `onActivate` or `href` is set, rendered as the primary row trigger. */
+  title: ReactNode;
+  /** Optional status mark in the end slot of the title line, so status marks share one x down a list. */
   status?: ReactNode;
   /** Single-line muted metadata line (`role · timestamp · selection`); truncates on one line with full text on hover. */
   meta?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
+  /** Optional date (`DateText`) in the end slot of the metadata line. */
+  date?: ReactNode;
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
   /** Optional trailing control on the title line: a `MoreMenu` for several actions, or one quiet button for a single action; shown on hover and focus. Never a repeated text button on every row. */
@@ -158,6 +261,18 @@ export type ListRowProps = {
   activateHint?: string;
   /** Marks the currently selected or inspected row (`aria-current="true"`). */
   isCurrent?: boolean;
+  /** Ref to the row's link trigger (with `href`), so a split inspector can return focus to the open row. */
+  triggerRef?: Ref<HTMLAnchorElement>;
+  /** Id of the region the row's trigger opens or updates (`aria-controls`), such as a split inspector's detail. */
+  controls?: string;
+  /** ID of the row's title trigger, for a page that moves focus to a row (after paging or a bulk change). */
+  titleId?: string;
+  /**
+   * Leading selection slot for bulk actions, in front of the title: a `CheckboxInput` (label hidden), or `null` for
+   * a row that cannot be selected, which keeps the slot empty so its title starts where the selectable rows' titles
+   * do. Leave it out on a list without selection.
+   */
+  selection?: ReactNode;
 };
 
 /**
@@ -165,9 +280,12 @@ export type ListRowProps = {
  * - Whole-row click activates the row's single main target (`href` or `onActivate`) with no repeated
  *   text button in `endContent`. The trigger takes focus first (Safari and Firefox on Mac do not
  *   focus a clicked button), so a drawer or peek opened from the row returns focus to it.
- * - Overflow `menu` (`MoreMenu`) sits on the title line instead of a fixed side column so narrow
- *   screens keep full content width.
+ * - The title wraps rather than being cut; the end slot holds the `status` mark on the
+ *   title line and the `date` on the metadata line. The overflow `menu` (`MoreMenu`) sits last on the
+ *   title line instead of a fixed side column so narrow screens keep full content width.
  * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
+ *   the text on both sides, so the text stays on the content line.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
  */
 export function ListRow({
@@ -175,6 +293,7 @@ export function ListRow({
   status,
   meta,
   metaTitle,
+  date,
   body,
   menu,
   onActivate,
@@ -182,6 +301,10 @@ export function ListRow({
   activateLabel,
   activateHint,
   isCurrent,
+  triggerRef,
+  controls,
+  titleId,
+  selection,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
@@ -204,11 +327,14 @@ export function ListRow({
 
   const lead = href ? (
     <Link
+      ref={triggerRef}
       href={href}
+      id={titleId}
       color="inherit"
       className="oc-list-row-trigger"
       label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
+      aria-controls={controls}
       onClick={onActivate ? (event) => {
         if (!isPlainLinkClick(event)) return;
         event.preventDefault();
@@ -221,9 +347,11 @@ export function ListRow({
   ) : onActivate ? (
     <button
       type="button"
+      id={titleId}
       className="oc-list-row-trigger"
       aria-label={activateLabel}
       aria-current={isCurrent ? "true" : undefined}
+      aria-controls={controls}
       onClick={(event) => {
         event.currentTarget.focus();
         onActivate();
@@ -241,25 +369,12 @@ export function ListRow({
       data-rows-kind={kind}
       data-interactive={interactive ? "true" : undefined}
       data-current={isCurrent ? "true" : undefined}
+      data-has-selection={selection !== undefined ? "true" : undefined}
       onClick={interactive ? handleRowClick : undefined}
     >
+      {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
-        <div className="oc-list-row-head">
-          <div className="oc-list-row-title-group">
-            {lead}
-            {status && <span className="oc-list-row-status">{status}</span>}
-          </div>
-          {menu && (
-            <div className="oc-list-row-menu">
-              <RowHoverActions>{menu}</RowHoverActions>
-            </div>
-          )}
-        </div>
-        {meta && (
-          <div className="oc-list-row-meta" title={metaTitle}>
-            {meta}
-          </div>
-        )}
+        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>

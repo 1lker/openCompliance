@@ -276,7 +276,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
  *
  * Responsive contract (LAYOUT-SPEC §6):
- * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 mobile drawer (`AppShell mobileNav.breakpoint="lg"`)
+ * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 bottom bar whose More opens the rail in a sheet (`AppShell mobileNav.breakpoint="lg"`, `useIsNarrow` in `WorkspaceShellFrame`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `InnerNavLayout`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)

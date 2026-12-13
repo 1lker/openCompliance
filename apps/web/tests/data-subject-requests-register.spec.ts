@@ -6,6 +6,7 @@ import type {
   DataSubjectRequestSummary,
   DsrPeriodExport,
 } from "../src/data-subject-requests/types";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 
 const priya = person("priya-shah", "Priya Shah");
@@ -301,13 +302,13 @@ const unableToVerifyRow = makeSummary({
   effectiveDueOn: "2026-12-20",
 });
 
-test("a request row shows identity verification as a labelled status mark only while it needs work", { tag: "@narrow" }, async ({ page }) => {
+test("a request row names identity verification only while it blocks acceptance", { tag: "@narrow" }, async ({ page }) => {
   const states = [
-    { status: "requested", form: "plain", word: "Requested" },
-    { status: "pending", form: "plain", word: "Pending" },
-    { status: "unable_to_verify", form: "attention", word: "Unable to verify" },
-    { status: "verified", form: null, word: "Verified" },
-    { status: "not_needed", form: null, word: "Not needed" },
+    { status: "requested", words: "Verification requested" },
+    { status: "pending", words: "Verification pending" },
+    { status: "unable_to_verify", words: "Unable to verify" },
+    { status: "verified", words: null },
+    { status: "not_needed", words: null },
   ] as const;
   const rows = states.map((state, index) =>
     makeSummary({
@@ -330,12 +331,10 @@ test("a request row shows identity verification as a labelled status mark only w
       .getByRole("row")
       .filter({ has: page.getByRole("link", { name: new RegExp(`DSR-2026-02${index}`) }) });
     await expect(row).toBeVisible();
-    if (state.form) {
-      await expect(row.locator(`[data-status-form="${state.form}"]`, { hasText: state.word })).toHaveCount(1);
-      await expect(row).toContainText(new RegExp(`Verification\\s*${state.word}`));
+    if (state.words) {
+      await expect(row).toContainText(state.words);
     } else {
-      await expect(row).not.toContainText("Verification");
-      await expect(row).not.toContainText(state.word);
+      await expect(row).not.toContainText(/Verif/);
     }
   }
 });
@@ -359,7 +358,7 @@ test("the Verification filter narrows the register and the API query, and Clear 
   await expect(table).toContainText("DSR-2026-002");
   await expect(table).toContainText("DSR-2026-004");
 
-  await page.getByRole("combobox", { name: "Identity verification" }).click();
+  await (await revealFilterCombobox(page, "Identity verification")).click();
   await page.getByRole("option", { name: "Requested", exact: true }).click();
   await expect(page).toHaveURL(/verificationStatus=requested/);
   await expect(table).toContainText("DSR-2026-002");

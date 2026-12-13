@@ -1,4 +1,5 @@
 import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
@@ -6,12 +7,12 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { ContentStack, DividerRow, DividerRows, FoldedRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
-import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { LoadedAt, useHomeRead } from "./homeReads";
 import {
   rememberedComplete,
   rememberComplete,
@@ -45,13 +46,13 @@ const stageTitles: Record<StageKey, string> = {
 const stepWords: Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }> = {
   frameworks_active: { one: "framework active", several: "frameworks active", none: "No framework to activate" },
   scope_recorded: {
-    one: "scope kind recorded: systems, entities, environments",
-    several: "scope kinds recorded: systems, entities, environments",
+    one: "scope kind recorded",
+    several: "scope kinds recorded",
     none: "No scope kind",
   },
   applicability_recorded: {
-    one: "control in the latest statement of applicability",
-    several: "controls in the latest statement of applicability",
+    one: "control in the applicability statement",
+    several: "controls in the applicability statement",
     none: "No control in a statement yet",
   },
   requirements_mapped: { one: "requirement has a control", several: "requirements have a control", none: "No requirement to map yet" },
@@ -326,18 +327,23 @@ export default function SetupChecklist({ access, onAccessChange }: {
   // A workspace that completed its checklist when Home last read it does not show a loading checklist first.
   if (withdrawn || data?.complete || (!data && !failed && rememberedComplete(access))) return null;
   const stages = data?.stages ?? [];
-  const done = stages.filter((stage) => stage.steps.every((step) => step.state !== "to_do")).length;
-  const frameworkActive = Boolean(data && findStep(data, "frameworks_active")?.counts.some((count) => count.done > 0));
+  const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
+  const openStages = stages.filter((stage) => !isStageDone(stage));
+  const doneStages = stages.filter(isStageDone);
+  const stageRows = (list: SetupStage[], checklist: Checklist) => (
+    <DividerRows as="ol" aria-labelledby={HEADING_ID}>
+      {list.map((stage) => (
+        <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
+          <StageRow stage={stage} checklist={checklist} access={access} />
+        </DividerRow>
+      ))}
+    </DividerRows>
+  );
   return (
     <Region
       title="Setup checklist"
       headingId={HEADING_ID}
-      meta={data && metaLine([
-        `${done} of ${stages.length} stages done`,
-        failed && loadedAt && <LoadedAt value={loadedAt} />,
-      ])}
-      description="Each stage is counted from what the workspace records, and opens the page where its work is done."
-      actions={frameworkActive ? <Link href={workspaceHref("frameworks")} color="secondary">View readiness</Link> : undefined}
+      meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
     >
       {!data ? (
         failed ? (
@@ -346,13 +352,21 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={9} />
         )
       ) : (
-        <DividerRows as="ol" aria-labelledby={HEADING_ID}>
-          {stages.map((stage) => (
-            <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
-              <StageRow stage={stage} checklist={data} access={access} />
-            </DividerRow>
-          ))}
-        </DividerRows>
+        <ContentStack>
+          <ProgressBar
+            label="Ready to audit"
+            value={doneStages.length}
+            max={Math.max(stages.length, 1)}
+            hasValueLabel
+            formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
+          />
+          {openStages.length > 0 && stageRows(openStages, data)}
+          {doneStages.length > 0 && (
+            <FoldedRows label={`${doneStages.length} ${doneStages.length === 1 ? "stage" : "stages"} done`}>
+              {stageRows(doneStages, data)}
+            </FoldedRows>
+          )}
+        </ContentStack>
       )}
     </Region>
   );

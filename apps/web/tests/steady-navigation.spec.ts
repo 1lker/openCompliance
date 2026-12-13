@@ -487,7 +487,7 @@ test(
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
       sessionGate = null;
       betaPolicyGate.release.resolve();
-      await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
     }
 
@@ -1072,8 +1072,9 @@ test(
     await page.getByRole("dialog", { name: currentControl.title }).getByRole("link", { name: "Open full record" }).click();
     await expect(page).toHaveURL(/\/controls\/12(?:\?|$)/);
 
-    const manualRegion = page.getByRole("region", { name: "Manual evidence", exact: true });
-    await manualRegion.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+    await page.getByRole("region", { name: "Evidence items", exact: true })
+      .getByRole("button", { name: "Add evidence", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record manual evidence", exact: true }).click();
     const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
     await manualDrawer.getByLabel("Evidence title").fill("December backup drill receipt");
     await manualDrawer.getByLabel("Evidence date").fill("2026-12-11");
@@ -1098,7 +1099,7 @@ test(
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
     await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
     await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
-    await page.getByRole("radiogroup", { name: "Queue scope" }).getByRole("radio", { name: "Everyone", exact: true }).click();
+    await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
     await expect(page).toHaveURL(/scope=everyone/);
     const dueSoon = page.getByRole("region", { name: "Due soon" });
     await dueSoon.getByRole("checkbox", { name: currentControl.title }).check();

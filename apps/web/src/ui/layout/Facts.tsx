@@ -1,6 +1,17 @@
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Children, Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { useIsCompact, useIsNarrow } from "../breakpoints";
+import {
+  Children,
+  Fragment,
+  cloneElement,
+  isValidElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { useIsNarrow } from "../breakpoints";
+import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import "../ui.css";
 
 export type FactItem = {
@@ -10,18 +21,21 @@ export type FactItem = {
 
 export type FactsProps = {
   /**
-   * `"page"` (default): multi-column vertical MetadataList with top labels ([T:table-page:899-903]), no frame.
-   * Below 640 px the facts are inline "label value" pairs in one column, so five facts take about 150 px.
+   * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
+   * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
+   * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
+   * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
-   * `columns="multi"`), for split-view detail panes where fixed 4–5 equal columns would cramp labels and values;
-   * inline pairs below 640 px.
+   * `columns="multi"`), for record regions where many facts line up in columns; inline pairs below 640 px.
+   * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
+   * by side, the next fact on a new line of the strip when the pane is too narrow; inline pairs below 640 px.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
    * the longest label, so a two-word label never wraps and the values share one left edge.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
    * and wide multi-line detail facts.
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
    */
-  placement?: "page" | "pane" | "peek" | "stack";
+  placement?: "page" | "pane" | "strip" | "peek" | "stack";
   "aria-label"?: string;
   items?: readonly FactItem[];
   children?: ReactNode;
@@ -53,9 +67,72 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
   return facts;
 }
 
+/** True when `rects`, the boxes of one run of content, stand on more than one line. */
+function onSeveralLines(rects: DOMRect[]): boolean {
+  rects.sort((a, b) => a.top - b.top);
+  let lineBottom = Number.NEGATIVE_INFINITY;
+  let lines = 0;
+  for (const rect of rects) {
+    if (rect.top >= lineBottom - SCROLL_EPSILON_PX) {
+      lines += 1;
+      if (lines > 1) return true;
+      lineBottom = rect.bottom;
+    } else {
+      lineBottom = Math.max(lineBottom, rect.bottom);
+    }
+  }
+  return false;
+}
+
+/** The box whose lines hold the text of `node`: its nearest ancestor that is not an inline box. */
+function lineOwner(node: Node, boundary: Element): Element {
+  let owner = node.parentElement;
+  while (owner && owner !== boundary) {
+    const { display } = getComputedStyle(owner);
+    if (display !== "inline" && display !== "contents") break;
+    owner = owner.parentElement;
+  }
+  return owner ?? boundary;
+}
+
+/**
+ * True when a fact value in `root` runs onto a second line because its column is too narrow: one run of text breaks
+ * over two lines, or a row of items that may wrap (`flex-wrap`) wraps. A value that stacks blocks on purpose, such
+ * as a status over its supporting line, is not a wrapped value: each block is read on its own.
+ */
+function factValueWraps(root: Element): boolean {
+  const range = document.createRange();
+  for (const value of root.querySelectorAll("dd")) {
+    const runs = new Map<Element, DOMRect[]>();
+    const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      range.selectNodeContents(node);
+      const owner = lineOwner(node, value);
+      const rects = runs.get(owner) ?? [];
+      for (const rect of range.getClientRects()) {
+        // Visually hidden text is a one-pixel box; it is not a line the reader sees.
+        if (rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX) rects.push(rect);
+      }
+      runs.set(owner, rects);
+    }
+    for (const rects of runs.values()) if (onSeveralLines(rects)) return true;
+    for (const box of [value, ...value.querySelectorAll("*")]) {
+      const { display, flexDirection, flexWrap } = getComputedStyle(box);
+      if (!display.endsWith("flex") || flexWrap === "nowrap" || !flexDirection.startsWith("row")) continue;
+      const items = [...box.children]
+        .map((item) => item.getBoundingClientRect())
+        .filter((rect) => rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX);
+      if (onSeveralLines(items)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
- * Renders a frameless `MetadataList` with at most five facts on one row from 1024 px and reflowing below.
+ * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width, else
+ * inline label and value pairs.
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
@@ -65,7 +142,12 @@ export function Facts({
   children,
 }: FactsProps) {
   const narrow = useIsNarrow();
-  const isCompact = useIsCompact();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // While the facts show as pairs because the row did not fit: the strip width at which it did not.
+  const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
+  // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
+  // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
+  const retryWidthRef = useRef(0);
   const facts = items
     ? items
       .filter((item) => hasFactValue(item.value))
@@ -76,6 +158,40 @@ export function Facts({
       ))
     : filledFacts(children);
   const itemCount = facts.length;
+  const measuresRow = placement === "page" && !narrow && itemCount > 1;
+
+  // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
+  // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a
+  // strip wider than where it did not fit. Both are the same elements (the pairs are drawn by `ui.css`), so a switch
+  // never remounts a value such as an open owner field.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!measuresRow || !root) return undefined;
+    const check = () => {
+      const width = root.getBoundingClientRect().width;
+      if (width <= 0) return;
+      if (rowMisfitAt !== null) {
+        if (width > rowMisfitAt) {
+          retryWidthRef.current = width;
+          setRowMisfitAt(null);
+        }
+        return;
+      }
+      if (factValueWraps(root)) {
+        setRowMisfitAt(Math.max(width, retryWidthRef.current));
+      } else {
+        retryWidthRef.current = 0;
+      }
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(root);
+    const list = root.querySelector("dl");
+    if (list) observer.observe(list);
+    return () => observer.disconnect();
+  });
+
   if (itemCount === 0) return null;
 
   if (placement === "peek") {
@@ -120,6 +236,19 @@ export function Facts({
     );
   }
 
+  if (placement === "strip") {
+    return (
+      <MetadataList
+        orientation="horizontal"
+        aria-label={ariaLabel}
+        className="oc-facts"
+        data-oc-facts-strip="true"
+      >
+        {facts}
+      </MetadataList>
+    );
+  }
+
   if (placement === "pane") {
     return (
       <MetadataList
@@ -134,17 +263,16 @@ export function Facts({
     );
   }
 
-  const pageColumns = itemCount <= 1
-    ? "single"
-    : (!isCompact && itemCount <= 5 ? itemCount : "multi");
-
   return (
     <MetadataList
-      columns={pageColumns}
+      ref={rootRef}
+      columns={itemCount <= 1 ? "single" : itemCount}
       orientation="vertical"
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
+      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null ? "true" : undefined}
+      data-oc-facts-pairs={itemCount > 1 && rowMisfitAt !== null ? "true" : undefined}
     >
       {facts}
     </MetadataList>

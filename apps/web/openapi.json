@@ -1001,6 +1001,97 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/reviewers": {
+      "get": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "listAuditReviewers",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReviewerDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewers unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviewers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}": {
       "get": {
         "tags": [
@@ -7676,7 +7767,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, ineligible check or conflicting proposal",
+            "description": "Stale revision, ineligible check, retired compensating control (control_retired) or conflicting proposal",
             "content": {
               "application/json": {
                 "schema": {
@@ -22168,6 +22259,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "includeRetired",
+            "in": "query",
+            "description": "Include retired controls; omitted or false returns active controls only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -25127,6 +25227,107 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/{id}/framework-references/{reference_id}": {
+      "delete": {
+        "tags": [
+          "control_register::framework_references"
+        ],
+        "operationId": "removeControlFrameworkReference",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reference_id",
+            "in": "path",
+            "description": "External framework reference ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "External framework reference removed from the control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkReferenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or reference ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or external reference unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reference could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/controls/{id}/manual-evidence": {
       "get": {
         "tags": [
@@ -25911,6 +26112,118 @@
         "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
       }
     },
+    "/api/controls/{id}/retire": {
+      "post": {
+        "tags": [
+          "control_register::retirement"
+        ],
+        "operationId": "retireControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original retirement for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Control retired; history remains readable and it leaves default register and active queues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, request ID, or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control already retired or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control could not be retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/controls/{id}/review-interval": {
       "put": {
         "tags": [
@@ -26604,6 +26917,107 @@
           },
           "500": {
             "description": "The scope assignment could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/controls/{id}/scope-links/{link_id}": {
+      "delete": {
+        "tags": [
+          "control_register::scope_links"
+        ],
+        "operationId": "removeControlScopeLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "description": "Scope link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scope assignment removed from the control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeAssignmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or scope link ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or scope assignment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The scope assignment could not be removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -50945,7 +51359,7 @@
             }
           },
           "409": {
-            "description": "The current risk revision changed",
+            "description": "The current risk revision changed, the risk is closed, or the control is retired",
             "content": {
               "application/json": {
                 "schema": {
@@ -66127,9 +66541,7 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits",
-          "overduePolicyAcknowledgements",
-          "policyAcknowledgementRenewalsDue"
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -66156,10 +66568,6 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
-          "overduePolicyAcknowledgements": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
-          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -66167,10 +66575,6 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
-          },
-          "policyAcknowledgementRenewalsDue": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -66206,7 +66610,6 @@
           "remediation",
           "exception",
           "policy",
-          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -67281,6 +67684,35 @@
           },
           "report": {
             "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditReviewerDirectory": {
+        "type": "object",
+        "required": [
+          "access",
+          "signInMethod",
+          "reviewers",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReviewer"
+            }
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod"
           }
         }
       },
@@ -72620,6 +73052,16 @@
               }
             ]
           },
+          "blockers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            },
+            "description": "Active holders blocking deletion of this check's receipts; present only for members who\nmay read record retention status."
+          },
           "check": {
             "$ref": "#/components/schemas/Check"
           },
@@ -74971,6 +75413,17 @@
                   }
                 ]
               },
+              "health": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ControlHealth",
+                    "description": "Server-computed control health on the current revision combining freshness, linked check\noutcomes, required evidence items, source connector status, and open review remediation;\nnull on an older revision."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -74992,6 +75445,24 @@
               "ownerActive": {
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
+              },
+              "requirementRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Identifiers of the active framework requirements mapped to the current revision, ordered by\nframework then requirement position (`CC6.1`); empty on older revisions."
+              },
+              "retirement": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ControlRetirement",
+                    "description": "Retirement details once the control has been retired; null while active."
+                  }
+                ]
               },
               "reviewDueOn": {
                 "type": [
@@ -75588,6 +76059,142 @@
           }
         }
       },
+      "ControlHealth": {
+        "type": "object",
+        "description": "Full health snapshot of a control's current revision, computed on the server.",
+        "required": [
+          "state",
+          "evidenceDate",
+          "latestCheckResult",
+          "latestCheckAt",
+          "failedChecks",
+          "insufficientChecks",
+          "notReportedChecks",
+          "passedChecks",
+          "missingRequiredItems",
+          "totalRequiredItems",
+          "sourceProvider",
+          "sourceDisconnected",
+          "sourceExplicitlyDisconnected",
+          "openRemediationCount",
+          "openRemediationDueOn"
+        ],
+        "properties": {
+          "evidenceDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Due date while `due_soon`; otherwise the date of the latest covering evidence."
+          },
+          "failedChecks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct non-tombstoned checks pinned to the current revision whose worst outcome is failed."
+          },
+          "insufficientChecks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct non-tombstoned checks pinned to the current revision whose worst outcome is\ninsufficient evidence."
+          },
+          "latestCheckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Timestamp of that newest pinned check."
+          },
+          "latestCheckResult": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckStatus",
+                "description": "Outcome of the newest non-tombstoned, non-`not_applicable` check pinned to the current\nrevision."
+              }
+            ]
+          },
+          "latestFailedCheckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Timestamp of the newest pinned failing check on the current revision, if any."
+          },
+          "missingRequiredItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence items that are missing or stale."
+          },
+          "notReportedChecks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct non-tombstoned checks pinned to the current revision that passed for a custom rule\nnot reported within its cadence."
+          },
+          "openRemediationCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open remediation tasks opened by a \"needs work\" review of this control."
+          },
+          "openRemediationDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Earliest due date among open review remediation tasks, when any exist."
+          },
+          "passedChecks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct non-tombstoned checks pinned to the current revision that passed and are reported."
+          },
+          "sourceDisconnected": {
+            "type": "boolean",
+            "description": "True when the control names an automated rule whose source connector is not connected."
+          },
+          "sourceExplicitlyDisconnected": {
+            "type": "boolean",
+            "description": "True when the source connector was explicitly disconnected or had credentials revoked\n(as opposed to never configured)."
+          },
+          "sourceProvider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Connector provider behind `automatedRule`, when the control is continuous automated with a\nknown rule."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ControlHealthState"
+          },
+          "totalRequiredItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total active required evidence items on the control."
+          }
+        }
+      },
+      "ControlHealthState": {
+        "type": "string",
+        "description": "Server-computed health of a control on its current revision.",
+        "enum": [
+          "retired",
+          "excluded",
+          "check_failed",
+          "check_insufficient",
+          "needs_work",
+          "source_disconnected",
+          "required_items_missing",
+          "stale",
+          "due_soon",
+          "never_provided",
+          "current"
+        ]
+      },
       "ControlLatestCheck": {
         "type": "object",
         "description": "The newest non-tombstoned check receipt pinned to a control's current revision.",
@@ -75994,6 +76601,34 @@
           },
           "link": {
             "$ref": "#/components/schemas/ControlRestoreDrillLink"
+          }
+        }
+      },
+      "ControlRetirement": {
+        "type": "object",
+        "description": "Retirement metadata recorded on a retired control.",
+        "required": [
+          "retiredAt",
+          "retiredByMemberId",
+          "retiredBy",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retiredBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "retiredByMemberId": {
+            "type": "string"
           }
         }
       },
@@ -88588,6 +89223,7 @@
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
+          "control_retired",
           "control_unchanged",
           "corrective_action_required",
           "credential_refused",
@@ -90029,8 +90665,18 @@
                 "format": "date",
                 "description": "When periodic evidence falls due again: the newest evidence date plus one interval."
               },
+              "failedCheckCount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Distinct covering checks whose pinned outcome is failed."
+              },
               "id": {
                 "type": "string"
+              },
+              "insufficientCheckCount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule."
               },
               "latestCheck": {
                 "oneOf": [
@@ -90052,12 +90698,27 @@
                   }
                 ]
               },
+              "latestFailedCheckAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Timestamp of the newest covering check whose pinned outcome is failed, if any."
+              },
               "libraryItemId": {
                 "type": [
                   "string",
                   "null"
                 ],
                 "description": "The shipped item it was attached from; absent for items the team added."
+              },
+              "linkedCheckIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Distinct check IDs currently covering this item on the control's current revision."
               },
               "notApplicableReason": {
                 "type": [
@@ -119320,6 +119981,33 @@
           }
         }
       },
+      "PolicyAcknowledgementCount": {
+        "type": "object",
+        "description": "Acknowledgements of one listed policy's revision in force.",
+        "required": [
+          "policyId",
+          "revision",
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PolicyAcknowledgementDetail": {
         "type": "object",
         "required": [
@@ -121012,11 +121700,19 @@
         "required": [
           "access",
           "policies",
-          "nextBefore"
+          "nextBefore",
+          "acknowledgements"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementCount"
+            },
+            "description": "Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and\nhow many of them acknowledged it. The same counts as the policy's row in Required policies."
           },
           "nextBefore": {
             "type": [
@@ -130016,6 +130712,11 @@
               }
             ]
           },
+          "retiredControlCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of retired controls still mapped to this requirement when no active control is mapped."
+          },
           "state": {
             "$ref": "#/components/schemas/RequirementState"
           },
@@ -130225,6 +130926,11 @@
         "properties": {
           "identifier": {
             "type": "string"
+          },
+          "retiredControlCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of retired controls still mapped to this requirement when no active control covers it."
           },
           "state": {
             "$ref": "#/components/schemas/RequirementReadiness"
@@ -130924,6 +131630,36 @@
             }
           }
         }
+      },
+      "RetireControl": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional reason why the control is being retired, up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RetirePolicy": {
         "type": "object",
@@ -145318,13 +146054,16 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "send_reminders",
+          "start_renewal"
         ]
       },
       "WorkGroup": {
         "type": "object",
         "required": [
           "total",
+          "records",
           "items",
           "nextCursor"
         ],
@@ -145343,10 +146082,15 @@
             ],
             "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
           },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the group's rows stand for at asOf: a grouped row counts every record it stands for,\nso this equals `total` when no row is grouped."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every item in the group at asOf."
+            "description": "Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for."
           }
         }
       },
@@ -145571,7 +146315,9 @@
           "vulnerability",
           "change_record",
           "security_incident",
-          "incident_follow_up"
+          "incident_follow_up",
+          "policy_acknowledgements_overdue",
+          "policy_acknowledgement_renewal"
         ]
       },
       "WorkScope": {
@@ -145661,6 +146407,32 @@
           },
           "settings": {
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
+      },
+      "WorkspaceReviewer": {
+        "type": "object",
+        "description": "An active reviewer member available to invite to an audit engagement.",
+        "required": [
+          "memberId",
+          "displayName",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
           }
         }
       },

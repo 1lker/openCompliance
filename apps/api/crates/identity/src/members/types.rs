@@ -81,9 +81,20 @@ pub enum SignInSetup<'a> {
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum SignInMethod {
+pub enum SignInMethod {
     AccessCode,
     Oidc,
+}
+
+impl SignInMethod {
+    /// Returns the workspace's active sign-in method from the deployment policy.
+    pub fn for_policy(policy: &crate::access::AccessPolicy) -> Self {
+        if policy.oidc.is_some() {
+            Self::Oidc
+        } else {
+            Self::AccessCode
+        }
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]

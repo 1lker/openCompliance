@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
@@ -11,6 +12,7 @@ import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
@@ -234,6 +236,7 @@ async function mockControlRoutes(page: Page) {
 async function mockScopeRoutes(page: Page) {
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {
@@ -375,11 +378,19 @@ async function expectHeaderActions(
       .toBeLessThanOrEqual(titleBox!.height);
     expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
   } else {
-    expect(menuBox!.y, `${label} menu shares the title line`).toBeLessThan(titleBox!.y + titleBox!.height);
-    expect(menuBox!.y + menuBox!.height, `${label} menu shares the title line`).toBeGreaterThan(titleBox!.y);
-    expect(primaryBox!.y, `${label} primary is under the title line`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
-    expect(primaryBox!.width, `${label} primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-      .toBeGreaterThanOrEqual(headerBox!.width - 2);
+    // The "..." and a lone primary share one line: the title's, or, when the title leaves no room, the line under it,
+    // ending at the header's end.
+    expect(menuBox!.y, `${label} menu shares the primary's line`).toBeLessThan(primaryBox!.y + primaryBox!.height);
+    expect(menuBox!.y + menuBox!.height, `${label} menu shares the primary's line`).toBeGreaterThan(primaryBox!.y);
+    expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+    const besideTitle = primaryBox!.y < titleBox!.y + titleBox!.height && primaryBox!.y + primaryBox!.height > titleBox!.y;
+    if (!besideTitle) {
+      expect(primaryBox!.y, `${label} wrapped actions sit under the title`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+      expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), `${label} wrapped primary ends at the header's end`)
+        .toBeLessThanOrEqual(2);
+    }
+    expect(primaryBox!.width, `${label} primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+      .toBeLessThan(headerBox!.width - 40);
     if (expected.secondary) {
       await expect(secondary!, `${label} secondary is inside the menu, not a second bar`).toBeHidden();
       await menu.click();
@@ -630,7 +641,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(navDrawer).toBeVisible();
   return navDrawer;
@@ -645,7 +656,9 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 640) {
-    await expect.poll(async () => dialog.evaluate((root) => {
+    // A scrolling region is reachable by keyboard through its own tabindex=0 or through a focusable control inside it.
+    const focusableInside = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+    await expect.poll(async () => dialog.evaluate((root, selector) => {
       const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
         const cs = getComputedStyle(el);
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
@@ -653,11 +666,11 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       if (!scrollable) return null;
       return {
         overflows: scrollable.scrollHeight > scrollable.clientHeight,
-        tabindex: scrollable.getAttribute("tabindex"),
+        reachableByKeyboard: scrollable.getAttribute("tabindex") === "0" || scrollable.querySelector(selector) !== null,
       };
-    }), { message: `${label} scrollable region must carry tabindex=0` }).toEqual({
+    }, focusableInside), { message: `${label} scrollable region must be reachable by keyboard` }).toEqual({
       overflows: true,
-      tabindex: "0",
+      reachableByKeyboard: true,
     });
 
     // Reach the scrollable body using Tab from inside the drawer and scroll it with the keyboard.
@@ -668,7 +681,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
           const cs = getComputedStyle(el);
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
         });
-        return scrollable !== undefined && document.activeElement === scrollable;
+        return scrollable !== undefined && scrollable.contains(document.activeElement);
       });
       if (isFocused) {
         reached = true;
@@ -683,6 +696,14 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
       });
       return scrollable?.scrollTop ?? 0;
+    });
+    // Focusing a control inside the region may already have scrolled it to show that control.
+    await dialog.evaluate((root) => {
+      const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
+        const cs = getComputedStyle(el);
+        return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
+      });
+      if (scrollable) scrollable.scrollTop = 0;
     });
     expect(await readScrollTop()).toBe(0);
     await page.keyboard.press("PageDown");
@@ -700,22 +721,22 @@ test("region actions fit beside their title or wrap under it, form drawer, info 
   await page.goto("/controls/12");
   const evidenceRegion = page.getByRole("region", { name: "Evidence items", exact: true });
   const reviewButton = evidenceRegion.getByRole("button", { name: "Review items", exact: true });
-  const addItemButton = evidenceRegion.getByRole("button", { name: "Add item", exact: true });
+  const addEvidenceButton = evidenceRegion.getByRole("button", { name: "Add evidence", exact: true });
   await expect(reviewButton).toBeVisible();
-  await expect(addItemButton).toBeVisible();
+  await expect(addEvidenceButton).toBeVisible();
   await expectRegionActions(
     evidenceRegion,
-    [reviewButton, addItemButton],
+    [reviewButton, addEvidenceButton],
     viewportWidth,
-    "Two-button Region",
+    "Button and menu Region",
   );
 
-  const pinnedRegion = page.getByRole("region", { name: "Pinned documents", exact: true });
-  const pinButton = pinnedRegion.getByRole("button", { name: "Pin document", exact: true });
-  await expect(pinButton).toBeVisible();
+  const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const requestButton = requestsRegion.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(requestButton).toBeVisible();
   await expectRegionActions(
-    pinnedRegion,
-    [pinButton],
+    requestsRegion,
+    [requestButton],
     viewportWidth,
     "Single-button Region",
   );
@@ -1138,7 +1159,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1170,7 +1191,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
   fixerMayVerify = false;
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
   const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });
@@ -1198,7 +1219,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
     "Changes PageHeader (secondary + primary + MoreMenu)",
   );
 
-  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title and the menu share a line, the primary has the next.
+  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title, the menu and the primary share a line.
   await page.goto("/incidents");
   const incidentsHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Incidents" }) });
   await expectHeaderActions(
@@ -1266,7 +1287,8 @@ test("Pin document shows every long version option in full at 360 px without cut
     }));
 
   await page.goto("/controls/12");
-  await page.getByRole("button", { name: "Pin document", exact: true }).click();
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1275,14 +1297,14 @@ test("Pin document shows every long version option in full at 360 px without cut
     drawer.locator(".oc-actions"),
     [
       drawer.getByRole("button", { name: "Cancel", exact: true }),
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
     ],
-    ["Cancel", "Pin version"],
+    ["Cancel", "Pin document"],
     [
-      drawer.getByRole("button", { name: "Pin version", exact: true }),
+      drawer.getByRole("button", { name: "Pin document", exact: true }),
       drawer.getByRole("button", { name: "Cancel", exact: true }),
     ],
-    ["Pin version", "Cancel"],
+    ["Pin document", "Cancel"],
     viewportWidth,
     "Pin document FormDrawer",
   );

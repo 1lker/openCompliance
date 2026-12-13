@@ -1561,8 +1561,10 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.locator('time[datetime="2027-04-01T00:00:00Z"]')).toBeVisible();
   await expect(detail).toContainText("Active hold");
-  await expect(detail).toContainText("Q4 SOC 2 Audit — Selected in open engagement");
-  await expect(detail).toContainText("Audit preservation — Active legal hold");
+  await expect(detail).toContainText("Q4 SOC 2 Audit");
+  await expect(detail).toContainText("Selected in open engagement");
+  await expect(detail).toContainText("Audit preservation");
+  await expect(detail).toContainText("Active legal hold");
   await detail.getByRole("button", { name: "Details", exact: true }).click();
   await expect(detail.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 

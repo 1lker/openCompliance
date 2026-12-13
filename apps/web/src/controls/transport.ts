@@ -9,6 +9,7 @@ import type { PersonRecord } from "../ui/Person";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { FreshnessState } from "../ui/status/FreshnessText";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
+export type { EvidenceInterval };
 import { isEvidenceType, type EvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 import type { ReviewFilter, ReviewState } from "./reviewFilter";
 
@@ -18,6 +19,9 @@ type ReassignOwnerEndpoint = paths["/api/controls/reassign-owner"];
 export type ControlApplicability = "applicable" | "excluded";
 export type ControlSort = "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
 export type ControlFreshness = { state: FreshnessState; date: string | null };
+export type ControlHealthState = components["schemas"]["ControlHealthState"];
+export type ControlHealth = components["schemas"]["ControlHealth"];
+export type ControlRetirement = components["schemas"]["ControlRetirement"];
 export type ControlFramework = components["schemas"]["ControlFramework"];
 export type ControlCheckStatus = Exclude<CheckResult, "not_run">;
 export type ControlLatestCheck = components["schemas"]["ControlLatestCheck"];
@@ -50,11 +54,15 @@ export type ControlFieldChange =
 /** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
 export type Control = Omit<
   OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">,
-  "reviewState" | "freshness" | "latestCheck" | "frameworks" | "sectionCounts"
+  "reviewState" | "freshness" | "latestCheck" | "frameworks" | "sectionCounts" | "requirementRefs"
 > & {
   externalCode?: string | null;
+  /** Identifiers of the active requirements the control is mapped to, in pack order (`CC6.1`). */
+  requirementRefs?: string[];
   reviewState?: ReviewState | null;
   freshness?: ControlFreshness | null;
+  health?: ControlHealth | null;
+  retirement?: ControlRetirement | null;
   latestCheck?: ControlLatestCheck | null;
   frameworks?: ControlFramework[];
   sectionCounts?: ControlSectionCounts | null;
@@ -88,6 +96,19 @@ const controlsPath = "/api/controls";
 const reassignOwnerPath = `${controlsPath}/reassign-owner`;
 const REVIEW_STATES: ReadonlySet<string> = new Set<ReviewState>(["overdue", "due_soon", "upcoming"]);
 const FRESHNESS_STATES: ReadonlySet<string> = new Set<FreshnessState>(["current", "due_soon", "stale", "never_provided"]);
+const HEALTH_STATES: ReadonlySet<string> = new Set<ControlHealthState>([
+  "retired",
+  "excluded",
+  "check_failed",
+  "check_insufficient",
+  "needs_work",
+  "source_disconnected",
+  "required_items_missing",
+  "stale",
+  "due_soon",
+  "never_provided",
+  "current",
+]);
 const CHECK_STATUSES: ReadonlySet<string> = new Set<ControlCheckStatus>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const EVIDENCE_INTERVALS: ReadonlySet<string> = new Set<EvidenceInterval>(["monthly", "quarterly", "half_yearly", "yearly"]);
 
@@ -135,6 +156,34 @@ export function isFreshnessState(value: unknown): value is FreshnessState {
 
 function isControlFreshness(value: unknown): value is ControlFreshness {
   return isRecord(value) && isFreshnessState(value.state) && (value.date === null || isControlDate(value.date));
+}
+
+function isControlHealth(value: unknown): value is ControlHealth {
+  return isRecord(value)
+    && typeof value.state === "string" && HEALTH_STATES.has(value.state)
+    && (value.evidenceDate === null || isControlDate(value.evidenceDate))
+    && (value.latestCheckResult === null || (typeof value.latestCheckResult === "string" && CHECK_STATUSES.has(value.latestCheckResult)))
+    && (value.latestCheckAt === null || isTimestamp(value.latestCheckAt))
+    && (value.latestFailedCheckAt === undefined || value.latestFailedCheckAt === null || isTimestamp(value.latestFailedCheckAt))
+    && isNonNegativeSafeInteger(value.failedChecks)
+    && isNonNegativeSafeInteger(value.insufficientChecks)
+    && isNonNegativeSafeInteger(value.notReportedChecks)
+    && isNonNegativeSafeInteger(value.passedChecks)
+    && isNonNegativeSafeInteger(value.missingRequiredItems)
+    && isNonNegativeSafeInteger(value.totalRequiredItems)
+    && (value.sourceProvider === null || typeof value.sourceProvider === "string")
+    && typeof value.sourceDisconnected === "boolean"
+    && typeof value.sourceExplicitlyDisconnected === "boolean"
+    && isNonNegativeSafeInteger(value.openRemediationCount)
+    && (value.openRemediationDueOn === null || isControlDate(value.openRemediationDueOn));
+}
+
+function isControlRetirement(value: unknown): value is ControlRetirement {
+  return isRecord(value)
+    && isTimestamp(value.retiredAt)
+    && isValidMemberId(value.retiredByMemberId)
+    && isPersonOf(value.retiredBy, value.retiredByMemberId)
+    && (value.reason === null || typeof value.reason === "string");
 }
 
 function isControlFramework(value: unknown): value is ControlFramework {
@@ -222,8 +271,12 @@ function isControl(value: unknown): value is Control {
     && (value.reviewIntervalMonths == null || isPositiveSafeInteger(value.reviewIntervalMonths))
     && (value.reviewState == null || isReviewState(value.reviewState))
     && (value.freshness == null || isControlFreshness(value.freshness))
+    && (value.health == null || isControlHealth(value.health))
+    && (value.retirement == null || isControlRetirement(value.retirement))
     && (value.latestCheck == null || isControlLatestCheck(value.latestCheck))
     && (value.frameworks === undefined || (Array.isArray(value.frameworks) && value.frameworks.every(isControlFramework)))
+    && (value.requirementRefs === undefined
+      || (Array.isArray(value.requirementRefs) && value.requirementRefs.every((ref) => typeof ref === "string")))
     && (value.sectionCounts == null || isControlSectionCounts(value.sectionCounts));
 }
 
@@ -426,6 +479,31 @@ function decodeBulkControlOwnerOutcome(
     decodedSkipped.push({ id: item.id, reason: item.reason });
   }
   return { access, updated: decodedUpdated, skipped: decodedSkipped };
+}
+
+export async function retireControl(
+  access: WorkspaceAccess,
+  controlId: string,
+  requestId: string,
+  reason: string | null,
+  signal: AbortSignal,
+): Promise<ControlWriteResult> {
+  const body = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    ...(reason ? { reason } : {}),
+  };
+  const { payload, status } = await request(`${controlsPath}/${encodeURIComponent(controlId)}/retire`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  requireScope(payload, access);
+  if (!isControl(payload.control) || (status !== 200 && status !== 201)) throw new Error("Invalid retired control");
+  if (payload.control.id !== controlId || !payload.control.retirement) throw new ControlScopeError();
+  return { status, control: payload.control };
 }
 
 export async function reassignControlOwners(

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
@@ -121,7 +121,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove }: {
  * Non-modal peek for one connector: its health, what it reads, its setup links, its tests in three
  * layers each, and the requirements that stay manual without it. The footer button opens its connection page.
  */
-export default function ConnectorPeek({ access, connector, hasFrameworks, onClose, onPrevious, onNext, hasNavigation }: {
+export default function ConnectorPeek({ access, connector, hasFrameworks, onClose, onPrevious, onNext, hasNavigation, runFacts }: {
   access: WorkspaceAccess;
   connector: CoverageConnector;
   hasFrameworks: boolean;
@@ -129,6 +129,8 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
+  /** Facts the opener knows besides coverage (Connectors: the next run and the secret reference), after the last complete run. */
+  runFacts?: ReactNode;
 }) {
   const { label, resources, setup } = providerDisplay[connector.provider];
   const { health, detail } = CONNECTOR_STATES[connector.state];
@@ -161,6 +163,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
             ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
             : <Text color="secondary">No runs</Text>}
         </MetadataListItem>
+        {runFacts}
         <MetadataListItem label="Setup">
           <InlineRow>
             <Link href={setupGuideHref(connector.provider)} isExternalLink>Setup guide</Link>

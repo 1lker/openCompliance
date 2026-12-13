@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -160,17 +161,6 @@ async function mockWorkspace(
     route.fulfill({ json: { access: operator, groups: [], total: 0 } }));
   await page.route("**/api/workspace/setup-checklist*", (route) =>
     route.fulfill({ json: { access: operator, items: [] } }));
-  await page.route("**/api/workspace/readiness/needs-attention*", (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        asOf: "2026-12-02T09:05:00Z",
-        groups: {
-          overduePolicyAcknowledgements: { total: 0, partial: false, rows: [] },
-          policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
-        },
-      },
-    }));
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
     route.fulfill({ json: { access: operator, requests: [], total: 0, nextBefore: null } }));
   await page.route("**/api/workspace/readiness/control-evidence*", (route) =>
@@ -213,7 +203,7 @@ async function openNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   return page.getByRole("dialog", { name: "Navigation", exact: true });
 }
 

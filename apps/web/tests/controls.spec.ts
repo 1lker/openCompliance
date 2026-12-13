@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -49,7 +50,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation" });
   }
   return page.getByRole("navigation", { name: "Workspace navigation" });
@@ -322,6 +323,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
 
   // Open the full record from the peek and browse immutable revisions on the History tab.
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\/12/);
   await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });

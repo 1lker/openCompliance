@@ -100,9 +100,11 @@ fn as_older_snapshot(control: &Value) -> Value {
     let mut snapshot = control.clone();
     snapshot["reviewState"] = Value::Null;
     snapshot["freshness"] = Value::Null;
+    snapshot["health"] = Value::Null;
     snapshot["latestCheck"] = Value::Null;
     snapshot["sectionCounts"] = Value::Null;
     snapshot["frameworks"] = json!([]);
+    snapshot["requirementRefs"] = json!([]);
     snapshot
 }
 
@@ -889,11 +891,16 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
         "current"
     );
     assert_eq!(
+        control_history["revisions"][0]["health"]["state"],
+        "current"
+    );
+    assert_eq!(
         control_history["revisions"][0]["latestCheck"]["checkId"],
         check_id
     );
     let mut latest_without_derived = without_changes(&control_history["revisions"][0]);
     latest_without_derived["freshness"] = updated_control["control"]["freshness"].clone();
+    latest_without_derived["health"] = updated_control["control"]["health"].clone();
     latest_without_derived["latestCheck"] = updated_control["control"]["latestCheck"].clone();
     latest_without_derived["sectionCounts"] = updated_control["control"]["sectionCounts"].clone();
     assert_eq!(latest_without_derived, updated_control["control"]);
@@ -1500,6 +1507,7 @@ mod control_reviews;
 mod evidence_register;
 mod evidence_schedule;
 mod evidence_type;
+mod health_and_retirement;
 mod iso27001_isms;
 mod people_in_links;
 mod policy_links;
