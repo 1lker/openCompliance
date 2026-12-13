@@ -554,7 +554,6 @@ export default function TrustCenterView({
         access={access}
         documentStorageAvailable={overview.documentStorageAvailable}
         documents={overview.documents}
-        withdrawnCount={overview.withdrawnCount}
         filter={route.status}
         openedId={route.documentId}
         recentlySavedRowId={recentlySavedRowId}

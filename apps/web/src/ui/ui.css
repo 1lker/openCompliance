@@ -239,6 +239,20 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
+/* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  min-inline-size: min(100%, min-content);
+}
+
+.oc-page-header-row[data-title-primary="true"] .oc-header-heading {
+  --_astryx-text-overflow-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  margin-inline-start: auto;
+}
+
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
   display: none;
 }
