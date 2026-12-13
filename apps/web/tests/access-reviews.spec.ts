@@ -78,7 +78,6 @@ async function routeReviews(page: Page) {
           dueOn: String(body.dueOn),
           reviewer: dana,
           startedBy: priya,
-          startedAt: "2027-01-04T09:00:00Z",
           status: "in_review",
           signedOffBy: null,
           signedOffAt: null,

@@ -42,16 +42,33 @@ function tabLabel(label: string, count: number): string {
   return count > 0 ? `${label} ${count}` : label;
 }
 
+/** At most three short facts per row: who the account is, then what happened to it. */
 function accountFacts(account: AccessReviewAccount) {
+  const who = account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
+  const decided = account.decidedBy && account.decidedAt
+    && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>;
+  if (account.state === "to_decide") {
+    return [who, account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && "Your account"];
+  }
+  if (account.state === "kept") return [who, decided];
+  if (account.state === "removal_open") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
   return [
-    account.displayName && <bdi>{account.displayName}</bdi>,
-    account.role && <bdi>{account.role}</bdi>,
-    account.own && "Your account",
-    account.decision === "revoke" && account.reason && <bdi>{account.reason}</bdi>,
-    account.decidedBy && account.decidedAt && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>,
+    who,
     account.removedOn && <>Removed <DateText value={account.removedOn} /></>,
     account.removalReference && <bdi>{account.removalReference}</bdi>,
   ];
+}
+
+/** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
+function accountTitle(account: AccessReviewAccount): string | undefined {
+  const parts = [
+    account.displayName,
+    account.role,
+    account.decision === "revoke" ? account.reason : null,
+    account.decidedBy ? `Decided by ${personFact(account.decidedBy)}` : null,
+    account.removalReference,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(", ") : undefined;
 }
 
 /**
@@ -199,6 +216,7 @@ export default function AccessReviewRecord({
           ) : <Text type="body"><bdi>{account.account}</bdi></Text>}
           status={<LifecycleText kind="access_review_account" state={account.state} />}
           meta={<InlineFacts items={accountFacts(account)} />}
+          metaTitle={accountTitle(account)}
           menu={action?.kind === "removal" ? (
             <MoreMenu
               alignment="end"

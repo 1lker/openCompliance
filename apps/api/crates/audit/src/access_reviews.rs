@@ -87,14 +87,13 @@ pub struct AccessReview {
     /// Which export a pasted list came from; null for workspace members.
     #[schema(required = true)]
     pub source_note: Option<String>,
-    /// When the list of accounts was frozen.
+    /// When the review started and its list of accounts was frozen.
     pub as_of: DateTime<Utc>,
     pub due_on: NaiveDate,
     #[sqlx(json)]
     pub reviewer: PersonRef,
     #[sqlx(json)]
     pub started_by: PersonRef,
-    pub started_at: DateTime<Utc>,
     pub status: AccessReviewStatus,
     #[sqlx(json(nullable))]
     #[schema(required = true)]
@@ -274,7 +273,6 @@ const REVIEW_SELECT: &str = concat!(
     " AS reviewer, ",
     person_sql!("review.workspace_id", "review.started_by_member_id"),
     " AS started_by,
-            review.started_at,
             CASE WHEN review.signed_off_at IS NULL THEN 'in_review' ELSE 'completed' END AS status, ",
     person_sql!("review.workspace_id", "review.signed_off_by_member_id"),
     " AS signed_off_by,

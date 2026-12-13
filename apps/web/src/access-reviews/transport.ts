@@ -51,7 +51,7 @@ function isAccessReview(value: unknown): value is AccessReview {
     && isOneOf(SOURCES, value.source) && isOptional(value.sourceNote, isNonBlankString)
     && (value.source === "pasted_list") === isNonBlankString(value.sourceNote)
     && isTimestamp(value.asOf) && isControlDate(value.dueOn)
-    && isPerson(value.reviewer) && isPerson(value.startedBy) && isTimestamp(value.startedAt)
+    && isPerson(value.reviewer) && isPerson(value.startedBy)
     && isOneOf(STATUSES, value.status)
     && isOptionalPerson(value.signedOffBy) && isOptional(value.signedOffAt, isTimestamp)
     && (value.status === "completed") === isTimestamp(value.signedOffAt)
