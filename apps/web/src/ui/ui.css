@@ -1331,6 +1331,11 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/* A tabs row in the slot sits at the slot's top, on the same line as a tabs row outside one (a page's other tabs). */
+.oc-selection-toolbar-slot-layer:has(> .oc-view-tabs) {
+  align-self: start;
+}
+
 .oc-selection-toolbar-slot-hidden {
   visibility: hidden;
   pointer-events: none;
