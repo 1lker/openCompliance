@@ -847,3 +847,38 @@ test("orders incidents on the server from the sort menu, keeps the order in the 
   expect(requests.at(-1)?.get("sort")).toBeNull();
   expect(requests.at(-1)?.get("page")).toBeNull();
 });
+
+test("the filters start at the left edge when they wrap under the tabs and stay at the right end beside them", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));
+
+  const geometry = async () => {
+    const heading = (await page.getByRole("heading", { name: "Incidents", exact: true, level: 1 }).boundingBox())!;
+    const tabs = (await page.getByRole("navigation", { name: "Incident lists" }).boundingBox())!;
+    const bar = await page.getByRole("search", { name: "Filter incidents" }).evaluate((element) => {
+      const first = element.querySelector(".oc-filter-bar-controls > *")!.getBoundingClientRect();
+      const end = element.getBoundingClientRect();
+      return { firstLeft: first.left, firstTop: first.top, right: end.right };
+    });
+    const sort = (await page.getByRole("button", { name: /^Sort: / }).boundingBox())!;
+    return { heading, tabs, bar, sortRight: sort.x + sort.width };
+  };
+
+  // 768 px: search, filters, count and sort no longer fit beside the tabs, so they take the line under them and start
+  // at the page's left edge, with the count and sort at the right end, as a filter row does on a list with no tabs.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/incidents");
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  const wrapped = await geometry();
+  expect(wrapped.bar.firstTop).toBeGreaterThanOrEqual(wrapped.tabs.y + wrapped.tabs.height);
+  expect(Math.abs(wrapped.bar.firstLeft - wrapped.heading.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wrapped.sortRight - wrapped.bar.right)).toBeLessThanOrEqual(1);
+
+  // 1440 px: they share the tabs' line, to the right of the tabs, and end at the right edge.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+  const shared = await geometry();
+  expect(shared.bar.firstTop).toBeLessThan(shared.tabs.y + shared.tabs.height);
+  expect(shared.bar.firstLeft).toBeGreaterThan(shared.tabs.x + shared.tabs.width);
+  expect(Math.abs(shared.sortRight - shared.bar.right)).toBeLessThanOrEqual(1);
+});
