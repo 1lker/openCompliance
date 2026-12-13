@@ -258,10 +258,10 @@ pub async fn observe(
     let mut inputs = Inputs::empty(started_at);
     inputs.roster = roster;
 
-    let secret = tokio::fs::read_to_string(&config.client_secret_file)
+    let secret = crate::secret_file::read(&config.client_secret_file)
         .await
         .ok()
-        .and_then(|value| ClientSecret::new(&value));
+        .and_then(|value| ClientSecret::new(value.as_str()));
 
     let failure = match secret {
         None => {

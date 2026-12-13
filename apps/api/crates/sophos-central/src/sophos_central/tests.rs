@@ -1137,3 +1137,61 @@ async fn full_size_final_page_passes_with_page_total_on_first_page_only() {
         Outcome::InsufficientEvidence
     );
 }
+
+#[tokio::test]
+async fn observe_refuses_symlink_oversized_and_fifo_secret_files() {
+    let server = FakeSophos::spawn().await;
+    let dir = tempfile::tempdir().unwrap();
+    let settings = configured_settings(7, 0, vec![]);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    // 1. Oversized (> 64 KiB) secret file is refused without unbounded read or HTTP call.
+    let oversized = dir.path().join("oversized-secret");
+    let over_cap = usize::try_from(crate::secret_file::MAX_CREDENTIAL_FILE_BYTES).unwrap() + 1;
+    std::fs::write(&oversized, "a".repeat(over_cap)).unwrap();
+    let oversized_cfg = Config::fixture("northwind", server.origin(), CLIENT_ID, oversized);
+    let oversized_run = observe(&oversized_cfg, None, &settings, deadline).await;
+    assert_eq!(oversized_run.failure, Some(Failure::SecretUnreadable));
+    assert_eq!(oversized_run.health.state, HealthState::Revoked);
+    assert_eq!(
+        oversized_run.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(server.requests().is_empty());
+
+    // 2. Symlink to an otherwise valid secret file is refused (O_NOFOLLOW).
+    #[cfg(unix)]
+    {
+        let target = dir.path().join("real-secret");
+        std::fs::write(&target, format!("{CLIENT_SECRET}\n")).unwrap();
+        let symlink = dir.path().join("symlink-secret");
+        std::os::unix::fs::symlink(&target, &symlink).unwrap();
+        let link_cfg = Config::fixture("northwind", server.origin(), CLIENT_ID, symlink);
+        let link_run = observe(&link_cfg, None, &settings, deadline).await;
+        assert_eq!(link_run.failure, Some(Failure::SecretUnreadable));
+        assert_eq!(link_run.health.state, HealthState::Revoked);
+        assert_eq!(
+            link_run.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert!(server.requests().is_empty());
+
+        // 3. FIFO is refused immediately without blocking the Tokio runtime.
+        let fifo = dir.path().join("fifo-secret");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let fifo_cfg = Config::fixture("northwind", server.origin(), CLIENT_ID, fifo);
+        let fifo_run = tokio::time::timeout(
+            Duration::from_secs(2),
+            observe(&fifo_cfg, None, &settings, deadline),
+        )
+        .await
+        .expect("observe must not block on a FIFO secret path");
+        assert_eq!(fifo_run.failure, Some(Failure::SecretUnreadable));
+        assert_eq!(fifo_run.health.state, HealthState::Revoked);
+        assert!(server.requests().is_empty());
+    }
+}
