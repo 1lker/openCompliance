@@ -446,7 +446,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(page).toHaveURL(/\/tests$/);
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Framework" }).click();
+  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
   await page.getByRole("option", { name: "GDPR", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/framework=eu-gdpr/);
@@ -462,7 +462,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
-test("the Framework filter offers the active frameworks first, then every framework, in the same URL parameter", async ({ page }) => {
+test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: {
@@ -485,21 +485,18 @@ test("the Framework filter offers the active frameworks first, then every framew
   }));
   await page.goto("/tests");
   const toolbar = page.getByRole("search", { name: "Filter tests" });
-  const overflow = toolbar.getByRole("button", { name: /^Filters\b/ });
-  const framework = page.getByRole("combobox", { name: "Framework" });
-  await expect(framework.or(overflow).first()).toBeVisible();
-  if (await overflow.isVisible()) await overflow.click();
-  await expect(framework).toHaveText(/Active frameworks/);
-  await framework.click();
-  const options = page.getByRole("option");
-  await expect(options.nth(0)).toHaveText("Active frameworks");
-  await expect(options.nth(1)).toHaveText("All frameworks");
+  const scope = toolbar.getByRole("combobox", { name: "Frameworks shown" });
+  await expect(scope).toBeVisible();
+  await expect(scope).toHaveText(/Active frameworks/);
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+
+  await scope.click();
   await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(scope).toHaveText(/All frameworks/);
   await expect(page).toHaveURL(/framework=all/);
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
   await page.reload();
-  await expect(framework.or(overflow).first()).toBeVisible();
-  if (await overflow.isVisible()) await overflow.click();
-  await expect(framework).toHaveText(/All frameworks/);
+  await expect(scope).toHaveText(/All frameworks/);
 });
 
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {

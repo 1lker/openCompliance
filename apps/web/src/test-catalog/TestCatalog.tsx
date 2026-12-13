@@ -516,21 +516,9 @@ function CatalogList({
     : TEST_STATUS_OPTIONS
   ).map((option) => ({ ...option }));
 
-  // The Framework filter also chooses whose codes the rows show: the active frameworks (the default), every
-  // framework, or one framework, which also narrows the list. The same `framework` URL parameter keeps the choice.
-  const defaultFrameworkChoice = hasActiveFrameworks ? ACTIVE_FRAMEWORKS : ALL_FRAMEWORKS;
-  const frameworkChoice = filters.framework[0]
-    ?? (filters.allFrameworks ? ALL_FRAMEWORKS : defaultFrameworkChoice);
-  const frameworkChoices = [
-    ...(hasActiveFrameworks ? [{ value: ACTIVE_FRAMEWORKS, label: "Active frameworks" }] : []),
-    { value: ALL_FRAMEWORKS, label: "All frameworks" },
-    ...frameworkOptions,
-  ];
-  const chooseFramework = (value: string | null) => {
-    if (!value || value === ACTIVE_FRAMEWORKS) updateFilters({ framework: [], allFrameworks: false });
-    else if (value === ALL_FRAMEWORKS) updateFilters({ framework: [], allFrameworks: hasActiveFrameworks });
-    else updateFilters({ framework: [value], allFrameworks: false });
-  };
+  // Whose requirement codes the rows show: the active frameworks (the default) or every framework.
+  // It narrows nothing; the Framework filter does that.
+  const frameworksShown = filters.allFrameworks ? ALL_FRAMEWORKS : ACTIVE_FRAMEWORKS;
 
   const shownCount = (text: string | undefined) => narrow && text ? <VisuallyHidden role="status">{text}</VisuallyHidden> : text;
 
@@ -567,15 +555,29 @@ function CatalogList({
             options={statusOptions}
             onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
           />
-          <FilterSelector
+          <MultiSelector
             label="Framework"
             isLabelHidden
             placeholder="Framework"
-            defaultValue={defaultFrameworkChoice}
-            value={frameworkChoice}
-            options={frameworkChoices}
-            onChange={(value) => chooseFramework(value)}
+            hasClear
+            value={filters.framework}
+            options={frameworkOptions}
+            onChange={(values) => updateFilters({ framework: values })}
           />
+          {hasActiveFrameworks && (
+            <FilterSelector
+              label="Frameworks shown"
+              isLabelHidden
+              isScope
+              defaultValue={ACTIVE_FRAMEWORKS}
+              value={frameworksShown}
+              options={[
+                { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
+                { value: ALL_FRAMEWORKS, label: "All frameworks" },
+              ]}
+              onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
+            />
+          )}
         </>
       )}
     </FilterBar>
