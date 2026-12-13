@@ -3,7 +3,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
-import type { EvidenceRequest, RequestAttempt } from "./evidenceRequestTransport";
+import { awaitsSubmission, coveredBeforeAnswer, type EvidenceRequest, type RequestAttempt } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -31,15 +31,17 @@ export function SubmittedBy({ submission }: { submission: Submission }) {
   return <RecordedBy label="Submitted" person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
 }
 
-/** The request's due or submitted state, plus any returned or inactive-assignee notice. */
+/** The request's due, submitted or covered state, plus any returned or inactive-assignee notice. */
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
-  const waiting = request.status === "open" || request.status === "returned";
+  const waiting = awaitsSubmission(request);
   return (
     <InlineRow>
       {request.status === "submitted"
         ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
-        : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
-      {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
+        : coveredBeforeAnswer(request)
+          ? <LifecycleText kind="evidence_request" state="covered" />
+          : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
+      {request.status === "returned" && waiting && <LifecycleText kind="evidence_request" state="returned" />}
       {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
     </InlineRow>
   );

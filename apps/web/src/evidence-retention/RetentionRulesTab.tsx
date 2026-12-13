@@ -17,6 +17,10 @@ function recordCountText(count: number): string {
   return `${count.toLocaleString()} ${count === 1 ? "record" : "records"}`;
 }
 
+function UpdatedBy({ person, access }: { person: NonNullable<RetentionRuleSummary["updatedBy"]>; access: WorkspaceAccess }) {
+  return <Person person={person} markers={person.id === access.memberId ? "You" : undefined} size="supporting" inline />;
+}
+
 export function RetentionRulesTab({
   access,
   overview,
@@ -49,26 +53,24 @@ export function RetentionRulesTab({
             <ListRow
               key={rule.evidenceClass}
               title={label}
+              status={<Text>{rule.retentionDays === null ? KEPT_INDEFINITELY : formatRetentionDays(rule.retentionDays)}</Text>}
               body={(
                 <>
+                  <Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>
                   <InlineFacts
                     items={[
-                      rule.retentionDays === null ? KEPT_INDEFINITELY : formatRetentionDays(rule.retentionDays),
                       recordCountText(rule.recordCount),
                       rule.nextDueAt ? <>Next due <DateText value={rule.nextDueAt} /></> : false,
-                      rule.updatedAt ? <>Updated <DateText value={rule.updatedAt} withTime /></> : false,
-                      rule.updatedBy ? (
-                        <Person
-                          key="updatedBy"
-                          person={rule.updatedBy}
-                          markers={rule.updatedBy.id === access.memberId ? "You" : undefined}
-                          size="supporting"
-                          inline
-                        />
+                      rule.updatedAt ? (
+                        <>
+                          Updated <DateText value={rule.updatedAt} withTime />
+                          {rule.updatedBy && <> by <UpdatedBy person={rule.updatedBy} access={access} /></>}
+                        </>
+                      ) : rule.updatedBy ? (
+                        <UpdatedBy key="updatedBy" person={rule.updatedBy} access={access} />
                       ) : false,
                     ]}
                   />
-                  <Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>
                 </>
               )}
               onActivate={canConfigure ? () => onConfigure(rule) : undefined}

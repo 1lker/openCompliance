@@ -151,7 +151,7 @@ async fn scope(
     )?;
     require_not_retired(&mut tx, &member, control_id).await?;
     if !request.awaiting_submission() {
-        return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
+        return Err(request.not_waiting(ErrorCode::EvidenceRequestAlreadySubmitted));
     }
     Ok((tx, member, request.requested_by_member_id))
 }

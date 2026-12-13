@@ -1205,6 +1205,7 @@ pub struct LinkItemDocument {
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control, item or document version unavailable in this scope", body = ApiError),
         (status = 409, description = "The item was retired or the request ID was reused", body = ApiError),
+        (status = 422, description = "The evidence date is later than the upload (evidence_date_after_upload)", body = ApiError),
         (status = 500, description = "The link could not be recorded", body = ApiError)
     )
 )]

@@ -1,38 +1,11 @@
 /*
- * Shared styles for nested inner-sidebar navigation, cross-area arrival back link,
- * and portal-safe origin tagging ([T:settings-sidebar:63-69]).
+ * Shared styles for area tabs, the tabs row, the cross-area arrival back link,
+ * and portal-safe origin tagging.
  * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
  */
 
 .oc-origin-scope {
   display: contents;
-}
-
-.oc-inner-nav-body {
-  padding-block: var(--spacing-4);
-  padding-inline: var(--spacing-3);
-  min-inline-size: 0;
-}
-
-.oc-inner-nav-item {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.oc-inner-nav-heading {
-  margin-inline: var(--spacing-4);
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.oc-inner-nav-group-title {
-  margin-inline: var(--spacing-4);
-  min-inline-size: 0;
-}
-
-.oc-inner-nav-picker {
-  min-inline-size: 0;
-  max-inline-size: 100%;
 }
 
 .oc-arrival-back {

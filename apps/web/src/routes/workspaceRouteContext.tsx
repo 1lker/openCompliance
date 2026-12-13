@@ -37,6 +37,11 @@ export function WorkspaceSessionProvider({ children }: { children: ReactNode }) 
   );
 }
 
+/** Gives the screens under it a session of their own: the page Settings draws behind its dialog reads its own view. */
+export function WorkspaceRouteSessionProvider({ value, children }: { value: WorkspaceRouteSession; children: ReactNode }) {
+  return <WorkspaceRouteContext.Provider value={value}>{children}</WorkspaceRouteContext.Provider>;
+}
+
 export function useWorkspaceRoute(): WorkspaceRouteSession {
   const session = useContext(WorkspaceRouteContext);
   if (!session) throw new Error("Workspace screen rendered outside the workspace session");

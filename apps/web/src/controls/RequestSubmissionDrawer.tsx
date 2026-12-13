@@ -76,7 +76,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") ids.current = undefined;
       if (failure instanceof ApiError && failure.status === 401) onAccessError(failure);
-      else if (code === "evidence_request_already_submitted" || (failure instanceof ApiError && failure.status === 404)) {
+      else if (code === "evidence_request_already_submitted" || code === "evidence_request_covered" || (failure instanceof ApiError && failure.status === 404)) {
         setLoaded({ kind: "unavailable" });
       } else setError(submissionFailure(code));
     }).finally(() => {

@@ -116,7 +116,7 @@ fn control_derived_joins() -> String {
         "current_freshness.freshness",
         "current_freshness.freshness_on",
     );
-    let awaiting = evidence_requests::REQUEST_AWAITING_SUBMISSION;
+    let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (

@@ -394,11 +394,11 @@ test("area-down breadcrumbs name the area down to the current record across Cont
   const githubCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
   expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors", "GitHub"]);
 
-  // Settings / Members
-  await page.goto("/settings/members");
-  await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  // Settings / Activity log: a page from the foot of the Settings list (sections in the Settings dialog have none)
+  await page.goto("/settings/activity");
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log", exact: true })).toBeVisible();
   const settingsCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-  expect(await readBreadcrumbSegments(settingsCrumb)).toEqual(["Settings", "Members"]);
+  expect(await readBreadcrumbSegments(settingsCrumb)).toEqual(["Settings", "Activity log"]);
 
   // Audits / Audit engagements / FY2026 SOC 2 Type II
   await page.goto("/audits/engagements?engagement=eng-1");
@@ -656,7 +656,7 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
     anchor.id = "clean-audits-link";
     anchor.href = "/audits/engagements";
     anchor.textContent = "Open audits list";
-    (document.querySelector("main") ?? document.body).prepend(anchor);
+    (document.querySelector('[role="dialog"][aria-modal="true"]') ?? document.querySelector("main") ?? document.body).prepend(anchor);
   });
   await page.locator("#clean-audits-link").click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/audits/engagements");

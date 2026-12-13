@@ -91,7 +91,7 @@ pub async fn record(
     require_not_retired(&mut tx, &member, control_id).await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     if !request.awaiting_submission() {
-        return Err(conflict(ErrorCode::EvidenceRequestNotOpen));
+        return Err(request.not_waiting(ErrorCode::EvidenceRequestNotOpen));
     }
     if request.assignee_member_id == input.assignee_member_id {
         return Err(invalid());

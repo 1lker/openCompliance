@@ -901,6 +901,7 @@ test(
         start: "2026-10-01",
         end: "2026-12-31",
         reassignedFromMemberId: null,
+        covered: false,
       },
       submission: null,
     };

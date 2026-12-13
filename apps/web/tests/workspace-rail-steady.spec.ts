@@ -9,7 +9,6 @@ import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { matchInnerSidebarShell } from "../src/routes/innerSidebarRoutes";
 import { viewPaths } from "../src/routes/paths";
-import { SETTINGS_SECTIONS } from "../src/settings/sections";
 import type { WorkspaceView } from "../src/workspace-session/types";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { mockOperatorWorkspace, operator as northwindOperator } from "./support/headerViews";
@@ -565,23 +564,30 @@ test("the rail keeps its width and the column its place and its clicks across ev
     expect(await shellGeometry(page), `the shell after ${step}`).toEqual(settled);
   };
 
+  // Settings opens as a dialog over the page: the rail and the column behind it stay where they were.
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Program scope", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const sections = settings.getByRole("navigation", { name: "Settings sections", exact: true });
+  await expect(sections).toBeVisible();
+  await sections.getByRole("link", { name: "Program scope", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/program-scope$/);
   await expect(heading).toHaveText("Program scope");
   await after("Settings, then Program scope");
 
-  // The journey that left the column taking no clicks: a peek closes on Settings, then the rail goes Home.
+  // The journey that left the column taking no clicks: a peek closes on Settings, Settings closes, then the rail goes Home.
   await page.getByRole("link", { name: scopeEntry.name, exact: true }).click();
   const peek = page.getByRole("dialog", { name: scopeEntry.name });
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(heading).toHaveText("Controls");
+  await after("closing a peek on Program scope and closing Settings");
   await nav.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(heading).toBeVisible();
-  await after("closing a peek on Program scope and going Home");
+  await after("going Home");
 
   for (const [item, url, title] of [
     ["Controls", /\/controls$/, "Controls"],
@@ -615,7 +621,7 @@ test("the member's own toggle alone collapses the rail, and it stays as they lef
   await recordRailFrames(page);
 
   // A cold load of each area that used to fold the rail draws it at full width in every frame.
-  for (const path of ["/audits", "/connectors", "/github", "/settings"]) {
+  for (const path of ["/settings", "/audits", "/connectors", "/github"]) {
     await page.goto(path);
     await expect(rail(page).getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -668,31 +674,30 @@ test("in forced colours the current rail item and the current area tab keep a vi
   expect(underline).toMatch(/^solid [1-9]/);
 });
 
-test("only Settings keeps a section list beside its pages, and every Settings, Audits and Connectors view mounts its area shell", () => {
+test("no page hosts a section list beside it, and every Audits and Connectors view mounts its area shell", () => {
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
   const srcRoot = join(webRoot, "src");
   const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  const findInnerNavHosts = (dir: string, found: string[] = []): string[] => {
+  const findSectionListHosts = (dir: string, found: string[] = []): string[] => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       const rel = `src/${relative(srcRoot, full).replaceAll("\\", "/")}`;
       if (entry.isDirectory()) {
-        findInnerNavHosts(full, found);
-      } else if (entry.isFile() && entry.name.endsWith(".tsx") && rel !== "src/ui/layout/InnerNavLayout.tsx") {
-        if (/<InnerNavLayout\b/.test(stripComments(readFileSync(full, "utf8")))) found.push(rel);
+        findSectionListHosts(full, found);
+      } else if (entry.isFile() && /\.(tsx?|css)$/.test(entry.name)) {
+        if (/\bInnerNavLayout\b|oc-inner-nav/.test(stripComments(readFileSync(full, "utf8")))) found.push(rel);
       }
     }
     return found.sort();
   };
-  expect(findInnerNavHosts(srcRoot)).toEqual(["src/settings/SettingsShell.tsx"]);
+  expect(findSectionListHosts(srcRoot)).toEqual([]);
 
   const outletSource = readFileSync(join(srcRoot, "routes/WorkspaceRouteOutlet.tsx"), "utf8");
   expect(outletSource).toContain("matchInnerSidebarShell(");
-  const settingsViews = new Set<WorkspaceView>(SETTINGS_SECTIONS.map((section) => section.view));
   const auditsViews = new Set<WorkspaceView>(AUDITS_VIEW_ORDER);
   const connectorViews = new Set<WorkspaceView>([...CONNECTOR_OVERVIEW_ITEMS.map((item) => item.view), ...Object.values(PROVIDER_VIEW)]);
   for (const view of Object.keys(viewPaths) as WorkspaceView[]) {
-    const area = settingsViews.has(view) ? "settings" : auditsViews.has(view) ? "audits" : connectorViews.has(view) ? "connectors" : undefined;
+    const area = auditsViews.has(view) ? "audits" : connectorViews.has(view) ? "connectors" : undefined;
     expect(matchInnerSidebarShell(view)?.area, `area shell for ${view}`).toBe(area);
   }
 });

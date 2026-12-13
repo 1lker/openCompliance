@@ -381,7 +381,7 @@ test(
   },
 );
 
-test("resizing across 1024 px keeps open Settings drawer and draft input intact without remounting", async ({ page }) => {
+test("resizing across 640 px keeps an open Settings drawer and draft input intact without remounting", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.setViewportSize({ width: 1100, height: 800 });
 
@@ -398,13 +398,13 @@ test("resizing across 1024 px keeps open Settings drawer and draft input intact 
   await displayName.fill("Ada Lovelace");
   await expect(displayName).toHaveValue("Ada Lovelace");
 
-  // Cross below 1024 px: inner sidebar switches to compact picker, but the hosted screen and drawer stay mounted.
-  await page.setViewportSize({ width: 900, height: 800 });
+  // Cross below 640 px: Settings becomes a sheet showing the section, but the hosted screen and drawer stay mounted.
+  await page.setViewportSize({ width: 600, height: 800 });
   await expect(settingsNav).toHaveCount(0);
   await expect(drawer).toBeVisible();
   await expect(displayName).toHaveValue("Ada Lovelace");
 
-  // Cross back above 1024 px: inner sidebar returns with the same open drawer and draft text intact.
+  // Cross back above 640 px: the section list returns with the same open drawer and draft text intact.
   await page.setViewportSize({ width: 1100, height: 800 });
   await expect(settingsNav).toBeVisible();
   await expect(drawer).toBeVisible();

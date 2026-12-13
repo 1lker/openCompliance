@@ -51,7 +51,7 @@ async function openMembers(page: Page, width: number) {
   await routeMembers(page, [owner, reviewer, tester, former, otherFormer]);
 }
 
-for (const width of [768, 1440]) {
+for (const width of [1024, 1440]) {
   test(`at ${width} px the member table shows every column, Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
@@ -74,7 +74,17 @@ for (const width of [768, 1440]) {
   });
 }
 
-test("at 1024 px beside the Settings sidebar, the member table switches to its narrow columns without remounting, preserving focus and an open row menu", async ({ page }) => {
+test("in the Settings pane a member's last sign-in stays on one line under the status", async ({ page }) => {
+  await openMembers(page, 1440);
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Olivia Operator" });
+  const lastSignIn = row.getByText(/^Last sign-in /);
+  await expect(lastSignIn).toBeVisible();
+  const lines = await lastSignIn.evaluate((element) =>
+    Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
+  expect(lines).toBe(1);
+});
+
+test("at 768 px beside the Settings list, the member table switches to its narrow columns without remounting, preserving focus and an open row menu", async ({ page }) => {
   await openMembers(page, 1280);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsNav).toBeVisible();
@@ -90,13 +100,13 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
   expect(origButton).not.toBeNull();
 
   try {
-    // Open a row MoreMenu at 1280 px, then shrink into 1024 px where the container crosses < 640 px beside the inner sidebar.
+    // Open a row MoreMenu at 1280 px, then shrink to 768 px where the pane crosses < 640 px beside the Settings list.
     await marcusButton.click();
     await expect(marcusButton).toHaveAttribute("aria-expanded", "true");
     const changeRoleItem = page.getByRole("menuitem", { name: "Change role", exact: true });
     await expect(changeRoleItem).toBeVisible();
 
-    const width = 1024;
+    const width = 768;
     await page.setViewportSize({ width, height: 900 });
     await expect(settingsNav).toBeVisible();
     await expect(headers).toHaveCount(2);
@@ -123,7 +133,7 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
     await expect(marcusButton).toHaveAttribute("aria-expanded", "true");
     await expect(changeRoleItem).toBeVisible();
 
-    // Closing the menu returns focus to the row button; focus survives growing to 1280 px and shrinking back to 1024 px.
+    // Closing the menu returns focus to the row button; focus survives growing to 1280 px and shrinking back to 768 px.
     await page.keyboard.press("Escape");
     await expect(changeRoleItem).toHaveCount(0);
     await expect(marcusButton).toBeFocused();
@@ -134,7 +144,7 @@ test("at 1024 px beside the Settings sidebar, the member table switches to its n
     expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
     await expect(marcusButton).toBeFocused();
 
-    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.setViewportSize({ width: 768, height: 900 });
     await expect(headers).toHaveCount(2);
     expect(await table.evaluate((node, orig) => node === orig, origTable)).toBe(true);
     expect(await marcusButton.evaluate((node, orig) => node === orig, origButton)).toBe(true);
@@ -152,6 +162,9 @@ test(
     await routeMembers(page, [owner, reviewer, duplicateOne, duplicateTwo]);
     const table = page.getByRole("table", { name: "Workspace members" });
     const width = page.viewportSize()!.width;
+    // Stacked (a box under 640 px, such as the Settings pane at tablet width), the register has no Status column and
+    // its first cell also holds the status sentence.
+    const showsColumns = await table.getByRole("columnheader", { name: "Status", exact: true }).isVisible();
 
     // Single-fact supporting line: Olivia Operator (olivia@example.test).
     const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
@@ -168,7 +181,7 @@ test(
     const marcusLine = marcusRow.locator(".oc-facts-line");
     expect((await selectElementText(marcusLine)).trim()).toBe("marcus@example.test");
     expect(await marcusLine.ariaSnapshot()).not.toContain("·");
-    if (width >= 640) {
+    if (showsColumns) {
       const cellSelection = await selectElementText(marcusCell);
       expect(cellSelection).toContain("Marcus Lee");
       expect(cellSelection).toContain("marcus@example.test");
@@ -199,7 +212,7 @@ test(
       const idBox = (await samFacts.nth(1).boundingBox())!;
       expect(idBox.y).toBeGreaterThan(emailBox.y);
     }
-    if (width >= 640) {
+    if (showsColumns) {
       const samCellSelection = await selectElementText(samCell);
       expect(samCellSelection).toContain(duplicateTwo.contactEmail!);
       expect(samCellSelection).toContain(duplicateTwo.memberId);

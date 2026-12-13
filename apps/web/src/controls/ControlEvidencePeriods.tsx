@@ -15,6 +15,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
@@ -71,6 +72,10 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
   );
 }
 
+/**
+ * Who the period's request is assigned to and where it stands, as plain text: the coverage column already marks the
+ * period, and evidence that covers it closes the request.
+ */
 function PeriodRequest({ period }: { period: EvidencePeriod }) {
   const request = period.request;
   if (!request) return <Text color="secondary">Not requested</Text>;
@@ -80,7 +85,9 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
         ? `Asked instead of ${personName(request.reassignedFrom)}` : undefined} />
       {request.submitted
         ? <Text type="supporting" color="secondary">Submitted</Text>
-        : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
+        : period.state === "covered"
+          ? <Text type="supporting" color="secondary">{lifecycleEntry("evidence_request", "covered").label}</Text>
+          : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
     </TightStack>
   );
 }
