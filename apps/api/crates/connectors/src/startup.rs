@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 /// The message of the log line for a refused connector. Its `connector` and `reason` fields say
 /// which connector and why.
-pub const REFUSED: &str = "Connector is off because its settings were refused; the server and the other connectors keep running";
+const REFUSED: &str = "Connector is off because its settings were refused; the server and the other connectors keep running";
 
 /// The connector's settings when they are set and valid. `None` when they are not set, and also
 /// when they are refused: then a warning names the connector and the reason. Every loader names
