@@ -368,7 +368,7 @@ States the inventory found in code but the sheet did not capture:
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
-- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same beside an inner sidebar as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same in a pane as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
 
 ### 4.2 Headings
@@ -531,7 +531,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
   | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
   | `Facts` | One row while it fits the strip, else label and value pairs | Same | Label and value pairs | `Facts` measures its own box and whether a value wraps |
   | `TileGrid` | Reflow by themselves | Reflow | Reflow | `Grid columns={{ minWidth, max }}` |
-  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
   | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
   | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
@@ -643,21 +643,20 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 
 Groups: 1–2, 3–4 and 5–6, split by short dividers; 7–8 at the foot. A page's `Settings` breadcrumb opens the dialog over it.
 
-### Areas with inner sidebars
+### Areas with section tabs
 
-Three areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"`) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item). Settings has none: its sections are listed in the Settings dialog.
+No page shows a section list beside it, and the rail keeps its width on every page. An area with more than one section shows its sections as tabs under the page title at every width, in one row that scrolls sideways when it does not fit; a member with one section sees its title and no tabs.
 
-1. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`. While inactive, the framework page shows no ISMS inner sidebar and explains how to activate the pack.
-2. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, `Connector coverage` and `Prowler scans` (each for the roles that may open it), then a `Connections` group listing each connected provider. A connector that is not connected is not listed, so its page marks no item. A Prowler scan record shows no inner sidebar. There are no area tabs.
-3. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+1. **Audits** (`/audits/*`) — the `Audits sections` tabs. Each list's search and filters sit at the end of the tabs row, or on the line under the tabs when the two cannot share the row.
+2. **Audit engagement** (`/audits/engagements?engagement=<id>`) — record tabs `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`) — `All connectors`, `Connector coverage` and `Prowler scans`, each for the roles that may open it. A connected connector is reached from `All connectors` with Status set to Connected; a connector's page and a Prowler scan record show no tabs.
+4. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**, as the framework pages' tabs: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`.
 
-**One width:** every host's sidebar is 200 px wide (`INNER_NAV_WIDTH` in `InnerNavLayout.tsx`), so the page's content line does not move between sections or connectors. The width comes from the widest inner menu on main, the ISO/IEC 27001 framework workspace menu (199.8 px), and the product owner approved it. A longer label wraps.
-
-**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow. A connector's page shows the picker only while another connector is connected; when the page is not one of the picker's items, the picker shows the area's name.
+Settings lists its sections in the Settings dialog.
 
 ### Wayfinding rules
 
-- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`, with no floating overflow chip covering rail items at any height (R8); active inner sidebar sections stay selected; pages below a top-level page with a navigable ancestor (records, connector pages, and the Settings pages Import and Activity log) render area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Activity log`); sections in the Settings dialog have none, while top-level pages and top-level section pages (audits sections included) show no breadcrumb (R3).
+- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`, with no floating overflow chip covering rail items at any height (R8); the current tab stays selected; pages below a top-level page with a navigable ancestor (records, connector pages, and the Settings pages Import and Activity log) render area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Activity log`); sections in the Settings dialog have none, while top-level pages and top-level section pages (audits sections included) show no breadcrumb (R3).
 - **Why am I here:** Following a cross-area link records the origin on `window.history.state.ocArrivalOrigin` and renders an `ArrivalBackLink` above breadcrumbs naming where the reader came from (for example `Home · Needs attention` or `Controls`), returning to the exact origin URL, filters, page, and scroll position. Deliberate outer rail clicks and returning to the origin area clear it.
 - **Stay in place:** Work-list items on Home (`Needs attention`), `My work`, and registers open in a record peek (`PeekPanel`) over the list; the reader leaves the list only via `Open` / `Open full record` in the peek.
 

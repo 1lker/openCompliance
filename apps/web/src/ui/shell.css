@@ -90,8 +90,7 @@
   color: var(--color-text-secondary);
 }
 
-.workspace-sidebar-link,
-.oc-inner-nav-item {
+.workspace-sidebar-link {
   border-radius: var(--radius-inner);
 }
 
@@ -196,28 +195,22 @@
 }
 
 /*
- * The current rail, drawer and inner-menu item is the selected fill alone: no card, ring, accent bar or
+ * The current rail and drawer item is the selected fill alone: no card, ring, accent bar or
  * weight change. Hovering it layers the hover fill over the selected one.
  */
-.workspace-sidebar-link[aria-current="page"],
-.oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]),
-.oc-inner-nav-body .oc-inner-nav-item[aria-current="page"] {
+.workspace-sidebar-link[aria-current="page"] {
   background-color: var(--color-overlay-pressed);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-normal);
 }
 
-.workspace-sidebar-link[aria-current="page"]:hover,
-.oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]):hover,
-.oc-inner-nav-body .oc-inner-nav-item[aria-current="page"]:hover {
+.workspace-sidebar-link[aria-current="page"]:hover {
   background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 /* Forced colors drop the fill, so the current item is marked by a border in the system highlight colour. */
 @media (forced-colors: active) {
-  .workspace-sidebar-link[aria-current="page"],
-  .oc-inner-nav-body .oc-inner-nav-item:has([aria-current="page"]),
-  .oc-inner-nav-body .oc-inner-nav-item[aria-current="page"] {
+  .workspace-sidebar-link[aria-current="page"] {
     border: var(--border-width) solid Highlight;
   }
 }

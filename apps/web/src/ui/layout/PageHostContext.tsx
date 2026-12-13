@@ -32,8 +32,6 @@ export type PageHostOverrides = {
   breadcrumbSuffix?: string;
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
   areaTabs?: ReactNode;
-  /** Below-1024 section picker (`Selector`) supplied by `InnerNavLayout`, rendered below `PageHeader` inside `Page`'s header. */
-  sectionPicker?: ReactNode;
   /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
   isNarrowPane?: boolean;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
@@ -52,8 +50,8 @@ export type PageHostProviderProps = PageHostOverrides & {
 const PageHostContext = createContext<PageHostOverrides | undefined>(undefined);
 
 /**
- * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, section picker,
- * arrival back link, and page type/header overrides). Nested providers merge
+ * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, arrival back link,
+ * and page type/header overrides). Nested providers merge
  * cleanly: explicitly supplied fields override parent values while omitted fields inherit.
  */
 export function PageHostProvider({
@@ -66,7 +64,6 @@ export function PageHostProvider({
   areaBreadcrumbs,
   breadcrumbSuffix,
   areaTabs,
-  sectionPicker,
   isNarrowPane,
   arrivalBack,
   titleSize,
@@ -85,7 +82,6 @@ export function PageHostProvider({
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
       breadcrumbSuffix: breadcrumbSuffix !== undefined ? breadcrumbSuffix : parent?.breadcrumbSuffix,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
-      sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
       titleSize: titleSize !== undefined ? titleSize : parent?.titleSize,
@@ -101,7 +97,6 @@ export function PageHostProvider({
       areaBreadcrumbs,
       breadcrumbSuffix,
       areaTabs,
-      sectionPicker,
       isNarrowPane,
       arrivalBack,
       titleSize,

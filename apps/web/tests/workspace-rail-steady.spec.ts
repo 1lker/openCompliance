@@ -678,19 +678,19 @@ test("no page hosts a section list beside it, and every Audits and Connectors vi
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
   const srcRoot = join(webRoot, "src");
   const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  const findInnerNavHosts = (dir: string, found: string[] = []): string[] => {
+  const findSectionListHosts = (dir: string, found: string[] = []): string[] => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       const rel = `src/${relative(srcRoot, full).replaceAll("\\", "/")}`;
       if (entry.isDirectory()) {
-        findInnerNavHosts(full, found);
-      } else if (entry.isFile() && entry.name.endsWith(".tsx") && rel !== "src/ui/layout/InnerNavLayout.tsx") {
-        if (/<InnerNavLayout\b/.test(stripComments(readFileSync(full, "utf8")))) found.push(rel);
+        findSectionListHosts(full, found);
+      } else if (entry.isFile() && /\.(tsx?|css)$/.test(entry.name)) {
+        if (/\bInnerNavLayout\b|oc-inner-nav/.test(stripComments(readFileSync(full, "utf8")))) found.push(rel);
       }
     }
     return found.sort();
   };
-  expect(findInnerNavHosts(srcRoot)).toEqual([]);
+  expect(findSectionListHosts(srcRoot)).toEqual([]);
 
   const outletSource = readFileSync(join(srcRoot, "routes/WorkspaceRouteOutlet.tsx"), "utf8");
   expect(outletSource).toContain("matchInnerSidebarShell(");

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
-import { escapeRegExp } from "./support/sectionPicker";
+import { escapeRegExp } from "./support/regExp";
 
 type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
 
