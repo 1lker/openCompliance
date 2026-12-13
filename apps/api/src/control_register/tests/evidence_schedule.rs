@@ -1785,18 +1785,18 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
     job::run_for(&fixture.pool, None, Some(&fixture.workspace))
         .await
         .unwrap();
-    let mut recorded = Vec::new();
-    for (request_id, evidence_on) in [("old", day(2020, 1, 15)), ("current", fixture.today)] {
-        let (status, body) = call(
-            &fixture.app,
-            &format!("{CONTROLS}/{control}/manual-evidence"),
-            Some(&owner),
-            Some(record(request_id, evidence_on)),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED, "{body}");
-        recorded.push(body["evidence"]["id"].as_str().unwrap().to_owned());
-    }
+    let recorded = |request_id: &'static str, evidence_on: NaiveDate| {
+        let body = record(request_id, evidence_on);
+        let app = &fixture.app;
+        let owner = &owner;
+        let path = format!("{CONTROLS}/{control}/manual-evidence");
+        async move {
+            let (status, body) = call(app, &path, Some(owner), Some(body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            body["evidence"]["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let old = recorded("old", day(2020, 1, 15)).await;
     let request: String = sqlx::query_scalar(
         "SELECT evidence_request_id::text FROM control_evidence_request_periods
          WHERE workspace_id=$1 AND control_id=$2",
@@ -1824,13 +1824,7 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
 
     // A record of an activity from 2020 does not answer this month's request.
     assert_eq!(
-        call(
-            &fixture.app,
-            &path,
-            Some(&owner),
-            Some(submit("old", &recorded[0]))
-        )
-        .await,
+        call(&fixture.app, &path, Some(&owner), Some(submit("old", &old))).await,
         (
             StatusCode::BAD_REQUEST,
             json!({"error":"evidence_date_outside_period"})
@@ -1843,16 +1837,27 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
         "{periods}"
     );
 
-    // A record dated inside the period does.
-    let (status, body) = call(
-        &fixture.app,
-        &path,
-        Some(&owner),
-        Some(submit("current", &recorded[1])),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    // A record dated inside the period does: it covers the period, so the request no longer waits
+    // for a submission and leaves the assignee's work.
+    let current = recorded("current", fixture.today).await;
     assert_eq!(open_requests().await, 0);
+    let periods = fixture.periods(control, "").await;
+    assert_eq!(periods["periods"][0]["state"], "covered", "{periods}");
+    assert_eq!(periods["periods"][0]["request"]["submitted"], false);
+    assert_eq!(periods["periods"][0]["request"]["overdue"], false);
+    assert_eq!(
+        call(
+            &fixture.app,
+            &path,
+            Some(&owner),
+            Some(submit("current", &current))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"evidence_request_already_submitted"})
+        )
+    );
 }
 
 #[tokio::test]
