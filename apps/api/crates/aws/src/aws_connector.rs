@@ -181,8 +181,8 @@ fn region_shape(value: &str) -> bool {
             .is_some_and(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-/// Why the AWS settings were refused. The server does not start with any of these, and
-/// Setup check names which one.
+/// Why the AWS settings were refused. The connector stays off with any of these, the server logs
+/// the setting that was refused, and Setup check fails with the reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigError {
     /// The public demo never holds provider credentials.
