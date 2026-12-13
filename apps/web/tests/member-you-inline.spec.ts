@@ -14,7 +14,6 @@ import {
   reviewerRecord,
 } from "./support/auditTeamMocks";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
 import { selectElementText } from "./support/selection";
 
 const operator: WorkspaceAccess = {
@@ -963,14 +962,10 @@ test(
     );
 
     const openEngagementSection = async (sectionLabel: string) => {
-      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-        await page
-          .getByRole("navigation", { name: "Audit engagement sections", exact: true })
-          .getByRole("link", { name: sectionLabel, exact: true })
-          .click();
-        return;
-      }
-      await chooseSectionPicker(page, "Audit engagement sections", sectionLabel);
+      await page
+        .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+        .getByRole("link", { name: sectionLabel, exact: true })
+        .click();
     };
 
     await page.goto("/?view=engagements&engagement=eng-1");

@@ -3,16 +3,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceAccess } from "../src/api";
-import { AUDITS_VIEW_ORDER, visibleAuditsSections } from "../src/audits/sections";
-import { CONNECTOR_OVERVIEW_ITEMS, PROVIDER_VIEW, visibleConnectorOverviewItems } from "../src/connectors/sections";
+import { AUDITS_VIEW_ORDER } from "../src/audits/sections";
+import { CONNECTOR_OVERVIEW_ITEMS, PROVIDER_VIEW } from "../src/connectors/sections";
 import type { components } from "../src/generated/schema";
-import { INNER_SIDEBAR_HOSTS, matchInnerSidebarShell, predictsInnerSidebar } from "../src/routes/innerSidebarRoutes";
-import { viewPaths, workspaceHref } from "../src/routes/paths";
-import { SETTINGS_SECTIONS, visibleSettingsSections } from "../src/settings/sections";
-import { isRoleRestricted } from "../src/workspace-session/selectors";
+import type { ScopeRegisterEntry } from "../src/program-scope/transport";
+import { matchInnerSidebarShell } from "../src/routes/innerSidebarRoutes";
+import { viewPaths } from "../src/routes/paths";
+import { SETTINGS_SECTIONS } from "../src/settings/sections";
 import type { WorkspaceView } from "../src/workspace-session/types";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { mockOperatorWorkspace, operator as northwindOperator } from "./support/headerViews";
+import { person } from "./support/people";
 
 type ExampleRoster = components["schemas"]["ExampleRoster"];
 type PackSummary = components["schemas"]["PackSummary"];
@@ -216,34 +217,6 @@ test("on a fresh device the first full load draws the settled rail and account r
   expect(populatedFrames[0]).not.toContain("account row at none");
 });
 
-test("the rail collapses to icons beside an inner sidebar, lets the toggle expand it, and restores on leaving", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await mockOperatorWorkspace(page);
-
-  await page.goto("/controls");
-  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
-  const nav = rail(page);
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBeNull();
-
-  // The rail toggle still expands the rail while the inner sidebar is open.
-  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  // Leaving the inner-sidebar area restores the user's expanded preference, and returning collapses again.
-  await nav.getByRole("link", { name: "Controls", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-});
-
 test("on a fresh device /frameworks?tab=applicability and /frameworks?pack=invalid settle the rail and account menu", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await routeWorkspace(page);
@@ -262,77 +235,6 @@ test("on a fresh device /frameworks?tab=applicability and /frameworks?pack=inval
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
   }
-});
-
-test("Connectors and /audits mount collapsed on render 1 and manual expand survives Connectors sub-navigation", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await mockOperatorWorkspace(page);
-  await routeInventory(page, northwindOperator, () => [connector("github")]);
-  await recordRailFrames(page);
-
-  await page.goto("/connectors");
-  const nav = rail(page);
-  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
-  await expect(innerNav).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-  const connectorsFrames = await railFrames(page);
-  expect(connectorsFrames.length).toBeGreaterThan(0);
-  expect(connectorsFrames.every((frame) => {
-    const width = Number(frame.match(/^rail (\d+) wide/)?.[1] ?? 999);
-    return width > 0 && width <= 64;
-  }), `Connectors initial frames: ${connectorsFrames.join(" | ")}`).toBe(true);
-
-  // Expanding the outer rail must persist when moving across Connectors inner-sidebar routes.
-  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await innerNav.getByRole("link", { name: "Connector coverage", exact: true }).click();
-  await expect(page).toHaveURL(/\/connectors\/coverage$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
-  await expect(page).toHaveURL(/\/github$/);
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  // Cold-loading /audits mounts collapsed on render 1 across the redirect to /audits/engagements.
-  await page.goto("/audits");
-  await expect(page).toHaveURL(/\/audits\/engagements$/);
-  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-  const auditsFrames = await railFrames(page);
-  expect(auditsFrames.length).toBeGreaterThan(0);
-  expect(auditsFrames.every((frame) => {
-    const width = Number(frame.match(/^rail (\d+) wide/)?.[1] ?? 999);
-    return width > 0 && width <= 64;
-  }), `/audits initial frames: ${auditsFrames.join(" | ")}`).toBe(true);
-});
-
-test("missing engagement and session-error fallback drop the inner-sidebar prediction so the rail stays expanded", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await mockOperatorWorkspace(page);
-  await page.route(/\/api\/audit-engagements\/nonexistent(?:\?|$)/, (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
-
-  await page.goto("/audits/engagements?engagement=nonexistent");
-  await expect(page.getByRole("heading", { level: 1, name: "Engagement unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Audit engagement sections", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Audits sections", exact: true })).toHaveCount(0);
-  const nav = rail(page);
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
-
-  // Navigating to a predicted inner-sidebar route when /api/session fails with 500 keeps the rail expanded.
-  await page.goto("/controls");
-  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-
-  await page.route("**/api/session", (route) => route.fulfill({ status: 500, json: { error: "internal_error" } }));
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Could not verify workspace session", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
 });
 
 test("switching to an uncached role removes stale rail overflow attributes while the rail skeleton shows", async ({ page }) => {
@@ -534,13 +436,242 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
   await frameworks.context.close();
 });
 
-test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell route, detail route, and role", () => {
+const scopeEntry: ScopeRegisterEntry = {
+  id: "22",
+  kind: "environment",
+  name: "Production",
+  description: "Customer-facing deployments.",
+  createdAt: "2026-12-01T10:11:12Z",
+  createdByMemberId: "priya-shah",
+  createdBy: person("priya-shah", "Priya Shah"),
+  revision: 1,
+  revisedAt: "2026-12-01T10:11:12Z",
+  revisedByMemberId: "priya-shah",
+  revisedBy: person("priya-shah", "Priya Shah"),
+  status: "active",
+  latestPeriodId: "7",
+  inScopeFrom: "2026-12-01",
+  retiredOn: null,
+  linkedControls: 2,
+  linkedRisks: 1,
+};
+
+/** The Program scope register with one entry whose peek opens, over the operator workspace. */
+async function routeProgramScope(page: Page) {
+  const access = northwindOperator;
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access, entries: [scopeEntry], nextBefore: null } }));
+  await page.route(/\/api\/program\/scope\/22\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access,
+        revisions: [{
+          revision: 1,
+          name: scopeEntry.name,
+          description: scopeEntry.description,
+          revisedAt: scopeEntry.revisedAt,
+          revisedByMemberId: "priya-shah",
+          revisedBy: scopeEntry.revisedBy,
+        }],
+        nextBefore: null,
+      },
+    }));
+  await page.route(/\/api\/program\/scope\/22(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access,
+        entry: scopeEntry,
+        periods: [{
+          id: "7",
+          inScopeFrom: scopeEntry.inScopeFrom,
+          enteredAt: scopeEntry.createdAt,
+          enteredByMemberId: "priya-shah",
+          enteredBy: scopeEntry.createdBy,
+          entryReason: null,
+          retiredOn: null,
+          retiredAt: null,
+          retiredByMemberId: null,
+          retiredBy: null,
+          retirementReason: null,
+        }],
+        firstDayCorrections: [],
+      },
+    }));
+}
+
+/**
+ * Records every Web Animation started on the page's column (the element beside the rail that holds `main`), on an
+ * ancestor of `main`, on a direct child of `main`, or on a sibling the shell lays beside the column: the motion that
+ * would glide the column, fade its content or carry a copy of it while the rail changes width.
+ */
+async function recordColumnMotion(page: Page) {
+  await page.addInitScript(() => {
+    const started: string[] = [];
+    Object.assign(window, { columnMotion: started });
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function animate(this: Element, ...args: Parameters<Element["animate"]>) {
+      const main = document.querySelector('[role="main"]');
+      const rail = document.querySelector('[aria-label="Workspace navigation"]');
+      if (main && rail) {
+        const parent = this.parentElement;
+        const besideColumn = parent !== null && parent.contains(rail) && !this.contains(rail) && !rail.contains(this);
+        if (this.contains(main) || parent === main || besideColumn) {
+          const name = this === main ? "main" : `${this.tagName.toLowerCase()}.${[...this.classList].join(".")}`;
+          started.push(`${location.pathname} ${name}`);
+        }
+      }
+      return original.apply(this, args);
+    };
+  });
+}
+
+/** The rail's width, the column's box, and whether the point at the page heading's centre is that heading. */
+async function shellGeometry(page: Page) {
+  return page.evaluate(() => {
+    const main = document.querySelector('[role="main"]');
+    const rail = document.querySelector('[aria-label="Workspace navigation"]');
+    const heading = document.querySelector('[role="main"] h1');
+    if (!main || !rail || !heading) return null;
+    let column: Element = main;
+    while (column.parentElement && !column.parentElement.contains(rail)) column = column.parentElement;
+    const railBox = rail.getBoundingClientRect();
+    const columnBox = column.getBoundingClientRect();
+    const headingBox = heading.getBoundingClientRect();
+    const hit = document.elementFromPoint(headingBox.left + Math.min(headingBox.width / 2, 24), headingBox.top + headingBox.height / 2);
+    return {
+      rail: Math.round(railBox.width),
+      column: `${Math.round(columnBox.left)},${Math.round(columnBox.top)} ${Math.round(columnBox.width)} wide`,
+      headingTakesItsPoint: heading.contains(hit),
+    };
+  });
+}
+
+test("the rail keeps its width and the column its place and its clicks across every area, with no motion on the column", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await mockOperatorWorkspace(page);
+  await routeProgramScope(page);
+  await routeInventory(page, northwindOperator, () => [connector("github")]);
+  await recordColumnMotion(page);
+
+  await page.goto("/controls");
+  const nav = rail(page);
+  const heading = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Controls");
+  const settled = await shellGeometry(page);
+  expect(settled?.rail, "the rail at full width").toBeGreaterThan(64);
+  expect(settled?.headingTakesItsPoint).toBe(true);
+  const after = async (step: string) => {
+    expect(await shellGeometry(page), `the shell after ${step}`).toEqual(settled);
+  };
+
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Program scope", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
+  await expect(heading).toHaveText("Program scope");
+  await after("Settings, then Program scope");
+
+  // The journey that left the column taking no clicks: a peek closes on Settings, then the rail goes Home.
+  await page.getByRole("link", { name: scopeEntry.name, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: scopeEntry.name });
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(heading).toBeVisible();
+  await after("closing a peek on Program scope and going Home");
+
+  for (const [item, url, title] of [
+    ["Controls", /\/controls$/, "Controls"],
+    ["Audits", /\/audits\/engagements$/, "Audits"],
+    ["Connectors", /\/connectors$/, "Connectors"],
+    ["Controls", /\/controls$/, "Controls"],
+  ] as const) {
+    await nav.getByRole("link", { name: item, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(heading).toHaveText(title);
+    await after(`going to ${item}`);
+  }
+  await page.getByRole("button", { name: "New control", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New control", exact: true });
+  await expect(drawer).toBeVisible();
+
+  const columnMotion = () => page.evaluate(() => (window as unknown as { columnMotion: string[] }).columnMotion);
+  expect(await columnMotion(), "motion on the column").toEqual([]);
+
+  // The same recorder sees the column glide when the rail itself changes width, on the member's own toggle.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect.poll(columnMotion, "motion on the column after the toggle").not.toEqual([]);
+});
+
+test("the member's own toggle alone collapses the rail, and it stays as they left it in every area and on a full load", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockOperatorWorkspace(page);
+  await routeInventory(page, northwindOperator, () => [connector("github")]);
+  await recordRailFrames(page);
+
+  // A cold load of each area that used to fold the rail draws it at full width in every frame.
+  for (const path of ["/audits", "/connectors", "/github", "/settings"]) {
+    await page.goto(path);
+    await expect(rail(page).getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const widths = new Set((await railFrames(page)).map((frame) => Number(frame.match(/^rail (\d+) wide/)?.[1] ?? 0)));
+    expect([...widths], `rail widths while ${path} loads`).toHaveLength(1);
+    expect([...widths][0], `rail width on ${path}`).toBeGreaterThan(64);
+  }
+
+  const nav = rail(page);
+  await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBe("true");
+  for (const [item, url] of [["Controls", /\/controls$/], ["Audits", /\/audits\/engagements$/], ["Connectors", /\/connectors$/]] as const) {
+    await nav.getByRole("link", { name: item, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  }
+  await page.reload();
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+
+  await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await nav.getByRole("link", { name: "Audits", exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements$/);
+  await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBe("false");
+});
+
+test("in forced colours the current rail item and the current area tab keep a visible mark", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await mockOperatorWorkspace(page);
+  await routeInventory(page, northwindOperator, () => [connector("github")]);
+
+  await page.goto("/connectors");
+  const current = rail(page).locator('.workspace-sidebar-link[aria-current="page"]');
+  await expect(current).toHaveAccessibleName("Connectors");
+  const border = (locator: ReturnType<typeof rail>) => locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return `${style.borderTopStyle} ${style.borderTopWidth}`;
+  });
+  expect(await border(current)).toMatch(/^solid [1-9]/);
+  expect(await border(railItem(page, "Controls"))).not.toMatch(/^solid [1-9]/);
+
+  const tab = page.getByRole("navigation", { name: "Connectors sections", exact: true }).getByRole("link", { name: "All connectors", exact: true });
+  await expect(tab).toHaveAttribute("aria-current", "page");
+  const underline = await tab.evaluate((element) => {
+    const style = getComputedStyle(element, "::after");
+    return `${style.borderBottomStyle} ${style.borderBottomWidth}`;
+  });
+  expect(underline).toMatch(/^solid [1-9]/);
+});
+
+test("only Settings keeps a section list beside its pages, and every Settings, Audits and Connectors view mounts its area shell", () => {
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
   const srcRoot = join(webRoot, "src");
-
-  const stripComments = (source: string) =>
-    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-
+  const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   const findInnerNavHosts = (dir: string, found: string[] = []): string[] => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
@@ -548,141 +679,20 @@ test("innerSidebarRoutes stays in lockstep with every InnerNavLayout host, shell
       if (entry.isDirectory()) {
         findInnerNavHosts(full, found);
       } else if (entry.isFile() && entry.name.endsWith(".tsx") && rel !== "src/ui/layout/InnerNavLayout.tsx") {
-        const source = stripComments(readFileSync(full, "utf8"));
-        if (/<InnerNavLayout\b/.test(source)) found.push(rel);
+        if (/<InnerNavLayout\b/.test(stripComments(readFileSync(full, "utf8")))) found.push(rel);
       }
     }
     return found.sort();
   };
+  expect(findInnerNavHosts(srcRoot)).toEqual(["src/settings/SettingsShell.tsx"]);
 
-  // 1. Bidirectional host-file parity: fails if a new <InnerNavLayout> host is added or an existing host stops using it.
-  expect(findInnerNavHosts(srcRoot)).toEqual(Object.keys(INNER_SIDEBAR_HOSTS).sort());
-
-  // 2. WorkspaceRouteOutlet derives its inner-sidebar shell mounting from matchInnerSidebarShell (one source of truth).
   const outletSource = readFileSync(join(srcRoot, "routes/WorkspaceRouteOutlet.tsx"), "utf8");
   expect(outletSource).toContain("matchInnerSidebarShell(");
-  const routeHostAreas = new Set(
-    Object.values(INNER_SIDEBAR_HOSTS)
-      .filter((entry): entry is Extract<typeof entry, { kind: "route" }> => entry.kind === "route")
-      .map((entry) => entry.area),
-  );
-  expect([...routeHostAreas].sort()).toEqual(["audits", "connectors", "settings"]);
-
-  const profiles: ReadonlyArray<{ name: string; access: WorkspaceAccess | undefined }> = [
-    { name: "fullOperator", access: operator },
-    {
-      name: "adminOnly",
-      access: {
-        workspaceId: "acme",
-        memberId: "admin-1",
-        role: "operator",
-        presets: ["administrator"],
-        capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
-      },
-    },
-    {
-      name: "complianceManager",
-      access: {
-        workspaceId: "acme",
-        memberId: "cm-1",
-        role: "operator",
-        presets: ["compliance_manager"],
-        capabilities: [
-          { capability: "program_management", reach: "workspace" },
-          { capability: "contribution", reach: "own_controls" },
-        ],
-      },
-    },
-    {
-      name: "privacyOnly",
-      access: {
-        workspaceId: "acme",
-        memberId: "privacy-1",
-        role: "operator",
-        capabilities: [{ capability: "privacy", reach: "workspace" }],
-      },
-    },
-    {
-      name: "controlOwner",
-      access: {
-        workspaceId: "acme",
-        memberId: "owner-1",
-        role: "operator",
-        capabilities: [{ capability: "contribution", reach: "own_controls" }],
-      },
-    },
-    { name: "reviewer", access: { workspaceId: "acme", memberId: "rev-1", role: "reviewer" } },
-    { name: "tester", access: { workspaceId: "acme", memberId: "test-1", role: "tester" } },
-    { name: "participant", access: { workspaceId: "acme", memberId: "part-1", role: "participant" } },
-    { name: "demoOperator", access: { workspaceId: "demo", memberId: "demo-1", role: "operator" } },
-    { name: "signedOut", access: undefined },
-  ];
-
   const settingsViews = new Set<WorkspaceView>(SETTINGS_SECTIONS.map((section) => section.view));
   const auditsViews = new Set<WorkspaceView>(AUDITS_VIEW_ORDER);
-  const connectorViews = new Set<WorkspaceView>([
-    ...CONNECTOR_OVERVIEW_ITEMS.map((item) => item.view),
-    ...Object.values(PROVIDER_VIEW),
-  ]);
-  const allViews = Object.keys(viewPaths) as WorkspaceView[];
-
-  // 3. Walk every WorkspaceView and every role/capability profile: predictsInnerSidebar must match the shell rule.
-  for (const { name, access } of profiles) {
-    // ConnectorsShell invariant: no role can read connected providers while having <= 1 overview item.
-    if (access && access.workspaceId !== "demo" && !isRoleRestricted(access, "connectors")) {
-      expect(visibleConnectorOverviewItems(access).length, `${name} canReadConnectors overview count`).toBeGreaterThan(1);
-    }
-
-    for (const view of allViews) {
-      const href = workspaceHref(view);
-      const actual = predictsInnerSidebar(view, "", href, access);
-      const match = matchInnerSidebarShell(view);
-
-      if (view === "settings" || settingsViews.has(view)) {
-        if (view !== "settings") expect(match?.area, `shell match for ${view}`).toBe("settings");
-        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleSettingsSections(access!).length > 1;
-        expect(actual, `${name} on Settings view ${view}`).toBe(expected);
-      } else if (view === "audits" || auditsViews.has(view)) {
-        if (view !== "audits") expect(match?.area, `shell match for ${view}`).toBe("audits");
-        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleAuditsSections(access).length > 1;
-        expect(actual, `${name} on Audits list view ${view}`).toBe(expected);
-      } else if (connectorViews.has(view)) {
-        expect(match?.area, `shell match for ${view}`).toBe("connectors");
-        const expected = Boolean(access) && !isRoleRestricted(access, view) && visibleConnectorOverviewItems(access).length > 1;
-        expect(actual, `${name} on Connectors view ${view}`).toBe(expected);
-      } else {
-        expect(match, `non-sidebar view ${view} has no inner-sidebar shell`).toBeUndefined();
-        expect(actual, `${name} on non-sidebar view ${view}`).toBe(false);
-      }
-    }
-
-    // 4. Detail and record sub-routes: Engagement detail predicts true when allowed; non-engagement Audits details
-    // and Prowler scan records never predict true for any role.
-    const expectedEngagementDetail = Boolean(access) && !isRoleRestricted(access, "engagements") && access!.role !== "tester";
-    expect(
-      predictsInnerSidebar("engagements", "?engagement=eng-1", "/audits/engagements?engagement=eng-1", access),
-      `${name} on /audits/engagements?engagement=eng-1`,
-    ).toBe(expectedEngagementDetail);
-
-    for (const [view, search, href] of [
-      ["internal-audits", "?audit=1", "/audits/internal?audit=1"],
-      ["internal-audits", "?review=1", "/audits/internal?review=1"],
-      ["internal-audits", "?nonconformity=1", "/audits/internal?nonconformity=1"],
-      ["findings", "?finding=1", "/audits/findings?finding=1"],
-      ["prowler-scans", "", "/connectors/prowler-scans/scan-42"],
-    ] as const) {
-      expect(predictsInnerSidebar(view, search, href, access), `${name} on ${href}`).toBe(false);
-    }
+  const connectorViews = new Set<WorkspaceView>([...CONNECTOR_OVERVIEW_ITEMS.map((item) => item.view), ...Object.values(PROVIDER_VIEW)]);
+  for (const view of Object.keys(viewPaths) as WorkspaceView[]) {
+    const area = settingsViews.has(view) ? "settings" : auditsViews.has(view) ? "audits" : connectorViews.has(view) ? "connectors" : undefined;
+    expect(matchInnerSidebarShell(view)?.area, `area shell for ${view}`).toBe(area);
   }
-
-  // 5. Explicit spot checks for Settings, single-section roles, and Demo.
-  const byName = new Map(profiles.map((profile) => [profile.name, profile.access]));
-  expect(predictsInnerSidebar("settings", "", "/settings", byName.get("fullOperator"))).toBe(true);
-  expect(predictsInnerSidebar("activity", "", "/settings/activity", byName.get("fullOperator"))).toBe(true);
-  expect(predictsInnerSidebar("evidence-retention", "", "/settings/evidence-retention", byName.get("privacyOnly"))).toBe(false);
-  expect(predictsInnerSidebar("audits", "", "/audits", byName.get("tester"))).toBe(false);
-  expect(predictsInnerSidebar("findings", "", "/audits/findings", byName.get("tester"))).toBe(false);
-  expect(predictsInnerSidebar("internal-audits", "", "/audits/internal", byName.get("controlOwner"))).toBe(false);
-  expect(predictsInnerSidebar("prowler-scans", "", "/connectors/prowler-scans", byName.get("controlOwner"))).toBe(false);
-  expect(predictsInnerSidebar("connectors", "", "/connectors", byName.get("demoOperator"))).toBe(false);
 });
