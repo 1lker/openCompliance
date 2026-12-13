@@ -185,7 +185,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
 
-  // Below 640 px, NarrowRiskRow switches the row title to a direct full-record link instead of opening a peek.
+  // Below 640 px the row title links straight to the full record instead of opening a peek, with no checkboxes.
   await backToRegister.click();
   await expect(page).toHaveURL("/risk-register");
   await expect(table).toBeVisible();
@@ -193,8 +193,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect
     .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
     .toBe(true);
-  await expect(table.getByRole("columnheader", { name: "Risk", exact: true })).toBeVisible();
-  await expect(table.getByRole("columnheader", { name: "Owner" })).toHaveCount(0);
+  await expect(table.getByRole("checkbox")).toHaveCount(0);
   await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
   await titleLink.click();
   await expect(page).toHaveURL("/risk-register?risk=29");
