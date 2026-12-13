@@ -410,6 +410,16 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     let review = detail["review"]["id"].as_str().unwrap().to_owned();
     let (omar, priya) = (account_id(&detail, "omar"), account_id(&detail, "priya"));
     let dana = account_id(&detail, "dana");
+    // Lena, a second program manager who joins after the review started, decides nothing in it.
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
 
     // A revoke needs a reason.
     let (status, _) = fixture
@@ -444,7 +454,7 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     assert_eq!(body["review"]["openRemovalCount"], 1);
 
     // An open removal holds it too, and only a revoked account has a removal.
-    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
+    let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"], "access_review_not_ready");
     let today = fixture.today().await;
@@ -490,15 +500,6 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
-    let lena = member(
-        &fixture.pool,
-        &fixture.app,
-        &fixture.workspace,
-        "lena",
-        "Lena Brandt",
-        &[Preset::ComplianceManager],
-    )
-    .await;
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["status"], "completed");
