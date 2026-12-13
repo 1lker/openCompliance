@@ -1324,7 +1324,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
     requiredRequested.resolve();
     await requiredRelease.promise;
-    return route.fulfill({ json: { access: operator, required: [], nextAfter: null } });
+    return route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } });
   });
 
   await page.goto("/policies");
