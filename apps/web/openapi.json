@@ -119862,6 +119862,33 @@
           }
         }
       },
+      "PolicyAcknowledgementCount": {
+        "type": "object",
+        "description": "Acknowledgements of one listed policy's revision in force.",
+        "required": [
+          "policyId",
+          "revision",
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PolicyAcknowledgementDetail": {
         "type": "object",
         "required": [
@@ -121554,11 +121581,19 @@
         "required": [
           "access",
           "policies",
-          "nextBefore"
+          "nextBefore",
+          "acknowledgements"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementCount"
+            },
+            "description": "Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and\nhow many of them acknowledged it. The same counts as the policy's row in Required policies."
           },
           "nextBefore": {
             "type": [

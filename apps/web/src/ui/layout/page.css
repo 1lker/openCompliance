@@ -365,7 +365,8 @@ ol.oc-rows:has(> .oc-list-row-item) {
     margin-inline-start: auto;
   }
 
-  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu,
+  .oc-list-row-head > .oc-list-row-action {
     order: 2;
   }
 
@@ -427,7 +428,8 @@ button.oc-list-row-trigger {
   white-space: nowrap;
 }
 
-.oc-list-row-menu {
+.oc-list-row-menu,
+.oc-list-row-action {
   flex: none;
   display: inline-flex;
   align-items: center;

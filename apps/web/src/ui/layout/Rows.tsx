@@ -179,6 +179,12 @@ export type RowSummaryProps = {
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
   date?: ReactNode;
+  /**
+   * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
+   * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
+   * drops under the status. The row's whole-row click runs it.
+   */
+  action?: ReactNode;
   /** The row's "⋯" menu, last on the title line, shown on hover and focus; adds no height. */
   menu?: ReactNode;
 };
@@ -188,12 +194,13 @@ export type RowSummaryProps = {
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
  * title cell, so a stacked register row and a list row are the same two lines.
  */
-export function RowSummary({ title, status, meta, metaTitle, date, menu }: RowSummaryProps) {
+export function RowSummary({ title, status, meta, metaTitle, date, action, menu }: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status">{status}</span>}
+        {action && <span className="oc-list-row-action">{action}</span>}
         {menu && (
           <div className="oc-list-row-menu">
             <RowHoverActions>{menu}</RowHoverActions>

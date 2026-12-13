@@ -307,6 +307,19 @@ pub struct PolicyPage {
     /// Distinct owners across all policies in the workspace, for the register Owner filter.
     #[serde(default)]
     owners: Vec<PersonRef>,
+    /// Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and
+    /// how many of them acknowledged it. The same counts as the policy's row in Required policies.
+    acknowledgements: Vec<PolicyAcknowledgementCount>,
+}
+
+/// Acknowledgements of one listed policy's revision in force.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyAcknowledgementCount {
+    policy_id: String,
+    revision: i32,
+    assigned: i64,
+    acknowledged: i64,
 }
 
 impl NamesPeople for PolicyPage {
@@ -439,8 +452,9 @@ pub async fn list(
         })?,
     };
     let page = summaries(&mut tx, &member, before, false, search, &filters).await?;
+    let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(page.into_page(member)))
+    Ok(Json(page.into_page(member, acknowledgements)))
 }
 
 pub(crate) struct PolicySummaries {
@@ -450,12 +464,40 @@ pub(crate) struct PolicySummaries {
 }
 
 impl PolicySummaries {
-    fn into_page(self, access: Member) -> PolicyPage {
+    /// Acknowledgement counts of each listed policy's revision in force; zero when nobody is assigned.
+    async fn acknowledgements(
+        &self,
+        connection: &mut PgConnection,
+        member: &Member,
+    ) -> Result<Vec<PolicyAcknowledgementCount>, AppError> {
+        let mut targets = Vec::new();
+        for policy in &self.policies {
+            if let Some(revision) = policy.in_force_revision {
+                targets.push((positive_id(&policy.id)?, revision));
+            }
+        }
+        let counts = links::in_force_acknowledgement_counts(connection, member, &targets).await?;
+        Ok(targets
+            .iter()
+            .map(|&(policy, revision)| {
+                let found = counts.get(&(policy, revision)).copied().unwrap_or_default();
+                PolicyAcknowledgementCount {
+                    policy_id: policy.to_string(),
+                    revision,
+                    assigned: found.assigned,
+                    acknowledged: found.acknowledged,
+                }
+            })
+            .collect())
+    }
+
+    fn into_page(self, access: Member, acknowledgements: Vec<PolicyAcknowledgementCount>) -> PolicyPage {
         let mut page = PolicyPage {
             access,
             policies: self.policies,
             next_before: self.next_before,
             owners: self.owners,
+            acknowledgements,
         };
         people::as_seen_by(page.access.role, [&mut page]);
         page
