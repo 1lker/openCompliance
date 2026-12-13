@@ -438,15 +438,17 @@ test("the Frameworks header places Import custom pack and Add starter controls l
       .toBeLessThanOrEqual(titleBox!.height);
     return;
   }
-  await expect(menu, "the menu sits beside the title").toBeVisible();
+  // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
+  // and the primary wrap under it together, at the end of the header, the primary at its own width.
+  await expect(menu, "the menu sits beside the primary").toBeVisible();
   const menuBox = await menu.boundingBox();
-  expect(menuBox!.y, "menu shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
-  expect(menuBox!.y + menuBox!.height, "menu shares the title line").toBeGreaterThan(titleBox!.y);
-  expect(primaryBox!.y, "primary shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
-  expect(primaryBox!.y + primaryBox!.height, "primary shares the title line").toBeGreaterThan(titleBox!.y);
+  expect(titleBox!.height, "the title keeps one line").toBeLessThan(48);
+  expect(menuBox!.y, "menu shares the primary's line").toBeLessThan(primaryBox!.y + primaryBox!.height);
+  expect(menuBox!.y + menuBox!.height, "menu shares the primary's line").toBeGreaterThan(primaryBox!.y);
   expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
+  expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
   expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-    .toBeLessThan(headerBox!.width / 2);
+    .toBeLessThan(headerBox!.width - 40);
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();

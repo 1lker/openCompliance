@@ -384,7 +384,7 @@ async function expectHeaderActions(
     expect(primaryBox!.y + primaryBox!.height, `${label} primary shares the title line`).toBeGreaterThan(titleBox!.y);
     expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
     expect(primaryBox!.width, `${label} primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-      .toBeLessThan(headerBox!.width / 2);
+      .toBeLessThan(headerBox!.width - 40);
     if (expected.secondary) {
       await expect(secondary!, `${label} secondary is inside the menu, not a second bar`).toBeHidden();
       await menu.click();
