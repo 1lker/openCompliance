@@ -250,11 +250,15 @@ async fn listed_everyone(app: &Router, cookie: &str) -> BTreeSet<String> {
     follow_ups(&body)
 }
 
-/// Total waiting items reported by `GET /api/my-work` (also read by Home).
-async fn waiting_total(app: &Router, cookie: &str) -> u64 {
+/// Auditor follow-ups waiting in `GET /api/my-work` (also read by Home). The shared finding's
+/// remediation step waits there too, on its owner, so only follow-up rows are counted.
+async fn waiting_total(app: &Router, cookie: &str) -> usize {
     let (status, body) = call(app, MY_WORK, Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    body["groups"]["waiting"]["total"].as_u64().unwrap()
+    rows(&body, "waiting")
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "review_follow_up")
+        .count()
 }
 
 /// The operator `priya-shah` withdraws a shared record through its withdraw route at `path`.
