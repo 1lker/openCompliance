@@ -226,7 +226,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
   await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(googleRow.getByText(/\bART-32\b/)).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -241,7 +241,7 @@ test("a test no control names yet points the operator to the starter control mea
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
   // Both Supports and Last complete run remain visible at every width, including 360 px.
-  await expect(googleRow.getByText(/\bART-32\b/)).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
