@@ -5,6 +5,8 @@ export type PeekPane = {
   readonly element: HTMLElement | null;
   /** What the peek's back row returns to ("Members"). */
   readonly backLabel: string;
+  /** Told when a peek opens or closes in the pane, so the host can drop a back row of its own while one is open. */
+  readonly onPeekOpenChange?: (isOpen: boolean) => void;
 };
 
 const PeekPaneContext = createContext<PeekPane | null>(null);
@@ -13,8 +15,8 @@ const PeekPaneContext = createContext<PeekPane | null>(null);
  * Hosts the peeks opened inside it in place (the Settings dialog's pane, O1): a peek covers the pane, not the window,
  * and opens with a back row to the section instead of a close button.
  */
-export function PeekPaneProvider({ element, backLabel, children }: PeekPane & { children: ReactNode }) {
-  const value = useMemo(() => ({ element, backLabel }), [element, backLabel]);
+export function PeekPaneProvider({ element, backLabel, onPeekOpenChange, children }: PeekPane & { children: ReactNode }) {
+  const value = useMemo(() => ({ element, backLabel, onPeekOpenChange }), [element, backLabel, onPeekOpenChange]);
   return <PeekPaneContext.Provider value={value}>{children}</PeekPaneContext.Provider>;
 }
 

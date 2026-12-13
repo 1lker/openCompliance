@@ -172,6 +172,8 @@ export function SettingsDialog({
   const pressStartedOnLayer = useRef(false);
   const [query, setQuery] = useState("");
   const [paneElement, setPaneElement] = useState<HTMLDivElement | null>(null);
+  // A record open in the pane has its own back row to the section; the sheet then shows no second one.
+  const [isPeekOpen, setIsPeekOpen] = useState(false);
   const activeLabel = sections.find((section) => section.id === activeId)?.label ?? "Settings";
   const [sheetLevel, setSheetLevel] = useState<"list" | "section">(initialSheetLevel);
   const [shownSection, setShownSection] = useState(activeId);
@@ -358,7 +360,7 @@ export function SettingsDialog({
           onKeyDown={handleKeyDown}
         >
           <div className="oc-settings-dialog-header">
-            {isSheet && sheetLevel === "section" ? (
+            {isSheet && sheetLevel === "section" && !isPeekOpen ? (
               <Button
                 label="Settings"
                 variant="ghost"
@@ -366,13 +368,13 @@ export function SettingsDialog({
                 onClick={() => setSheetLevel("list")}
               />
             ) : title}
-            {isSheet && sheetLevel === "section" && <span hidden>{title}</span>}
+            {isSheet && sheetLevel === "section" && !isPeekOpen && <span hidden>{title}</span>}
             {closeButton}
           </div>
           <div className="oc-settings-dialog-body">
             {nav}
             <div ref={setPaneElement} className="oc-settings-dialog-pane" hidden={!showsSection}>
-              <PeekPaneProvider element={paneElement} backLabel={activeLabel}>
+              <PeekPaneProvider element={paneElement} backLabel={activeLabel} onPeekOpenChange={setIsPeekOpen}>
                 {children}
               </PeekPaneProvider>
             </div>

@@ -158,6 +158,9 @@ test.describe("Settings dialog on a wide screen", () => {
 test("on a phone Settings is a sheet: the list first, then the section with a back row", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 640, "The sheet applies below 640 px.");
   await openControls(page);
+  await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, signInMethod: "accessCode", members: [priya, marcus], nextAfter: null },
+  }));
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).last().click();
   const dialog = settingsDialog(page);
@@ -170,7 +173,17 @@ test("on a phone Settings is a sheet: the list first, then the section with a ba
   await expect(dialog.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
   await expect(sections).toHaveCount(0);
 
-  await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+  // A member's record pushes in the sheet with one back row, to Members; the sheet's own back row waits behind it.
+  const toList = dialog.getByRole("button", { name: "Settings", exact: true });
+  await dialog.getByRole("table", { name: "Workspace members" }).getByRole("link", { name: /Marcus Lee/ }).click();
+  const toMembers = page.getByRole("button", { name: "Back to Members", exact: true });
+  await expect(toMembers).toBeVisible();
+  await expect(toList).toHaveCount(0);
+  await toMembers.click();
+  await expect(toMembers).toHaveCount(0);
+  await expect(toList).toBeVisible();
+
+  await toList.click();
   await expect(sections.getByRole("link", { name: "Workspace", exact: true })).toBeVisible();
   await expect(dialog.getByRole("heading", { level: 1 })).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/members$/);

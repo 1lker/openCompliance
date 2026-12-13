@@ -280,6 +280,13 @@ export function PeekPanel({
   const pane = usePeekPane();
   const paneBox = usePaneBox(pane?.element ?? null, pane !== null);
   const inPane = pane !== null && paneBox !== null;
+  const onPeekOpenChange = pane?.onPeekOpenChange;
+  const isOpenInPane = inPane && effectiveOpen;
+  useEffect(() => {
+    if (!isOpenInPane || !onPeekOpenChange) return;
+    onPeekOpenChange(true);
+    return () => onPeekOpenChange(false);
+  }, [isOpenInPane, onPeekOpenChange]);
   // The focus trap runs from opening until `restore` has returned focus, so its own return never moves focus.
   const [isTrapOn, setIsTrapOn] = useState(effectiveOpen);
   if (effectiveOpen && !isTrapOn) setIsTrapOn(true);
