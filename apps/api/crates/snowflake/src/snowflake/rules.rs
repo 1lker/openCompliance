@@ -1861,8 +1861,7 @@ mod tests {
     }
 
     #[test]
-    fn leavers_rule_ignores_historical_deleted_rows_in_both_orders_and_keeps_live_duplicates_ambiguous()
-    {
+    fn leavers_rule_ignores_deleted_rows_in_both_orders_and_keeps_live_duplicates_ambiguous() {
         let now = ts("2026-12-12T12:00:00Z");
         let settings = RuleSettings {
             leavers: leaver_settings(),

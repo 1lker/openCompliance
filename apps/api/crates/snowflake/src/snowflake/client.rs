@@ -1814,10 +1814,7 @@ mod tests {
                         );
                     }
                     if stmt.contains("ACCOUNT_USAGE.GRANTS_TO_USERS") {
-                        return (
-                            StatusCode::ACCEPTED,
-                            Json(json!({ "statementHandle": "" })),
-                        );
+                        return (StatusCode::ACCEPTED, Json(json!({ "statementHandle": "" })));
                     }
                     (
                         StatusCode::ACCEPTED,
@@ -1866,7 +1863,10 @@ mod tests {
         assert_eq!(out.role_check_error, Some(SourceError::SourceUnavailable));
         assert_eq!(out.users_error, Some(SourceError::SourceUnavailable));
         assert_eq!(out.grants_error, Some(SourceError::SourceUnavailable));
-        assert_eq!(out.login_history_error, Some(SourceError::SourceUnavailable));
+        assert_eq!(
+            out.login_history_error,
+            Some(SourceError::SourceUnavailable)
+        );
         assert_eq!(escaped_hits.load(Ordering::SeqCst), 0);
         assert_eq!(statement_hits.load(Ordering::SeqCst), 0);
     }
