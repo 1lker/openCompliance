@@ -590,7 +590,8 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  // An operator can always reach the retired rules, even when none is in use.
+  // An operator can always reach the retired rules, even when none is in use. Without built-in tests there are no tabs,
+  // and this bar takes the built-in bar's place.
   const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
@@ -638,7 +639,7 @@ function CatalogList({
       tabs={hasTabs ? [listTab("built-in"), listTab("custom")] : []}
       currentId={activeTab}
       onSelect={selectCatalogTab}
-      end={hasTabs && activeTab === "custom" ? customFilterBar : builtInFilterBar}
+      end={(hasTabs ? activeTab === "custom" : entries.length === 0) ? customFilterBar : builtInFilterBar}
     />
   );
 

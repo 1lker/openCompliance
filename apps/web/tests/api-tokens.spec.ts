@@ -576,7 +576,7 @@ test("a refused create keeps the drawer and the typed name, and the retry create
   await drawer.getByRole("button", { name: "Create API token" }).click();
 
   // The refusal stays in the drawer: the typed name, the register behind it and a way to save again.
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(name).toHaveValue("Deploy pipeline");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
   expect(posts).toHaveLength(1);

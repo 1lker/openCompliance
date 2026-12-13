@@ -649,7 +649,7 @@ test("a chosen target that vanishes on refetch is dropped from submission and do
   await expect(discardDialog(page)).toHaveCount(0);
 });
 
-test("other-session targets, 403 target reads, and 403 token creation withdraw data and trigger session revalidation", async ({ page }) => {
+test("other-session targets and 403 target reads withdraw data, a 403 token creation keeps the drawer until it is closed, and each revalidates the session", async ({ page }) => {
   let sessionReads = 0;
   await page.route("**/api/session", (route) => {
     sessionReads += 1;
@@ -714,7 +714,8 @@ test("other-session targets, 403 target reads, and 403 token creation withdraw d
   await expect(chosen(target403Drawer, access.title)).toHaveCount(0);
   expect(writes).toHaveLength(0);
 
-  // 3. A 403 refusal on token creation triggers access refusal and withdraws register and drawer without refetching targets.
+  // 3. A 403 on token creation keeps the drawer with what was chosen; closing it refuses the view and withdraws the
+  // register, without reading the targets again.
   phase = "403-create";
   await page.goto("/tokens");
   await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
@@ -727,6 +728,12 @@ test("other-session targets, 403 target reads, and 403 token creation withdraw d
   const beforeCreate403 = sessionReads;
   await createButton(create403Drawer).click();
   await expect.poll(() => sessionReads).toBeGreaterThan(beforeCreate403);
+  await expect(create403Drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(create403Drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Evidence uploader");
+  await expect(chosen(create403Drawer, accessRequest.prompt)).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+  await create403Drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Create API token", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);

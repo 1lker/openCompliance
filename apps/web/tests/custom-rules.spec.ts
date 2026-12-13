@@ -1064,7 +1064,7 @@ test("a define the server fails keeps the input and says so", async ({ page }) =
 });
 
 for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/]] as const) {
-  test(`a define the server answers ${status} goes through the session's path`, async ({ page }) => {
+  test(`a define the server answers ${status} keeps the drawer with what was typed, and closing it goes through the session's path`, async ({ page }) => {
     await signIn(page, operator);
     const { writes } = await mockCatalog(page, operator, [reported], {
       define: () => ({ status, json: { error: status === 401 ? "session_required" : "role_not_allowed" } }),
@@ -1072,7 +1072,16 @@ for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/]]
     await page.goto("/?view=tests");
     const drawer = await openDefine(page);
     await fillDefinition(page, firewall.id);
+    if (status === 401) {
+      await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    }
     await drawer.getByRole("button", { name: "Define rule" }).click();
+    await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+    await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveValue(firewall.id);
+    await expect(page.getByRole("heading", { name: heading })).toHaveCount(0);
+
+    await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Discard changes", exact: true }).click();
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
     await expect(page.getByRole("dialog", { name: "Define custom rule" })).toHaveCount(0);
     expect(writes).toHaveLength(1);
@@ -1334,7 +1343,7 @@ test("a refused define keeps the drawer and what was typed, and the retry define
   await drawer.getByRole("button", { name: "Define rule" }).click();
 
   // The refusal stays in the drawer with every field as typed, and the catalog behind it stays.
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed");
   await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveValue(firewall.id);
   expect(writes).toHaveLength(1);
