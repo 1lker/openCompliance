@@ -57,7 +57,7 @@ const standing = (policy: Policy): Standing => ({
 const wrappingTitle =
   "Access to a key or a host or a file in a lab or a hub or a pod at any day or hour for a team in an org or a site";
 
-async function openPolicies(page: Page, options: { wrapping?: boolean; policyTitle?: string } = {}) {
+async function openPolicies(page: Page, options: { wrapping?: boolean; policyTitle?: string; path?: string } = {}) {
   const listPolicy = options.policyTitle ? { ...basePolicy, title: options.policyTitle } : basePolicy;
   const linkedPolicy = options.wrapping ? { ...basePolicy, title: wrappingTitle } : basePolicy;
   const required: Required[] = [
@@ -121,7 +121,7 @@ async function openPolicies(page: Page, options: { wrapping?: boolean; policyTit
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }),
   );
-  await page.goto("/policies");
+  await page.goto(options.path ?? "/policies");
 }
 
 type Spacing = { columns: number; closest: number | null; gap: number };
@@ -407,41 +407,38 @@ test("at 1440 px a register keeps its columns and leaves at least the design's g
   ).toBeGreaterThanOrEqual(gap - 0.5);
 });
 
-test("on the policy lists, a person's name, Revision 1 and a separator with the text before it each stay on one line", async ({ page }) => {
+test("on the Required view, Revision 1 and a separator with the text before it each stay on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPolicies(page, { path: "/policies?tab=required" });
+  const required = page.getByRole("table", { name: "Required by the active frameworks" });
+  await expect(required.locator("tbody tr")).toHaveCount(2);
+  for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settleLayout(page);
+    const report = await measurePhrases(required, ["Revision 1"]);
+    const separators = await auditSeparators(required);
+    expect(separators.wrappedVisibleDots, `Required policies visible wrapped "·" at ${width} px`).toBe(0);
+    expect(separators.unclippedWrappedStatusDots, `Required policies unclipped wrapped status "·" at ${width} px`).toBe(0);
+    expect(separators.lopsidedSingleLineDots, `Required policies lopsided "·" spacing at ${width} px`).toEqual([]);
+    expect(report.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
+  }
+});
+
+test("on the All view, a person's name, Revision 1 and a separator with the text before it each stay on one line", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPolicies(page);
   const policies = page.getByRole("table", { name: "Policies", exact: true });
   await expect(policies.locator("tbody tr")).toHaveCount(1);
-  await page.getByRole("navigation", { name: "Policy views" }).getByRole("link", { name: "Required", exact: true }).click();
-  const required = page.getByRole("table", { name: "Required by the active frameworks" });
-  await expect(required.locator("tbody tr")).toHaveCount(2);
-
   for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await settleLayout(page);
-    const requiredReport = await measurePhrases(required, ["Revision 1"]);
-    const requiredSeparators = await auditSeparators(required);
-    expect(requiredSeparators.wrappedVisibleDots, `Required policies visible wrapped "·" at ${width} px`).toBe(0);
-    expect(requiredSeparators.unclippedWrappedStatusDots, `Required policies unclipped wrapped status "·" at ${width} px`).toBe(0);
-    expect(requiredSeparators.lopsidedSingleLineDots, `Required policies lopsided "·" spacing at ${width} px`).toEqual([]);
-    expect(requiredReport.linesByPhrase["Revision 1"], `Required policies Revision 1 split at ${width} px`).toBe(1);
-  }
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("navigation", { name: "Policy views" }).getByRole("link", { name: "All", exact: true }).click();
-  await expect(policies.locator("tbody tr")).toHaveCount(1);
-  for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await settleLayout(page);
-    const policiesReport = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
-    const policiesSeparators = await auditSeparators(policies);
-    expect(policiesSeparators.wrappedVisibleDots, `Policies register visible wrapped "·" at ${width} px`).toBe(0);
-    expect(policiesSeparators.unclippedWrappedStatusDots, `Policies register unclipped wrapped status "·" at ${width} px`).toBe(0);
-    expect(policiesSeparators.lopsidedSingleLineDots, `Policies register lopsided "·" spacing at ${width} px`).toEqual([]);
-    for (const phrase of ["Priya Shah", "Revision 1"]) {
-      const lines = policiesReport.linesByPhrase[phrase];
-      if (lines !== null) expect(lines, `Policies register ${phrase} split at ${width} px`).toBe(1);
-    }
+    const report = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
+    const separators = await auditSeparators(policies);
+    expect(separators.wrappedVisibleDots, `Policies register visible wrapped "·" at ${width} px`).toBe(0);
+    expect(separators.unclippedWrappedStatusDots, `Policies register unclipped wrapped status "·" at ${width} px`).toBe(0);
+    expect(separators.lopsidedSingleLineDots, `Policies register lopsided "·" spacing at ${width} px`).toEqual([]);
+    expect(report.linesByPhrase["Priya Shah"], `Policies register owner split at ${width} px`).toBe(1);
+    expect(report.linesByPhrase["Revision 1"], `Policies register Revision 1 split at ${width} px`).toBe(1);
   }
 });
 
