@@ -122,6 +122,11 @@ test("finds a retired record beyond the first answer by search and pages through
   await page.getByRole("button", { name: "Clear selection", exact: true }).click();
   await expect(page).not.toHaveURL(/recordId=/);
   await expect(page).toHaveURL(/recordType=scope_entry/);
+
+  // The retired half of the same-named pair filters by its own record, not by its namesake.
+  await recordField(page).click();
+  await page.getByRole("option", { name: /^Billing Core/ }).nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`recordType=scope_entry&recordId=${RETIRED_BILLING_CORE_ID}(?:&|$)`));
 });
 
 test("offers incident exercises and the workspace's own system actor", async ({ page }) => {

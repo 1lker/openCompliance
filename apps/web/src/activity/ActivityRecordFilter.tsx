@@ -271,7 +271,8 @@ export function ActivityRecordFilter({ recordType, filter, onChange }: {
       maxMenuItems={EVERY_RESULT}
       startIcon="search"
       emptySearchText={listFailure ?? `No ${activityRecordTypeSingular(recordType)} matches this search`}
-      status={listFailure === null ? undefined : { type: "error", message: listFailure }}
+      // The page's banner states the failure and offers Retry; the field is only marked invalid, so the row keeps its height.
+      status={listFailure === null ? undefined : { type: "error" }}
       menu={{
         role: "listbox",
         render: ({ listbox, isEmptySearch }) => (
