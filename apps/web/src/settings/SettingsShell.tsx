@@ -6,6 +6,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { SettingsDialog } from "../ui/SettingsDialog";
 import { startHref } from "../workspace-nav";
 import { readPageBehind } from "./pageBehind";
+import { StartPageBehind } from "./StartPageBehind";
 import {
   SETTINGS_GROUPS,
   settingsSectionForView,
@@ -34,7 +35,7 @@ function settingsItem(): HTMLElement | null {
  * Settings opens as a dialog over the page the person was on (IAN-897). Every `/settings/<section>` address
  * stays a route, so its access check, session read and Back/Forward history are the ones the sections always had;
  * the page it opened over is drawn behind it, and closing returns to that page and its address. An address loaded
- * directly opens over the workspace frame and closes to the workspace's start page.
+ * directly opens over the member's start page, live behind it, and closes to that page.
  *
  * - The pane hosts the section's own `Page` as a settings page with the section's name as its title and no
  *   breadcrumbs (the dialog says Settings, the list says which section).
@@ -76,6 +77,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
       groups={SETTINGS_GROUPS}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
+      liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
       initialSheetLevel={behind ? "list" : "section"}
       onClose={close}
     >
