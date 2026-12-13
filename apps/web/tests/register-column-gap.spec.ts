@@ -432,6 +432,7 @@ test("on the All view, a person's name, Revision 1 and a separator with the text
   for (const width of [1440, 1280, 1152, 1088, 1072, 1040, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await settleLayout(page);
+    await expect(policies, `Policies register at ${width} px`).toBeVisible({ timeout: 3000 });
     const report = await measurePhrases(policies, ["Priya Shah", "Revision 1"]);
     const separators = await auditSeparators(policies);
     expect(separators.wrappedVisibleDots, `Policies register visible wrapped "·" at ${width} px`).toBe(0);
