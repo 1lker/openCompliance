@@ -133,9 +133,6 @@ export default function AccessReviewList({
             description={route.status === "completed"
               ? "A review appears here once every account is decided, every removal is recorded and it is signed off."
               : "Start a review to have someone confirm who should keep access to a system."}
-            actions={canStart && route.status === "in_review"
-              ? <Button label="Start review" variant="secondary" onClick={() => setStarting(true)} />
-              : undefined}
           />
         ) : reviews.length > 0 ? (
           <RegisterTable

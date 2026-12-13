@@ -101,7 +101,7 @@ export default function AccessReviewRecord({
   const toast = useActionToast();
   const query = useQuery(accessReviewQuery(access, reviewId));
   const heading = useRef<HTMLHeadingElement>(null);
-  const [tab, setTab] = useState<AccountTab>("to_decide");
+  const [chosenTab, setTab] = useState<AccountTab | null>(null);
   const [opened, setOpened] = useState<Opened>(null);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
@@ -164,6 +164,9 @@ export default function AccessReviewRecord({
     revoked: accounts.filter((account) => inTab(account, "revoked")).length,
     kept: accounts.filter((account) => inTab(account, "kept")).length,
   };
+  // An open review opens on the accounts still to decide; a signed-off one has none, so it opens on what was revoked.
+  const tab: AccountTab = (open || chosenTab !== "to_decide" ? chosenTab : null)
+    ?? (open ? "to_decide" : counts.revoked > 0 ? "revoked" : "kept");
   const shown = accounts.filter((account) => inTab(account, tab));
 
   const saved = (next: AccessReviewDetail) => {
@@ -205,6 +208,7 @@ export default function AccessReviewRecord({
   };
 
   const byName = review.source === "workspace_members";
+  const rowsHaveMenus = shown.some((account) => actionFor(account)?.kind === "removal");
   const columns: TableColumn<AccessReviewAccount>[] = [{
     key: "account",
     header: "Account",
@@ -238,7 +242,7 @@ export default function AccessReviewRecord({
               ]}
             />
           ) : undefined}
-          keepsMenuSlot
+          keepsMenuSlot={rowsHaveMenus}
         />
       );
     },
@@ -271,7 +275,7 @@ export default function AccessReviewRecord({
           <MetadataListItem label="Source">
             {review.source === "pasted_list" && review.sourceNote ? <bdi>{review.sourceNote}</bdi> : "Workspace members"}
           </MetadataListItem>
-          <MetadataListItem label="Decided">{`${review.decidedCount} of ${review.accountCount}`}</MetadataListItem>
+          {open && <MetadataListItem label="Decided">{`${review.decidedCount} of ${review.accountCount}`}</MetadataListItem>}
           {review.signedOffBy && review.signedOffAt && (
             <MetadataListItem label="Signed off">
               <Person person={review.signedOffBy} secondary={<DateText value={review.signedOffAt} />} inline />
@@ -322,7 +326,7 @@ export default function AccessReviewRecord({
         <ViewTabs
           label="Accounts"
           tabs={[
-            { id: "to_decide", label: tabLabel("To decide", counts.to_decide), href: accessReviewsHref({ reviewId }) },
+            ...(open ? [{ id: "to_decide", label: tabLabel("To decide", counts.to_decide), href: accessReviewsHref({ reviewId }) }] : []),
             { id: "revoked", label: tabLabel("Revoked", counts.revoked), href: accessReviewsHref({ reviewId }) },
             { id: "kept", label: tabLabel("Kept", counts.kept), href: accessReviewsHref({ reviewId }) },
           ]}
