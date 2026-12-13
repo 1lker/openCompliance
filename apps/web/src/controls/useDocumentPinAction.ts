@@ -9,6 +9,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { pinDocumentVersion, type DocumentPin, type PinChoice } from "./documentPinsTransport";
+import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
 import { listControlRevisions, type Control } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
 
@@ -17,6 +18,7 @@ function pinRefusal(failure: unknown): string {
   switch (apiErrorCode(failure)) {
     case "revision_changed": return "the control changed. Retry to pin to the current revision.";
     case "evidence_tombstoned": return "that document version was deleted under retention and cannot be pinned.";
+    case "evidence_date_after_upload": return "the evidence date can't be later than today.";
     case "request_id_reused": return "this pin conflicts with one already saved. Try again.";
   }
   if (failure instanceof ApiError && failure.status === 404) return "that document version is no longer available.";
@@ -31,9 +33,18 @@ export function pinFailureMessage(failure: unknown, afterUpload: boolean): strin
     : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
 }
 
-/** Everything a pinned version changes: the control's evidence, the version's retention holders and the activity log. */
-export function invalidateAfterDocumentPin(queryClient: QueryClient, access: WorkspaceAccess, pin: Pick<DocumentPin, "documentId" | "version">) {
+/**
+ * Everything a pinned version changes: the control's evidence, the evidence requests that evidence now covers (their
+ * details, the evidence register and My work), the version's retention holders and the activity log.
+ */
+export function invalidateAfterDocumentPin(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+  pin: Pick<DocumentPin, "documentId" | "version">,
+  controlIds: Iterable<string>,
+) {
   invalidateControlData(queryClient, access);
+  invalidateRequestsCoveredByEvidence(queryClient, access, controlIds);
   void queryClient.invalidateQueries({
     queryKey: retentionKeys.recordStatus(access, "uploaded_documents", `${pin.documentId}:v${pin.version}`),
   });
@@ -140,7 +151,7 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
           pinned = await sendPin({ target: target.id, revision, choice, requestId: requestId.current.id, signal: current.signal });
         } catch (failure) {
           if (current.signal.aborted) return;
-          if (pins.size > 0) invalidateAfterDocumentPin(queryClient, access, choice);
+          if (pins.size > 0) invalidateAfterDocumentPin(queryClient, access, choice, pins.keys());
           if (isAuthError(failure)) return;
           if (!(failure instanceof ApiError) && onAccessErrorRef.current(failure)) return;
           const code = apiErrorCode(failure);
@@ -158,7 +169,7 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
       }
       if (!pinned) return;
       made.current = null;
-      invalidateAfterDocumentPin(queryClient, access, pinned);
+      invalidateAfterDocumentPin(queryClient, access, pinned, pins.keys());
       confirmPinned(pinned, controls);
       onPinnedRef.current(pinned);
     } finally {

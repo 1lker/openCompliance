@@ -51,8 +51,9 @@ export type RequestRelation = "parent" | "followUp";
 /** Query keys for individual evidence request details (e.g. `EvidenceRequestPeek`), scoped to the signed-in session. */
 export const evidenceRequestKeys = {
   all: (access: WorkspaceAccess) => ["evidence-request", ...sessionScopeKey(access)] as const,
+  control: (access: WorkspaceAccess, controlId: string) => [...evidenceRequestKeys.all(access), controlId] as const,
   detail: (access: WorkspaceAccess, controlId: string, id: string) =>
-    [...evidenceRequestKeys.all(access), controlId, id] as const,
+    [...evidenceRequestKeys.control(access, controlId), id] as const,
 };
 
 function requestsPath(controlId: string) {
@@ -219,6 +220,11 @@ export function awaitsSubmission(request: EvidenceRequest) {
 /** Whether evidence on the control covers the period the request asks for before its assignee answered, which closes it. */
 export function coveredBeforeAnswer(request: EvidenceRequest) {
   return (request.status === "open" || request.status === "returned") && Boolean(request.period?.covered);
+}
+
+/** What a refused change to a request that no longer waits for evidence says: evidence covered its period, or a submission answered it. */
+export function closedRequestMessage(covered: boolean) {
+  return covered ? "Already covered by other evidence." : "Evidence is already submitted.";
 }
 
 /** Operators and participants each read requests through their own role; any other role holds no requests. */

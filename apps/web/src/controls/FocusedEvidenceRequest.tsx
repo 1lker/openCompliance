@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import DueDateDialog from "../evidence-register/DueDateDialog";
-import { evidenceRegisterKeys } from "../evidence-register/EvidenceRegister";
+import { evidenceRegisterKeys } from "../evidence-register/queries";
 import { changeDueDates } from "../evidence-register/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -32,6 +32,8 @@ import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from 
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
+  closedRequestMessage,
+  coveredBeforeAnswer,
   evidenceRequestKeys,
   readEvidenceRequest,
   readReviewSubject,
@@ -296,7 +298,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         setAction(undefined);
         toast.failed(awaitsSubmission(current)
           ? "The evidence request or selected record is unavailable."
-          : "Evidence is already submitted.");
+          : closedRequestMessage(coveredBeforeAnswer(current)));
         return;
       }
       if (signal.aborted) return;
@@ -307,9 +309,9 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       toast.done("Evidence submitted.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
-        refreshRequest(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
-          : "Only the assigned member can submit evidence.");
+      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
+        refreshRequest(code === "evidence_request_assignee_required" ? "Only the assigned member can submit evidence."
+          : closedRequestMessage(code === "evidence_request_covered"));
       } else if (rejectScope(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -347,7 +349,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         syncRequest(current);
         if (!awaitsSubmission(current)) {
           setAction(undefined);
-          toast.failed("Evidence is already submitted.");
+          toast.failed(closedRequestMessage(coveredBeforeAnswer(current)));
         } else {
           setError("The new assignee is unavailable.");
         }
@@ -361,7 +363,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       toast.done("Evidence request reassigned.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_not_open") refreshRequest("Evidence is already submitted.");
+      if (code === "evidence_request_not_open" || code === "evidence_request_covered") refreshRequest(closedRequestMessage(code === "evidence_request_covered"));
       else if (rejectScope(failure)) return;
       else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
       else if (code === "request_id_reused") {
@@ -394,7 +396,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       setAction(undefined);
       const skipped = outcome.skipped[0];
       if (skipped?.reason === "not_open") {
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
         toast.done("The request already had that due date.");
       } else {

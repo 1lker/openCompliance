@@ -66,11 +66,15 @@ function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
   const code = apiErrorCode(failure);
   const refusal = code === "evidence_item_retired"
     ? "the item was retired."
-    : code === "request_id_reused"
-      ? "this link conflicts with one already saved. Try again."
-      : failure instanceof ApiError && failure.status === 404
-        ? "that document version is no longer available."
-        : "the document could not be linked. Try again.";
+    : code === "evidence_tombstoned"
+      ? "that document version was deleted under retention and cannot be linked."
+      : code === "evidence_date_after_upload"
+        ? "the evidence date can't be later than today."
+        : code === "request_id_reused"
+          ? "this link conflicts with one already saved. Try again."
+          : failure instanceof ApiError && failure.status === 404
+            ? "that document version is no longer available."
+            : "the document could not be linked. Try again.";
   return afterUpload
     ? `The document was uploaded, but ${refusal}`
     : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
