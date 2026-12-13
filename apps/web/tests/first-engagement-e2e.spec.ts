@@ -8,6 +8,7 @@ import { checklistRegion, clickStageAction, stageRow } from "./support/firstEnga
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
 import { chooseSectionPicker } from "./support/sectionPicker";
+import { dismissToasts } from "./support/toast";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -74,6 +75,19 @@ function addDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * The calendar day on the browser's own clock. The policy review form takes "today" from it, and it differs from the
+ * server's UTC day for part of every day wherever the browser's time zone is not UTC.
+ */
+async function browserToday(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${now.getFullYear()}-${month}-${day}`;
+  });
+}
+
 async function readChecklist(context: BrowserContext): Promise<SetupChecklist> {
   const response = await context.request.get("/api/workspace/setup-checklist");
   expect(response.status()).toBe(200);
@@ -107,6 +121,8 @@ async function openNavigation(page: Page): Promise<Locator> {
   }
   const toggle = navigationToggle(page);
   await expect(toggle).toBeVisible();
+  // A toast over the bottom bar covers "More" until it is closed, as it would for a person.
+  await dismissToasts(page);
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
@@ -191,6 +207,18 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   return checklist;
 }
 
+/** My work once it has read: the empty line, or the queue's list rows under their group headings. */
+async function expectMyWorkRead(page: Page) {
+  const main = page.getByRole("main");
+  await expect(
+    main
+      .getByRole("status")
+      .filter({ hasText: "Nothing is assigned to you." })
+      .or(main.getByRole("region").getByRole("listitem"))
+      .first(),
+  ).toBeVisible();
+}
+
 async function expectStageDone(page: Page, stageTitle: string) {
   const row = stageRow(page, stageTitle);
   // A stage that is done leaves the open ones and sits folded behind the "stages done" trigger.
@@ -264,9 +292,11 @@ test(
     const participantCode = issueAccessCode(workspace, "setup-participant", "participant");
     const reviewerCode = issueAccessCode(workspace, "setup-auditor", "reviewer");
 
-    const operatorContext = await browser.newContext({ baseURL, viewport });
-    const participantContext = await browser.newContext({ baseURL, viewport });
-    const reviewerContext = await browser.newContext({ baseURL, viewport });
+    // The journey is about the work, not the motion: with reduced motion the rail, drawers and toasts change at once,
+    // so a click never meets a surface that is still moving. The motion itself has its own specs.
+    const operatorContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
+    const participantContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
+    const reviewerContext = await browser.newContext({ baseURL, viewport, reducedMotion: "reduce" });
 
     const controlTitle = "Production change control";
     const statementTitle = "Initial applicability statement";
@@ -451,7 +481,7 @@ test(
       await expect(reviewDrawer).toBeVisible();
       await reviewDrawer.getByRole("radio", { name: /^Approve\b/ }).check();
       await reviewDrawer.getByLabel("Review reason").fill("Approved for workspace operations.");
-      await fillDate(reviewDrawer, "Effective from", todayUtc);
+      await fillDate(reviewDrawer, "Effective from", await browserToday(page));
       await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
       const confirmApprove = page.getByRole("alertdialog");
       await expect(confirmApprove).toBeVisible();
@@ -692,11 +722,7 @@ test(
       await signInUi(reviewerPage, "/", reviewerCode);
       await expect(reviewerPage).toHaveURL(/\/my-work$/);
       await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-      await expect(
-        reviewerPage
-          .getByRole("heading", { level: 2, name: "Nothing is assigned to you", exact: true })
-          .or(reviewerPage.getByRole("table")),
-      ).toBeVisible();
+      await expectMyWorkRead(reviewerPage);
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
 
@@ -704,11 +730,7 @@ test(
       await reviewerPage.goto("/");
       await expect(reviewerPage).toHaveURL(/\/my-work$/);
       await expect(reviewerPage.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-      await expect(
-        reviewerPage
-          .getByRole("heading", { level: 2, name: "Nothing is assigned to you", exact: true })
-          .or(reviewerPage.getByRole("table")),
-      ).toBeVisible();
+      await expectMyWorkRead(reviewerPage);
       await expect(reviewerPage.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
 
