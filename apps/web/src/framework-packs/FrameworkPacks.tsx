@@ -125,7 +125,6 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   if (activeTab === "applicability") {
     return (
       <PageHostProvider
-        areaTabs={viewingStatement ? undefined : frameworksTabs}
         areaBreadcrumbs={[
           { label: "Program" },
           { label: "Frameworks", href: workspaceHref("frameworks") },
@@ -133,6 +132,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
       >
         <WorkspaceApplicabilitySection
           access={access}
+          tabs={APPLICABILITY_TABS}
           search={search}
           onNavigateSearch={onNavigateSearch}
           onAccessChange={onAccessChange}
@@ -156,6 +156,8 @@ function frameworksSections() {
     { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref() },
   ];
 }
+
+const APPLICABILITY_TABS = { label: "Frameworks sections", items: frameworksSections(), currentId: "applicability" };
 
 function formatNameList(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";

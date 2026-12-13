@@ -44,12 +44,15 @@ export function frameworkApplicabilityHref(pack?: PackKey): string {
 export default function FrameworkApplicabilitySection({
   access,
   pack,
+  tabs,
   search,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   pack: PackSummary;
+  /** The framework page's tabs, drawn in one row with the list's search. */
+  tabs: ApplicabilityStatementsHost["tabs"];
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -69,8 +72,9 @@ export default function FrameworkApplicabilitySection({
       listDocumentTitle: `Applicability statements · ${pack.name}`,
       detailListLabel: "Applicability statements",
       routes: applicabilityRoutes(pack),
+      tabs,
     }),
-    [pack],
+    [pack, tabs],
   );
 
   return (
@@ -90,11 +94,14 @@ export default function FrameworkApplicabilitySection({
  */
 export function WorkspaceApplicabilitySection({
   access,
+  tabs,
   search,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  /** The Frameworks page's tabs, drawn in one row with the list's search. */
+  tabs: ApplicabilityStatementsHost["tabs"];
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -107,8 +114,9 @@ export function WorkspaceApplicabilitySection({
       listDocumentTitle: "Applicability statements · Frameworks",
       detailListLabel: "Applicability statements",
       routes: applicabilityRoutes(),
+      tabs,
     }),
-    [],
+    [tabs],
   );
 
   return (

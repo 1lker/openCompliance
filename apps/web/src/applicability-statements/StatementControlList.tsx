@@ -1,44 +1,49 @@
-import { Link } from "@astryxdesign/core/Link";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
-import { InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
+import { InlineFacts, ListRow, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { WrittenText } from "../ui/WrittenText";
 import { applicabilityLabels, implementationLabels, type StatementEntry } from "./transport";
 
-function isPlainLeftClick(event: MouseEvent) {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+/** Revision, then the implementation status once one is recorded. */
+export function StatementEntryMeta({ entry }: { entry: StatementEntry }) {
+  return (
+    <InlineFacts
+      items={[
+        `Revision ${entry.controlRevision}`,
+        entry.implementationStatus ? implementationLabels[entry.implementationStatus] : false,
+      ]}
+    />
+  );
 }
 
-function ImplementationText({ entry }: { entry: StatementEntry }) {
-  return entry.implementationStatus
-    ? <Text>{implementationLabels[entry.implementationStatus]}</Text>
-    : <Text color="secondary">Not recorded</Text>;
+/** The statement's decision for a control, stated for every control: neither "Applicable" nor "Excluded" is implied. */
+export function StatementDecision({ entry }: { entry: StatementEntry }) {
+  return <Text>{applicabilityLabels[entry.applicability]}</Text>;
 }
 
-function RationaleCell({ entry }: { entry: StatementEntry }) {
-  if (!entry.rationale && !entry.controlApplicabilityRationale) {
-    return <Text color="secondary">Not recorded</Text>;
-  }
+/** The statement's own rationale, the control's rationale (muted, named when both exist), and the control's scope. */
+function EntryBody({ entry }: { entry: StatementEntry }) {
   return (
     <TightStack>
-      {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
+      {entry.rationale && <WrittenText as="p">{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
-        <WrittenText type={entry.rationale ? "supporting" : undefined} color={entry.rationale ? "secondary" : undefined}>
+        <WrittenText as="p" type="supporting" color="secondary">
           {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
+      <WrittenText as="p" type="supporting" color="secondary">Scope: {entry.controlScope}</WrittenText>
     </TightStack>
   );
 }
 
 /**
- * Table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
- * Shows control names, revisions, applicability, implementation status and rationale with no raw ID chips.
- * Operators' statement pages supply `controlHref` (and `onOpenControl` on desktop) to open the Control peek
- * or full record; audit engagement views omit them so reviewers never receive operator-only control links.
+ * The control revisions pinned to an applicability statement (IAN-290), one `ListRow` each at every width: the
+ * control's title with the statement's decision in the status slot, revision and implementation on the meta line,
+ * and the rationale and scope as the row body. Operators' statement pages supply `controlHref` (and `onOpenControl`
+ * on desktop) to open the Control peek or full record; audit engagement views omit them so reviewers never receive
+ * operator-only control links.
  */
 export default function StatementControlList({
   entries,
@@ -62,107 +67,34 @@ export default function StatementControlList({
 }) {
   const usePeek = !useIsNarrow();
 
-  function renderControlTitle(entry: StatementEntry) {
-    if (!controlHref) {
-      return <Text weight="semibold">{entry.controlTitle}</Text>;
-    }
-    const link = (
-      <Link
-        href={controlHref(entry)}
-        hasUnderline
-        aria-current={usePeek && activeControlId === entry.controlId ? "true" : undefined}
-        onClick={usePeek && onOpenControl ? (event) => {
-          if (!isPlainLeftClick(event)) return;
-          event.preventDefault();
-          onOpenControl(entry);
-        } : undefined}
-      >
-        {entry.controlTitle}
-      </Link>
-    );
-    return originLabel ? <OriginScope origin={originLabel}>{link}</OriginScope> : link;
-  }
-
-  const narrowColumns: TableColumn<StatementEntry>[] = [{
-    key: "control",
-    header: "Control",
-    width: proportional(1),
-    renderCell: (entry) => {
-      const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
-      return (
-        <ItemLines
-          lead={renderControlTitle(entry)}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>Revision {entry.controlRevision}</InlineFact>
-              <InlineFact>{applicabilityLabels[entry.applicability]}</InlineFact>
-              <InlineFact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</InlineFact>
-            </InlineFacts>
-          )}
-        >
-          <TightStack>
-            <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
-            {rationaleText && <WrittenText>{rationaleText}</WrittenText>}
-          </TightStack>
-        </ItemLines>
-      );
-    },
-  }];
-
-  const columns: TableColumn<StatementEntry>[] = [
-    {
-      key: "control",
-      header: "Control",
-      width: proportional(2),
-      renderCell: (entry) => (
-        <TightStack>
-          {renderControlTitle(entry)}
-          <Text type="supporting" color="secondary">Revision {entry.controlRevision}</Text>
-          <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
-        </TightStack>
-      ),
-    },
-    {
-      key: "applicability",
-      header: "Applicability",
-      width: proportional(1),
-      renderCell: (entry) => <Text>{applicabilityLabels[entry.applicability]}</Text>,
-    },
-    {
-      key: "implementation",
-      header: "Implementation",
-      width: proportional(1),
-      renderCell: (entry) => <ImplementationText entry={entry} />,
-    },
-    {
-      key: "rationale",
-      header: "Rationale",
-      width: proportional(2),
-      renderCell: (entry) => <RationaleCell entry={entry} />,
-    },
-  ];
-
-  const table = (
-    <RegisterTable
-      kind="records"
-      aria-label="Statement controls"
-      data={entries}
-      columns={columns}
-      narrowColumns={narrowColumns}
-      idKey="controlId"
-      verticalAlign="top"
-      pagination={pagination}
-    />
+  const rows = (
+    <OriginScope origin={controlHref ? originLabel : undefined}>
+      <Rows aria-label="Statement controls">
+        {entries.map((entry) => (
+          <ListRow
+            key={entry.controlId}
+            title={entry.controlTitle}
+            href={controlHref?.(entry)}
+            onActivate={controlHref && usePeek && onOpenControl ? () => onOpenControl(entry) : undefined}
+            isCurrent={Boolean(controlHref) && usePeek && activeControlId === entry.controlId}
+            status={<StatementDecision entry={entry} />}
+            meta={<StatementEntryMeta entry={entry} />}
+            body={<EntryBody entry={entry} />}
+          />
+        ))}
+      </Rows>
+      {pagination}
+    </OriginScope>
   );
 
-  if (!showCount) return table;
+  if (!showCount) return rows;
 
   return (
     <TightStack>
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
         Showing {entries.length} of {total} {total === 1 ? "control" : "controls"}
       </Text>
-      {table}
+      {rows}
     </TightStack>
   );
 }
