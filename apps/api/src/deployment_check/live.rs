@@ -40,7 +40,7 @@ pub(crate) mod entra;
 mod evidence;
 mod github;
 pub(crate) mod gitlab;
-mod google;
+pub(crate) mod google;
 mod google_cloud;
 pub(crate) mod heroku;
 pub(crate) mod intune;
@@ -333,7 +333,7 @@ pub(crate) struct Target {
     pub(crate) public_demo: bool,
     pub(crate) oidc: Setup<ProviderSettings>,
     pub(crate) github: Setup<Connection>,
-    pub(crate) google: Setup<Arc<google_routes::Config>>,
+    pub(crate) google: ConnectorSetup<Arc<google_routes::Config>, google::Issue>,
     pub(crate) google_cloud: Setup<Arc<crate::google_cloud::Config>>,
     pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
@@ -389,7 +389,7 @@ impl Target {
             public_demo: policy.public_demo,
             oidc: oidc.into(),
             github: github_routes::configure(policy, shared_oidc).into(),
-            google: google_routes::Config::load(policy, shared_oidc).into(),
+            google: google::load(policy, shared_oidc),
             google_cloud: crate::google_cloud::Config::load(policy, shared_oidc).into(),
             aws: aws_connector::Config::load(policy.public_demo, shared_oidc),
             prowler_workspace: prowler::configure()

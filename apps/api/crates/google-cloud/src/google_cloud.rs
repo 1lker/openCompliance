@@ -285,7 +285,7 @@ fn parse_protocol_ports(value: &str, key: &str) -> io::Result<Vec<String>> {
     for item in raw_items {
         let parsed = parse_protocol_port_entry(&item).ok_or_else(|| {
             io::Error::other(format!(
-                "OPEN_COMPLIANCE_GCP_{key} contains malformed protocol/port entry: {item}"
+                "OPEN_COMPLIANCE_GCP_{key} contains a malformed protocol or protocol:port entry"
             ))
         })?;
         normalized.push(parsed);

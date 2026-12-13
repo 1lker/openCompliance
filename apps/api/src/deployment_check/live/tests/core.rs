@@ -650,7 +650,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         public_demo: false,
         oidc: Setup::Disabled,
         github: Setup::Disabled,
-        google: Setup::Disabled,
+        google: ConnectorSetup::Disabled,
         google_cloud: Setup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Ready(workspace.to_owned()),
@@ -783,10 +783,90 @@ fn the_aws_probe_names_why_the_connector_was_refused() {
     );
     let demo = super::super::aws::refusal(ConfigError::PublicDemo);
     assert_eq!((demo.status, demo.code), (Status::Failed, "public_demo"));
-    let invalid = super::super::aws::refusal(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"));
-    assert_eq!(
-        (invalid.status, invalid.code),
-        (Status::Failed, "invalid_configuration")
+    for (setting, code) in [
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", "workspace_invalid"),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "account_id_invalid"),
+        ("OPEN_COMPLIANCE_AWS_ROLE_ARN", "role_invalid"),
+        ("OPEN_COMPLIANCE_AWS_EXTERNAL_ID", "role_invalid"),
+        ("OPEN_COMPLIANCE_AWS_REGIONS", "regions_invalid"),
+        (
+            "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
+            "password_standard_invalid",
+        ),
+    ] {
+        let invalid = super::super::aws::refusal(ConfigError::Invalid(setting));
+        assert_eq!((invalid.status, invalid.code), (Status::Failed, code));
+        let hint = invalid.hint.unwrap();
+        let named = if setting.starts_with("OPEN_COMPLIANCE_AWS_PASSWORD_") {
+            "OPEN_COMPLIANCE_AWS_PASSWORD_*"
+        } else {
+            setting
+        };
+        assert!(hint.contains(named), "{setting}: {hint}");
+    }
+}
+
+#[tokio::test]
+async fn a_refused_google_workspace_setting_is_named_in_the_setup_check() {
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let settings = [
+        ("OPEN_COMPLIANCE_GOOGLE_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_GOOGLE_CUSTOMER", "my_customer"),
+        (
+            "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
+            "client.apps.googleusercontent.com",
+        ),
+        (
+            "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
+            "/run/secrets/google",
+        ),
+    ];
+    let read = |key: &str| {
+        settings
+            .iter()
+            .find(|(candidate, _)| *candidate == key)
+            .map(|(_, value)| (*value).to_owned())
+    };
+    let setup = google::load_with(&policy, true, &read);
+    let [probe] = google::probes(&setup, Scope::Workspace("northwind"), false)
+        .await
+        .try_into()
+        .unwrap();
+    assert_probe(
+        &probe,
+        ProbeId::GoogleClient,
+        Status::Failed,
+        "customer_invalid",
+    );
+    assert!(
+        probe
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_GOOGLE_CUSTOMER"),
+        "{probe:?}"
+    );
+    let [other] = google::probes(&setup, Scope::Workspace("contoso"), false)
+        .await
+        .try_into()
+        .unwrap();
+    assert_probe(
+        &other,
+        ProbeId::GoogleClient,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let unshared = google::load_with(&policy, false, &read);
+    let [probe] = google::probes(&unshared, Scope::Installation, false)
+        .await
+        .try_into()
+        .unwrap();
+    assert_probe(
+        &probe,
+        ProbeId::GoogleClient,
+        Status::Failed,
+        "shared_sign_in_required",
     );
 }
 

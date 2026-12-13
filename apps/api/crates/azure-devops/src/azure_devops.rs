@@ -261,9 +261,17 @@ impl Config {
         }
 
         if sources.len() != 1 {
-            return Err(io::Error::other(
-                "configure exactly one Azure DevOps credential source",
-            ));
+            let set: Vec<&str> = sources.iter().map(|(_, _, setting)| *setting).collect();
+            return Err(io::Error::other(if set.is_empty() {
+                format!(
+                    "configure exactly one Azure DevOps credential source: {ENV_MANAGED_IDENTITY}, {ENV_CLIENT_SECRET_FILE}, {ENV_CLIENT_CERTIFICATE_FILE}, {ENV_PAT_FILE} or {ENV_DELEGATED_TOKEN_FILE}"
+                )
+            } else {
+                format!(
+                    "configure exactly one Azure DevOps credential source, not all of {}",
+                    set.join(", ")
+                )
+            }));
         }
         let (auth_kind, secret_file, source_env) = sources.remove(0);
 

@@ -201,12 +201,27 @@ impl fmt::Display for ConfigError {
             }
             Self::SignInRequired => formatter
                 .write_str("configure shared OIDC sign-in before enabling the AWS connector"),
-            Self::Invalid(setting) => write!(formatter, "invalid AWS connector setting {setting}"),
+            Self::Invalid(setting) => {
+                write!(formatter, "{setting} is missing or has the wrong shape")
+            }
         }
     }
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Every setting the connector reads. Any one of them turns it on.
+const SETTINGS: [&str; 9] = [
+    "OPEN_COMPLIANCE_AWS_WORKSPACE",
+    "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
+    "OPEN_COMPLIANCE_AWS_ROLE_ARN",
+    "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
+    "OPEN_COMPLIANCE_AWS_PROFILE",
+    "OPEN_COMPLIANCE_AWS_REGIONS",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
+];
 
 fn positive_setting(
     read: &impl Fn(&str) -> Option<String>,
@@ -224,9 +239,10 @@ fn positive_setting(
 }
 
 impl Config {
-    /// Reads `OPEN_COMPLIANCE_AWS_*`. None when the connector is not set up. Like the GitHub
-    /// and Google connectors it refuses the public demo and an install without shared OIDC
-    /// sign-in, and any setting that is missing or of the wrong shape.
+    /// Reads `OPEN_COMPLIANCE_AWS_*`. None when no such setting is set. Like the GitHub and
+    /// Google connectors it refuses the public demo and an install without shared OIDC sign-in,
+    /// and any setting that is missing or of the wrong shape: one setting alone, such as
+    /// `OPEN_COMPLIANCE_AWS_REGIONS`, is refused for the settings it lacks.
     pub fn load(public_demo: bool, shared_oidc: bool) -> Result<Option<Arc<Self>>, ConfigError> {
         Self::from_settings(setting, public_demo, shared_oidc)
     }
@@ -237,13 +253,13 @@ impl Config {
         public_demo: bool,
         shared_oidc: bool,
     ) -> Result<Option<Arc<Self>>, ConfigError> {
+        if SETTINGS.iter().all(|key| read(key).is_none()) {
+            return Ok(None);
+        }
         let workspace = read("OPEN_COMPLIANCE_AWS_WORKSPACE");
         let account = read("OPEN_COMPLIANCE_AWS_ACCOUNT_ID");
         let role = read("OPEN_COMPLIANCE_AWS_ROLE_ARN");
         let external_id = read("OPEN_COMPLIANCE_AWS_EXTERNAL_ID");
-        if workspace.is_none() && account.is_none() && role.is_none() && external_id.is_none() {
-            return Ok(None);
-        }
         if public_demo {
             return Err(ConfigError::PublicDemo);
         }

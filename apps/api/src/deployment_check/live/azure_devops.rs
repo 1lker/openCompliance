@@ -74,11 +74,11 @@ fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
         Issue::EncryptionSecret
     } else if message.contains("OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID") {
         Issue::ClientId
+    } else if message.contains("exactly one") {
+        Issue::CredentialSource
     } else if message.contains("_FILE") {
         Issue::SecretFile
-    } else if message.contains("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY")
-        || message.contains("exactly one")
-    {
+    } else if message.contains("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY") {
         Issue::CredentialSource
     } else {
         Issue::Invalid

@@ -2,6 +2,7 @@
 
 use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
 
+use open_compliance_connectors::startup::enabled_or_off;
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 
@@ -131,18 +132,18 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             });
         (
             oidc,
-            github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
+            enabled_or_off(
+                "GitHub",
+                github_routes::configure(&access, access.oidc.is_some()),
+            )
+            .map(Arc::new),
         )
     };
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
-    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
-    open_compliance_hr::register_configured_hr_providers(
-        hr_connectors.0.as_deref(),
-        hr_connectors.1.as_deref(),
-        hr_connectors.2.as_deref(),
-    );
+    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some());
+    open_compliance_hr::register_configured_hr_providers(&hr_connectors);
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }

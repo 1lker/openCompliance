@@ -133,7 +133,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let google = match &target.google {
-        Setup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
     let prowler = match &target.prowler_workspace {
