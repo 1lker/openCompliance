@@ -278,12 +278,13 @@ impl EvidenceRequest {
             .map_or(&self.assignee_member_id, |moved| &moved.from.id)
     }
 
-    /// Whether the assignee may submit now.
+    /// Whether the assignee may submit now: they have not answered it, and evidence does not
+    /// cover the period it asks for.
     pub(super) fn awaiting_submission(&self) -> bool {
         matches!(
             self.status,
             EvidenceRequestStatus::Open | EvidenceRequestStatus::Returned
-        )
+        ) && !self.period.as_ref().is_some_and(RequestPeriod::covered)
     }
 }
 

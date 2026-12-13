@@ -24840,12 +24840,18 @@ export interface components {
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
-            /** @description Whether the assignee may still be asked for evidence, as an operator of the workspace. */
+            /**
+             * @description Whether the assignee may still answer the request: an active member whose role may be
+             *     asked for evidence, as on every other list of requests.
+             */
             assigneeActive: boolean;
             /** Format: date */
             dueOn: string;
             id: string;
-            /** @description Not submitted and past its due date, by the same rule as every other overdue list. */
+            /**
+             * @description Still waiting for a submission, so evidence does not cover the period yet, and past its
+             *     due date, by the same rule as every other overdue list.
+             */
             overdue: boolean;
             reassignedFrom: null | components["schemas"]["PersonRef"];
             submitted: boolean;
@@ -27041,9 +27047,10 @@ export interface components {
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
          *     uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
-         *     its latest submission as control evidence and that evidence is fresh. Any other request,
-         *     whether it still waits, waits for review or was rejected, is due soon while its control is due
-         *     soon and never provided otherwise.
+         *     its latest submission as control evidence, or evidence covers the period it asks for before
+         *     anyone answered it, and that evidence is fresh. Any other request, whether it still waits,
+         *     waits for review or was rejected, is due soon while its control is due soon and never provided
+         *     otherwise.
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
@@ -27836,6 +27843,11 @@ export interface components {
         ReportedVerdict: "pass" | "fail";
         /** @description The period an evidence request asks for, as shown on the request. */
         RequestPeriod: {
+            /**
+             * @description Whether evidence on the control covers the period, by the rule the period list uses. The
+             *     request then no longer waits for a submission, whoever added that evidence.
+             */
+            covered: boolean;
             /**
              * Format: date
              * @description Last day of the period.

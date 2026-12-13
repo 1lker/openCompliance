@@ -119649,7 +119649,7 @@
           },
           "assigneeActive": {
             "type": "boolean",
-            "description": "Whether the assignee may still be asked for evidence, as an operator of the workspace."
+            "description": "Whether the assignee may still answer the request: an active member whose role may be\nasked for evidence, as on every other list of requests."
           },
           "dueOn": {
             "type": "string",
@@ -119660,7 +119660,7 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "Not submitted and past its due date, by the same rule as every other overdue list."
+            "description": "Still waiting for a submission, so evidence does not cover the period yet, and past its\ndue date, by the same rule as every other overdue list."
           },
           "reassignedFrom": {
             "oneOf": [
@@ -127559,7 +127559,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence and that evidence is fresh. Any other request,\nwhether it still waits, waits for review or was rejected, is due soon while its control is due\nsoon and never provided otherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or evidence covers the period it asks for before\nanyone answered it, and that evidence is fresh. Any other request, whether it still waits,\nwaits for review or was rejected, is due soon while its control is due soon and never provided\notherwise.",
         "enum": [
           "collected",
           "due_soon",
@@ -130519,9 +130519,14 @@
         "required": [
           "start",
           "end",
-          "reassignedFromMemberId"
+          "reassignedFromMemberId",
+          "covered"
         ],
         "properties": {
+          "covered": {
+            "type": "boolean",
+            "description": "Whether evidence on the control covers the period, by the rule the period list uses. The\nrequest then no longer waits for a submission, whoever added that evidence."
+          },
           "end": {
             "type": "string",
             "format": "date",

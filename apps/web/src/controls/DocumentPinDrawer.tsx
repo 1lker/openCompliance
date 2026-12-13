@@ -55,7 +55,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     label = "Pin document",
     subtitle = "The control keeps this exact version, even after newer ones are uploaded.",
     submitLabel = "Pin document",
-    uploadSubmitLabel = submitLabel === "Link document" || submitLabel === "Link version" ? "Upload and link" : "Upload and pin",
+    uploadSubmitLabel = submitLabel === "Link document" ? "Upload and link" : "Upload and pin",
     initialMode = "existing",
     periodRange,
     size,
@@ -83,13 +83,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       : periodRange && (evidenceOn < periodRange.start || evidenceOn > periodRange.end)
         ? "Enter a date within this period."
         : null;
-  const existingProblem = !picker.documentId
-    ? "Choose a document."
-    : picker.waitingForVersions
-      ? null
-      : picker.version === undefined
-        ? "Choose a version."
-        : dateProblem;
+  // The picker says what is missing in the document and version fields, in the words every drawer that picks a version uses.
+  const existingProblem = picker.waitingForVersions ? null : picker.disabledReason ?? dateProblem;
   const missing = upload ? picker.uploadMissing ?? dateProblem : existingProblem;
 
   function handBack(choice: DocumentVersionChoice, source: PinSource) {
@@ -129,7 +124,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
       <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
-        documentProblem={submitted && !picker.documentId ? "Choose a document." : null}>
+        documentProblem={submitted && !picker.documentId ? picker.disabledReason : null}>
         {showDateField && (
           <DateField
             label="Evidence date"

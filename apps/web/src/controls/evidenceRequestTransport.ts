@@ -83,10 +83,10 @@ function decodePerson(value: unknown, memberId: string): PersonRecord | undefine
 
 function decodePeriod(value: unknown): EvidenceRequest["period"] {
   if (value == null) return undefined;
-  const { start, end, reassignedFromMemberId } = record(value);
-  if (!isControlDate(start) || !isControlDate(end) || start > end
+  const { start, end, reassignedFromMemberId, covered } = record(value);
+  if (!isControlDate(start) || !isControlDate(end) || start > end || typeof covered !== "boolean"
     || !(reassignedFromMemberId === null || isValidMemberId(reassignedFromMemberId))) throw new ControlScopeError();
-  return { start, end, reassignedFromMemberId };
+  return { start, end, reassignedFromMemberId, covered };
 }
 
 const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
@@ -208,9 +208,17 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
   return { ...base, status, submission: decoded, ...(decision && { review: decision }) };
 }
 
-/** Whether the request waits for its assignee: nothing submitted yet, or the last submission came back to them. */
+/**
+ * Whether the request waits for its assignee: nothing submitted yet, or the last submission came back to them, and
+ * evidence does not cover the period it asks for yet.
+ */
 export function awaitsSubmission(request: EvidenceRequest) {
-  return request.status === "open" || request.status === "returned";
+  return (request.status === "open" || request.status === "returned") && !request.period?.covered;
+}
+
+/** Whether evidence on the control covers the period the request asks for before its assignee answered, which closes it. */
+export function coveredBeforeAnswer(request: EvidenceRequest) {
+  return (request.status === "open" || request.status === "returned") && Boolean(request.period?.covered);
 }
 
 /** Operators and participants each read requests through their own role; any other role holds no requests. */

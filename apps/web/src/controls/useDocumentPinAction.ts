@@ -1,10 +1,10 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordLinkFor } from "../activity/recordLinks";
 import type { WorkspaceAccess } from "../api";
 import { retentionKeys } from "../evidence-retention/queries";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -20,7 +20,6 @@ function pinRefusal(failure: unknown): string {
     case "request_id_reused": return "this pin conflicts with one already saved. Try again.";
   }
   if (failure instanceof ApiError && failure.status === 404) return "that document version is no longer available.";
-  if (failure instanceof ApiError && failure.status === 403) return "your role cannot pin evidence to this control.";
   return "the document could not be pinned. Try again.";
 }
 
@@ -48,7 +47,9 @@ export type DocumentPinTarget = Pick<Control, "id" | "revision" | "title">;
  * The one way to pin a document version to a control. A retry of the same pin keeps its request
  * ID, so the server answers it with the pin it already made. When the control changed, it reads
  * the current revision so a retry pins to that. A 404 is reported as the document version that is
- * gone, unless reading the control again shows the control is the one missing.
+ * gone, unless reading the control again shows the control is the one missing. A 401 or 403 goes
+ * to the session, as every refused write does: its check tells a session or role that changed in
+ * another tab from a refusal, while the open drawer keeps what it uploaded.
  *
  * Without `control`, each `pin` names its controls and pins to them in turn. A refusal stops there,
  * and a retry of the same choice goes on from that control, so no control is pinned twice.
@@ -63,6 +64,11 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
+  const { mutateAsync: sendPin } = useMutation({
+    mutationFn: ({ target, revision, choice, requestId: id, signal }: {
+      target: string; revision: number; choice: PinChoice; requestId: string; signal: AbortSignal;
+    }) => pinDocumentVersion(access, target, revision, choice, id, withRequestTimeout(signal)),
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -131,15 +137,11 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
         const key = JSON.stringify([target.id, revision, choice.documentId, choice.version, choice.evidenceOn]);
         if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId("pin") };
         try {
-          pinned = await pinDocumentVersion(access, target.id, revision, choice, requestId.current.id,
-            withRequestTimeout(current.signal));
+          pinned = await sendPin({ target: target.id, revision, choice, requestId: requestId.current.id, signal: current.signal });
         } catch (failure) {
           if (current.signal.aborted) return;
           if (pins.size > 0) invalidateAfterDocumentPin(queryClient, access, choice);
-          if (failure instanceof ApiError && failure.status === 401) {
-            onAccessErrorRef.current(failure);
-            return;
-          }
+          if (isAuthError(failure)) return;
           if (!(failure instanceof ApiError) && onAccessErrorRef.current(failure)) return;
           const code = apiErrorCode(failure);
           if (code === "request_id_reused") requestId.current = null;

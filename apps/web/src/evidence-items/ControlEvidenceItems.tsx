@@ -58,6 +58,24 @@ const failureMessages: Record<string, string> = {
 const DOCUMENT_UNAVAILABLE = "That document version is no longer available.";
 const CHECK_UNAVAILABLE = "That check is no longer available.";
 
+/**
+ * Why a link was refused, as one sentence. A file the drawer uploaded stays there, so the message never sends the
+ * member away from it: Retry links the same file, as Pin document does.
+ */
+function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
+  const code = apiErrorCode(failure);
+  const refusal = code === "evidence_item_retired"
+    ? "the item was retired."
+    : code === "request_id_reused"
+      ? "this link conflicts with one already saved. Try again."
+      : failure instanceof ApiError && failure.status === 404
+        ? "that document version is no longer available."
+        : "the document could not be linked. Try again.";
+  return afterUpload
+    ? `The document was uploaded, but ${refusal}`
+    : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
+}
+
 /** One change to send: what it is, so a retry keeps its request ID, and how the screen takes the answer. */
 type Submission = {
   /** The same payload is the same request, and keeps its request ID. */
@@ -72,6 +90,8 @@ type Submission = {
   changesOffer?: boolean;
   /** Set when the change attaches evidence that updates the control's freshness and sibling sections. */
   evidenceSource?: "document" | "check";
+  /** Set for a document link, true when the drawer uploaded the file it links: a failure then says the file was kept. */
+  linksUpload?: boolean;
 };
 
 type Task =
@@ -378,7 +398,7 @@ export default function ControlEvidenceItems({
   }
 
   // A failure shows in the drawer or dialog the change was started from; one started from a menu, in a toast.
-  async function run({ payload, send, done, missing, revises, changesOffer, evidenceSource }: Submission) {
+  async function run({ payload, send, done, missing, revises, changesOffer, evidenceSource, linksUpload }: Submission) {
     setError("");
     const started = task;
     const requestId = requestIdFor(payload);
@@ -390,12 +410,17 @@ export default function ControlEvidenceItems({
       // A not found answer names the control or the one thing the change points at. Reading the
       // list again tells which: it withdraws the control when that is what is gone.
       if (missing && failure instanceof ApiError && failure.status === 404) {
-        setError(missing);
+        setError(linksUpload === undefined ? missing : linkFailureMessage(failure, linksUpload));
         list.load();
         return;
       }
       if (isAuthError(failure) || onAccessError(failure)) return;
       const code = apiErrorCode(failure);
+      if (linksUpload !== undefined) {
+        if (code === "request_id_reused") rotateRequestId();
+        setError(linkFailureMessage(failure, linksUpload));
+        return;
+      }
       const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
       if (started) setError(message);
       else toast.failed(message);
@@ -557,13 +582,14 @@ export default function ControlEvidenceItems({
             subtitle={`The control keeps this exact version as evidence for ${activeItem.name}.`}
             submitLabel="Link document"
             uploadSubmitLabel="Upload and link"
-            onPin={(choice: ItemDocumentChoice) => {
+            onPin={(choice: ItemDocumentChoice, source) => {
               void run({
                 payload: { kind: "link", item: activeItem.id, choice },
                 send: (requestId) => linkEvidenceItemDocument(access, controlId, activeItem.id, choice, requestId),
                 done: "Document linked",
                 missing: DOCUMENT_UNAVAILABLE,
                 evidenceSource: "document",
+                linksUpload: source.uploaded,
               });
             }}
             onClose={() => setTask(undefined)}

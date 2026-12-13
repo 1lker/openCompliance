@@ -2586,3 +2586,159 @@ async fn out_of_period_and_prior_revision_pinned_documents_report_stale_gap_and_
     assert_eq!(prior_row["evidenceStatus"], "earlier_only", "{prior_row}");
     assert_eq!(prior_row["evidenced"], false, "{prior_row}");
 }
+
+/// The fixture operator pins version 1 of `document` to `control` as evidence dated `evidence_on`.
+async fn pin_version(
+    fixture: &Fixture,
+    control: i64,
+    document: i64,
+    request_id: &str,
+    evidence_on: NaiveDate,
+) {
+    let (status, pinned) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/document-pins"),
+        Some(&fixture.operator),
+        Some(
+            json!({"workspaceId":fixture.workspace,"memberId":"operator",
+            "requestId":request_id,"expectedRevision":1,"documentId":document.to_string(),
+            "version":1,"evidenceOn":evidence_on}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned}");
+}
+
+/// The evidence request ids in a member's My work.
+fn requests_in_work(work: &Value) -> Vec<String> {
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .filter(|item| item["kind"] == "evidence_request")
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_document_another_member_pins_for_the_period_closes_the_participants_request() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "covered-by-pin",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let last = fixture.period("monthly", previous(fixture.today, 1)).await;
+    let (status, created) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/evidence-periods"),
+        Some(&fixture.operator),
+        Some(
+            json!({"workspaceId":fixture.workspace,"memberId":"operator",
+            "requestId":"covered-gap","expectedRevision":1,"periodStart":last.0}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let request = created["request"]["id"].as_str().unwrap().to_owned();
+    // The request is with an engagement participant now, and its due date has passed.
+    sqlx::query(
+        "UPDATE control_evidence_requests SET assignee_member_id='participant',due_on=$3
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&fixture.workspace)
+    .bind(request.parse::<i64>().unwrap())
+    .bind(previous(fixture.today, 1))
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let detail = format!("{CONTROLS}/{control}/evidence-requests/{request}");
+
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["state"], "gap", "{period}");
+    assert_eq!(period["request"]["assignee"]["id"], "participant");
+    // An active participant may answer the request, so the period names them as they are.
+    assert_eq!(period["request"]["assigneeActive"], true, "{period}");
+    assert_eq!(period["request"]["overdue"], true);
+    let (status, work) = call(
+        &fixture.app,
+        "/api/my-work",
+        Some(&fixture.participant),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    assert_eq!(requests_in_work(&work), vec![request.clone()]);
+
+    let digest = "d".repeat(64);
+    let document: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Access review','internal','operator','operator','doc-covered-request')
+         RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,content_digest,size_bytes,content_type,file_name,
+             uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,$3,128,'application/pdf','access-review.pdf','operator','ver-covered-request')",
+    )
+    .bind(&fixture.workspace)
+    .bind(document)
+    .bind(&digest)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    // Evidence for an earlier period leaves the request open.
+    pin_version(
+        &fixture,
+        control,
+        document,
+        "pin-earlier",
+        previous(last.0, 1),
+    )
+    .await;
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["state"], "gap", "{period}");
+    assert_eq!(period["request"]["overdue"], true);
+
+    // The operator uploads evidence for the period itself: the request closes for its assignee.
+    pin_version(&fixture, control, document, "pin-period", last.1).await;
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["state"], "covered", "{period}");
+    assert_eq!(period["request"]["overdue"], false, "{period}");
+    assert_eq!(period["request"]["submitted"], false);
+    let (_, work) = call(
+        &fixture.app,
+        "/api/my-work",
+        Some(&fixture.participant),
+        None,
+    )
+    .await;
+    assert!(requests_in_work(&work).is_empty(), "{work}");
+    let (status, read) = call(&fixture.app, &detail, Some(&fixture.participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["request"]["status"], "open");
+    assert_eq!(read["request"]["overdue"], false);
+    assert_eq!(read["request"]["period"]["covered"], true, "{read}");
+    let (status, register) = call(
+        &fixture.app,
+        &format!("/api/workspace/evidence-requests?control={control}"),
+        Some(&fixture.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{register}");
+    let row = &register["requests"][0];
+    assert_eq!(row["id"], request.as_str(), "{register}");
+    assert_eq!(row["awaitingSubmission"], false, "{row}");
+    assert_ne!(row["state"], "overdue", "{row}");
+}

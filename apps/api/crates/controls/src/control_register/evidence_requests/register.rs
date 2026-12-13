@@ -19,8 +19,8 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, assignee_eligibility, bind_actor, by_id,
-    pinned_request_fields, roles,
+    PINNED_REQUEST_JOINS, REQUEST_UNANSWERED, assignee_eligibility, bind_actor, by_id,
+    pinned_request_fields, request_period_covered, roles,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -45,9 +45,10 @@ use crate::{
 /// Where a request stands, by the evidence-freshness rule of its control (the rule readiness
 /// uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
 /// stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
-/// its latest submission as control evidence and that evidence is fresh. Any other request,
-/// whether it still waits, waits for review or was rejected, is due soon while its control is due
-/// soon and never provided otherwise.
+/// its latest submission as control evidence, or evidence covers the period it asks for before
+/// anyone answered it, and that evidence is fresh. Any other request, whether it still waits,
+/// waits for review or was rejected, is due soon while its control is due soon and never provided
+/// otherwise.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RegisterState {
@@ -323,10 +324,11 @@ fn register_sql() -> String {
                    request.prompt,
                    CASE WHEN request.control_revision=1 THEN control.original_title ELSE pinned_revision.definition->>'title' END AS control_title,
                    {active} AS assignee_active,
-                   {REQUEST_AWAITING_SUBMISSION} AS awaiting_submission,
-                   CASE WHEN {REQUEST_AWAITING_SUBMISSION} AND {overdue} THEN 'overdue'
+                   answer.unanswered AND NOT answer.covered AS awaiting_submission,
+                   CASE WHEN answer.unanswered AND NOT answer.covered AND {overdue} THEN 'overdue'
                         WHEN control.freshness='stale' THEN 'stale'
-                        WHEN {REQUEST_ACCEPTED} AND control.freshness IN ('current','due_soon') THEN 'collected'
+                        WHEN ({REQUEST_ACCEPTED} OR (answer.unanswered AND answer.covered))
+                             AND control.freshness IN ('current','due_soon') THEN 'collected'
                         WHEN control.freshness='due_soon' THEN 'due_soon'
                         ELSE 'never_provided' END AS state
             FROM control_evidence_requests request
@@ -334,6 +336,9 @@ fn register_sql() -> String {
             LEFT JOIN program_control_revisions pinned_revision
               ON (pinned_revision.workspace_id,pinned_revision.control_id,pinned_revision.revision)
                = (request.workspace_id,request.control_id,request.later_control_revision)
+            CROSS JOIN LATERAL (
+                SELECT {REQUEST_UNANSWERED} AS unanswered,{covered} AS covered
+            ) answer
             WHERE request.workspace_id=$1
          ), filtered AS MATERIALIZED (
             SELECT classified.* FROM classified
@@ -417,6 +422,7 @@ fn register_sql() -> String {
             "request.assignee_member_id"
         ),
         overdue = date_overdue("request.due_on"),
+        covered = request_period_covered("request"),
         fields = pinned_request_fields(),
         assignee = person("request.assignee_member_id"),
         owner = person("held.assignee_member_id"),
