@@ -719,13 +719,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --color-text-secondary: var(--color-text-gray);
 }
 
-/* A list row with its own link lights up as a whole, so its link takes the whole row: a click in its padding follows it. */
-.oc-link-row > a[href]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
 .oc-skeleton-row {
   display: flex;
   align-items: center;

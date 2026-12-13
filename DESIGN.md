@@ -368,7 +368,7 @@ States the inventory found in code but the sheet did not capture:
 - A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
-- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same beside an inner sidebar as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same in a pane as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
 
 ### 4.2 Headings
@@ -530,8 +530,8 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
   | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
   | `Facts` | One row while it fits the strip, else label and value pairs | Same | Label and value pairs | `Facts` measures its own box and whether a value wraps |
-  | `TileGrid`, `SettingsGroup` | Reflow by themselves | Reflow | Reflow | `Grid columns={{ minWidth, max }}` |
-  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not (beside an inner sidebar at 1024 px) | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
+  | `TileGrid` | Reflow by themselves | Reflow | Reflow | `Grid columns={{ minWidth, max }}` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
   | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
   | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
@@ -560,7 +560,7 @@ Every page, in every page type, uses these steps and no others. A screen never p
 | Inside one item (title line, supporting line, body) | `gap={1}` | `ItemLines`, `TightStack` | `layout-spacing`, `work-item-detail` |
 | Facts on one line | `gap={2}`, `wrap` | `InlineFacts`, `InlineRow` | `layout/structure` |
 | Count tiles | `Grid columns={{ minWidth: 240, max: 4 }} gap={3}` | `TileGrid` | `layout/responsive` |
-| Settings group: explanation beside fields | `Grid columns={{ minWidth: 320, max: 3 }} gap={10}`; explanation `VStack gap={1}` | `SettingsGroup` | `settings` |
+| Settings group: heading above its rows or fields | the shared section heading (`Region`), rows under it | `SettingsGroup` | `settings` |
 | Peek: between blocks | `gap={4}` separated by space, no rules between blocks (R6) | `InfoDrawer`, `PeekPanel` | `incident-console` |
 | Peek: block heading → block content | `gap={2}` | `PeekBlock` | `incident-console` |
 | Form fields (drawer, dialog, settings) | `FormLayout` owns them; no gap | `FormDrawer`, `FormDialog`, `SettingsGroup` | `layout-spacing` |
@@ -577,7 +577,8 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 | **Register**: Controls, Risks, Vendors, Policies, Tests, Members, Activity, Findings, Engagements list, Scope, Applicability, Frameworks list, Connectors, API tokens, Incidents, Processing activities, Data subject requests, Changes, Internal audits, Trust Center, Vulnerabilities | `table-filter` | `Layout height="fill" contentWidth={960}`. `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding title-only `PageHeader`, then `FilterBar`. `content`: `LayoutContent padding={6}` holding `RegisterTable`, then `Pagination` | Centred `960` | `RegisterTable` fits the `960` column (moving secondary facts into the title's meta line before stacking, R2). Empty state: `EmptyState` in place of the table |
 | **Record page**: control, risk, policy, engagement, finding, statement, test, vendor, evidence request, custom rule, migration report, incident, processing activity, data subject request, change, internal audit, management review, nonconformity, vulnerability | `detail-page`; facts per `table-page` | `Layout height="fill" contentWidth={960}`. `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding `Breadcrumbs`, title row (title, status, actions) and `RecordTabs`. `content`: `LayoutContent padding={6}` holding the record description, `Facts`, then the tab's regions separated by space | Centred `960` | `Facts` is the record-level `MetadataList` in the content, with no frame |
 | **Connection page**: GitHub, Google Workspace, Google Cloud, Slack, AWS, Azure, Entra, Okta, Rippling, Email domains | `table-page` | `Layout height="fill" contentWidth={960}`. `header` holds `Breadcrumbs` and `PageHeader` (mark, status, description, actions) | Centred `960` | `Facts`, then regions: Tests (`RegisterTable kind="log"`), Access, Schedule… separated by space |
-| **Settings or form page**: Notifications, Setup check, Migrations | `settings` | `Layout height="fill" contentWidth={960}` (`640` for a pure short form). `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding `Breadcrumbs` and title-only `PageHeader`. `content`: `LayoutContent padding={6}` holding `SettingsGroup`s / `Region`s separated by space | Centred `960` (short form `640`) | `SettingsGroup`, destinations or history lists as `Rows` or `RegisterTable kind="log"` |
+| **Settings dialog**: Workspace, Members, Program scope, Notifications, Evidence retention, API tokens | `settings-dialog` | `SettingsDialog`: header row (`Settings`, close), `SideNav` section list, and the pane holding the section's `Page type="settings"` with its title at the section-heading step (D6) and no breadcrumb | 1120 x `min(800px, 100dvh - 2rem)`; full-screen sheet below 640 | `SettingRow`s under `SettingsGroup` / `Region` headings; lists as `RegisterTable`; records open in the pane |
+| **Settings or form page**: Import, Activity log, Setup check | `settings` | `Layout height="fill" contentWidth={960}` (`640` for a pure short form). `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding `Breadcrumbs` and title-only `PageHeader`. `content`: `LayoutContent padding={6}` holding `SettingsGroup`s / `Region`s separated by space | Centred `960` (short form `640`) | `SettingsGroup`, destinations or history lists as `Rows` or `RegisterTable kind="log"` |
 | **Overview**: Home, My work, Connector coverage | `dashboard` | `Layout height="fill" contentWidth={960}`. `header`: title-only `PageHeader` in `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider). `content`: `LayoutContent padding={6}` holding bands separated by space | Centred `960` | Counts in `TileGrid`; work queue and recent activity as `Rows`, `DividerRows` or `RegisterTable`. `Tile` (`Card`) is used only for count tiles |
 | **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Page type="split"` wraps `SplitView` in `.oc-page-split-frame` (`max-inline-size: 960px`, centred): list on the left and resizable `LayoutPanel` reading pane on the right (`ResizeHandle isReversed hasDivider`, 58% default share clamped to preserve list width) | Centred `960` | Stacks with `Divider` below 1024 px |
 | **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
@@ -614,7 +615,7 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 | `Privacy` *(conditional)* | visible | `privacy` | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
 | `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, `internal-audits`, `findings` |
 | `Audits` | visible | `trust-center` | `Trust Center` | `/trust-center` | `trust-center` |
-| Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 8 Settings sections |
+| Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 8 Settings sections (the dialog's six and its two pages) |
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
@@ -627,35 +628,35 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 ### Settings sections (`/settings`)
 
-Opening `/settings` redirects (`replace: true`) to the first section the signed-in member is allowed to open. Every section renders on `Page type="settings"` (`contentWidth={960}`) inside the Settings inner sidebar.
+Opening `/settings` redirects (`replace: true`) to the first section the signed-in member is allowed to open. Settings is a dialog over the page the person was on (IAN-897): the Astryx settings-dialog template's size (1120 wide, `min(800px, 100dvh - 2rem)` high), a header row with `Settings` and the close button, the section list on the left (an Astryx `SideNav` at its default width, with search, three groups split by short dividers, and the pages that leave the dialog pinned at its foot with an arrow), and the section's own `Page type="settings"` in the pane, its title at the section-heading step and no breadcrumb. Every section keeps its address; closing returns to the page behind, or to the member's start page when the address was loaded directly, which is drawn live behind the dialog. A record a section opens shows inside the pane with a `‹ <Section>` back row. Drawers and confirms open over Settings with the Settings dim as their only backdrop. Below 640 px Settings is a full-screen sheet: the list first, then the section with a `‹ Settings` back row; a link that names a section opens that section.
 
-| # | Section | Label | Canonical URL |
-| --- | --- | --- | --- |
-| 1 | `workspace` | `Workspace` | `/settings/workspace` |
-| 2 | `members` | `Members` | `/settings/members` |
-| 3 | `api-tokens` | `API tokens` | `/settings/api-tokens` |
-| 4 | `notifications` | `Notifications` | `/settings/notifications` |
-| 5 | `program-scope` | `Program scope` | `/settings/program-scope` |
-| 6 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` |
-| 7 | `activity` | `Activity log` | `/settings/activity` |
-| 8 | `import` | `Import` | `/settings/import` |
+| # | Section | Label | Canonical URL | Opens |
+| --- | --- | --- | --- | --- |
+| 1 | `workspace` | `Workspace` | `/settings/workspace` | dialog |
+| 2 | `members` | `Members` | `/settings/members` | dialog |
+| 3 | `program-scope` | `Program scope` | `/settings/program-scope` | dialog |
+| 4 | `notifications` | `Notifications` | `/settings/notifications` | dialog |
+| 5 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` | dialog |
+| 6 | `api-tokens` | `API tokens` | `/settings/api-tokens` | dialog |
+| 7 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
+| 8 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
 
-### Areas with inner sidebars
+Groups: 1–2, 3–4 and 5–6, split by short dividers; 7–8 at the foot. A page's `Settings` breadcrumb opens the dialog over it.
 
-Four areas show an Astryx nested navigation sidebar (`InnerNavLayout`, built from `settings-sidebar` / `LayoutPanel` `role="navigation"`) beside the outer rail at `>= 1024 px` whenever more than one section is available (omitted when `<= 1` item):
+### Areas with section tabs
 
-1. **Settings** (`/settings/*`) — the 8 workspace settings sections above (`kind="settings"`).
-2. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`. While inactive, the framework page shows no ISMS inner sidebar and explains how to activate the pack.
-3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, and individual connector pages) — `All connectors`, `Connector coverage` and `Prowler scans` (each for the roles that may open it), then a `Connections` group listing each connected provider. A connector that is not connected is not listed, so its page marks no item. A Prowler scan record shows no inner sidebar. There are no area tabs.
-4. **Audit engagement** (`/audits/engagements?engagement=<id>`) — `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+No page shows a section list beside it, and the rail keeps its width on every page. An area with more than one section shows its sections as tabs under the page title at every width, in one row that scrolls sideways when it does not fit; a member with one section sees its title and no tabs.
 
-**One width:** every host's sidebar is 200 px wide (`INNER_NAV_WIDTH` in `InnerNavLayout.tsx`), so the page's content line does not move between sections or connectors. The width comes from the widest inner menu on main, the ISO/IEC 27001 framework workspace menu (199.8 px), and the product owner approved it. A longer label wraps.
+1. **Audits** (`/audits/*`) — the `Audits sections` tabs. Each list's search and filters sit at the end of the tabs row, or on the line under the tabs when the two cannot share the row.
+2. **Audit engagement** (`/audits/engagements?engagement=<id>`) — record tabs `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`) — `All connectors`, `Connector coverage` and `Prowler scans`, each for the roles that may open it. A connected connector is reached from `All connectors` with Status set to Connected; a connector's page and a Prowler scan record show no tabs.
+4. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**, as the framework pages' tabs: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`.
 
-**Responsive `< 1024 px` rule:** Below `1024 px` (`useIsCompact`), every inner sidebar (when more than one section is available; omitted when `<= 1` item) collapses to an Astryx `Selector` section picker placed below `<PageHeader>` (`width="100%"` below `640 px`) that switches sections in place without horizontal overflow. A connector's page shows the picker only while another connector is connected; when the page is not one of the picker's items, the picker shows the area's name.
+Settings lists its sections in the Settings dialog.
 
 ### Wayfinding rules
 
-- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`, with no floating overflow chip covering rail items at any height (R8); active inner sidebar sections stay selected; pages below a top-level page with a navigable ancestor (records, connector pages, and settings sections) render area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Members`), while top-level pages and top-level section pages (audits sections included) show no breadcrumb (R3).
+- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`, with no floating overflow chip covering rail items at any height (R8); the current tab stays selected; pages below a top-level page with a navigable ancestor (records, connector pages, and the Settings pages Import and Activity log) render area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Activity log`); sections in the Settings dialog have none, while top-level pages and top-level section pages (audits sections included) show no breadcrumb (R3).
 - **Why am I here:** Following a cross-area link records the origin on `window.history.state.ocArrivalOrigin` and renders an `ArrivalBackLink` above breadcrumbs naming where the reader came from (for example `Home · Needs attention` or `Controls`), returning to the exact origin URL, filters, page, and scroll position. Deliberate outer rail clicks and returning to the origin area clear it.
 - **Stay in place:** Work-list items on Home (`Needs attention`), `My work`, and registers open in a record peek (`PeekPanel`) over the list; the reader leaves the list only via `Open` / `Open full record` in the peek.
 

@@ -838,8 +838,10 @@ test("region actions fit beside their title or wrap under it, form drawer, info 
   }
   await retireCancel.click();
   await expect(retireDialog).toBeHidden();
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
+  // The account area sits behind Settings, so Settings closes first.
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
 
   // 5. InfoDialog footer (About Open Compliance).
   const accountArea = await openAccountArea(page);

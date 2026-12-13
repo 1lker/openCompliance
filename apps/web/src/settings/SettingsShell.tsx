@@ -1,93 +1,112 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseMigrationsRoute } from "../migrations/route";
+import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { InnerNavLayout } from "../ui/layout/InnerNavLayout";
-import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { SettingsDialog } from "../ui/SettingsDialog";
+import { startHref } from "../workspace-nav";
+import { readPageBehind } from "./pageBehind";
+import { StartPageBehind } from "./StartPageBehind";
 import {
+  SETTINGS_GROUPS,
   settingsSectionForView,
   visibleSettingsSections,
   type SettingsSectionView,
 } from "./sections";
 
 export type SettingsShellProps = {
-  view: SettingsSectionView;
+  /** The Settings section on show, or `"settings"` while `/settings` resolves to the first one. */
+  view: SettingsSectionView | "settings";
   children: ReactNode;
 };
 
+const NO_BREADCRUMBS = [] as const;
+
+/** The rail's Settings item, or the compact top bar's navigation toggle when the rail is folded away. */
+function settingsItem(): HTMLElement | null {
+  const rail = document.querySelector<HTMLElement>(
+    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+  );
+  if (rail && rail.getClientRects().length > 0) return rail;
+  return document.querySelector<HTMLElement>(".workspace-compact-topbar button[aria-label=\"Open navigation\"]");
+}
+
 /**
- * Shared Settings frame for all 8 Settings sections (IAN-601, IAN-731):
- * - Desktop (`>= 1024 px`): Astryx inner sidebar (`InnerNavLayout`) beside `Page type="settings"`.
- * - Below `1024 px`: section picker rendered below `Page`'s header while preserving the active
- *   section `<h1>` and `Settings / <Section>` breadcrumbs; suppressed on Import sub-routes (`?new=1`, `?import=...`).
- * - Overrides page type to `"settings"`, sets area-down breadcrumbs (`Settings / <Section>`),
- *   and applies canonical Settings titles (`Workspace`, `Activity log`, `Import` on list).
+ * Settings opens as a dialog over the page the person was on (IAN-897). Every `/settings/<section>` address
+ * stays a route, so its access check, session read and Back/Forward history are the ones the sections always had;
+ * the page it opened over is drawn behind it, and closing returns to that page and its address. An address loaded
+ * directly opens over the member's start page, live behind it, and closes to that page.
+ *
+ * - The pane hosts the section's own `Page` as a settings page with the section's name as its title and no
+ *   breadcrumbs (the dialog says Settings, the list says which section).
+ * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
-  const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = settingsSectionForView(view);
+  const { access, onNavigateSearch } = useWorkspaceRoute();
+  const currentSection = view === "settings" ? undefined : settingsSectionForView(view);
+  const [behind] = useState(readPageBehind);
+  const closing = useRef(false);
 
   const visibleSections = useMemo(
     () => (access ? visibleSettingsSections(access) : []),
     [access],
   );
 
-  const navGroups = useMemo(
-    () => [
-      {
-        id: "settings",
-        items: visibleSections.map((section) => ({
-          id: section.id,
-          label: section.label,
-          href: section.href,
-        })),
-      },
-    ],
-    [visibleSections],
-  );
+  const title = currentSection?.label;
 
-  const handleSelect = useCallback(
-    (id: string) => {
-      const selected = visibleSections.find((section) => section.id === id);
-      if (!selected || selected.id === currentSection.id) return;
-      onNavigateSearch(`?view=${selected.view}`);
-    },
-    [currentSection.id, onNavigateSearch, visibleSections],
-  );
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const target = new URL(behind?.href ?? (access ? startHref(access) : "/"), window.location.origin);
+    onNavigateSearch(viewSearchForLocation(target.pathname, target.search), { hash: target.hash || undefined });
+  }, [access, behind, onNavigateSearch]);
 
-  const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
-
-  const titleOverride = useMemo(() => {
-    if (view === "setup-check") return "Workspace";
-    if (view === "activity") return "Activity log";
-    if (view === "migrations" && !isImportSubRoute) return "Import";
-    return undefined;
-  }, [isImportSubRoute, view]);
-
-  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
-    () => [
-      { label: "Settings", href: "/settings" },
-      { label: currentSection.label, href: currentSection.href },
-    ],
-    [currentSection.href, currentSection.label],
-  );
+  useEffect(() => () => {
+    if (!closing.current) return;
+    const restore = () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      settingsItem()?.focus();
+    };
+    settingsItem()?.focus();
+    window.requestAnimationFrame(restore);
+  }, []);
 
   return (
-    <InnerNavLayout
-      kind="settings"
-      label="Settings sections"
-      heading="Settings"
-      groups={navGroups}
-      activeId={currentSection.id}
-      onSelect={handleSelect}
-      hideCompactPicker={isImportSubRoute}
+    <SettingsDialog
+      sections={visibleSections}
+      groups={SETTINGS_GROUPS}
+      activeId={currentSection?.id}
+      pageBehind={behind?.copy ?? null}
+      liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
+      initialSheetLevel={behind?.openedAtList ? "list" : "section"}
+      onClose={close}
     >
-      <PageHostProvider
-        pageType="settings"
-        title={titleOverride}
-        areaBreadcrumbs={areaBreadcrumbs}
-      >
+      <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS} titleSize="section">
         {children}
       </PageHostProvider>
-    </InnerNavLayout>
+    </SettingsDialog>
+  );
+}
+
+/**
+ * A Settings section that opens as its own page (the Activity log, Import): a settings page titled with the section's
+ * name, with `Settings / <Section>` breadcrumbs whose first step opens the Settings dialog over it. Import's new-import
+ * flow and report keep their own titles.
+ */
+export function SettingsPageHost({ view, children }: { view: SettingsSectionView; children: ReactNode }): ReactNode {
+  const { search } = useWorkspaceRoute();
+  const section = settingsSectionForView(view);
+  const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
+  const breadcrumbs = useMemo(
+    () => [
+      { label: "Settings", href: workspaceHref("settings") },
+      { label: section.label, href: section.href },
+    ],
+    [section.href, section.label],
+  );
+  return (
+    <PageHostProvider pageType="settings" title={isImportSubRoute ? undefined : section.label} areaBreadcrumbs={breadcrumbs}>
+      {children}
+    </PageHostProvider>
   );
 }

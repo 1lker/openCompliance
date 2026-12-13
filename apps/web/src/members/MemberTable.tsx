@@ -246,7 +246,7 @@ export default function MemberTable({
   const memberColumn: TableColumn<MemberRow> = {
     key: "member",
     header: "Member",
-    width: proportional(2, { minWidth: 0 }),
+    width: proportional(3, { minWidth: 0 }),
     renderCell: (member) => (
       <MemberIdentity
         member={member}
@@ -264,17 +264,17 @@ export default function MemberTable({
   const signInColumn: TableColumn<MemberRow> = {
     key: "signIn",
     header: "Sign-in",
-    width: proportional(1, { minWidth: 0 }),
+    width: proportional(2, { minWidth: 0 }),
     renderCell: (member) => <SignIn member={member} method={method} />,
   };
   // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
-  // Sign-in and the row menu each keep room in the 960 px column without wrapping a value.
+  // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
   const columns: TableColumn<MemberRow>[] = [
     memberColumn,
     {
       key: "status",
       header: "Status",
-      width: proportional(1, { minWidth: 0 }),
+      width: proportional(2, { minWidth: 0 }),
       renderCell: (member) => (
         <TightStack>
           <MemberStatus member={member} />

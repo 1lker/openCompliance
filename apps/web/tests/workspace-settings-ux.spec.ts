@@ -583,7 +583,7 @@ test("RecordRestoreDrillDrawer preserves draft on 401/403, retries idempotently,
   expect(submittedPayloads[0]?.requestId).toBe(submittedPayloads[1]?.requestId);
   expect(submittedPayloads[1]?.requestId).toBe(submittedPayloads[2]?.requestId);
   await expect(page.getByRole("dialog", { name: "Restore drill", exact: true })).toBeVisible();
-  await page.getByRole("dialog", { name: "Restore drill", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog", { name: "Restore drill", exact: true }).getByRole("button", { name: "Back to Workspace", exact: true }).click();
   await expect(drillsRegion.getByRole("table", { name: "Restore drills" }).getByRole("row")).toHaveCount(2);
 
   // Scope mismatch (RecoveryScopeError) triggers workspace session revalidation.
@@ -732,7 +732,7 @@ test("creating a scope entry from page 2 resets to page 1 instead of merging int
   await expect(drawer).toBeHidden();
   const peek = page.getByRole("dialog", { name: "Payments API", exact: true });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
 
   // Creating from page 2 reloads page 1 (before=null), resets Pagination to page 1,

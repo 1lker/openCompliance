@@ -20,6 +20,7 @@ import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPic
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { overlaysOverSettings } from "./support/settingsDialog";
 
 type EvidenceRetentionClass = components["schemas"]["EvidenceRetentionClass"];
 type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
@@ -536,7 +537,7 @@ test(
       await expect(rules.getByText(description)).toBeVisible();
     }
     await rules.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(overlaysOverSettings(page)).toHaveCount(0);
   },
 );
 
@@ -4117,7 +4118,7 @@ test("compliance manager without workspace administration only sees readable ret
 
   await rulesList.getByRole("listitem").filter({ hasText: "People records" }).getByText("Kept indefinitely").click();
   await rulesList.getByRole("listitem").filter({ hasText: "Activity log" }).getByText("Kept indefinitely").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(overlaysOverSettings(page)).toHaveCount(0);
 
   // 2. Configure drawer: if 403 role_not_allowed still returns, keep the typed draft and show the denied notice without locking out the page.
   await rulesList.getByRole("button", { name: "Configure Connector receipts" }).click();

@@ -135,7 +135,7 @@ export function findWorkspaceScrollContainers(root: ParentNode = document): Work
   if (!shell) return { shell: null, page: null };
   let page: HTMLElement | null = null;
   for (const candidate of shell.querySelectorAll<HTMLElement>('[data-oc-page-scroller="true"], .astryx-layout-content')) {
-    if (candidate.closest('dialog, [role="dialog"], [role="alertdialog"]')) continue;
+    if (candidate.closest('dialog, [role="dialog"], [role="alertdialog"], [inert]')) continue;
     page = candidate;
     break;
   }
