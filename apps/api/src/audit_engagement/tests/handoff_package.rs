@@ -1796,6 +1796,23 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await;
     assert_eq!(status, StatusCode::CREATED, "{soa_draft}");
     let soa_id = soa_draft["version"]["id"].as_str().unwrap().to_owned();
+    let (status, soa_decided) = put_json(
+        &app,
+        &format!("/api/iso-27001/soa-versions/{soa_id}"),
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "entries": [{
+                "annexACode": "A.5.1",
+                "applicable": true,
+                "implementationStatus": "implemented",
+            }],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{soa_decided}");
     let (status, soa_approved) = call(
         &app,
         &format!("/api/iso-27001/soa-versions/{soa_id}/approve"),
@@ -1804,7 +1821,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             "workspaceId": workspace,
             "memberId": "approver",
             "requestId": "preview-soa-approve",
-            "expectedRevision": 1,
+            "expectedRevision": 2,
         })),
     )
     .await;

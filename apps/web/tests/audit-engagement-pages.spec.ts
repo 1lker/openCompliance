@@ -6,6 +6,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -439,7 +440,15 @@ test("feedback ledger opens threads from MoreMenu, expands collection identifier
 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  // The drawer opens with no disposition picked: a rationale alone does not record one, and nothing is sent.
+  await expect(dispDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await dispDrawer.getByLabel("Disposition rationale").fill("Independent approval verified.");
+  const dispSubmit = dispDrawer.getByRole("button", { name: "Record disposition", exact: true });
+  await expectBlockedWithReason(dispDrawer, dispSubmit);
+  await dispSubmit.dispatchEvent("click");
+  await expect(dispDrawer).toBeVisible();
+  expect(posts).toHaveLength(0);
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer).toHaveCount(0);
 

@@ -692,7 +692,7 @@ pub async fn update(
     request_body = ApproveIso27001Soa,
     responses(
         (status = 200, description = "Draft approved and frozen as an immutable dated SoA version", body = Iso27001SoaDetail),
-        (status = 400, description = "Incomplete SoA, excluded control missing justification, or invalid singleOperator flag", body = ApiError),
+        (status = 400, description = "Incomplete SoA, no decided Annex A control, excluded control missing justification, or invalid singleOperator flag", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role, session binding or independent approver required", body = ApiError),
         (status = 404, description = "SoA version unavailable in this scope", body = ApiError),
@@ -774,6 +774,12 @@ pub async fn approve(
             .all(|entry| expected_codes.contains(entry.annex_a_code.as_str()))
     {
         return Err(invalid_code(ErrorCode::Iso27001SoaIncomplete));
+    }
+    if !entries
+        .iter()
+        .any(|entry| !entry.applicable || entry.implementation_status.is_some())
+    {
+        return Err(invalid_code(ErrorCode::Iso27001SoaNoDecisions));
     }
 
     let missing_justification: Vec<String> = entries
