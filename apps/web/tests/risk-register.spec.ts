@@ -1011,6 +1011,135 @@ test("Open and Closed tabs read open and closed risks from the server and keep t
   expect(statuses.at(-1)).toBe("open");
 });
 
+/**
+ * A register holding one risk (29) that Close and Reopen move between the lists: the mock applies each write and
+ * answers the Open and Closed lists and the record read from it. `holdDetail` keeps the record read from answering
+ * until `releaseDetail`, so a screen that waits for it shows.
+ */
+async function mockRiskClosure(page: Page, { closed = false }: { closed?: boolean } = {}) {
+  await mockSession(page);
+  const lena = person(owner, "Lena Fischer");
+  const closure = (reason: string) => ({
+    closedAt: "2026-12-02T09:00:00Z", closedByMemberId: operator.memberId, closedBy: person(operator.memberId, "Priya Shah"), reason,
+  });
+  let risk: Risk = {
+    ...original, id: "29", title: "Backups are not restored in drills", ownerMemberId: owner, ownerActive: true, owner: lena,
+    closure: closed ? closure("VPN retired.") : null,
+  };
+  let held: Promise<void> | undefined;
+  let release = () => {};
+  await page.route(riskPath, (route) => {
+    const onClosedList = new URL(route.request().url()).searchParams.get("status") === "closed";
+    const risks = Boolean(risk.closure) === onClosedList ? [risk] : [];
+    return route.fulfill({ json: { access: operator, risks, nextBefore: null, hasMore: false, owners: [lena] } });
+  });
+  await page.route(riskDetailPath, async (route) => {
+    await held;
+    return route.fulfill({ json: { access: operator, risk } });
+  });
+  await page.route("**/api/program/risks/29/close", (route) => {
+    risk = { ...risk, closure: closure((route.request().postDataJSON() as { reason: string }).reason) };
+    return route.fulfill({ json: { access: operator, risk } });
+  });
+  await page.route("**/api/program/risks/29/reopen", (route) => {
+    risk = { ...risk, closure: null };
+    return route.fulfill({ json: { access: operator, risk } });
+  });
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  return {
+    title: risk.title,
+    holdDetail: () => { held = new Promise<void>((resolve) => { release = resolve; }); },
+    releaseDetail: () => release(),
+  };
+}
+
+async function closeRiskFromMenu(page: Page, reason: string) {
+  await page.getByRole("button", { name: "More risk actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Close risk", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Close risk", exact: true });
+  await dialog.getByRole("textbox", { name: /Closure reason/ }).fill(reason);
+  await dialog.getByRole("button", { name: "Close risk", exact: true }).click();
+}
+
+for (const surface of ["record page", "peek"] as const) {
+  test(`closing a risk from the Open list keeps its ${surface} on screen while the closed risk is read again`, async ({ page }) => {
+    const register = await mockRiskClosure(page);
+    await page.goto(surface === "peek" ? "/risk-register?peek=risk:29" : "/risk-register?risk=29");
+    const shown = surface === "peek"
+      ? page.getByRole("dialog", { name: register.title, exact: true })
+      : page.getByRole("heading", { name: register.title, level: 1 });
+    await expect(shown).toBeVisible();
+
+    register.holdDetail();
+    try {
+      await closeRiskFromMenu(page, "Closing test.");
+      await expect(notifications(page).getByText("Risk closed.")).toBeVisible();
+      // The risk has left the Open list, but what the close returned is already on screen: the closed risk shows its
+      // Reopen action without waiting for a read, and no loading state replaces it.
+      await expect(page.getByRole("button", { name: "Reopen risk", exact: true })).toBeVisible();
+      await expect(page.getByRole("status", { name: "Loading risk" })).toHaveCount(0);
+      await expect(shown).toBeVisible();
+    } finally {
+      register.releaseDetail();
+    }
+    await expect(shown).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reopen risk", exact: true })).toBeVisible();
+  });
+}
+
+test("a risk moves from Open to Closed after Close and back after Reopen", async ({ page }) => {
+  const register = await mockRiskClosure(page);
+  const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  const row = table.getByRole("link", { name: register.title, exact: true });
+
+  await page.goto("/risk-register?risk=29");
+  await expect(page.getByRole("heading", { name: register.title, level: 1 })).toBeVisible();
+  await closeRiskFromMenu(page, "Closing test.");
+  await expect(notifications(page).getByText("Risk closed.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen risk", exact: true })).toBeVisible();
+
+  // The record was opened without a list, but a closed risk's breadcrumb goes to the Closed list, where the risk now is.
+  const breadcrumb = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true });
+  await expect(breadcrumb).toHaveAttribute("href", /[?&]list=closed(?:&|$)/);
+  await breadcrumb.click();
+  await expect(page).toHaveURL(/[?&]list=closed(?:&|$)/);
+  await expect(lists.getByRole("link", { name: "Closed", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(row).toBeVisible();
+  await lists.getByRole("link", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No open risks" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // Reopening it from the Closed list moves it back.
+  await lists.getByRole("link", { name: "Closed", exact: true }).click();
+  await row.click();
+  const peek = page.getByRole("dialog", { name: register.title, exact: true });
+  await peek.getByRole("button", { name: "Reopen risk", exact: true }).click();
+  const reopenDialog = page.getByRole("dialog", { name: "Reopen risk", exact: true });
+  await reopenDialog.getByRole("textbox", { name: /Reason for reopening/ }).fill("Reopening test.");
+  await reopenDialog.getByRole("button", { name: "Reopen risk", exact: true }).click();
+  await expect(notifications(page).getByText("Risk reopened.")).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
+  await lists.getByRole("link", { name: "Open", exact: true }).click();
+  await expect(row).toBeVisible();
+});
+
+test("a closed risk opened from another screen returns to the Closed list from its breadcrumb", async ({ page }) => {
+  const register = await mockRiskClosure(page, { closed: true });
+  await page.goto("/risk-register?risk=29");
+  await expect(page.getByRole("heading", { name: register.title, level: 1 })).toBeVisible();
+  const breadcrumb = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true });
+  await expect(breadcrumb).toHaveAttribute("href", /[?&]list=closed(?:&|$)/);
+  await breadcrumb.click();
+  await expect(page.getByRole("table", { name: "Recorded risks" }).getByRole("link", { name: register.title, exact: true })).toBeVisible();
+});
+
 test("reconciles filtered register caches after create and reassessment without injecting non-matching rows", async ({ page }) => {
   await mockSession(page);
   const mitigateRisk: Risk = {
@@ -1089,15 +1218,20 @@ test("reconciles filtered register caches after create and reassessment without 
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Timeouts cascade across retries.");
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
-  // Peek opens on the newly created risk, while the underlying Closed list stays empty.
+  // The new risk is open, so its peek opens over the Open list rather than the Closed list it was added from.
   const peek = page.getByRole("dialog", { name: "Newly opened API timeout", exact: true });
   await expect(peek).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]list=/);
+  await expect(lists.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]list=/);
+
+  // The Open list refetches its cached page and shows the newly created risk, while the Closed list stays empty.
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
+  await lists.getByRole("link", { name: "Closed", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
-
-  // The Open list refetches its cached page and shows the newly created risk.
   await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
 
