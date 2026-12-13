@@ -129,17 +129,6 @@ fn check_scope() -> String {
     )
 }
 
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckDetail {
-    pub check: Check,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub access: Option<Member>,
-    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub retention_due_at: Option<DateTime<Utc>>,
-}
-
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
