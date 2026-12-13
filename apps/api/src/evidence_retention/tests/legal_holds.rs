@@ -2120,6 +2120,15 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
         &[Preset::Administrator],
     )
     .await;
+    let manager = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "manager-only",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
     let contributor = sign_in_as(
         &pool,
         &app,
@@ -2139,7 +2148,7 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
     .await;
 
     let (status, detail) =
-        send_json(&app, Method::GET, "/api/checks/chk-held", &admin, None).await;
+        send_json(&app, Method::GET, "/api/checks/chk-held", &manager, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["blockers"], json!([]), "{detail}");
 
@@ -2162,9 +2171,9 @@ async fn check_detail_carries_retention_holders_only_for_members_who_read_retent
     assert_eq!(status, StatusCode::CREATED, "{placed}");
 
     let (status, detail) =
-        send_json(&app, Method::GET, "/api/checks/chk-held", &admin, None).await;
+        send_json(&app, Method::GET, "/api/checks/chk-held", &manager, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    let blockers = detail["blockers"].as_array().expect("blockers for an administrator");
+    let blockers = detail["blockers"].as_array().expect("blockers for a compliance manager");
     assert_eq!(blockers.len(), 1, "{detail}");
     assert_eq!(blockers[0]["kind"], "legal_hold", "{detail}");
     assert_eq!(blockers[0]["label"], "Regulatory inquiry", "{detail}");
