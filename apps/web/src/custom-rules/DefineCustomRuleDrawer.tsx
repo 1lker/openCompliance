@@ -6,7 +6,7 @@ import { codePointLength } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { CADENCE_MAX_HOURS, isRuleId, type NewCustomRule } from "./transport";
+import { CADENCE_MAX_HOURS, isRuleId, type CustomRuleDefinition, type NewCustomRule } from "./transport";
 
 type Field = "id" | "title" | "description" | "passesWhen" | "failsWhen" | "cadenceHours";
 type FieldProblems = Partial<Record<Field, string>>;
@@ -38,24 +38,32 @@ function cadenceProblem(hours: number | undefined, rejected: boolean): string | 
     : `Enter a whole number of hours from 1 to ${CADENCE_MAX_HOURS}.`;
 }
 
-/** DESIGN.md pattern 2: the form that defines a custom rule a script reports results for. */
-export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit }: {
+/**
+ * DESIGN.md pattern 2: the form that defines a custom rule a script reports results for, or, given `rule`, edits it
+ * as a new version of its definition. The identifier never changes, so an edit shows it read-only.
+ */
+export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onSubmit }: {
+  /** The rule to edit, with its current definition; omitted to define a new rule. */
+  rule?: CustomRuleDefinition;
   busy: boolean;
   /** The answer to the last submit: under the identifier when it belongs there, else at the top. */
   error: { message: string; field?: "id" } | undefined;
   onClose: () => void;
   onSubmit: (input: NewCustomRule) => void;
 }) {
-  const [id, setId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [passesWhen, setPassesWhen] = useState("");
-  const [failsWhen, setFailsWhen] = useState("");
-  const [cadenceHours, setCadenceHours] = useState<number | undefined>();
+  const [id, setId] = useState(rule?.id ?? "");
+  const [title, setTitle] = useState(rule?.title ?? "");
+  const [description, setDescription] = useState(rule?.description ?? "");
+  const [passesWhen, setPassesWhen] = useState(rule?.passesWhen ?? "");
+  const [failsWhen, setFailsWhen] = useState(rule?.failsWhen ?? "");
+  const [cadenceHours, setCadenceHours] = useState<number | undefined>(rule?.cadenceHours);
   // Text the hours field holds and rejects never reaches onChange: the hours above are then not what the field shows.
   const [cadenceRejected, setCadenceRejected] = useState(false);
   // The field commits its text and reports a rejection as it loses focus, before the state above updates.
-  const committedCadence = useRef<{ hours: number | undefined; rejected: boolean }>({ hours: undefined, rejected: false });
+  const committedCadence = useRef<{ hours: number | undefined; rejected: boolean }>({
+    hours: rule?.cadenceHours,
+    rejected: false,
+  });
   const [problems, setProblems] = useState<FieldProblems>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -121,16 +129,30 @@ export default function DefineCustomRuleDrawer({ busy, error, onClose, onSubmit 
     });
   }
 
+  const isDirty = rule
+    ? title !== rule.title || description !== rule.description || passesWhen !== rule.passesWhen
+      || failsWhen !== rule.failsWhen || cadenceHours !== rule.cadenceHours || cadenceRejected
+    : Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined || cadenceRejected);
+
   return (
-    <FormDrawer title="Define custom rule" subtitle="A script reports its results through an API token" size="wide"
-      onClose={onClose} onSubmit={submit} submitLabel="Define rule" isSubmitting={busy}
-      isDirty={Boolean(id || title || description || passesWhen || failsWhen || cadenceHours !== undefined || cadenceRejected)}
+    <FormDrawer
+      title={rule ? "Edit custom rule" : "Define custom rule"}
+      subtitle={rule ? rule.title : "A script reports its results through an API token"}
+      size="wide"
+      onClose={onClose} onSubmit={submit} submitLabel={rule ? "Save changes" : "Define rule"} isSubmitting={busy}
+      isDirty={isDirty}
+      isSubmitDisabled={Boolean(rule) && !isDirty}
+      disabledReason={rule && !isDirty ? "No changes to save." : undefined}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
-      <TextInput label="Identifier" value={id} isDisabled={busy} hasAutoFocus
-        description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
-        onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
-        status={problemStatus(problems, fieldError, "id")} />
-      <TextInput label="Title" value={title} isDisabled={busy}
+      {rule ? (
+        <TextInput label="Identifier" value={rule.id} isReadOnly />
+      ) : (
+        <TextInput label="Identifier" value={id} isDisabled={busy} hasAutoFocus
+          description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
+          onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
+          status={problemStatus(problems, fieldError, "id")} />
+      )}
+      <TextInput label="Title" value={title} isDisabled={busy} hasAutoFocus={Boolean(rule)}
         onChange={(value) => { setTitle(value); clear("title"); }} onBlur={() => blur("title", Boolean(title.trim()))}
         status={problemStatus(problems, fieldError, "title")} />
       <TextArea label="What it checks" value={description} isDisabled={busy}

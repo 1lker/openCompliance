@@ -104,6 +104,10 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
 const ACTIVE_FRAMEWORKS = "active";
 const ALL_FRAMEWORKS = "all";
 
+/** Values of the Custom rules tab's filter: the rules in use (Active), or the retired ones (Archived). */
+const IN_USE = "active";
+const ARCHIVED = "archived";
+
 function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
   if (rules.length === 0) return null;
   const results = (rule: UnknownTestRule) => (
@@ -187,7 +191,7 @@ function CatalogList({
   const narrow = useIsNarrow();
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
-  const custom = useCustomCatalog(access, filters.q);
+  const custom = useCustomCatalog(access, filters.q, filters.archived);
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
@@ -298,7 +302,10 @@ function CatalogList({
     (value: string) => {
       const nextTab: CatalogTab = value === "custom" ? "custom" : "built-in";
       const q = takeCommittedDraft();
-      onNavigateSearch(buildCatalogSearch({ ...filters, q }, null, nextTab === "custom" ? "custom" : null), { replace: true, settled: true });
+      onNavigateSearch(
+        buildCatalogSearch({ ...filters, q, archived: false }, null, nextTab === "custom" ? "custom" : null),
+        { replace: true, settled: true },
+      );
     },
     [filters, onNavigateSearch, takeCommittedDraft],
   );
@@ -583,7 +590,9 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  const showCustomSearch = !custom.unavailable && ((custom.data?.total ?? 0) > 0 || custom.searching || custom.searchedBefore);
+  // An operator can always reach the retired rules, even when none is in use.
+  const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
+    || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
     <FilterBar label="Filter tests" count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       <TextInput
@@ -596,6 +605,18 @@ function CatalogList({
         value={searchBox.draft}
         onChange={searchBox.onChange}
         onKeyDown={searchBox.onKeyDown}
+      />
+      <FilterSelector
+        label="Custom rules shown"
+        isLabelHidden
+        isScope
+        defaultValue={IN_USE}
+        value={filters.archived ? ARCHIVED : IN_USE}
+        options={[
+          { value: IN_USE, label: "Active" },
+          { value: ARCHIVED, label: "Archived" },
+        ]}
+        onChange={(value) => updateFilters({ archived: value === ARCHIVED })}
       />
     </FilterBar>
   ) : undefined;
@@ -672,6 +693,7 @@ function CatalogList({
       recentlySavedRowId={defineRule.recentlySavedRowId}
       onRecentlySavedEnd={defineRule.clearSaved}
       onAccessChange={onAccessChange}
+      archived={filters.archived}
     />
   );
 

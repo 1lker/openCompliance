@@ -18,6 +18,7 @@ function definition(id: string, title: string): Definition {
   return {
     id, title, description: "A script reports whether it holds.", passesWhen: "It holds on every subject.",
     failsWhen: "It fails on one subject.", cadenceHours: 24, createdBy: olivia, createdAt: "2026-12-01T09:00:00Z",
+    version: 1, retirement: null,
   };
 }
 
