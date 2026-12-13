@@ -67,7 +67,7 @@ export default function RiskRecordPage({
   refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
   searchQuery?: string;
-  /** The register list the record was opened from, which its breadcrumb returns to. */
+  /** The register list the record was opened from, which its breadcrumb returns to; a closed risk returns to Closed. */
   list?: RiskList;
   formOpen: boolean;
   loading: boolean;
@@ -94,7 +94,7 @@ export default function RiskRecordPage({
     if (loadedId) heading.current?.focus();
   }, [loadedId]);
 
-  const listHref = riskListHref(searchQuery, list);
+  const listHref = riskListHref(searchQuery, risk?.closure ? "closed" : list);
   const crumbs = (current: string) => (
     <Breadcrumbs label="Risk navigation">
       <BreadcrumbItem href={listHref}>Risks</BreadcrumbItem>

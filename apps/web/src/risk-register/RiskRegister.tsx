@@ -197,7 +197,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       markSaved(riskId);
       if (created) {
         openerId.current = undefined;
-        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list }), { replace: false, settled: true });
+        // A new risk is open, so its peek opens over the Open list even when the risk was added from the Closed one.
+        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open" }), { replace: false, settled: true });
       }
     }
   }, listFilters);

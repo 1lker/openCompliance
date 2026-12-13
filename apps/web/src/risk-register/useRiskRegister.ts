@@ -228,7 +228,9 @@ export function useRiskRegister(
   function remember(risk: Risk) {
     const kept = keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id));
     records.remember(kept);
-    if (!isDefaultList || queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
+    // A risk that was just closed has left the default (Open) list, so the record page or peek open on it reads its
+    // detail entry from now on; writing it keeps that screen on the saved risk instead of a loading state.
+    if (!isDefaultList || kept.closure || queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
       queryClient.setQueryData(riskRegisterKeys.detail(access, kept.id), kept);
     }
   }
