@@ -940,7 +940,7 @@ test("corrective action refuses same-person effectiveness review and closes once
 
   const blockedDrawer = page.getByRole("dialog", { name: "Record effectiveness review" });
   await expect(blockedDrawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toBeVisible();
-  await expect(blockedDrawer.getByRole("button", { name: "Verify and close" })).toHaveAttribute("aria-disabled", "true");
+  await expect(blockedDrawer.getByRole("button", { name: "Record review", exact: true })).toHaveAttribute("aria-disabled", "true");
   await blockedDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(blockedDrawer).toHaveCount(0);
 
@@ -982,9 +982,17 @@ test("corrective action refuses same-person effectiveness review and closes once
   await page.getByRole("button", { name: "Record effectiveness review" }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record effectiveness review" });
   await expect(drawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toHaveCount(0);
+  // It opens with no outcome picked, so even with notes written the review cannot be recorded.
+  await expect(drawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await drawer.getByLabel("Effectiveness review notes").fill(
     "Verified 100% of contractor deactivations over 30 days revoked sessions within 2 minutes.",
   );
+  const recordReview = drawer.getByRole("button", { name: "Record review", exact: true });
+  await expect(recordReview).toHaveAttribute("aria-disabled", "true");
+  await expect(drawer.getByText("Choose whether the corrective action was effective.")).toBeVisible();
+  await recordReview.dispatchEvent("click");
+  expect(reviewWrites).toHaveLength(0);
+  await drawer.getByRole("radio", { name: /^Effective/ }).check();
   await drawer.getByRole("button", { name: "Verify and close" }).click();
 
   await expect(drawer).toHaveCount(0);

@@ -327,6 +327,7 @@ test("change record mutations show plain errors instead of HTTP codes or server 
   const implementDrawer = page.getByRole("dialog", { name: "Record implementation" });
   const implNotes = implementDrawer.getByRole("textbox", { name: /^Implementation notes/ });
   await implNotes.fill("Verified ingress blocked on port 5432.");
+  await implementDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implementDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expectPlainErrorAlert(implementDrawer, ["Change request failed", "sqlx::Error", leakedSqlText]);
   await expect(implNotes).toHaveValue("Verified ingress blocked on port 5432.");
