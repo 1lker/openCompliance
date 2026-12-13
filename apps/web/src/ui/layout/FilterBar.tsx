@@ -356,7 +356,10 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     const availableWidth = bar.clientWidth;
     if (availableWidth <= 0) return;
 
-    if (availableWidth < NARROW_PANE_THRESHOLD_PX) {
+    // A bar in the end slot of a list's tabs row (ViewTabs) shares that row on purpose: the pane is the row, so a
+    // short end slot folds filters into "Filters" instead of wrapping them onto lines of their own.
+    const paneWidth = bar.closest<HTMLElement>(".oc-view-tabs")?.clientWidth ?? availableWidth;
+    if (paneWidth < NARROW_PANE_THRESHOLD_PX) {
       setIsNarrowPane(true);
       setVisibleFilterCount(filterItems.length);
       return;
