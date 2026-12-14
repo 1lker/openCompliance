@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { viewPaths } from "../src/routes/paths";
-import { mockOperatorWorkspace } from "./support/headerViews";
+import { connector, routeInventory } from "./support/connectorInventory";
+import { mockOperatorWorkspace, operator } from "./support/headerViews";
 
 type HeadingRecorder = { titles: string[]; marked: boolean[]; restart: () => void };
 
@@ -70,7 +71,6 @@ async function expectOneTitleAndMark(page: Page, loaded: string) {
 const areas = [
   { path: viewPaths.audits, screens: ["EngagementsScreen", "AuditsIndexScreen"], primary: "New engagement" },
   { path: viewPaths.privacy, screens: ["DataSubjectRequestsScreen", "PrivacyIndexScreen"], primary: "Log request" },
-  { path: viewPaths["prowler-scans"], screens: ["ProwlerScansScreen"], primary: "Import scan" },
 ];
 
 for (const area of areas) {
@@ -83,15 +83,31 @@ for (const area of areas) {
   });
 }
 
-test("the page title does not change while moving between the sections of an area", async ({ page }) => {
-  await recordHeadings(page);
-  await mockOperatorWorkspace(page);
-  await slowScreens(page, ["InternalAuditsScreen"]);
-  await page.goto(viewPaths.engagements);
-  const before = await settledTitle(page, "New engagement");
-  await page.evaluate(() => (window as unknown as { headingRecorder: HeadingRecorder }).headingRecorder.restart());
-  await page.getByRole("navigation", { name: "Audits sections", exact: true }).getByRole("link", { name: "Internal audits", exact: true }).click();
-  const after = await settledTitle(page, "Plan internal audit");
-  expect(after).toBe(before);
-  await expectOneTitleAndMark(page, after);
-});
+/** Two sections of one area: the page the member is on, the tab that opens the other one, and what the other one draws. */
+const sections = [
+  {
+    from: viewPaths.engagements, fromPrimary: "New engagement",
+    tabs: "Audits sections", tab: "Internal audits", screens: ["InternalAuditsScreen"], primary: "Plan internal audit",
+  },
+  {
+    from: viewPaths.connectors, fromPrimary: "Validate GitHub",
+    tabs: "Connectors sections", tab: "Prowler scans", screens: ["ProwlerScansScreen"], primary: "Import scan",
+    mock: (page: Page) => routeInventory(page, operator, () => [connector("github")]),
+  },
+];
+
+for (const section of sections) {
+  test(`the page title does not change while moving from ${section.from} to its ${section.tab} tab`, async ({ page }) => {
+    await recordHeadings(page);
+    await mockOperatorWorkspace(page);
+    await section.mock?.(page);
+    await slowScreens(page, section.screens);
+    await page.goto(section.from);
+    const before = await settledTitle(page, section.fromPrimary);
+    await page.evaluate(() => (window as unknown as { headingRecorder: HeadingRecorder }).headingRecorder.restart());
+    await page.getByRole("navigation", { name: section.tabs, exact: true }).getByRole("link", { name: section.tab, exact: true }).click();
+    const after = await settledTitle(page, section.primary);
+    expect(after).toBe(before);
+    await expectOneTitleAndMark(page, after);
+  });
+}
