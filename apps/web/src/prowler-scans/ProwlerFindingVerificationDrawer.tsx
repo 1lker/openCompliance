@@ -14,7 +14,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   reportedVerdictLabel,
   type ProwlerEffectiveVerdict,
@@ -45,7 +45,7 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 

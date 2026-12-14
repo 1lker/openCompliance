@@ -23,7 +23,6 @@ import {
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { truncateMiddle } from "../ui/truncate";
 import {
   candidateRowKey,
@@ -194,7 +193,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 

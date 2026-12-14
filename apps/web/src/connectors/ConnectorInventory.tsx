@@ -18,7 +18,7 @@ import { ContentStack, DividerRows, FilterBar, FilterSelector, InlineRow, Page, 
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -34,7 +34,7 @@ import {
 } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
-  type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
+  type Connector, type ConnectorProvider, type ResourceCheck, type Validation,
 } from "./transport";
 import { useConnectorRows, type ConnectorRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
@@ -107,13 +107,6 @@ function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
   });
 }
 
-const problemLabels: Record<ResourceProblem, string> = {
-  missing_permission: "Not reachable: permission missing",
-  credential_invalid: "Not reachable: credential refused",
-  rate_limited: "Not checked: rate limited",
-  unreachable: "Not reachable",
-};
-
 type Task =
   | { kind: DrawerTask; connector: Connector; error: string }
   | { kind: "disconnect"; connector: Connector; error: string };
@@ -152,9 +145,9 @@ function ValidationResult({ result }: { result: Result }) {
           {result.resources.map((check) => (
             <InlineRow key={check.resource}>
               <Text><Code size="inherit">{check.resource}</Code></Text>
-              <StatusMark
-                form={check.reachable ? "done" : "attention"}
-                label={check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}
+              <LifecycleText
+                kind="resource_check"
+                state={check.reachable ? "reachable" : (check.problem ?? "unreachable")}
                 detail={check.missingPermissions.length > 0 ? `Needs ${check.missingPermissions.join(", ")}` : undefined}
                 size="supporting"
               />

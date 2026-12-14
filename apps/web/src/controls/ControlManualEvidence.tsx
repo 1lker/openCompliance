@@ -172,7 +172,7 @@ export default function ControlManualEvidence({
         <Banner
           status="warning"
           role="alert"
-          title="The control revision changed."
+          title="The control revision changed"
           description={vm.error || "Reload the current revision, then enter the evidence again."}
           endContent={
             <Button ref={reloadButton} label="Reload control revision" variant="secondary"

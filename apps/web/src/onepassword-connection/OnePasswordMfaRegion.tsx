@@ -7,7 +7,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
-import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   ONEPASSWORD_MFA_RULE_ID,
   type OnepasswordConnection,
@@ -25,17 +25,6 @@ const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
   unknown: "Vault state unknown",
 };
 
-const MFA_STANDING_SPEC: Readonly<Record<OnepasswordMfaAccountStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
-  no_disable_event: { form: "done", label: "No disable event" },
-  reenrolled: { form: "done", label: "Re-enrolled" },
-  mfa_disabled: { form: "failure", label: "MFA disabled" },
-  timestamp_ambiguous: { form: "attention", label: "Timestamps missing" },
-  vault_state_unknown: { form: "attention", label: "Vault state unknown" },
-  inactive_suspended: { form: "plain", label: "Suspended" },
-  sso_enforced: { form: "plain", label: "SSO enforced" },
-  sso_setting_not_set: { form: "attention", label: "SSO setting not set" },
-};
-
 function ssoText(ssoEnforced: boolean | null): string {
   if (ssoEnforced === null) return "Not set";
   return ssoEnforced ? "Enforced" : "Not enforced";
@@ -47,8 +36,7 @@ function vaultStateText(state: OnepasswordVaultState, rawState: string | null): 
 }
 
 function standingCell(standing: OnepasswordMfaAccountStanding) {
-  const spec = MFA_STANDING_SPEC[standing];
-  return <StatusMark form={spec.form} label={spec.label} />;
+  return <LifecycleText kind="onepassword_mfa_standing" state={standing} />;
 }
 
 function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {

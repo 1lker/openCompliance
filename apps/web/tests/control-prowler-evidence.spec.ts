@@ -545,7 +545,7 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   await selectValidFile(form, "stale-upload.ocsf.json", makeSyntheticOcsfReport("rev2"));
   await form.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
 
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   expect(revisionReads).toBe(0);
@@ -779,7 +779,7 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
     }),
   );
   await page.reload();
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(section.getByText(/already reference control revision 3/i)).toBeVisible();
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 });
@@ -899,7 +899,7 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
   // POST 404 whose confirmation GET reveals controlRevision 3 pins stale revision and prompts reload
   await selectValidFile(form, "stale404.ocsf.json", makeSyntheticOcsfReport("stale404"));
   await submit.click();
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(section.getByText(/already reference control revision 3/i)).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Reload control revision" })).toBeFocused();

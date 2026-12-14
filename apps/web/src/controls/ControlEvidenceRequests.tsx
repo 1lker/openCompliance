@@ -614,7 +614,7 @@ export default function ControlEvidenceRequests({
       ) : undefined}
     >
       {!linked && needsReload && (
-        <Banner status="warning" role="alert" title="The control revision changed."
+        <Banner status="warning" role="alert" title="The control revision changed"
           description="Reload the current revision before requesting evidence."
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={Boolean(action)} onClick={() => void run(async (signal) => { await onReloadControl(signal); }, (failure) => {

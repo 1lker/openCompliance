@@ -135,7 +135,7 @@ export default function PolicyRecordPage({
         <Banner
           status="warning"
           role="alert"
-          title="The policy revision changed."
+          title="The policy revision changed"
           description="Load the current policy before continuing."
           endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />}
         />
@@ -209,8 +209,8 @@ function TemplateDraftNotice({
       isDismissable
       onDismiss={onDismiss}
       title={count > 0
-        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
-        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
+        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft`
+        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}`}
       description={count > 0
         ? "Edit the draft and replace each bracketed placeholder. Submitting is refused while one is left."
         : undefined}

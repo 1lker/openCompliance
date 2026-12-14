@@ -41,7 +41,6 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
-import { StatusMark } from "../ui/status/StatusMark";
 import {
   changesControl,
   lacksViewCapability,
@@ -97,7 +96,7 @@ function ProwlerVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -563,7 +562,7 @@ export default function ControlProwlerEvidence({
             <Banner
               status="warning"
               role="alert"
-              title="The control revision changed."
+              title="The control revision changed"
               description={
                 vm.reloadError
                 || (vm.attachAvailability.latestObservedRevision

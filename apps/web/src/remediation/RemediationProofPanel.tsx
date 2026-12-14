@@ -242,7 +242,7 @@ export function RemediationProofPanel({
       {!attachedProof && task !== null && !runsComplete && runsFetchError == null && (
         <Banner
           status="warning"
-          title={failureRun ? "Older runs not loaded yet." : "Failed run not found in recent runs."}
+          title={failureRun ? "Older runs not loaded yet" : "Failed run not found in recent runs"}
           endContent={
             onLoadOlderRuns ? (
               <Button

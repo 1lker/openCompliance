@@ -515,8 +515,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
         status="info"
         role="status"
         title={testResult.settings
-          ? `Test message queued for ${testRecipientText(testResult.settings)}.`
-          : "Test message queued."}
+          ? `Test message queued for ${testRecipientText(testResult.settings)}`
+          : "Test message queued"}
         isDismissable
         onDismiss={clearTestResult}
       />
