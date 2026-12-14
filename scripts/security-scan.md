@@ -351,7 +351,7 @@ export AREA5_PORT=6404
 export AREA5_PROJECT="oc-sec-scan-$$"
 
 OPEN_COMPLIANCE_PORT="$AREA5_PORT" \
-  docker compose -p "$AREA5_PROJECT" -f compose.yaml -f compose.approval-example.yaml up --build -d
+  docker compose -p "$AREA5_PROJECT" -f compose.yaml -f deploy/compose/approval-example.yaml up --build -d
 
 curl -fsS --retry 30 --retry-all-errors --retry-delay 1 "http://127.0.0.1:${AREA5_PORT}/api/health" >/dev/null
 
@@ -362,7 +362,7 @@ scripts/security-scan.sh \
 
 # Stop and remove containers + scratch volumes when done
 OPEN_COMPLIANCE_PORT="$AREA5_PORT" \
-  docker compose -p "$AREA5_PROJECT" -f compose.yaml -f compose.approval-example.yaml down --volumes
+  docker compose -p "$AREA5_PROJECT" -f compose.yaml -f deploy/compose/approval-example.yaml down --volumes
 ```
 
 ### Option B — Direct loopback binary (Docker-less Linux host with local PostgreSQL)

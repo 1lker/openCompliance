@@ -377,7 +377,7 @@ def docker_network_exists(name: str) -> bool:
     if not name:
         return False
     # Docker Compose creates the default `<project>_default` network only when services start.
-    # On a fresh external-PostgreSQL project (`compose.external-postgres.yaml`), `db` is disabled
+    # On a fresh external-PostgreSQL project (`deploy/compose/external-postgres.yaml`), `db` is disabled
     # and `app` is stopped, so `<project>_default` does not exist yet. Verify network existence
     # with `docker network inspect` before passing `--network` to `docker run`; omitting `--network`
     # attaches the ephemeral client container to Docker's default bridge network.

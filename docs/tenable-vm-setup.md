@@ -18,7 +18,7 @@ Open Compliance never launches scans, modifies assets, edits tags, or writes any
 | `cloud` (default when unset) | `https://cloud.tenable.com` |
 | `fedcloud` | `https://fedcloud.tenable.com` |
 
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Tenable VM setting is refused, only the Tenable VM connector stays off and the startup log names the reason while the server and other connectors keep running.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Tenable VM setting is refused, only the Tenable VM connector stays off and the startup log names the reason while the server and other connectors keep running.
 - **Standalone Nessus Professional is not supported:** Standalone Nessus Professional does not expose Tenable's cloud export API; operators can use Open Compliance's CSV vulnerability import instead.
 
 ## Create narrowest read-only API keys
@@ -73,13 +73,13 @@ Store the Tenable VM access key and secret key in two separate regular server-si
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_TENABLE_VM_*` variables. Use `compose.tenable-vm.yaml` to mount both host key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_TENABLE_VM_*` variables. Use `deploy/compose/tenable-vm.yaml` to mount both host key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.tenable-vm.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/tenable-vm.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.tenable-vm.yaml up -d
+  -f deploy/compose/tenable-vm.yaml up -d
 ```
 
 `check-deployment` reports `tenableVm: configured` when the settings are valid and both key files are readable regular files holding usable keys. `check-deployment --live` and **Setup check** run `tenable_vm_connection` and `tenable_vm_workspace` without printing key values or paths.

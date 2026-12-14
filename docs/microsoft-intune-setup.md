@@ -42,16 +42,16 @@ Place the client secret or certificate PEM in a server-side file readable only b
 | `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` | Path to a server-side file holding the client secret. Set this **or** `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE`, never both. |
 | `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Path to a server-side PEM file holding the RSA private key and X.509 certificate. Set this **or** `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE`, never both. |
 
-`compose.yaml` forwards all five `OPEN_COMPLIANCE_INTUNE_*` settings into the `app` service. Use the read-only secret overlay `compose.intune.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` read-only at `/run/secrets/intune_client_secret`) or `compose.intune-certificate.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` read-only at `/run/secrets/intune_client_certificate`):
+`compose.yaml` forwards all five `OPEN_COMPLIANCE_INTUNE_*` settings into the `app` service. Use the read-only secret overlay `deploy/compose/intune.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` read-only at `/run/secrets/intune_client_secret`) or `deploy/compose/intune-certificate.yaml` (mounts `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` read-only at `/run/secrets/intune_client_certificate`):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.intune.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/intune.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.intune.yaml up -d
+  -f deploy/compose/intune.yaml up -d
 ```
 
-Replace `compose.intune.yaml` with `compose.intune-certificate.yaml` when authenticating with a client certificate PEM. `check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** probe `intune_connection` and `intune_workspace` without printing secrets or keys.
+Replace `deploy/compose/intune.yaml` with `deploy/compose/intune-certificate.yaml` when authenticating with a client certificate PEM. `check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** probe `intune_connection` and `intune_workspace` without printing secrets or keys.
 
 ### Runs, schedule, and disconnect
 

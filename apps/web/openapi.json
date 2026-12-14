@@ -10375,6 +10375,307 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/comments": {
+      "get": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "listRecordComments",
+        "parameters": [
+          {
+            "name": "recordKind",
+            "in": "query",
+            "description": "Kind of the record",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordKind"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "ID of the record",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 comments on the record, newest first, and the members who may be mentioned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record kind, record ID, or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Comments could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      },
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "addRecordComment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewComment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved comment, for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record, comment, mention, or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for another comment (request_id_reused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A mentioned member may not read the record (mention_not_readable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The comment could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/done": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "markRecordCommentMentionDone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MentionDone"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's mention in the comment is done; the comment as they now see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, or it does not mention the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The mention could not be marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
     "/api/connector-coverage": {
       "get": {
         "tags": [
@@ -79148,6 +79449,118 @@
           }
         }
       },
+      "Comment": {
+        "type": "object",
+        "description": "One comment on a record.",
+        "required": [
+          "id",
+          "author",
+          "body",
+          "createdAt",
+          "mentions",
+          "mentionOpen"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mentionOpen": {
+            "type": "boolean",
+            "description": "True when the comment mentions the signed-in member and they have not replied on the\nrecord or marked the mention done since."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Members the comment mentions, in the order they were named."
+          }
+        }
+      },
+      "CommentThread": {
+        "type": "object",
+        "description": "The comments on one record, newest first, and who may be mentioned there.",
+        "required": [
+          "access",
+          "record",
+          "total",
+          "comments",
+          "nextBefore",
+          "mentionable"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "description": "Up to 30 comments, newest first."
+          },
+          "mentionable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Members other than the signed-in member who may read the record, by name: the members a\ncomment may mention."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `before` for the next, older page; null on the last page."
+          },
+          "record": {
+            "$ref": "#/components/schemas/CommentedRecord"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Comments on the record, at asOf."
+          }
+        }
+      },
+      "CommentedRecord": {
+        "type": "object",
+        "description": "The record a comment belongs to, as the member who may read it sees it.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control of an evidence request; null for every other kind."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RecordKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CommitCsvImportRequest": {
         "type": "object",
         "required": [
@@ -94632,6 +95045,7 @@
           "member_busy",
           "member_email_missing",
           "member_exists",
+          "mention_not_readable",
           "metrics_token_invalid",
           "metrics_token_required",
           "metrics_unavailable",
@@ -114649,6 +115063,22 @@
           }
         }
       },
+      "MentionDone": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "MicrosoftDefenderEndpointAssessment": {
         "type": "object",
         "description": "Full assessment produced by [`assess`] and persisted inside the run's receipt.",
@@ -119325,6 +119755,47 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewComment": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "recordKind",
+          "recordId",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The comment, up to 4,000 characters."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "mentionMemberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Members the comment mentions, up to 10, each of whom may read the record. The signed-in\nmember is left out."
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "recordKind": {
+            "$ref": "#/components/schemas/RecordKind"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Names this comment: a retry with the same ID and the same content answers the saved\ncomment instead of adding another."
           },
           "workspaceId": {
             "type": "string"
@@ -133248,6 +133719,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordKind": {
+        "type": "string",
+        "description": "The kinds of record that carry comments.",
+        "enum": [
+          "control",
+          "policy",
+          "risk",
+          "evidence_request",
+          "vendor"
+        ]
       },
       "RecordManualEvidence": {
         "allOf": [
@@ -156382,7 +156864,8 @@
           "incident_follow_up",
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",
-          "training"
+          "training",
+          "mention"
         ]
       },
       "WorkScope": {

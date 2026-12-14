@@ -23,7 +23,7 @@ function issueCode(member: string): string {
   let code: string;
   try {
     code = execFileSync("docker", [
-      "compose", "-p", project, "-f", "compose.yaml", "-f", "compose.approval-example.yaml",
+      "compose", "-p", project, "-f", "compose.yaml", "-f", "deploy/compose/approval-example.yaml",
       "exec", "-T", "app", "open-compliance-api", "issue-access", workspace, member, "operator",
     ], { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   } catch {

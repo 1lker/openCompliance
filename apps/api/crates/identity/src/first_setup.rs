@@ -30,7 +30,7 @@ use crate::{
     validation,
 };
 
-/// The workspace the first administrator sets up; the README's commands name it too.
+/// The workspace the first administrator sets up; the self-hosting guide's commands name it too.
 pub const SETUP_WORKSPACE: &str = "default";
 
 /// The path of the setup link; the code follows `#setup=`, so it never reaches the server's logs.

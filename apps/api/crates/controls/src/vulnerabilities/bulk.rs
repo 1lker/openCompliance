@@ -4,7 +4,9 @@
 //! transaction, with the rules of the single change (`POST /api/vulnerabilities/{id}/owner` and the
 //! `open` / `in_progress` status of `POST /api/vulnerabilities/{id}`):
 //! - an ID that is missing or belongs to another workspace, or an owner who is not an active
-//!   operator, answers 404 for the whole batch and changes nothing;
+//!   operator, answers 404 for the whole batch and changes nothing; a status change names no owner and
+//!   never looks at the current one, so a vulnerability whose owner has left still moves, as it does
+//!   through the single edit with the owner it already has;
 //! - a vulnerability that is closed (fixed, accepted, false positive) is left as it is and listed as
 //!   skipped, as is one that already has the owner or status;
 //! - every changed vulnerability records its own history entry and `vulnerability_updated` event.
