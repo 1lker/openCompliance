@@ -267,7 +267,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   // 4. Navigate to Audit engagements, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
   await openNavLink("Audits");
   await expect(page).toHaveURL("/audits/engagements");
-  await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   compose("app", ["open-compliance-api", "revoke-access", "beta", betaOperator]);
   await startLeakWatch("/evidence", ["Beta shared check", "Beta observation detail"]);
   await page.goBack();

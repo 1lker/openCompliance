@@ -373,8 +373,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
       await audPage.getByLabel("Sign-in link or code").fill(audCode);
       await audPage.getByLabel("Sign-in link or code").press("Enter");
-      const audHeading = (audPage.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
-      await expect(audPage.getByRole("heading", { name: audHeading, exact: true, level: 1 })).toBeVisible();
+      await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
         "alpha",

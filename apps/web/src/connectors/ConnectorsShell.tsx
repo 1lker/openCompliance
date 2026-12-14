@@ -6,6 +6,7 @@ import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { providerDisplay } from "./providerDisplay";
 import {
+  connectorsAreaTitle,
   CONNECTOR_TAB_VIEWS,
   firstAllowedConnectorsAreaHref,
   isProwlerRecordPath,
@@ -16,6 +17,7 @@ import {
 } from "./sections";
 
 export {
+  connectorsAreaTitle,
   firstAllowedConnectorsAreaHref,
   firstAllowedConnectorsAreaView,
   isConnectorAreaView,
@@ -109,7 +111,7 @@ export default function ConnectorsShell({
 
   return (
     <PageHostProvider
-      title={isTabbedView ? "Connectors" : undefined}
+      title={connectorsAreaTitle(view, access, locationHref)}
       mark={isTabbedView ? null : undefined}
       areaTabs={isTabbedView ? <AreaNav label="Connectors sections" currentId={view} items={tabs} /> : null}
       areaBreadcrumbs={areaBreadcrumbs}
