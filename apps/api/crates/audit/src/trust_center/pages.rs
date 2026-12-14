@@ -277,12 +277,17 @@ fn fill(template: &str, title: &str, head: &str, root: &str) -> String {
     page
 }
 
-/// Styles for the content the server writes, which the web app's stylesheet does not know: the
-/// same 960 px column as the web app's public page, until the web app replaces it.
+/// Styles for the content the server writes, which the web app's stylesheet does not know. A
+/// browser that runs the web app hides it until the web app replaces it with the same page, so it
+/// never flashes; a reader without scripts gets the web app's 960 px column.
 const CONTENT_STYLE: &str = "<style>\
+    @media (scripting:enabled){.oc-prerender{visibility:hidden}}\
     .oc-prerender{box-sizing:border-box;max-inline-size:60rem;margin-inline:auto;\
     padding:var(--spacing-8,2rem) var(--spacing-6,1.5rem);\
     font-family:var(--font-family-body,system-ui,sans-serif);line-height:1.5;overflow-wrap:anywhere}\
+    .oc-prerender h1{font-size:1.75rem;font-weight:600;margin-block:0 var(--spacing-2,0.5rem)}\
+    .oc-prerender h2{font-size:1.125rem;font-weight:600;margin-block:var(--spacing-8,2rem) var(--spacing-4,1rem)}\
+    .oc-prerender a{color:inherit;text-decoration:underline;font-weight:600}\
     .oc-prerender ul{padding-inline-start:0;list-style:none}\
     .oc-prerender li+li{margin-block-start:var(--spacing-4,1rem)}\
     .oc-prerender p{margin-block:var(--spacing-1,0.25rem)}\
