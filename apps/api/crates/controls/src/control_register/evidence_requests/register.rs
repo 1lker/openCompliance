@@ -658,6 +658,10 @@ pub struct MatchingRequests {
 /// The length of a fingerprint: a SHA-256 digest in lowercase hex.
 const FINGERPRINT_LEN: usize = 64;
 
+/// Where a run over the filters stands: the last request a call reached, as `(control, request)`
+/// IDs, and the fingerprint of the requests that call left after it.
+type RunCursor = ((i64, i64), String);
+
 impl MatchingRequests {
     fn filters(&self) -> Result<Filters, AppError> {
         if self.count < 1 {
@@ -678,7 +682,7 @@ impl MatchingRequests {
 
     /// `after` as `(control, request)` IDs with the fingerprint sent with it; refused when only one
     /// of the two is sent, or either is malformed.
-    fn after(&self) -> Result<Option<((i64, i64), String)>, AppError> {
+    fn after(&self) -> Result<Option<RunCursor>, AppError> {
         match (&self.after, &self.fingerprint) {
             (None, None) => Ok(None),
             (Some(key), Some(fingerprint))
@@ -720,7 +724,7 @@ enum Selection {
     Matching {
         filters: Filters,
         count: i64,
-        after: Option<((i64, i64), String)>,
+        after: Option<RunCursor>,
     },
 }
 
