@@ -225,6 +225,50 @@ pub fn mint() -> Result<Minted, AppError> {
     })
 }
 
+/// A new credential of another kind than a token value (a sign-in's code or refresh token): a
+/// public part that finds it, a secret part that proves it, and the digest the server keeps of
+/// the secret, made as a token's is.
+pub struct Drawn {
+    pub public_id: String,
+    pub secret: String,
+    pub secret_digest: Vec<u8>,
+}
+
+/// Draws a credential's parts from the system's random source.
+pub fn draw() -> Result<Drawn, AppError> {
+    let (public_id, secret) = (|| -> Result<(String, String), getrandom::Error> {
+        Ok((random_hex::<PUBLIC_BYTES>()?, random_hex::<SECRET_BYTES>()?))
+    })()
+    .map_err(|_| {
+        tracing::error!("Could not draw a credential");
+        AppError::internal(ErrorCode::TokenUnavailable)
+    })?;
+    Ok(Drawn {
+        secret_digest: secret_digest(&secret),
+        public_id,
+        secret,
+    })
+}
+
+/// The digest the server keeps of a drawn secret.
+pub fn digest(secret: &str) -> Vec<u8> {
+    secret_digest(secret)
+}
+
+/// Whether `secret` is the one `digest` was made from, compared in constant time.
+pub fn proves(secret: &str, digest: &[u8]) -> bool {
+    hmac::verify(&digest_key(), secret.as_bytes(), digest).is_ok()
+}
+
+/// Whether `value` is `length` lower-case hex digits, as a drawn part is.
+pub fn is_drawn_part(value: &str, length: usize) -> bool {
+    lower_hex(value, length)
+}
+
+/// Hex digits of a drawn public part and of a drawn secret part.
+pub const PUBLIC_DIGITS: usize = PUBLIC_BYTES * 2;
+pub const SECRET_DIGITS: usize = SECRET_BYTES * 2;
+
 /// The part of a token's value that may be shown: its prefix and public part.
 pub fn hint(public_id: &str) -> String {
     format!("{VALUE_PREFIX}{public_id}")
@@ -308,6 +352,9 @@ struct Stored {
     secret_digest: Vec<u8>,
     revoked: bool,
     expired: bool,
+    /// The access token a sign-in drew has lapsed: its client draws the next with its refresh
+    /// token. The connection itself is still current.
+    secret_lapsed: bool,
 }
 
 impl Stored {
@@ -379,7 +426,8 @@ async fn found(
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
     let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
-                             revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
+                             revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
+                             COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
                       FROM api_tokens WHERE public_id = $1";
     let stored = sqlx::query_as::<_, Stored>(read_token)
         .bind(presented.public_id)
@@ -387,6 +435,11 @@ async fn found(
         .await
         .map_err(token_unavailable)?;
     let stored = match stored {
+        // A lapsed access token is answered like an unknown one and not recorded: its client
+        // refreshes it, and Activity is no place for that routine.
+        Some(stored) if stored.secret_lapsed && stored.proves(presented) => {
+            return Err(invalid_token());
+        }
         Some(stored) if stored.proves(presented) => stored,
         Some(stored) => {
             tracing::warn!(
@@ -427,7 +480,11 @@ async fn found(
             .await
             .map_err(token_unavailable)?;
         match locked {
-            Some(locked) if locked.id == stored.id && locked.proves(presented) => locked,
+            Some(locked)
+                if locked.id == stored.id && !locked.secret_lapsed && locked.proves(presented) =>
+            {
+                locked
+            }
             _ => return Err(invalid_token()),
         }
     } else {
@@ -707,6 +764,7 @@ mod tests {
             secret_digest: digest,
             revoked: false,
             expired: false,
+            secret_lapsed: false,
         };
         assert!(stored(minted.secret_digest.clone()).proves(&presented));
         let Ok(other) = mint() else {

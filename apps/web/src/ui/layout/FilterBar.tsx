@@ -241,7 +241,7 @@ function filterSignature(items: readonly ReactNode[]): string {
 export type FilterBarProps = {
   /** Accessible name for `role="search"`. */
   label?: string;
-  /** Result count text shown at the trailing end (for example `Showing 30 controls`). */
+  /** Result count text shown at the trailing end (for example `30 controls`). */
   count?: ReactNode;
   /** Optional trailing controls kept beside the count text. */
   endContent?: ReactNode;

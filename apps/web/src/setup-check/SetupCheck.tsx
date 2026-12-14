@@ -98,7 +98,7 @@ const probeLabels: Record<ProbeId, string> = {
   qualys_vmdr_connection: "Qualys VMDR connection",
   qualys_vmdr_workspace: "Qualys VMDR connector workspace",
   tls_certificate: "HTTPS certificate",
-  evidence_directory: "Evidence storage",
+  evidence_directory: "Document storage",
   clock_skew: "Database clock",
 };
 
@@ -284,7 +284,8 @@ function Measurement({ probe }: { probe: SetupProbe }) {
 }
 
 function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactNode }) {
-  if (connectorIds.includes(probe.id)) {
+  // Document storage reads Not connected while it is off, as on every page that needs it, not Skipped.
+  if (connectorIds.includes(probe.id) || probe.id === "evidence_directory") {
     return <ConnectorHealthText state={connectorHealth[probe.status]} reason={detail} />;
   }
   const status = itemStatus[probe.status];

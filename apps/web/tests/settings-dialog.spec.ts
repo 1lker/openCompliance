@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
-import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { evidenceChecks, mockOperatorWorkspace, operator, routeOpenedCheck } from "./support/headerViews";
 
 type MemberRow = components["schemas"]["MemberRow"];
 
@@ -143,6 +143,36 @@ test.describe("Settings dialog on a wide screen", () => {
     await expect(back).toHaveCount(0);
     await expect(page).toHaveURL(/\/settings\/members$/);
     await expect(dialog.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
+  });
+
+  test("nothing on the page behind draws over Settings, not even a split view's resize handle", async ({ page }) => {
+    await mockOperatorWorkspace(page);
+    await routeOpenedCheck(page, evidenceChecks.plain);
+    await page.goto(`/evidence?check=${evidenceChecks.plain.id}`);
+    await expect(page.getByRole("separator", { name: /^Resize/ })).toBeVisible();
+
+    await railSettings(page).click();
+    const dialog = settingsDialog(page);
+    await expect(dialog.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+
+    // Every point of the dialog inside its rounded corners belongs to the dialog: the page behind never shows
+    // through it. One pixel apart across, so a one-pixel line cannot slip between two samples.
+    // The page behind is inert, and an inert element is never hit, so it is hit-tested as a live page would be.
+    const strays = await dialog.evaluate((element) => {
+      const behind = Array.from(document.querySelectorAll("[inert]"));
+      for (const node of behind) node.removeAttribute("inert");
+      const box = element.getBoundingClientRect();
+      const found: string[] = [];
+      for (let x = Math.ceil(box.left + 16); x < box.right - 16; x += 1) {
+        for (let y = box.top + 16; y < box.bottom - 16; y += 48) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && !element.contains(hit)) found.push(`${Math.round(x)},${Math.round(y)} ${hit.getAttribute("role") ?? hit.tagName}`);
+        }
+      }
+      for (const node of behind) node.setAttribute("inert", "");
+      return found;
+    });
+    expect(strays).toEqual([]);
   });
 
   test("a drawer opened over Settings draws no second scrim", async ({ page }) => {

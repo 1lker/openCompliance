@@ -273,8 +273,8 @@ pub async fn store_example(
         evidence_store,
         workspace,
         &Repository {
-            owner: "example",
-            name: "approval-demo",
+            owner: "1lker",
+            name: "opencompliance",
         },
         number,
         Capture {
@@ -355,7 +355,7 @@ pub(crate) fn prepare_capture(
     let status = contract_outcome.as_str();
     let description = github_approval::explain(&record.snapshot, number);
     let title = if source.is_some() {
-        format!("Synthetic change approval #{number}")
+        format!("Change approval #{number}")
     } else {
         "Change approval".to_owned()
     };
@@ -683,13 +683,13 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
     let snapshot = &record.snapshot;
     let source = |live| {
         if record.source.is_some() {
-            "Bundled synthetic evidence"
+            "Bundled example snapshot"
         } else {
             live
         }
     };
     let reporter = if record.source.is_some() {
-        "The example"
+        "The bundled snapshot"
     } else {
         "GitHub"
     };

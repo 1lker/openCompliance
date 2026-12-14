@@ -47,8 +47,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { AuthorizeDialog } from "./AuthorizeDialog";
 import {
   aiAssistantKeys,
+  authorizationRequest,
   createAiAssistantToken,
   readAiAssistantAccess,
   revokeAiAssistantToken,
@@ -65,7 +68,7 @@ function serverAddress(path: string) {
   return new URL(path, window.location.origin).toString();
 }
 
-function setupCode(client: Client, url: string, token: string): { language: string; title: string; code: string } | null {
+function setupCode(client: Client, url: string, token: string): { language: string; title: string; code: string } {
   switch (client) {
     case "claude-code":
       return {
@@ -96,7 +99,7 @@ function setupCode(client: Client, url: string, token: string): { language: stri
         }, null, 2),
       };
     case "chatgpt":
-      return null;
+      return { language: "text", title: "Server URL", code: url };
   }
 }
 
@@ -106,7 +109,7 @@ const clientSteps: Record<Client, string> = {
     "In Claude Desktop, open Settings, Developer, Edit Config, add this server to the file, and restart Claude Desktop. It needs Node.js.",
   cursor: "Add this server to the file, or to .cursor/mcp.json in a project, then turn it on in Cursor's MCP settings.",
   chatgpt:
-    "ChatGPT connects to an MCP server only with sign-in (OAuth), which this server does not offer yet. Use Claude or Cursor for now.",
+    "In ChatGPT, open Plugins, choose + and Add custom MCP server, paste the server address and set authentication to OAuth. ChatGPT then sends you here to allow it, so it needs no token. ChatGPT has to reach the address from the internet.",
 };
 
 /** The steps for one assistant, with the server's address and the token, or a placeholder for it. */
@@ -131,9 +134,9 @@ export function SetupSteps({ url, token }: { url: string; token?: string }) {
       </SegmentedControl>
       <Text as="p" color="secondary">
         {clientSteps[client]}
-        {code && !token && ` Replace ${TOKEN_PLACEHOLDER} with your token.`}
+        {code.code.includes(TOKEN_PLACEHOLDER) && ` Replace ${TOKEN_PLACEHOLDER} with your token.`}
       </Text>
-      {code && <CodeBlock title={code.title} language={code.language} isWrapped code={code.code} />}
+      <CodeBlock title={code.title} language={code.language} isWrapped code={code.code} />
     </ContentStack>
   );
 }
@@ -320,7 +323,12 @@ type Task =
  * AI assistant tokens and the steps that connect Claude or Cursor. DESIGN.md pattern 2 (create in a form drawer),
  * pattern 11 (revoke from the row's menu, confirmed) and pattern 12 (the new value, shown once).
  */
-export default function AiAssistantsView({ access }: { access: WorkspaceAccess }) {
+export default function AiAssistantsView({ access, search = "", onNavigateSearch }: {
+  access: WorkspaceAccess;
+  /** The address's search: an assistant's sign-in (OAuth) arrives with its request in it. */
+  search?: string;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
+}) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = aiAssistantKeys.access(access);
@@ -408,8 +416,19 @@ export default function AiAssistantsView({ access }: { access: WorkspaceAccess }
   const createTask = task?.kind === "create" ? task : null;
   const revokeTask = task?.kind === "revoke" ? task : null;
   const valueTask = task?.kind === "value" ? task : null;
+  const authorization = authorizationRequest(search);
   const overlays = (
     <>
+      {authorization && (
+        <AuthorizeDialog
+          access={access}
+          authorization={authorization}
+          canTurnOn={canTurn}
+          isTurningOn={turn.isPending}
+          onTurnOn={() => turn.mutateAsync(true)}
+          onDone={() => onNavigateSearch?.("?view=ai-assistants", { replace: true })}
+        />
+      )}
       <OverlayPresence value={createTask}>
         {(active) => (
           <CreateTokenDrawer

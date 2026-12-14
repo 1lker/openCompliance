@@ -316,7 +316,7 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | `1` (05) | Not a status (count) | Plain tabular number |
 | Approved access requests (07); Required sign-in assurance level (70) | Not a status (label) | Plain text |
 | `example-operator` chips (08, 10, 12, 14); You (45) | Person | `Person` (avatar + name; `You` after the name) |
-| `example/approval-demo` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
+| `1lker/opencompliance` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
 | `github…cdb7` (35) | Identifier | `Identifier`, on a Details tab only |
 | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE…` (73) | Identifier | `Code` in setup instructions only |
 
@@ -370,6 +370,7 @@ States the inventory found in code but the sheet did not capture:
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
 - The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same in a pane as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
+- **The page is one inset panel.** From 1024 px wide and 640 px tall the rail colour is the app's canvas and the page (`.astryx-layout-content[role="main"]`) sits on it with a `--spacing-2` margin, a hairline `--color-border` edge, a `--radius-container` corner and the theme's smallest shadow; the rail draws no rule of its own beside it. Narrower or shorter windows keep the full-bleed page. `ui/shell.css` alone sets this; it is the shell's frame, not a frame inside the page, so "one frame level" still holds for everything the page draws.
 
 ### 4.2 Headings
 
@@ -425,12 +426,12 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | --- | --- |
 | Column widths | Proportional or shared presets inside `RegisterTable`. A screen never passes layout spacing or scroll wrappers |
 | Scroll | The `Table` owns its overflow. No wrapper `div` with `overflow-x` |
-| Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have. A register its API pages by cursor (risks, policies, access reviews, documents, assigned policies) passes `RecordPages` there instead: `usePagedRecordsQuery` with `numbered` and the URL's `page` reads the pages before it (`usePageInUrl`), and Previous and Next replace the address |
+| Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`30 controls · next review first`). Never a total we do not have. A register its API pages by cursor (risks, policies, access reviews, documents, assigned policies) passes `RecordPages` there instead: `usePagedRecordsQuery` with `numbered` and the URL's `page` reads the pages before it (`usePageInUrl`), and Previous and Next replace the address |
 | Paging a list inside a record or a drawer | `RecordPages` (`src/ui/layout`): `Pagination variant="none"` under the last row, one page at a time, no pager for a single page, and a page that fails shows its failure and Retry where the pager is while the rows read last stay. The page is kept in the URL where the list owns one; a section of a record keeps it while the record is open. Data comes from `usePagedRecordsQuery` with `numbered`, or `useNumberedPages` for a section that reads its own list |
 | Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
 | "Load more / older" buttons | Only on time-ordered logs and feeds read newest first (activity, audit timelines, revision history, delivery log, connector run history), where new entries shift what a numbered page holds. Record lists page by number |
 | Stacked rows | `RegisterTable` measures the box it sits in and swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) when the box is narrower than 640 px, when the columns would scroll sideways, or when a word does not fit its column. Wide cells never break a word. The register tries its columns again when the box grows wider than where they did not fit |
-| Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end |
+| Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end. A search that also reads a field the row does not show (a request's summary) shows the text from the match on as one muted line under the row's facts (`RowSummary` `note`, cut at its end, with a leading ellipsis when the field began earlier), only while that term is in the search; it is the one exception to the two-line row |
 
 ### 4.4 Links and buttons
 
@@ -591,6 +592,12 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 
 ---
 
+### Command menu
+
+`Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) or the Search control opens the command menu, one Astryx `CommandPalette` that `WorkspaceShellFrame` owns. It lists, under `Go to`, exactly the pages the member's rail offers (its groups, the pinned `Settings`, or the public shell's links), the current one noted `Current page`; under `Theme`, the three modes of the Appearance menu; and under `Layout`, `Collapse sidebar` / `Expand sidebar` on desktop. It holds no records and no page actions, so it adds a faster way to places the rail and the account menu already reach and no new place (Check 16 holds). A page opens as a click on its rail link does (`followRailHref`), through the shell's one document click listener, with the rail's rules. Typing narrows the list; `Enter` with no highlighted row takes the first one. The shortcut does nothing while the menu itself or another modal (a form drawer or a dialog) is open; `Escape` closes the menu. Opening the menu from the navigation drawer closes the drawer first, so a chosen page is never left under it.
+
+The Search control is an icon button beside `Collapse sidebar` in the open rail's heading row, so the rail keeps its height and its 17 items still fit at 1440 × 900; under the expand button in the collapsed rail; and a full-width search row with the shortcut at the top of the navigation drawer and the narrow-screen sheet. On a touch screen the shortcut and the palette's key hints are not shown.
+
 ## Navigation map
 
 Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
@@ -620,11 +627,11 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
-- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden for reviewers, testers, participants and the demo workspace; every internal member reaches `AI assistants`).
+- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `AI assistants`, which is the one section of an external member's Settings).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`).
-  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`).
-  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes`.
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`AI assistants` only).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`AI assistants` only).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`AI assistants` only).
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
 
 ### Settings sections (`/settings`)
@@ -643,7 +650,7 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 | 8 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
 | 9 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
 
-Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every internal member (each connects their own assistant; an administrator turns the MCP server on), so a pure contributor's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
+Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
 
 ### Areas with section tabs
 
@@ -716,6 +723,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?, reload?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
+| `CommandMenu`, `CommandMenuTrigger` (`ui/CommandMenu.tsx`) | `CommandPalette`, `createStaticSource`, `Kbd`, `Button` | `commands` (`ShellCommand[]`: `id`, `label`, `group`, `icon?`, `keywords?`, `hint?`, `run`), `isOpen`, `onOpenChange` / `compact`, `onOpen` | See "Command menu" below |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
 | `breakpoints.ts`, `shell.css`, `ui.css`, `motion.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives, shared motion & reduced-motion rules | All module CSS, per-screen media queries, ad-hoc animations |
 
@@ -776,6 +784,10 @@ Open Compliance uses one motion language and one corner-radius scale, driven dir
   - Keeping `tempo: 1` on `neutralTheme` preserves Neutral's documented duration scale (`{ fast: 125, medium: 300, slow: 700, ratio: 0.75 }`): `--duration-fast-min` (`95ms`), `--duration-fast` (`125ms`), `--duration-fast-max` (`165ms`), `--duration-medium-min` (`225ms`), `--duration-medium` (`300ms`), `--duration-medium-max` (`400ms`), `--duration-slow-min` (`525ms`), `--duration-slow` (`700ms`), `--duration-slow-max` (`935ms`), and `--duration-exit` (`var(--duration-fast)`, `125ms`).
   - `character: "crisp"` sets `--ease-entrance` and `--ease-move` to `cubic-bezier(0, 0, 0.2, 1)` (no overshoot), alongside Astryx's `--ease-standard` (`cubic-bezier(0.24, 1, 0.4, 1)`) and `--ease-exit` (`cubic-bezier(0.3, 0, 0.6, 0.6)`).
   - Every transition and keyframe in `apps/web/src/ui/motion.css` consumes these Astryx CSS tokens. `motion: { tempo: 1, character: "crisp" }` is the decided setting across every accent; no screen or stylesheet invents its own duration or easing curve.
+
+### Theme change
+
+A change of mode (Light, Dark, System) or accent, from the Appearance menu, the public Trust Center's theme menu or the command menu, reveals the new theme in a circle that grows from the point the reader last pressed (the middle of the window after a keyboard choice) until it covers the window. `apps/web/src/ui/motion/themeTransition.ts` runs it through the View Transitions API: it marks `<html>` with `data-oc-theme-transition` for the transition's length, so no other view transition picks the rules up, and `appearance.tsx` writes the theme and renders it synchronously (`flushSync`) inside the transition's update. `apps/web/src/ui/motion.css` plays `@keyframes oc-theme-reveal` (a `clip-path` circle) over `--duration-medium-max` (`400ms`) / `--ease-standard`. The change is instant where the browser has no `document.startViewTransition`, under `prefers-reduced-motion: reduce`, and while the document is hidden. Page changes stay instant (below).
 
 ### Overlays
 

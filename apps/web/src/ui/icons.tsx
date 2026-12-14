@@ -39,6 +39,9 @@ import {
   MailCheck,
   MailMinus,
   MessageSquare,
+  Monitor,
+  Moon,
+  PanelLeft,
   PencilLine,
   Plug,
   Replace,
@@ -47,6 +50,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Stamp,
+  Sun,
   Target,
   Undo2,
   Unplug,
@@ -116,6 +120,10 @@ const ocIcons = {
   "oc:markCloud": <Cloud {...iconProps} />,
   "oc:markChat": <MessageSquare {...iconProps} />,
   "oc:markMail": <Mail {...iconProps} />,
+  "oc:themeLight": <Sun {...iconProps} />,
+  "oc:themeDark": <Moon {...iconProps} />,
+  "oc:themeSystem": <Monitor {...iconProps} />,
+  "oc:sidebar": <PanelLeft {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

@@ -389,9 +389,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     ? visibleCount > 0
       ? `${visibleCount} matching ${visibleCount === 1 ? "API token" : "API tokens"}${isPaged ? " on this page" : ""}`
       : undefined
-    : `${vm.page > 1 || register.nextAfter
-      ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
-      : count === 1 ? "1 API token" : `${count} API tokens`}, newest first`;
+    : `${count === 1 ? "1 API token" : `${count} API tokens`}, newest first`;
   const notice = vm.status === "error" ? (
     <PageFailure
       kind="refresh"

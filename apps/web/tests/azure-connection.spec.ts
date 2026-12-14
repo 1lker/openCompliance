@@ -259,6 +259,29 @@ test("verification names the credential and each subscription's missing permissi
   await expectAccessible(page);
 });
 
+test("after Verify, the identity the connection signed in as is a fact under Access", { tag: "@narrow" }, async ({ page }) => {
+  await openConnection(page, configured);
+  const identity = "oc-reader@example-project.onmicrosoft.com";
+  await page.route("**/api/connectors/azure/verify", (route) => route.fulfill({ json: { ...verification, identity } }));
+  const access = page.getByRole("region", { name: "Access" });
+  await expect(access.getByText(identity)).toHaveCount(0);
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expectAccessible(page);
+});
+
+test("a verification that names no identity adds no identity fact", async ({ page }) => {
+  await openConnection(page, configured);
+  await page.route("**/api/connectors/azure/verify", (route) => route.fulfill({ json: { ...verification, identity: null } }));
+  const access = page.getByRole("region", { name: "Access" });
+  const verified = page.waitForResponse("**/api/connectors/azure/verify");
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await verified;
+  await expect(page.getByRole("list", { name: "Subscriptions verified" })).toBeVisible();
+  await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
+});
+
 test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
   await openConnection(page, { ...configured, disconnected: true, nextRunAt: null });
   await expect(page.getByRole("main").getByText("Azure is disconnected", { exact: true })).toBeVisible();

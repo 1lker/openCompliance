@@ -3558,12 +3558,15 @@ name = "open-compliance-identity"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-core",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "tracing",
+ "url",
  "utoipa",
 ]
 
