@@ -59,14 +59,19 @@ pub enum Scope {
     /// Record non-code changes in the workspace's change register. No read of status, evidence
     /// or other records.
     RecordChanges,
+    /// Read the workspace through the MCP server (`/api/v1/mcp`) as the member who created the
+    /// token, with that member's role: an AI assistant sees what the member sees in the browser and
+    /// changes nothing. Any member creates one for themselves; it holds no other scope.
+    AiAssistant,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 4] = [
+pub const SCOPES: [Scope; 5] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
     Scope::RecordChanges,
+    Scope::AiAssistant,
 ];
 
 impl Scope {
@@ -76,6 +81,7 @@ impl Scope {
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
+            Self::AiAssistant => "ai_assistant",
         }
     }
 
@@ -347,8 +353,12 @@ fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
 
 /// Whether the token's creator still holds the workspace-level rights the token was made with.
 /// Target-level rights (control ownership or evidence-request assignment) are checked on the
-/// target itself.
+/// target itself. An AI assistant token needs only its creator's membership: it reads what the
+/// creator's current role reads, through the routes that check it.
 fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
+    if scopes == [Scope::AiAssistant] {
+        return true;
+    }
     route_guard::ADMINISTER.admits(creator)
         && (!scopes.contains(&Scope::UploadEvidence) || route_guard::ASSIGNED_WORK.admits(creator))
         && (!scopes.contains(&Scope::RecordChanges) || route_guard::MANAGE_PROGRAM.admits(creator))

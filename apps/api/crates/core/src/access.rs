@@ -11,6 +11,7 @@ use crate::{
 };
 use ended::AccessEndedRefusal;
 
+pub mod assistant;
 pub mod ended;
 mod guard;
 mod policy;
@@ -303,7 +304,10 @@ async fn session_member(
     policy: &AccessPolicy,
     headers: &HeaderMap,
 ) -> Result<Option<Member>, AppError> {
-    let member = session_holder(connection, policy, headers).await?;
+    let member = match assistant::current() {
+        Some(assistant) => assistant::member(connection, &assistant).await?,
+        None => session_holder(connection, policy, headers).await?,
+    };
     if let Some(member) = &member
         && member.role == Role::Reviewer
         && ended::has_ended(connection, &member.workspace_id, &member.member_id)
@@ -398,6 +402,7 @@ pub(crate) async fn admit(
     admission: Admission,
 ) -> Result<(), AppError> {
     state.access.require_private_mode()?;
+    assistant::refuse_write(admission.write)?;
     if admission.write {
         state.access.require_origin(headers)?;
     }
@@ -421,6 +426,7 @@ async fn transaction_member(
     headers: &HeaderMap,
     admission: Admission,
 ) -> Result<Member, AppError> {
+    assistant::refuse_write(admission.write)?;
     let member = session_member(tx, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;

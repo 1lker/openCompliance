@@ -728,6 +728,9 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
+    if let Some(tool) = &event.ai_assistant_tool {
+        parts.push(format!("Tool: {tool}"));
+    }
     if let Some(update) = &event.trust_center_document_update {
         let fields: Vec<&str> = update
             .changed_fields
@@ -900,6 +903,7 @@ mod tests {
             github_repository_name: None,
             api_token_name: None,
             api_token_refusal: None,
+            ai_assistant_tool: None,
             test_rule_id: None,
             test_title: None,
             test_setting: None,
