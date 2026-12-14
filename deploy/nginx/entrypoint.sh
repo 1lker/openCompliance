@@ -36,7 +36,10 @@ if [ -n "${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY:-}" ]; then
         exit 1
     fi
     export OPEN_COMPLIANCE_TRUST_HTTPS_HOST="${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY%%:*}"
-    if [ "$OPEN_COMPLIANCE_TRUST_HTTPS_HOST" = "${OPEN_COMPLIANCE_HTTPS_AUTHORITY%%:*}" ]; then
+    # nginx matches host names without regard to case, so the names are compared the same way.
+    trust_host=$(printf '%s' "$OPEN_COMPLIANCE_TRUST_HTTPS_HOST" | LC_ALL=C tr 'A-Z' 'a-z')
+    app_host=$(printf '%s' "${OPEN_COMPLIANCE_HTTPS_AUTHORITY%%:*}" | LC_ALL=C tr 'A-Z' 'a-z')
+    if [ "$trust_host" = "$app_host" ]; then
         printf '%s\n' 'The Trust Center needs its own host name, not the workspace app'"'"'s.' >&2
         exit 1
     fi

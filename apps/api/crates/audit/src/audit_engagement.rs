@@ -99,7 +99,8 @@ pub use queries::*;
 pub use selected::*;
 pub use types::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, EngagementActor,
-    EngagementFrameworkReadiness, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary,
+    EngagementFrameworkReadiness, EngagementListCounts, ReviewEvidenceKind, ReviewKindSummary,
+    ReviewSummary,
 };
 
 pub(crate) use pinning::policy_event;

@@ -40,6 +40,19 @@ export function recordCount(count: number): string {
   return count === 1 ? "1 record" : `${count} records`;
 }
 
+export function peopleCount(count: number): string {
+  return count === 1 ? "1 person" : `${count} people`;
+}
+
+/** Says which latest files the latest run did not read, because they were imported after it. */
+export function importedAfterRunText(kinds: readonly ImportKind[]): string {
+  const training = kinds.includes("training");
+  if (training && kinds.includes("screening")) {
+    return "The latest screening and training files were imported after this run, so these results do not include them. Run again to include them.";
+  }
+  return `The latest ${training ? "training" : "screening"} file was imported after this run, so these results do not include it. Run again to include it.`;
+}
+
 /** The match keys a screening file needs a column for, and the column every file needs. */
 const HEADER_RULES: Record<ImportKind, string> = {
   screening: "The header row needs a status column and a work email, person ID or candidate ID column.",

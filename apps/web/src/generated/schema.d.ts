@@ -11402,6 +11402,11 @@ export interface components {
         };
         AuditEngagementPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many engagements each list holds under the search, for the Open and Closed tabs. A
+             *     status filter narrows only the list its status belongs to.
+             */
+            counts: components["schemas"]["EngagementListCounts"];
             engagements: components["schemas"]["AuditEngagement"][];
             nextAfter?: string | null;
         };
@@ -17352,6 +17357,13 @@ export interface components {
             /** @enum {string} */
             kind: "report";
             reportId: string;
+        };
+        /** @description Engagements in the Open list (every state but completed and access ended) and the Closed one. */
+        EngagementListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
         };
         /** @description A saved Article 30 export selected for an audit engagement. */
         EngagementProcessingExport: {
@@ -25880,6 +25892,11 @@ export interface components {
             reason: "field_too_long";
             row: number;
         };
+        /**
+         * @description The two kinds of file an operator imports for the people-joins checks.
+         * @enum {string}
+         */
+        PeopleJoinsImportKind: "screening" | "training";
         /** @description Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`. */
         PeopleJoinsRawScreeningRecord: {
             candidateId?: string | null;
@@ -25971,8 +25988,18 @@ export interface components {
         PeopleJoinsStatus: {
             access: components["schemas"]["Member"];
             apiTrainingSnapshots: components["schemas"]["PeopleJoinsApiTrainingSnapshotSummary"][];
+            /**
+             * @description Each HR system connected or configured for the workspace, whether or not it has recorded a
+             *     roster yet, in provider order; empty when none is, also once the last one is disconnected.
+             */
+            connectedHrProviders: components["schemas"]["ConnectorProvider"][];
             health: components["schemas"]["ConnectorHealth"];
             hrRosterSources: components["schemas"]["PeopleJoinsHrRosterSourcesSummary"] | null;
+            /**
+             * @description Each kind whose latest import the latest run did not read, because it was imported after
+             *     the run; empty before the first run and once a run has read the latest import of each kind.
+             */
+            importsAfterLatestRun: components["schemas"]["PeopleJoinsImportKind"][];
             latestRun: components["schemas"]["PeopleJoinsRunSummary"] | null;
             latestScreeningImport: components["schemas"]["PeopleJoinsScreeningImportSummary"] | null;
             latestTrainingImport: components["schemas"]["PeopleJoinsTrainingImportSummary"] | null;
@@ -26133,11 +26160,17 @@ export interface components {
              *     asked for evidence, as on every other list of requests.
              */
             assigneeActive: boolean;
+            /**
+             * @description Whether passing evidence covers the period, so the request no longer waits for a
+             *     submission, whoever added that evidence. A failed or insufficient check that covers the
+             *     period leaves the request waiting.
+             */
+            covered: boolean;
             /** Format: date */
             dueOn: string;
             id: string;
             /**
-             * @description Still waiting for a submission, so evidence does not cover the period yet, and past its
+             * @description Still waiting for a submission, so no passing evidence covers the period yet, and past its
              *     due date, by the same rule as every other overdue list.
              */
             overdue: boolean;
@@ -27330,6 +27363,11 @@ export interface components {
         };
         ProgramRiskPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many readable risks each list holds under the search and filters, for the Open and
+             *     Closed tabs. An acceptance or draft status narrows only the Open count.
+             */
+            counts: components["schemas"]["RiskListCounts"];
             /** @description Whether another page follows under the active filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -28696,10 +28734,10 @@ export interface components {
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
          *     uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
-         *     its latest submission as control evidence, or evidence covers the period it asks for before
-         *     anyone answered it, and that evidence is fresh. Any other request, whether it still waits,
-         *     waits for review or was rejected, is due soon while its control is due soon and never provided
-         *     otherwise.
+         *     its latest submission as control evidence, or passing evidence covers the period it asks for
+         *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
+         *     waits, waits for review or was rejected, is due soon while its control is due soon and never
+         *     provided otherwise.
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
@@ -29505,8 +29543,9 @@ export interface components {
         /** @description The period an evidence request asks for, as shown on the request. */
         RequestPeriod: {
             /**
-             * @description Whether evidence on the control covers the period, by the rule the period list uses. The
-             *     request then no longer waits for a submission, whoever added that evidence.
+             * @description Whether passing evidence on the control covers the period. The request then no longer
+             *     waits for a submission, whoever added that evidence. A failed or insufficient check that
+             *     covers the period leaves the request waiting.
              */
             covered: boolean;
             /**
@@ -30595,6 +30634,13 @@ export interface components {
          * @enum {string}
          */
         RiskLifecycleEventKind: "closed" | "reopened";
+        /** @description Risks in the Open list (not closed) and the Closed one. */
+        RiskListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
+        };
         /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
         RiskOwnerAcceptance: {
             /** Format: date-time */
@@ -36149,6 +36195,8 @@ export interface operations {
                 q?: string;
                 /** @description Filter by engagement lifecycle state */
                 state?: components["schemas"]["EngagementState"];
+                /** @description Only open engagements (every state but completed and access ended) or closed ones */
+                list?: "open" | "closed";
             };
             header?: never;
             path?: never;

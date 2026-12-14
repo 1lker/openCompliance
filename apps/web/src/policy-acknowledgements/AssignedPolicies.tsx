@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
@@ -16,7 +15,6 @@ import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { views } from "../workspace-nav";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type { AssignedPolicy, Assignment } from "./transport";
@@ -278,12 +276,7 @@ export default function AssignedPolicies({
             <EmptyState
               title="No assigned policies"
               headingLevel={2}
-              description="Your compliance team assigns policies to you here for acknowledgement. Requests for evidence wait in My work."
-              actions={
-                <Link href={views["my-work"].href} hasUnderline>
-                  Open My work
-                </Link>
-              }
+              description="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
             />
           )}
           <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}

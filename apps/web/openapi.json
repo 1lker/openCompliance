@@ -1359,6 +1359,20 @@
             "schema": {
               "$ref": "#/components/schemas/EngagementState"
             }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "description": "Only open engagements (every state but completed and access ended) or closed ones",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The register's two lists: open engagements (every state but completed and access ended) and\nclosed ones (completed, or whose access ended).",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
           }
         ],
         "responses": {
@@ -72657,11 +72671,16 @@
         "type": "object",
         "required": [
           "access",
-          "engagements"
+          "engagements",
+          "counts"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EngagementListCounts",
+            "description": "How many engagements each list holds under the search, for the Open and Closed tabs. A\nstatus filter narrows only the list its status belongs to."
           },
           "engagements": {
             "type": "array",
@@ -93975,6 +93994,24 @@
             }
           }
         ]
+      },
+      "EngagementListCounts": {
+        "type": "object",
+        "description": "Engagements in the Open list (every state but completed and access ended) and the Closed one.",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "EngagementProcessingExport": {
         "type": "object",
@@ -125265,6 +125302,14 @@
         ],
         "description": "Structural parse failure. Carries only a machine-readable reason code and 1-based row number —\nnever raw cell values or CSV fragments."
       },
+      "PeopleJoinsImportKind": {
+        "type": "string",
+        "description": "The two kinds of file an operator imports for the people-joins checks.",
+        "enum": [
+          "screening",
+          "training"
+        ]
+      },
       "PeopleJoinsRawScreeningRecord": {
         "type": "object",
         "description": "Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`.",
@@ -125602,10 +125647,12 @@
           "access",
           "health",
           "hrRosterSources",
+          "connectedHrProviders",
           "latestScreeningImport",
           "latestTrainingImport",
           "apiTrainingSnapshots",
           "latestRun",
+          "importsAfterLatestRun",
           "setupNote"
         ],
         "properties": {
@@ -125617,6 +125664,13 @@
             "items": {
               "$ref": "#/components/schemas/PeopleJoinsApiTrainingSnapshotSummary"
             }
+          },
+          "connectedHrProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Each HR system connected or configured for the workspace, whether or not it has recorded a\nroster yet, in provider order; empty when none is, also once the last one is disconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -125630,6 +125684,13 @@
                 "type": "null"
               }
             ]
+          },
+          "importsAfterLatestRun": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsImportKind"
+            },
+            "description": "Each kind whose latest import the latest run did not read, because it was imported after\nthe run; empty before the first run and once a run has read the latest import of each kind."
           },
           "latestRun": {
             "oneOf": [
@@ -126154,6 +126215,7 @@
         "required": [
           "id",
           "submitted",
+          "covered",
           "overdue",
           "assignee",
           "assigneeActive",
@@ -126168,6 +126230,10 @@
             "type": "boolean",
             "description": "Whether the assignee may still answer the request: an active member whose role may be\nasked for evidence, as on every other list of requests."
           },
+          "covered": {
+            "type": "boolean",
+            "description": "Whether passing evidence covers the period, so the request no longer waits for a\nsubmission, whoever added that evidence. A failed or insufficient check that covers the\nperiod leaves the request waiting."
+          },
           "dueOn": {
             "type": "string",
             "format": "date"
@@ -126177,7 +126243,7 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "Still waiting for a submission, so evidence does not cover the period yet, and past its\ndue date, by the same rule as every other overdue list."
+            "description": "Still waiting for a submission, so no passing evidence covers the period yet, and past its\ndue date, by the same rule as every other overdue list."
           },
           "reassignedFrom": {
             "oneOf": [
@@ -130538,11 +130604,16 @@
           "risks",
           "nextBefore",
           "hasMore",
-          "owners"
+          "owners",
+          "counts"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RiskListCounts",
+            "description": "How many readable risks each list holds under the search and filters, for the Open and\nClosed tabs. An acceptance or draft status narrows only the Open count."
           },
           "hasMore": {
             "type": "boolean",
@@ -135255,7 +135326,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or evidence covers the period it asks for before\nanyone answered it, and that evidence is fresh. Any other request, whether it still waits,\nwaits for review or was rejected, is due soon while its control is due soon and never provided\notherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon and never\nprovided otherwise.",
         "enum": [
           "collected",
           "due_soon",
@@ -138265,7 +138336,7 @@
         "properties": {
           "covered": {
             "type": "boolean",
-            "description": "Whether evidence on the control covers the period, by the rule the period list uses. The\nrequest then no longer waits for a submission, whoever added that evidence."
+            "description": "Whether passing evidence on the control covers the period. The request then no longer\nwaits for a submission, whoever added that evidence. A failed or insufficient check that\ncovers the period leaves the request waiting."
           },
           "end": {
             "type": "string",
@@ -142078,6 +142149,24 @@
           "closed",
           "reopened"
         ]
+      },
+      "RiskListCounts": {
+        "type": "object",
+        "description": "Risks in the Open list (not closed) and the Closed one.",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "RiskOwnerAcceptance": {
         "type": "object",

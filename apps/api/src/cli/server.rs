@@ -2,9 +2,10 @@
 
 use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
 
+use axum::Router;
 use open_compliance_connectors::startup::enabled_or_off;
 use sqlx::PgPool;
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
 use super::schedulers;
 use crate::{
@@ -199,21 +200,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     }
 
     let router = app(state.clone(), Path::new(&web_dist));
+    let (stop, _) = watch::channel(false);
     let trust_center_server = match (
         trust_center_listener,
         trust_center_site(state.clone(), Path::new(&web_dist)),
     ) {
-        (Some(listener), Some(site)) => Some(tokio::spawn(async move {
-            let served = axum::serve(
-                listener,
-                site.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-            )
-            .with_graceful_shutdown(shutdown())
-            .await;
-            if served.is_err() {
-                tracing::warn!("Trust Center site listener exited with an error");
-            }
-        })),
+        (Some(listener), Some(site)) => Some(serve_site(listener, site, &stop)),
         _ => None,
     };
     let extensions = schedulers::StartupExtensions {
@@ -233,21 +225,98 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     let (router, tasks) =
         schedulers::start_and_layer(&state, router, extensions, hr_connectors).await?;
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state));
-    let result = axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await;
+    let signal = tokio::spawn({
+        let stop = stop.clone();
+        async move {
+            shutdown().await;
+            stop.send_replace(true);
+        }
+    });
+    let result = serve_until_stopped(listener, router, stop.subscribe()).await;
     if let Some(server) = metrics_server {
         server.shutdown().await;
     }
-    if let Some(server) = trust_center_server {
-        server.abort();
-    }
+    let site = finish_site(trust_center_server, &stop).await;
+    signal.abort();
     tasks.abort_all().await;
     result?;
+    site?;
     Ok(())
+}
+
+/// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted.
+async fn serve_until_stopped(
+    listener: TcpListener,
+    router: Router,
+    mut stop: watch::Receiver<bool>,
+) -> io::Result<()> {
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        let _ = stop.wait_for(|stopping| *stopping).await;
+    })
+    .await
+}
+
+/// Serves the Trust Center site next to the app, stopping when `stop` is set like the app does.
+fn serve_site(
+    listener: TcpListener,
+    site: Router,
+    stop: &watch::Sender<bool>,
+) -> JoinHandle<io::Result<()>> {
+    run_site(serve_until_stopped(listener, site, stop.subscribe()), stop)
+}
+
+/// Runs the site's `served` future as a task that stops the app however it ends: with a result
+/// ([`site_ended`]) or by panicking.
+fn run_site(
+    served: impl Future<Output = io::Result<()>> + Send + 'static,
+    stop: &watch::Sender<bool>,
+) -> JoinHandle<io::Result<()>> {
+    let stop = stop.clone();
+    tokio::spawn(async move {
+        let _stops_the_app = StopOnDrop(stop.clone());
+        site_ended(served.await, &stop)
+    })
+}
+
+/// Sets `stop` when dropped, which a task that panics does on its way out, so a site that dies
+/// never leaves the app serving without it.
+struct StopOnDrop(watch::Sender<bool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.send_replace(true);
+    }
+}
+
+/// The site listener's result once it has ended. It sets `stop` so the app stops too; a site that
+/// ended before anything asked for a stop has failed, however it ended.
+fn site_ended(served: io::Result<()>, stop: &watch::Sender<bool>) -> io::Result<()> {
+    if stop.send_replace(true) {
+        return served;
+    }
+    let error = served
+        .err()
+        .unwrap_or_else(|| io::Error::other("The Trust Center site listener stopped"));
+    tracing::error!(%error, "The Trust Center site listener ended before shutdown");
+    Err(error)
+}
+
+/// Asks the site to stop and waits for it to finish the requests it has accepted.
+async fn finish_site(
+    site: Option<JoinHandle<io::Result<()>>>,
+    stop: &watch::Sender<bool>,
+) -> io::Result<()> {
+    stop.send_replace(true);
+    match site {
+        Some(site) => site
+            .await
+            .unwrap_or_else(|error| Err(io::Error::other(error))),
+        None => Ok(()),
+    }
 }
 
 async fn shutdown() {
@@ -264,4 +333,106 @@ async fn shutdown() {
         }
     }
     let _ = interrupt.await;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use axum::routing::get;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+        sync::Notify,
+        time::timeout,
+    };
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    #[tokio::test]
+    async fn stopping_lets_a_site_download_in_progress_finish() {
+        let started = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let site = Router::new().route(
+            "/download",
+            get({
+                let (started, release) = (started.clone(), release.clone());
+                move || async move {
+                    started.notify_one();
+                    release.notified().await;
+                    "the whole file"
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (stop, _) = watch::channel(false);
+        let server = serve_site(listener, site, &stop);
+
+        let mut client = TcpStream::connect(address).await.unwrap();
+        client
+            .write_all(b"GET /download HTTP/1.1\r\nHost: site\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        timeout(WAIT, started.notified()).await.unwrap();
+
+        let finishing = tokio::spawn({
+            let stop = stop.clone();
+            async move { finish_site(Some(server), &stop).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(
+            !finishing.is_finished(),
+            "the site stopped with a download open"
+        );
+        release.notify_one();
+
+        let mut answer = String::new();
+        timeout(WAIT, client.read_to_string(&mut answer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert!(answer.ends_with("the whole file"), "{answer}");
+        timeout(WAIT, finishing).await.unwrap().unwrap().unwrap();
+    }
+
+    async fn a_site_that_panics() -> io::Result<()> {
+        panic!("the site listener broke")
+    }
+
+    #[tokio::test]
+    async fn a_site_that_panics_stops_the_app_and_fails_the_run() {
+        let (stop, mut app) = watch::channel(false);
+        let site = run_site(a_site_that_panics(), &stop);
+
+        timeout(WAIT, app.wait_for(|stopping| *stopping))
+            .await
+            .expect("the app is told to stop")
+            .unwrap();
+        let failure = timeout(WAIT, finish_site(Some(site), &stop))
+            .await
+            .unwrap()
+            .expect_err("a site that panicked is a failed run");
+        assert!(failure.to_string().contains("panic"), "{failure}");
+    }
+
+    #[test]
+    fn a_site_that_ends_before_shutdown_is_a_failure_that_stops_the_app() {
+        let (stop, app) = watch::channel(false);
+        assert!(site_ended(Ok(()), &stop).is_err());
+        assert!(*app.borrow(), "the app is told to stop");
+
+        let (stop, _app) = watch::channel(false);
+        let failed = site_ended(Err(io::Error::other("the socket failed")), &stop);
+        assert_eq!(failed.unwrap_err().to_string(), "the socket failed");
+
+        let (stop, _app) = watch::channel(true);
+        assert!(
+            site_ended(Ok(()), &stop).is_ok(),
+            "a site asked to stop ended as it should"
+        );
+    }
 }

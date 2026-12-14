@@ -63,7 +63,7 @@ async function mockEngagement(
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access, engagements: [engagement], nextAfter: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
