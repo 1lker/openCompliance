@@ -35,6 +35,7 @@ export {
 export { SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
+export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,

@@ -430,7 +430,7 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   expect(legacyReads + distributionReads).toBe(0);
 
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   const ackSection = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await expect(ackSection.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   const legacyTable = ackSection.getByRole("table", { name: "Direct policy acknowledgement assignments" });
@@ -438,7 +438,7 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(legacyTable).toContainText("Acknowledged");
   expect(legacyReads).toBe(1);
 
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(historic).toBeVisible();
