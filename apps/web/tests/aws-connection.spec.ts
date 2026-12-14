@@ -376,6 +376,7 @@ test("an operator whose server has no AWS account sees Not set up without repeat
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const group = page.getByRole("group", { name: "AWS", exact: true });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(group.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Prowler scans", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
