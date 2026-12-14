@@ -10,7 +10,7 @@ import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/lay
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
+import { memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
@@ -38,7 +38,7 @@ function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
   if (member.role === null) return null;
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked";
   }
   return (
     <>
@@ -114,9 +114,9 @@ function narrowRole(member: MemberRow) {
   return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
 }
 
-/** Active is on; an ended membership is a plain word. */
+/** Invited until the first sign-in, then active; an ended membership is a plain word. */
 function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNode }) {
-  return <LifecycleText kind="member" state={member.role ? "active" : "ended"} detail={detail} />;
+  return <LifecycleText kind="member" state={memberState(member)} detail={detail} />;
 }
 
 /** Scheduled retention date or tombstone marker shown on deactivated member rows. */
@@ -149,6 +149,7 @@ function narrowRetentionSummary(member: MemberRow): ReactNode {
 /** A stacked entry says the status and its dates in one sentence: how an active member signs in and when they last did, the end and retention state of an ended one. */
 function narrowDetail(member: MemberRow, signIn: ReactNode): ReactNode {
   if (member.role) {
+    if (!member.lastSignedInAt) return signIn ?? undefined;
     return signIn ? <>{signIn}{"\u00a0· "}<LastSignIn member={member} /></> : <LastSignIn member={member} />;
   }
   const deactivated = member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : null;
@@ -169,7 +170,7 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
   if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
   if (method === "oidc") {
-    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked"}</Text>;
+    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked"}</Text>;
   }
   return (
     <TightStack>
@@ -268,9 +269,11 @@ export default function MemberTable({
         <TightStack>
           <MemberStatus member={member} />
           {member.role ? (
-            <Text type="supporting" color="secondary">
-              <LastSignIn member={member} />
-            </Text>
+            member.lastSignedInAt && (
+              <Text type="supporting" color="secondary">
+                <LastSignIn member={member} />
+              </Text>
+            )
           ) : (
             <>
               {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}

@@ -305,6 +305,23 @@ test("Recent activity asks for the list without sign-ins and shows none, while t
   expect(asked.at(-1)).toBeNull();
 });
 
+test("the first administrator setting the workspace up reads as one person, never as adding themselves", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  const setup = [
+    { ...baseEvent("81", "access_issued", "2026-12-03T08:01:00Z", priya, priya.id), actorMemberId: priya.id, actor: priya },
+    { ...baseEvent("80", "member_added", "2026-12-03T08:00:00Z", priya, priya.id), actorMemberId: priya.id, actor: priya },
+  ];
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({ json: { access: operator, events: setup, nextBefore: null } }));
+
+  await page.goto("/");
+
+  const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(/^Priya Shah issued a sign-in link for themselves/);
+  await expect(rows.nth(1)).toContainText(/^Priya Shah set up the workspace/);
+  await expect(rows.filter({ hasText: /added Priya Shah|access to Priya Shah/ })).toHaveCount(0);
+});
+
 test("each policy named in Recent activity opens that policy, whatever the event did to it", async ({ page }) => {
   await routeHomeBase(page, operator);
   const policyEvent = (id: string, kind: string, policyId: string, title: string, recordedAt: string) => ({
