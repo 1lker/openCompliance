@@ -692,7 +692,7 @@ pub(crate) async fn assign_remediation_owner(
     Ok(None)
 }
 
-async fn assign_corrective_action_owner(
+pub(crate) async fn assign_corrective_action_owner(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     nc_id: i64,
