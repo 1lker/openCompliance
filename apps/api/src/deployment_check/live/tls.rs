@@ -50,6 +50,8 @@ pub(super) async fn certificate_trusting(
             "APP_ORIGIN is not a valid URL. Set it to the HTTPS address users open.",
         );
     };
+    // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
+    #[allow(deprecated)]
     let Ok(config) = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
         .with_safe_default_protocol_versions()
     else {
