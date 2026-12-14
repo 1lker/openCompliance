@@ -404,7 +404,7 @@ async fn due_candidates(
             EvidenceRetentionClass::PeopleRecords => {
                 let profiles: Vec<TextPkCandidateRow> = sqlx::query_as(
                     "SELECT member_id AS pk_text,
-                            COALESCE(display_name, member_id) AS label,
+                            COALESCE(display_name, contact_email, member_id) AS label,
                             deactivated_at AS recorded_at,
                             retention_due_at
                      FROM workspace_member_profiles

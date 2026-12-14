@@ -19,12 +19,11 @@ import {
   composeExternalPeopleRecord,
   EXTERNAL_PEOPLE_RECORD_SOURCES,
   MEMBER_PEOPLE_RECORD_SOURCE,
+  MEMBER_RECORD_PREFIX,
   parseExternalPeopleRecord,
 } from "./peopleRecordSources";
 
 type PeopleRecordMode = "member" | "other";
-
-const MEMBER_RECORD_PREFIX = "member:";
 
 async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSignal): Promise<MemberRow[]> {
   const members: MemberRow[] = [];

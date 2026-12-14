@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { UNNAMED_PERSON_LABEL } from "../src/ui/personName";
 import { person } from "./support/people";
 
 type MemberRow = components["schemas"]["MemberRow"];
@@ -102,4 +103,46 @@ test("the Place legal hold member picker shows a contact email once, and not at 
   await expect(emailOnly).toHaveCount(1);
   expect((await emailOnly.innerText()).match(new RegExp(EMAIL_ONLY.replace(/\./g, "\\."), "gi"))).toHaveLength(1);
   await expect(page.getByRole("option", { name: /^Daniel Okafor/ })).toContainText(NAMED_EMAIL);
+});
+
+test("a deletion preview row for a workspace member reads as that person, and a member nobody named is never labelled by their ID", { tag: "@narrow" }, async ({ page }) => {
+  await routeRetention(page, [
+    {
+      evidenceClass: "people_records",
+      recordId: "member:ada-lin",
+      label: "Ada Lin",
+      originalDigest: `sha256:${"55".repeat(32)}`,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+    {
+      evidenceClass: "people_records",
+      recordId: "member:mail-only",
+      label: EMAIL_ONLY,
+      originalDigest: `sha256:${"66".repeat(32)}`,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+    {
+      evidenceClass: "people_records",
+      recordId: "member:bare-leaver",
+      label: "bare-leaver",
+      originalDigest: `sha256:${"77".repeat(32)}`,
+      recordedAt: "2026-08-01T09:00:00Z",
+      retentionDueAt: "2026-08-31T09:00:00Z",
+    },
+  ]);
+
+  await page.goto("/evidence-retention");
+  await page.getByRole("tab", { name: /^Deletion preview(?:\s*[\d,]+)?$/ }).click();
+  const rows = page.getByRole("row");
+
+  const named = rows.filter({ hasText: "member:ada-lin" });
+  await expect(named.getByText("Ada Lin", { exact: true })).toBeVisible();
+
+  const emailOnly = rows.filter({ hasText: "member:mail-only" });
+  await expect(emailOnly.getByText(EMAIL_ONLY, { exact: true })).toHaveCount(1);
+
+  const bare = rows.filter({ hasText: "member:bare-leaver" });
+  await expect(bare.getByText(UNNAMED_PERSON_LABEL, { exact: true })).toBeVisible();
 });
