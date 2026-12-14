@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { expectSelectedTabPanel } from "./support/tabs";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -202,7 +203,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
 
   // History lists revisions as expandable views without a row button and without links that repeat the tabs.
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
   const first = historyRegion.getByRole("button", { name: /^Revision 1\b/ });
@@ -220,7 +221,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
 
   // Controls tab also leaves no closed Link controls drawer in the DOM.
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Link controls", includeHidden: true })).toHaveCount(0);
 
@@ -608,7 +609,7 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   await open(page);
   await expect(page).toHaveURL("/policies/49");
 
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page).toHaveURL("/policies/49?tab=history");
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
@@ -678,9 +679,25 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
   // Returning to the default Revision tab drops the tab query parameter while keeping the record address.
-  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await page.getByRole("tab", { name: "Revision", exact: true }).click();
   await expect(page).toHaveURL("/policies/49");
   await expect(page.getByRole("region", { name: "Current revision", exact: true })).toBeVisible();
+});
+
+test("a policy record's sections are tabs that each name the panel they show", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await open(page);
+  await expectSelectedTabPanel(page, "Policy sections", "Revision");
+
+  const tablist = page.getByRole("tablist", { name: "Policy sections", exact: true });
+  await tablist.getByRole("tab", { name: "Revision", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tablist.getByRole("tab", { name: "Acknowledgements", exact: true })).toBeFocused();
+
+  await tablist.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expectSelectedTabPanel(page, "Policy sections", "History");
+  await expect(page.getByRole("tabpanel").getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 });
 
 test("a missing, malformed or unreadable policy shows the not-found state with a link back to Policies", async ({ page }) => {

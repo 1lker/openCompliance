@@ -469,7 +469,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   );
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
 
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await expect(ackRegion.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
@@ -1721,7 +1721,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.goto("/policies");
   await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
   await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
   await expect(recipientsTable).toContainText("Elena Rostova");

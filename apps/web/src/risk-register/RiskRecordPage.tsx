@@ -11,7 +11,17 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import {
+  ContentStack,
+  Facts,
+  InlineFacts,
+  MachineText,
+  Page,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  useTabPanelIds,
+} from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -88,6 +98,7 @@ export default function RiskRecordPage({
   useRecordTitle(risk?.title);
   const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
+  const { tabId, panelId } = useTabPanelIds<RiskTab>();
   const loadedId = risk?.id;
 
   useLayoutEffect(() => {
@@ -155,15 +166,29 @@ export default function RiskRecordPage({
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
   const tabs = (
-    <TabList value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
-      <Tab value="controls" label="Treatment controls" />
+    <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Treatment controls" />
       {hasExceptionsTab && (
-        <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
+        <Tab
+          id={tabId("exceptions")}
+          panelId={panelId("exceptions")}
+          value="exceptions"
+          label="Exceptions"
+          endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>}
+        />
       )}
-      {hasAcceptanceTab && <Tab value="acceptance" label="Acceptance" />}
-      <Tab value="details" label="Details" />
+      {hasAcceptanceTab && (
+        <Tab id={tabId("acceptance")} panelId={panelId("acceptance")} value="acceptance" label="Acceptance" />
+      )}
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       {canReadHistory && (
-        <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
+        <Tab
+          id={tabId("history")}
+          panelId={panelId("history")}
+          value="history"
+          label="History"
+          endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>}
+        />
       )}
     </TabList>
   );
@@ -240,6 +265,7 @@ export default function RiskRecordPage({
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       notice={refreshFailure ? (
         <PageFailure
           kind="refresh"
