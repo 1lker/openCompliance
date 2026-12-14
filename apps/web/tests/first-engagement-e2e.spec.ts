@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { components } from "../src/generated/schema";
-import { chooseEvidenceTypes } from "./support/engagementPicker";
+import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
@@ -677,6 +677,7 @@ test(
       await fillDate(engagementDrawer, "Audit period end", periodEndUtc);
       await fillDate(engagementDrawer, "Access starts", todayUtc);
       await fillDate(engagementDrawer, "Access ends", nextYearUtc);
+      await continueToEvidence(engagementDrawer);
       await chooseEvidenceTypes(page, ["Applicability statement"], engagementDrawer);
       await engagementDrawer.getByRole("checkbox", { name: statementTitle, exact: true }).check();
       await engagementDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();

@@ -5,12 +5,13 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, type ParameterValue, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
+import { useLeftFields } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -82,6 +83,8 @@ export function ConnectDrawer({
   const [intervalText, setIntervalText] = useState(initialInterval);
   const [auditingOff, setAuditingOff] = useState(initialAuditingOff);
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"organization" | "tenant" | "client" | "interval">();
+  const shows = (field: "organization" | "tenant" | "client" | "interval") => submitted || left.has(field);
 
   const trimmedOrg = organization.trim();
   const trimmedTenant = tenantId.trim();
@@ -93,21 +96,7 @@ export function ConnectDrawer({
   const tenantValid = !needsEntraIds || isValidTenantId(trimmedTenant);
   const clientValid = !needsEntraIds || isValidGuid(trimmedClient);
 
-  const disabledReason = !trimmedOrg
-    ? "Enter the Azure DevOps organisation name."
-    : !orgValid
-      ? "Use 1 to 49 ASCII letters, numbers or hyphens, starting and ending with a letter or number."
-      : needsEntraIds && !trimmedTenant
-        ? "Enter the Microsoft Entra tenant ID or verified domain."
-        : needsEntraIds && !tenantValid
-          ? "Enter a valid Microsoft Entra tenant GUID or verified domain."
-          : needsEntraIds && !trimmedClient
-            ? "Enter the Microsoft Entra application (client) ID."
-            : needsEntraIds && !clientValid
-              ? "Enter a valid GUID for the application (client) ID."
-              : scheduleEnabled && !intervalValid
-                ? INTERVAL_RULE
-                : undefined;
+  const valid = orgValid && tenantValid && clientValid && (!scheduleEnabled || intervalValid);
 
   const isDirty =
     trimmedOrg !== initialOrg
@@ -134,7 +123,7 @@ export function ConnectDrawer({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason) return;
+    if (busy || !valid) return;
     const payload: AzureDevopsConnectRequest = {
       organization: trimmedOrg,
       scheduleEnabled,
@@ -153,7 +142,6 @@ export function ConnectDrawer({
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -163,8 +151,16 @@ export function ConnectDrawer({
         description="The Azure DevOps Services organisation name from dev.azure.com/{organisation}."
         value={organization}
         onChange={setOrganization}
+        onBlur={() => leave("organization")}
         isDisabled={busy}
-        status={submitted && !orgValid ? { type: "error", message: "Enter a valid Azure DevOps organisation name." } : undefined}
+        status={shows("organization") && !orgValid
+          ? {
+            type: "error",
+            message: trimmedOrg
+              ? "Use 1 to 49 ASCII letters, numbers or hyphens, starting and ending with a letter or number."
+              : "Enter the Azure DevOps organisation name.",
+          }
+          : undefined}
       />
 
       {needsEntraIds && (
@@ -174,16 +170,22 @@ export function ConnectDrawer({
             description="Tenant GUID or verified domain name (for example contoso.onmicrosoft.com)."
             value={tenantId}
             onChange={setTenantId}
+            onBlur={() => leave("tenant")}
             isDisabled={busy}
-            status={submitted && !tenantValid ? { type: "error", message: "Enter a valid tenant GUID or verified domain." } : undefined}
+            status={shows("tenant") && !tenantValid
+              ? { type: "error", message: trimmedTenant ? "Enter a valid tenant GUID or verified domain." : "Enter the tenant GUID or verified domain." }
+              : undefined}
           />
           <TextInput
             label="Microsoft Entra application (client) ID"
             description="Application (client) ID GUID of the service principal registered in Microsoft Entra ID."
             value={clientId}
             onChange={setClientId}
+            onBlur={() => leave("client")}
             isDisabled={busy}
-            status={submitted && !clientValid ? { type: "error", message: "Enter a valid application (client) ID GUID." } : undefined}
+            status={shows("client") && !clientValid
+              ? { type: "error", message: trimmedClient ? "Enter a valid application (client) ID GUID." : "Enter the application (client) ID." }
+              : undefined}
           />
         </>
       )}
@@ -210,8 +212,9 @@ export function ConnectDrawer({
           description={INTERVAL_RULE}
           value={intervalText}
           onChange={setIntervalText}
+          onBlur={() => leave("interval")}
           isDisabled={busy}
-          status={submitted && !intervalValid ? { type: "error", message: INTERVAL_RULE } : undefined}
+          status={shows("interval") && !intervalValid ? { type: "error", message: INTERVAL_RULE } : undefined}
         />
       )}
 
@@ -254,20 +257,20 @@ export function RepositoryDecisionDrawer({
   const [branch, setBranch] = useState(initialBranch);
   const [reason, setReason] = useState(initialReason);
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"reason">();
 
   const trimmedBranch = branch.trim();
   const trimmedReason = reason.trim();
   const reasonLength = codePointLength(trimmedReason);
 
-  const missing = decision === ""
-    ? "Choose a decision."
-    : decision === "out_of_scope"
-      ? reasonLength === 0
-        ? "Enter a reason for marking this repository out of scope."
-        : reasonLength > TEXT_MAX
-          ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
-          : ""
-      : "";
+  const decisionProblem = decision === "" ? "Choose a decision." : "";
+  const reasonProblem = decision === "out_of_scope"
+    ? reasonLength === 0
+      ? "Enter a reason for marking this repository out of scope."
+      : reasonLength > TEXT_MAX
+        ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
+        : ""
+    : "";
 
   const isDirty =
     decision !== initialDecision
@@ -283,7 +286,7 @@ export function RepositoryDecisionDrawer({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || missing || decision === "") return;
+    if (busy || decisionProblem || reasonProblem || decision === "") return;
     if (decision === "selected") {
       onSubmit({
         decision: "selected",
@@ -306,7 +309,6 @@ export function RepositoryDecisionDrawer({
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing || undefined}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -329,6 +331,7 @@ export function RepositoryDecisionDrawer({
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as AzureDevopsRepositoryDecision)}
+        status={submitted && decisionProblem ? { type: "error", message: decisionProblem } : undefined}
       >
         <RadioListItem
           value="selected"
@@ -364,10 +367,11 @@ export function RepositoryDecisionDrawer({
           description={`Up to ${TEXT_MAX.toLocaleString("en-US")} characters.`}
           value={reason}
           onChange={setReason}
+          onBlur={() => leave("reason")}
           rows={3}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={submitted && missing ? { type: "error", message: missing } : undefined}
+          status={(submitted || left.has("reason")) && reasonProblem ? { type: "error", message: reasonProblem } : undefined}
         />
       )}
     </FormDrawer>
@@ -405,6 +409,8 @@ export function RetrospectiveApprovalDrawer({
   const [approverAdoId, setApproverAdoId] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"pullRequest" | "approver" | "reason">();
+  const shows = (field: "pullRequest" | "approver" | "reason") => submitted || left.has(field);
 
   const trimmedPr = pullRequestIdText.trim();
   const parsedPr = /^[1-9][0-9]*$/.test(trimmedPr) ? Number(trimmedPr) : null;
@@ -414,19 +420,8 @@ export function RetrospectiveApprovalDrawer({
   const trimmedReason = reason.trim();
   const reasonLength = codePointLength(trimmedReason);
 
-  const disabledReason = !repositoryId
-    ? "Choose a repository."
-    : !prValid
-      ? "Enter a positive pull request number."
-      : !trimmedApprover
-        ? "Enter the approver's Azure DevOps ID or email."
-        : !approverValid
-          ? "Enter a valid Azure DevOps identity GUID or email address."
-          : reasonLength === 0
-            ? "Enter a reason for the retrospective approval."
-            : reasonLength > TEXT_MAX
-              ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
-              : undefined;
+  const reasonValid = reasonLength > 0 && reasonLength <= TEXT_MAX;
+  const valid = Boolean(repositoryId) && prValid && approverValid && reasonValid;
 
   const isDirty =
     repositoryId !== defaultRepoId
@@ -437,23 +432,29 @@ export function RetrospectiveApprovalDrawer({
   const bannerError = error && !error.field ? error.message : undefined;
   const approverStatus = error?.field === "approverAdoId"
     ? { type: "error" as const, message: error.message }
-    : submitted && !approverValid
-      ? { type: "error" as const, message: "Enter a valid Azure DevOps identity GUID or email address." }
+    : shows("approver") && !approverValid
+      ? {
+        type: "error" as const,
+        message: trimmedApprover
+          ? "Enter a valid Azure DevOps identity GUID or email address."
+          : "Enter the approver's Azure DevOps ID or email.",
+      }
       : undefined;
   const prStatus = error?.field === "pullRequestId"
     ? { type: "error" as const, message: error.message }
-    : submitted && !prValid
+    : shows("pullRequest") && !prValid
       ? { type: "error" as const, message: "Enter a positive pull request number." }
       : undefined;
   const reasonStatus = error?.field === "reason"
     ? { type: "error" as const, message: error.message }
-    : submitted && (reasonLength === 0 || reasonLength > TEXT_MAX)
+    : shows("reason") && !reasonValid
       ? { type: "error" as const, message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` }
       : undefined;
+  const repositoryStatus = submitted && !repositoryId ? { type: "error" as const, message: "Choose a repository." } : undefined;
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason || parsedPr === null) return;
+    if (busy || !valid || parsedPr === null) return;
     onSubmit({
       repositoryId,
       pullRequestId: parsedPr,
@@ -471,7 +472,6 @@ export function RetrospectiveApprovalDrawer({
       submitLabel="Record approval"
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={bannerError}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -482,6 +482,7 @@ export function RetrospectiveApprovalDrawer({
         value={repositoryId || undefined}
         isRequired
         isDisabled={busy}
+        status={repositoryStatus}
         options={repositories.map((repo) => ({
           value: repo.repositoryId,
           label: repoFullName(repo),
@@ -497,6 +498,7 @@ export function RetrospectiveApprovalDrawer({
         description="The Azure DevOps pull request ID (positive integer)."
         value={pullRequestIdText}
         onChange={setPullRequestIdText}
+        onBlur={() => leave("pullRequest")}
         isDisabled={busy}
         status={prStatus}
       />
@@ -506,6 +508,7 @@ export function RetrospectiveApprovalDrawer({
         description="GUID or email/UPN of an identity read from this organisation, distinct from the pull request author."
         value={approverAdoId}
         onChange={setApproverAdoId}
+        onBlur={() => leave("approver")}
         isDisabled={busy}
         status={approverStatus}
       />
@@ -515,6 +518,7 @@ export function RetrospectiveApprovalDrawer({
         description={`Why this emergency change was approved retrospectively (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
         value={reason}
         onChange={setReason}
+        onBlur={() => leave("reason")}
         rows={3}
         maxLength={TEXT_MAX}
         isDisabled={busy}
@@ -553,10 +557,16 @@ export function EmergencySettingDialog({
       })()
       : null;
 
-  const disabledReason = parsedValue === null
-    ? setting.kind === "label"
-      ? "Enter a pull request label."
-      : DAYS_RULE
+  const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"value">();
+  const [focusInvalid, setFocusInvalid] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusInvalid]);
+
+  const problem = (submitted || left.has("value")) && parsedValue === null
+    ? { type: "error" as const, message: setting.kind === "label" ? "Enter a pull request label." : DAYS_RULE }
     : undefined;
 
   return (
@@ -566,11 +576,16 @@ export function EmergencySettingDialog({
       subtitle={setting.description}
       submitLabel="Save setting"
       isSubmitting={busy}
-      isSubmitDisabled={parsedValue === null}
-      disabledReason={disabledReason}
       error={error || undefined}
+      formRef={form}
       onSubmit={() => {
-        if (parsedValue && !busy) onSave(parsedValue);
+        if (busy) return;
+        setSubmitted(true);
+        if (parsedValue === null) {
+          setFocusInvalid((count) => count + 1);
+          return;
+        }
+        onSave(parsedValue);
       }}
       onClose={onClose}
     >
@@ -580,7 +595,9 @@ export function EmergencySettingDialog({
           description={setting.nameHint || "Pull request label name in Azure DevOps."}
           value={label}
           onChange={setLabel}
+          onBlur={() => leave("value")}
           isDisabled={busy}
+          status={problem}
         />
       )}
       {setting.kind === "days" && (
@@ -591,7 +608,9 @@ export function EmergencySettingDialog({
           description={DAYS_RULE}
           value={daysText}
           onChange={setDaysText}
+          onBlur={() => leave("value")}
           isDisabled={busy}
+          status={problem}
         />
       )}
       <Text color="secondary">

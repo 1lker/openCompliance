@@ -42,6 +42,18 @@ const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
 
+/** True while a refused save (a 401 or 403) holds the drawer open. */
+const RefusalHeld = createContext(false);
+
+/**
+ * Whether a refused save holds this drawer. A step change settles the refusal and closes the drawer with what was
+ * entered, so a stepped drawer whose steps can be left while the refusal shows (Back) disables that action meanwhile
+ * and says why. Read it from the drawer's children or its `secondaryActions`.
+ */
+export function useFormDrawerRefusalHeld(): boolean {
+  return useContext(RefusalHeld);
+}
+
 /**
  * Puts content in the drawer's footer, above the reason the primary is disabled and the buttons: the record picker's
  * selection tray (DESIGN.md pattern 9). It renders where the screen places it and shows in the footer, so the screen
@@ -127,6 +139,9 @@ export function FormDrawer({
   const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
   authErrorRef.current = authError;
   const saveActionActiveRef = useRef(false);
+  /** The click count of the last click in the form, and the step it began on: see `submit`. */
+  const clickCountRef = useRef(1);
+  const gestureStepRef = useRef(stepKey);
   const explicitDismissRef = useRef(false);
   const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
   /** A refusal reached the session while a retry was saving: it counts once that retry ends with the drawer still open. */
@@ -243,6 +258,8 @@ export function FormDrawer({
   useEffect(() => {
     if (stepKeyRef.current === stepKey) return;
     stepKeyRef.current = stepKey;
+    // Pressing Continue is not a save: left set, a step whose primary starts disabled would hold the drawer as saving.
+    saveActionActiveRef.current = false;
     awaitingErrorsRef.current = 0;
     setSummaryErrors([]);
     setSummaryActive(false);
@@ -459,6 +476,8 @@ export function FormDrawer({
 
   /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
   function guardLink(event: MouseEvent) {
+    clickCountRef.current = event.detail;
+    if (event.detail <= 1) gestureStepRef.current = stepKey;
     if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
     const href = link?.getAttribute("href");
@@ -510,6 +529,8 @@ export function FormDrawer({
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
+    // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
+    if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
     if (effectiveOpen && !isSubmitting && !blocked) {
       beginSaveAttempt();
       setSubmitTick((count) => count + 1);
@@ -587,5 +608,9 @@ export function FormDrawer({
   );
 
   const portalTarget = getOverlayPortalContainer();
-  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
+  return (
+    <RefusalHeld.Provider value={effectiveOpen && authError !== null}>
+      {portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode}
+    </RefusalHeld.Provider>
+  );
 }

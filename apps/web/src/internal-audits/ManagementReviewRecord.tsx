@@ -48,6 +48,7 @@ import {
   useGovernanceRevisionHistory,
 } from "./queries";
 import { reachesSection } from "../workspace-session/capabilities";
+import { engagementBackLink } from "./EngagementBackLink";
 import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
@@ -307,6 +308,7 @@ export default function ManagementReviewRecord({
   const listHref = governanceHref({ section: "reviews" });
   const crumbs = (
     <Breadcrumbs label="Management review navigation">
+      <BreadcrumbItem href={governanceHref({ section: "audits" })}>Internal audits</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -528,6 +530,7 @@ export default function ManagementReviewRecord({
   return (
     <Page
       type="record"
+      arrivalBack={engagementBackLink(pinnedEngagementId)}
       breadcrumbs={crumbs}
       title={review.title}
       status={<ReviewStatusText status={review.status} />}

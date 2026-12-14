@@ -9,6 +9,7 @@ import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import StatementControlCatalog, {
   useStatementControlCatalog,
   type StatementControlsTab,
@@ -30,15 +31,6 @@ function isValidTitle(raw: string) {
 function isValidRationale(raw: string) {
   const trimmed = trimProgramText(raw);
   return trimmed.length === 0 || isValidText(trimmed, SHORT_REASON_MAX);
-}
-
-function scrollDrawerToTop(node: HTMLElement | null) {
-  let parent = node?.parentElement ?? null;
-  while (parent) {
-    if (parent.scrollTop > 0) parent.scrollTop = 0;
-    if (parent.tagName === "DIALOG") break;
-    parent = parent.parentElement;
-  }
 }
 
 export default function StatementForm({

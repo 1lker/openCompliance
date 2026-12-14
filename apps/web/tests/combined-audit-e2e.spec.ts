@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chooseEvidenceTypes } from "./support/engagementPicker";
+import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -146,6 +146,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await drawer.getByLabel("Audit period end").fill("2026-01-20");
     await drawer.getByLabel("Access starts").fill("2026-12-01");
     await drawer.getByLabel("Access ends").fill("2027-12-31");
+    await continueToEvidence(drawer);
 
     await drawer.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(drawer.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();
