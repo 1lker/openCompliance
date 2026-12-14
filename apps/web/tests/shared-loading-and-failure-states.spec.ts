@@ -215,23 +215,19 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   const main = page.getByRole("main");
   await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toBeVisible();
 
-  const loadOlder = main.getByRole("button", { name: "Load older assignments" });
-  await expect(loadOlder).toBeVisible();
-  await loadOlder.click();
+  await main.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("button", { name: /next/i }).click();
 
-  const alert = main.getByRole("alert").filter({ hasText: /Could not load older assignments/i });
+  // The page that could not be read shows its failure and one Retry where the pager is; the rows read last stay.
+  const alert = main.getByRole("alert");
   await expect(alert).toBeVisible();
   const retry = main.getByRole("button", { name: "Retry" });
-  // Exactly one Retry button exists (inside PageFailure); no duplicate Retry or Load older button below.
   await expect(retry).toHaveCount(1);
-  await expect(retry).toBeVisible();
-  await expect(main.getByRole("button", { name: "Load older assignments" })).toHaveCount(0);
   await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toBeVisible();
 
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: secondItem.title, exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toHaveCount(0);
   expect(olderAttempts).toBe(2);
 });
 
