@@ -5,6 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   proportional,
   TableSelectionToolbar,
@@ -147,12 +148,33 @@ type BulkDialog = {
   matching?: { filters: RegisterFilters; count: number };
 } | null;
 type BulkInput = { assigneeMemberId: string; reason: string } | { dueOn: string; reason: string };
+type BulkResult = Pick<BulkOutcome, "updated" | "skipped">;
 
-function failureMessage(failure: unknown) {
+/**
+ * How far an action over every matching request got. It runs a page per call, each under its own request ID: `expected`
+ * is how many matching requests after `after` the next call acts on, and the run ends when none remain.
+ */
+type MatchingRun = BulkResult & { total: number; expected: number; after: RequestKey | null };
+
+function startRun(total: number): MatchingRun {
+  return { total, expected: total, after: null, updated: [], skipped: [] };
+}
+
+function changedWords(input: BulkInput) {
+  return "assigneeMemberId" in input ? "reassigned" : "given the new due date";
+}
+
+function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
   if (failure instanceof ApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+  const done = run && run.expected < run.total
+    ? `${run.updated.length} of ${requestCount(run.total)} ${run.updated.length === 1 ? "was" : "were"} ${changedWords(input)}`
+    : null;
   if (failure instanceof ApiError && failure.code === "evidence_requests_changed") {
-    return "The matching requests changed since the list was read. Nothing was changed; close this dialog and select them again.";
+    return done
+      ? `${done} before the matching requests changed. Try again to act on the requests that match now.`
+      : "The matching requests changed since the list was read. Nothing was changed; try again with the new count.";
   }
+  if (done) return `${done} before this stopped. Continue to act on the rest.`;
   if (failure instanceof ApiError && failure.status === 422) return "That member may not be asked for evidence.";
   return "The change could not be saved. Nothing was changed; try again.";
 }
@@ -296,6 +318,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [error, setError] = useState("");
+  const [run, setRun] = useState<MatchingRun | null>(null);
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   // A new filter or page starts with nothing selected and no earlier result, without remounting the filter row.
   const [shownQuery, setShownQuery] = useState(query);
@@ -307,6 +330,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     setDialog(null);
   }
   const requestId = useRef<{ key: string; id: string } | null>(null);
+  // The run's progress as its calls answer, for the failure message of the call that stops it.
+  const runProgress = useRef<MatchingRun | null>(null);
   const inflight = useRef<AbortController | null>(null);
   const rowSubmitInflight = useRef<AbortController | null>(null);
   const rowSubmissionKeys = useRef<SubmissionIds | undefined>(undefined);
@@ -353,21 +378,39 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   };
 
   const mutation = useMutation({
-    mutationFn: ({ input, requests, matching, signal }: {
-      input: BulkInput; requests: RegisterRequest[]; matching?: { filters: RegisterFilters; count: number }; signal: AbortSignal;
-    }) => {
-      const target: BulkTarget = matching
-        ? { matching: matching.filters, count: matching.count }
-        : { requests: requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id })) };
-      const key = JSON.stringify([target, input]);
-      if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
-      return "assigneeMemberId" in input
-        ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, signal)
-        : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, signal);
+    mutationFn: async ({ input, requests, filters: matching, from, signal }: {
+      input: BulkInput; requests: RegisterRequest[]; filters?: RegisterFilters; from: MatchingRun | null; signal: AbortSignal;
+    }): Promise<BulkResult> => {
+      // Each call has its own time limit and request ID; an exact retry of a call that failed reuses its ID.
+      const send = (target: BulkTarget) => {
+        const key = JSON.stringify([target, input]);
+        if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
+        return "assigneeMemberId" in input
+          ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, withRequestTimeout(signal))
+          : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, withRequestTimeout(signal));
+      };
+      if (!matching || !from) {
+        return send({ requests: requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id })) });
+      }
+      let reached = from;
+      while (reached.expected > 0) {
+        const outcome = await send({ matching, count: reached.expected, after: reached.after });
+        reached = {
+          ...reached,
+          expected: outcome.remaining ?? 0,
+          after: outcome.nextAfter,
+          updated: [...reached.updated, ...outcome.updated],
+          skipped: [...reached.skipped, ...outcome.skipped],
+        };
+        runProgress.current = reached;
+        setRun(reached);
+      }
+      return reached;
     },
     onSuccess: (outcome, { input, requests }) => {
       requestId.current = null;
       setDialog(null);
+      setRun(null);
       setError("");
       setSelectedKeys(new Set());
       setAllMatching(false);
@@ -385,27 +428,55 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
     },
-    onError: (err) => {
+    onError: (err, { input, from }) => {
       if (isAuthError(err)) return;
-      setError(failureMessage(err));
-      // The count the person confirmed is out of date: read the register again so the next try names the new one.
+      const reached = from ? runProgress.current : null;
+      setError(failureMessage(err, input, reached));
+      // What a run changed before it stopped is real: the register and those requests are read again.
+      if (reached) {
+        for (const target of reached.updated) {
+          void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
+        }
+      }
       if (apiErrorCode(err) === "evidence_requests_changed") {
+        // The count the person confirmed is out of date: the next try starts again from the register's new count.
+        setRun(null);
+        void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) }).then(() => {
+          const fresh = queryClient.getQueryData<RegisterPage>(evidenceRegisterKeys.page(access, query));
+          if (!fresh) return;
+          setDialog((open) => (open?.matching ? { ...open, matching: { ...open.matching, count: fresh.awaitingMatching } } : open));
+        });
+      } else if (reached && reached.expected < reached.total) {
         void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
       }
     },
   });
 
-  function run(input: BulkInput) {
+  // A run longer than one call shows how far it got, while it runs and after it stopped part of the way.
+  const runDone = run ? run.total - run.expected : 0;
+  const resume = Boolean(run && !mutation.isPending && runDone > 0 && run.expected > 0);
+  const progress = run && run.total > REGISTER_PAGE_SIZE && (mutation.isPending || resume) ? (
+    <ProgressBar label="Progress" value={runDone} max={run.total} hasValueLabel
+      formatValueLabel={() => `${runDone} of ${requestCount(run.total)}`} />
+  ) : undefined;
+
+  function runBulk(input: BulkInput) {
     if (targetCount === 0) return;
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
-    mutation.mutate({ input, requests: targets, matching: dialog?.matching, signal: withRequestTimeout(controller.signal) });
+    const matching = dialog?.matching;
+    // A run that stopped part of the way continues from the last call that answered.
+    const from = matching ? (run && run.expected > 0 && run.expected < run.total ? run : startRun(matching.count)) : null;
+    runProgress.current = from;
+    setRun(from);
+    mutation.mutate({ input, requests: targets, filters: matching?.filters, from, signal: controller.signal });
   }
 
   function openForRequests(kind: "reassign" | "due", requests: RegisterRequest[]) {
     if (requests.length === 0) return;
     setError("");
+    setRun(null);
     setDialog({ kind, requests });
   }
 
@@ -416,6 +487,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       return;
     }
     setError("");
+    setRun(null);
     setDialog({ kind, requests: [], matching: { filters, count: awaitingMatching } });
   }
 
@@ -678,22 +750,24 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={dialog?.kind === "reassign" ? { subtitle, targets, count: targetCount } : null}>
+      <OverlayPresence value={dialog?.kind === "reassign" ? { subtitle, targets, count: targetCount, progress, resume } : null}>
         {(active) => (
           <ReassignEvidenceRequestDialog access={access}
             request={{ controlTitle: active.subtitle, assigneeMemberId: active.targets[0]?.assigneeMemberId ?? "",
               assigneeMemberIds: active.targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")),
               count: active.count }}
-            busy={mutation.isPending} error={error} onAuthFailure={onAccessChange}
+            busy={mutation.isPending} error={error} progress={active.progress} resume={active.resume}
+            onAuthFailure={onAccessChange}
             onCancel={() => setDialog(null)}
-            onConfirm={run} />
+            onConfirm={runBulk} />
         )}
       </OverlayPresence>
-      <OverlayPresence value={dialog?.kind === "due" ? { subtitle, count: targetCount } : null}>
+      <OverlayPresence value={dialog?.kind === "due" ? { subtitle, count: targetCount, progress, resume } : null}>
         {(active) => (
           <DueDateDialog subtitle={active.subtitle} count={active.count} busy={mutation.isPending} error={error}
+            progress={active.progress} resume={active.resume}
             onCancel={() => setDialog(null)}
-            onConfirm={run} />
+            onConfirm={runBulk} />
         )}
       </OverlayPresence>
     </>

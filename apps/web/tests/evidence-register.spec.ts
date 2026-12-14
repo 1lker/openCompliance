@@ -375,7 +375,7 @@ test("below 640 px the selection toolbar stays at the bottom of the screen with 
 });
 
 /** 65 requests on three pages of 30, the way the API pages them by number; the last one is answered. */
-async function mockPagedRegister(page: Page) {
+async function mockPagedRegister(page: Page, options: { awaiting?: () => number } = {}) {
   const all = Array.from({ length: 65 }, (_, index) => row(String(index + 1), {
     prompt: `Provide quarterly export ${index + 1}`,
     dueOn: `2026-12-${String(10 + Math.floor(index / 5)).padStart(2, "0")}`,
@@ -391,7 +391,8 @@ async function mockPagedRegister(page: Page) {
     const shown = all.slice((number - 1) * 30, number * 30);
     const last = shown.at(-1);
     return route.fulfill({ json: {
-      access: operator, asOf: "2026-12-06", counts: counts(all), matching: all.length, awaitingMatching: all.length - 1,
+      access: operator, asOf: "2026-12-06", counts: counts(all), matching: all.length,
+      awaitingMatching: options.awaiting?.() ?? all.length - 1,
       requests: shown,
       nextAfter: number * 30 < all.length && last ? { dueOn: last.dueOn, controlId: last.controlId, id: last.id } : null,
       owners: [person(operator.memberId, "Dana Lee"), priya],
@@ -399,6 +400,33 @@ async function mockPagedRegister(page: Page) {
     } });
   });
   return queries;
+}
+
+type MatchingBody = { requestId: string; matching: { count: number; after?: Schemas["RegisterRequestKey"] } };
+
+/**
+ * Answers one call of a bulk action over the filters the way the API does: the first page of the waiting requests after
+ * `after`, by control and request ID, and how many remain after them.
+ */
+function matchingAnswer(body: MatchingBody) {
+  const { count, after } = body.matching;
+  const start = after ? Number(after.id) : 0;
+  const taken = Array.from({ length: Math.min(count, 30) }, (_, index) => ({ controlId: "41", id: String(start + index + 1) }));
+  const remaining = count - taken.length;
+  return { access: operator, updated: taken, skipped: [], remaining, nextAfter: remaining > 0 ? taken.at(-1) : null };
+}
+
+/** Selects every matching request of the paged register and opens the reassign dialog with Priya and a reason filled in. */
+async function reassignAllMatching(page: Page) {
+  await table(page).getByRole("checkbox", { name: "Select all rows" }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
+  await toolbar.getByRole("button", { name: "Select all 64 matching", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence requests" });
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Priya runs the quarterly exports.");
+  return dialog;
 }
 
 test("pages forward and back by number, a reload keeps the page, and an empty later page leads back to the first", async ({ page }) => {
@@ -431,11 +459,15 @@ test("after selecting the page, a bulk action takes every matching request on ev
   const queries = await mockPagedRegister(page);
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
-  const writes: Record<string, unknown>[] = [];
-  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
-    writes.push(route.request().postDataJSON() as Record<string, unknown>);
-    return route.fulfill({ status: 201, json: { access: operator,
-      updated: Array.from({ length: 64 }, (_, index) => ({ controlId: "41", id: String(index + 1) })), skipped: [] } });
+  const writes: MatchingBody[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/workspace/evidence-requests/reassign", async (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    // The second call waits, so the dialog can be seen part of the way.
+    if (writes.length === 2) await held;
+    return route.fulfill({ status: 201, json: matchingAnswer(body) });
   });
   await page.goto("/evidence?section=requests&state=never_provided,collected&page=2");
   const list = table(page);
@@ -459,8 +491,15 @@ test("after selecting the page, a bulk action takes every matching request on ev
   await dialog.getByLabel("Reason").fill("Priya runs the quarterly exports.");
   const reads = queries.length;
   await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  // A page of requests per call: the dialog shows how far the run got.
+  const progress = dialog.getByRole("progressbar");
+  await expect(progress).toHaveAttribute("aria-valuenow", "30");
+  await expect(progress).toHaveAttribute("aria-valuemax", "64");
+  release();
   await expect(dialog).toHaveCount(0);
-  expect(writes).toHaveLength(1);
+  expect(writes.map((write) => write.matching.count)).toEqual([64, 34, 4]);
+  expect(writes.map((write) => write.matching.after)).toEqual([undefined, { controlId: "41", id: "30" }, { controlId: "41", id: "60" }]);
+  expect(new Set(writes.map((write) => write.requestId)).size).toBe(3);
   expect(writes[0]).toMatchObject({ assigneeMemberId: priya.id, reason: "Priya runs the quarterly exports.",
     matching: { state: "never_provided,collected", count: 64 } });
   expect(writes[0]).not.toHaveProperty("requests");
@@ -472,12 +511,48 @@ test("after selecting the page, a bulk action takes every matching request on ev
   await expect(toolbar).toHaveCount(0);
 });
 
-test("a bulk action over every matching request names a changed count instead of acting on it", async ({ page }) => {
+test("a run over every matching request that fails part of the way keeps what changed and continues from there", async ({ page }) => {
   const queries = await mockPagedRegister(page);
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
-  await page.route("**/api/workspace/evidence-requests/due-date", (route) =>
-    route.fulfill({ status: 409, json: { error: "evidence_requests_changed" } }));
+  const writes: MatchingBody[] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    return writes.length === 2
+      ? route.fulfill({ status: 500, json: { error: "database_unavailable" } })
+      : route.fulfill({ status: 201, json: matchingAnswer(body) });
+  });
+  await page.goto("/evidence?section=requests");
+  const dialog = await reassignAllMatching(page);
+  const reads = queries.length;
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  // The dialog stays open with its error and how far the run got, and the register reads the changed requests again.
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
+  await expect.poll(() => queries.length).toBeGreaterThan(reads);
+  await expect(notifications(page).getByText(/reassigned/)).toHaveCount(0);
+
+  // Continuing sends the call that failed again, under its own request ID, and runs to the end.
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes.map((write) => write.matching.count)).toEqual([64, 34, 34, 4]);
+  expect(writes[2]!.requestId).toBe(writes[1]!.requestId);
+  expect(writes[2]!.matching.after).toEqual({ controlId: "41", id: "30" });
+  await expect(notifications(page).getByText("64 requests reassigned")).toBeVisible();
+});
+
+test("a bulk action over every matching request that finds another count reads the register again and retries with the new count", async ({ page }) => {
+  let awaiting = 64;
+  const queries = await mockPagedRegister(page, { awaiting: () => awaiting });
+  const writes: MatchingBody[] = [];
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    if (writes.length > 1) return route.fulfill({ status: 201, json: matchingAnswer(body) });
+    awaiting = 63;
+    return route.fulfill({ status: 409, json: { error: "evidence_requests_changed" } });
+  });
   await page.goto("/evidence?section=requests");
   const list = table(page);
   await list.getByRole("checkbox", { name: "Select all rows" }).check();
@@ -489,8 +564,14 @@ test("a bulk action over every matching request names a changed count instead of
   await dialog.getByLabel("Reason").fill("The audit moved.");
   const reads = queries.length;
   await dialog.getByRole("button", { name: "Change 64 due dates", exact: true }).click();
-  await expect(dialog.getByText(/The matching requests changed since the list was read/)).toBeVisible();
+  // The dialog stays open with its error, and the register is read again.
+  await expect(dialog.getByRole("alert")).toBeVisible();
   await expect.poll(() => queries.length).toBeGreaterThan(reads);
+  // The retry names and sends the count the register reads now.
+  await dialog.getByRole("button", { name: "Change 63 due dates", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes.map((write) => write.matching.count)).toEqual([64, 63, 33, 3]);
+  expect(writes[1]!.requestId).not.toBe(writes[0]!.requestId);
 });
 
 test("leaving the register while a bulk action waits for its answer stops the request", async ({ page }) => {

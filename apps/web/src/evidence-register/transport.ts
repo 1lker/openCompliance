@@ -39,9 +39,14 @@ export type EvidenceRegister = {
   frameworks: RegisterOption[];
 };
 export type RequestKey = Schemas["RegisterRequestKey"];
-export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped">;
-/** The requests a bulk action names: up to a page of them, or every request the filters match that waits for a submission. */
-export type BulkTarget = { requests: readonly RequestKey[] } | { matching: RegisterFilters; count: number };
+export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped" | "remaining" | "nextAfter">;
+/**
+ * The requests a bulk action names: up to a page of them, or the requests the filters match that wait for a submission.
+ * A call over the filters takes a page of those after `after`, of which the caller expects `count`.
+ */
+export type BulkTarget =
+  | { requests: readonly RequestKey[] }
+  | { matching: RegisterFilters; count: number; after: RequestKey | null };
 
 /** The key a selection holds for one request: its control and its own ID. */
 export function requestKey(request: Pick<RegisterRequest, "controlId" | "id">): string {
@@ -154,7 +159,6 @@ function decodeOutcome(payload: Record<string, unknown>, target: BulkTarget): Bu
   if (!Array.isArray(updated) || !Array.isArray(skipped)) throw new ControlScopeError();
   // A list names every request the answer may hold; filters name only how many.
   const known = "requests" in target ? new Set(target.requests.map((key) => `${key.controlId}:${key.id}`)) : null;
-  if (!known && updated.length + skipped.length > (target as { count: number }).count) throw new ControlScopeError();
   const keys = (values: unknown[]) => values.map((value) => {
     const { controlId, id, reason } = record(value);
     if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || (known && !known.has(`${controlId}:${id}`))) {
@@ -162,13 +166,29 @@ function decodeOutcome(payload: Record<string, unknown>, target: BulkTarget): Bu
     }
     return { controlId, id, reason };
   });
-  return {
+  const outcome: BulkOutcome = {
     updated: keys(updated).map(({ controlId, id }) => ({ controlId, id })),
     skipped: keys(skipped).map(({ controlId, id, reason }) => {
       if (reason !== "not_open" && reason !== "unchanged") throw new ControlScopeError();
       return { controlId, id, reason };
     }),
+    remaining: null,
+    nextAfter: null,
   };
+  if ("requests" in target) return outcome;
+  // A call over the filters takes a page of the requests it counted, or all of them when fewer remain, so every later
+  // call expects fewer and a run always ends; while some remain, it names the last request it reached.
+  const left = target.count - outcome.updated.length - outcome.skipped.length;
+  if (left !== target.count - Math.min(target.count, REGISTER_PAGE_SIZE) || payload.remaining !== left) {
+    throw new ControlScopeError();
+  }
+  if (left === 0) {
+    if (payload.nextAfter !== null) throw new ControlScopeError();
+    return { ...outcome, remaining: 0 };
+  }
+  const { controlId, id } = record(payload.nextAfter);
+  if (!isProgramRecordId(controlId) || !isProgramRecordId(id)) throw new ControlScopeError();
+  return { ...outcome, remaining: left, nextAfter: { controlId, id } };
 }
 
 async function bulk(path: string, access: WorkspaceAccess, named: BulkTarget | readonly RequestKey[],
@@ -176,7 +196,7 @@ async function bulk(path: string, access: WorkspaceAccess, named: BulkTarget | r
   const target: BulkTarget = isKeyList(named) ? { requests: named } : named;
   const selection = "requests" in target
     ? { requests: target.requests }
-    : { matching: { ...registerFilterFields(target.matching), count: target.count } };
+    : { matching: { ...registerFilterFields(target.matching), count: target.count, ...(target.after ? { after: target.after } : {}) } };
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
