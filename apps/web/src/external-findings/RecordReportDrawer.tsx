@@ -167,7 +167,7 @@ export function RecordReportDrawer({
             hasAutoCorrect={false}
             hasSpellCheck={false}
             placeholder="sha256:..."
-            description="sha256: and 64 lowercase hex characters."
+            description="The document's SHA-256 fingerprint: sha256: followed by the full lowercase hex digest."
             status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
           />
         </>
