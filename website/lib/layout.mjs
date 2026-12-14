@@ -21,7 +21,7 @@ function header(current, stars) {
     <a class="brand" href="/" aria-label="Open Compliance home">${logo}<span>Open Compliance</span></a>
     <nav class="nav" aria-label="Main">${links}</nav>
     <div class="header-actions">
-      <a class="btn btn-ghost btn-sm github-btn" href="${site.repo}">${icon("github", { size: 18 })}<span>GitHub</span>${stars ? `<span class="stars">${icon("star", { size: 14 })}${stars}</span>` : ""}</a>
+      <a class="btn btn-ghost btn-sm github-btn" href="${site.repo}">${icon("github", { size: 24 })}<span>GitHub</span>${stars ? `<span class="stars">${icon("star", { size: 14 })}${stars}</span>` : ""}</a>
       <details class="menu">
         <summary aria-label="Menu">${icon("menu")}</summary>
         <nav class="menu-panel" aria-label="Main">${links}<a href="${site.repo}">GitHub</a></nav>
@@ -158,7 +158,7 @@ export function ctaBand({ title = "Run your compliance program on your own serve
       <p>${text ?? "Free and open source under Apache 2.0. Install it with Docker Compose in a few minutes, or on Google Cloud, AWS or Oracle Cloud in one step."}</p>
     </div>
     <div class="cta-actions">
-      <a class="btn btn-primary" href="${site.repo}">${icon("github", { size: 18 })}Get it on GitHub</a>
+      <a class="btn btn-primary" href="${site.repo}">${icon("github", { size: 24 })}Get it on GitHub</a>
       <a class="btn btn-ghost" href="${site.repo}/blob/main/docs/self-hosting.md">Read the install guide</a>
     </div>
   </div>

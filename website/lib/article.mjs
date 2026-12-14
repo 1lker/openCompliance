@@ -50,14 +50,14 @@ export function guide(spec) {
     <section id="open-compliance" class="helps">
       <h2>${esc(helps.title)}</h2>
       ${helps.intro}
-      <ul class="check-list">${helps.points.map((p) => `<li>${icon("check", { size: 18 })}<span>${p}</span></li>`)}</ul>
+      <ul class="check-list">${helps.points.map((p) => `<li>${icon("check", { size: 24 })}<span>${p}</span></li>`)}</ul>
       ${helps.image ? detail(helps.image[0], helps.image[1]) : ""}
     </section>
     ${questions ? html`<section id="questions"><h2>Questions</h2>${faq(questions)}</section>` : ""}
     ${source ? `<p class="source-note">${source}</p>` : ""}
     <nav class="related" aria-label="Related guides">
       <h2>Related guides</h2>
-      <div class="related-grid">${related.map(([href, label, text]) => `<a class="related-card" href="${href}"><strong>${esc(label)}</strong><span>${esc(text)}</span>${icon("arrow", { size: 18 })}</a>`)}</div>
+      <div class="related-grid">${related.map(([href, label, text]) => `<a class="related-card" href="${href}"><strong>${esc(label)}</strong><span>${esc(text)}</span>${icon("arrow", { size: 24 })}</a>`)}</div>
     </nav>
   </article>
 </div>
