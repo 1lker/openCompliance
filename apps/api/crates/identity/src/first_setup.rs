@@ -190,7 +190,12 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
     // The sign-in mode the code or invitation is issued for stays until the setup commits.
-    access::require_current_sign_in(&mut tx, &state.access).await?;
+    if !access::sign_in_is_current(&mut tx, &state.access)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::not_found());
+    }
     // Every setup holds the one token row, so two people with the link cannot both finish.
     let current: Option<Vec<u8>> =
         sqlx::query_scalar("SELECT digest FROM first_setup_token WHERE id FOR UPDATE")

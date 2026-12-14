@@ -96,17 +96,20 @@ const signInHeadings: Record<ProtectedView, string> = {
 
 const SETUP_HEADING = "Set up Open Compliance";
 
-/** Whether the deployment still needs its first administrator; a failed read offers sign-in. */
-function useSetupNeeded(): boolean | "loading" {
+/**
+ * Whether the deployment still needs its first administrator. A failed read offers sign-in, unless
+ * the page holds a setup link: then the setup form shows, and the server decides when it is sent.
+ */
+function useSetupNeeded(withSetupLink: boolean): boolean | "loading" {
   const [needed, setNeeded] = useState<boolean | "loading">("loading");
   useEffect(() => {
     const controller = new AbortController();
     void loadSetupNeeded(withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS)).then(
       (value) => { if (!controller.signal.aborted) setNeeded(value); },
-      () => { if (!controller.signal.aborted) setNeeded(false); },
+      () => { if (!controller.signal.aborted) setNeeded(withSetupLink); },
     );
     return () => controller.abort();
-  }, []);
+  }, [withSetupLink]);
   return needed;
 }
 
@@ -121,8 +124,8 @@ export default function WorkspaceSignIn({
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
-  const setupNeeded = useSetupNeeded();
   const [setupCode] = useState(takeSetupCodeFromLocation);
+  const setupNeeded = useSetupNeeded(setupCode !== undefined);
   const [administrator, setAdministrator] = useState<FirstAdministrator | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [linkCode] = useState(takeCodeFromLocation);
