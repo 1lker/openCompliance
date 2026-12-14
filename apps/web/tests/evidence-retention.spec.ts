@@ -1416,7 +1416,7 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
     v1Item.getByText("Deleted under retention"),
     v1Item.locator('time[datetime="2026-01-01T09:00:00Z"]'),
   ]);
-  const redactionRow = peek.getByRole("list", { name: "Redacted derivatives for version 2" }).getByRole("listitem");
+  const redactionRow = peek.getByRole("list", { name: "Redacted copies of version 2" }).getByRole("listitem");
   await expectFactsWithinRow(redactionRow, [
     redactionRow.getByText("Redacted fields: email"),
     redactionRow.locator('time[datetime="2026-11-10T10:00:00Z"]'),
@@ -1427,7 +1427,7 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   await expect(peekDetails).not.toContainText("Counsel hold");
   await expect(peekDetails.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
 
-  const redactionsList = peek.getByRole("list", { name: "Redacted derivatives for version 2" });
+  const redactionsList = peek.getByRole("list", { name: "Redacted copies of version 2" });
   await expect(redactionsList).toContainText(truncateMiddle(DIGEST_DOC_REDACTED_1));
   await expect(redactionsList).not.toContainText(DIGEST_DOC_REDACTED_1);
   await expect(redactionsList).not.toContainText(DIGEST_DOC_V2);
@@ -1907,7 +1907,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   ]);
   const engagementDetailsRegion = detail.getByRole("region", { name: "Engagement details" });
   await expect(engagementDetailsRegion).toContainText(
-    "Redacted derivatives only for Uploaded documents, Connector check receipts",
+    "Redacted copies only for Uploaded documents, Connector check receipts",
   );
 
   // 3. Handoff export 409 redacted_derivative_required shows human titles with middle-truncated fallback.
@@ -2209,7 +2209,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   // Redacted check row shows only the redacted derivative digest; receipt details keep both copyable Identifiers.
   const redactedCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Production change approval" });
-  await expect(redactedCheckRow).toContainText("Redacted derivative");
+  await expect(redactedCheckRow).toContainText("Redacted copy");
   await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(redactedCheckRow).not.toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_REDACTED);
@@ -2217,7 +2217,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await expect(redactedCheckRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(redactedCheckRow).toContainText("Redacted fields: observations.detail, observations.source");
   await expect(detail.getByText("[REDACTED]").first()).toBeVisible();
-  const redactionDetails = detail.getByLabel("Redacted derivative details");
+  const redactionDetails = detail.getByLabel("Redacted copy details");
   await expect(redactionDetails).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(redactionDetails).toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactionDetails).not.toContainText(DIGEST_CHECK_REDACTED);
@@ -2226,7 +2226,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   // Missing-redaction check shows notice without open link.
   const missingCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Pending redaction check" });
-  await expect(missingCheckRow).toContainText("redacted derivative has not yet been prepared");
+  await expect(missingCheckRow).toContainText("redacted copy has not yet been prepared");
   await expect(missingCheckRow.getByRole("link")).toHaveCount(0);
 
   // Withdrawn check & withdrawn report show Withdrawn + actor + reason without open link.
@@ -2245,7 +2245,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   // Document rows: redacted shows only the redacted derivative digest without copy buttons + engagement download link; unredacted & withdrawn hide download links.
   const docsList = detail.getByRole("list", { name: "Selected document versions" });
   const redactedDocRow = docsList.getByRole("listitem").filter({ hasText: "Redacted access roster" });
-  await expect(redactedDocRow).toContainText("Redacted derivative");
+  await expect(redactedDocRow).toContainText("Redacted copy");
   await expect(redactedDocRow).toContainText(truncateMiddle(DIGEST_DOC_REDACTED_1));
   await expect(redactedDocRow).not.toContainText(truncateMiddle(DIGEST_DOC_V2));
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_REDACTED_1);
@@ -2278,7 +2278,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await page.goto(
     `/audit-engagements?engagement=eng-restricted&item=check&check=check-missing&revision=${encodeURIComponent(DIGEST_CHECK_MISSING)}`,
   );
-  await expect(detail.getByText("Redacted derivative required")).toBeVisible();
+  await expect(detail.getByText("Redacted copy required")).toBeVisible();
 
   await page.goto(
     `/audit-engagements?engagement=eng-restricted&item=check&check=check-withdrawn&revision=${encodeURIComponent(DIGEST_CHECK_WITHDRAWN)}`,
@@ -2737,7 +2737,7 @@ test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure
     "Uploaded documents, Connector check receipts",
   );
   await expect(table.getByRole("row").filter({ hasText: "Audit record access refused" })).toContainText(
-    "Engagement is restricted to redacted derivatives",
+    "Engagement is restricted to redacted copies",
   );
   await expect(table.getByRole("row").filter({ hasText: "DSR erasure executed" })).toContainText(
     "1 deleted to tombstones, 1 retained with legal basis",
@@ -3232,7 +3232,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   // 1. DocumentVersionRedactions retries transient 503 once, shows error banner, and recovers via Retry.
   await page.goto("/evidence?section=documents&document=8");
   const peek = page.getByRole("dialog", { name: "External access audit bundle" });
-  const v2ErrorBanner = peek.getByRole("alert").filter({ hasText: "Could not load redacted derivatives for version 2" });
+  const v2ErrorBanner = peek.getByRole("alert").filter({ hasText: "Could not load redacted copies of version 2" });
   await expect(v2ErrorBanner).toBeVisible();
   expect(v2RedactionGetAttempts).toBeGreaterThanOrEqual(2);
 
@@ -3280,7 +3280,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
     redactedFields: "ssn,email",
     reason: "Mask personal identifiers in PDF report",
   });
-  await expect(peek.getByRole("list", { name: "Redacted derivatives for version 2" })).toContainText(
+  await expect(peek.getByRole("list", { name: "Redacted copies of version 2" })).toContainText(
     truncateMiddle(DIGEST_DOC_REDACTED_1),
   );
 
@@ -3296,7 +3296,7 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await redactDrawer.getByRole("button", { name: "Create redacted copy" }).click();
   await expect(redactDrawer).toHaveCount(0);
   expect(v1TextRedactionPosts).toHaveLength(1);
-  await expect(peek.getByRole("list", { name: "Redacted derivatives for version 1" })).toContainText(
+  await expect(peek.getByRole("list", { name: "Redacted copies of version 1" })).toContainText(
     truncateMiddle(DIGEST_DOC_REDACTED_2),
   );
 
@@ -3745,7 +3745,10 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.getByRole("menuitem", { name: "Place legal hold" }).click();
   const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
   await expect(holdDrawer).toBeVisible();
-  await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-1");
+  // The check the drawer opened from is a fixed, copyable record, never a box someone could edit by hand.
+  await expect(holdDrawer.getByRole("textbox", { name: "Record ID" })).toHaveCount(0);
+  await expect(holdDrawer.getByRole("button", { name: "Copy record" })).toBeVisible();
+  await expect(holdDrawer).toContainText("check-1");
 
   // In-place route transition to check-2 keeps EvidenceWorkspace mounted while closing the stale drawer.
   await page.evaluate(() => {
@@ -3758,7 +3761,8 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await page.locator("#check-detail").getByRole("button", { name: "More check actions" }).click();
   await page.getByRole("menuitem", { name: "Place legal hold" }).click();
   await expect(holdDrawer).toBeVisible();
-  await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-2");
+  await expect(holdDrawer.getByRole("textbox", { name: "Record ID" })).toHaveCount(0);
+  await expect(holdDrawer).toContainText("check-2");
 });
 
 test(
