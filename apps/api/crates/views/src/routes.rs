@@ -11,13 +11,26 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
-    iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
-    setup_checklist, test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+    invitation_email, iso27001_isms, member_handover, my_work, needs_attention, notifications,
+    policy_reminders, setup_checklist, test_catalog_routes, test_settings, test_settings_routes,
+    workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
+        .route(
+            "/invitations/email",
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                invitation_email::read,
+            )
+            .post(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                invitation_email::send,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
         .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),

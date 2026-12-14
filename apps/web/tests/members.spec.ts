@@ -343,6 +343,53 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 });
 
+test("an invitation link goes out by email when the server can send it, and Done then needs no copy", async ({ page }) => {
+  await mockSession(page);
+  const tessWithEmail: Row = { ...tester, contactEmail: "tess@example.test" };
+  await mockDirectory(page, [owner, tessWithEmail], []);
+  const sent: unknown[] = [];
+  let reply = 502;
+  await page.route("**/api/invitations/email", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { available: true } });
+    sent.push(route.request().postDataJSON());
+    return reply === 204
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: reply, json: { error: "invitation_email_failed" } });
+  });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
+  const email = codeDialog.getByRole("button", { name: "Email it to tess@example.test" });
+  await email.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(email).toBeEnabled();
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
+
+  reply = 204;
+  await email.click();
+  await expect(codeDialog.getByText("Emailed to tess@example.test.")).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
+  expect(sent).toEqual([{ code }, { code }]);
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+});
+
+test("without server email the invitation link offers no email action", async ({ page }) => {
+  await mockSession(page);
+  await mockDirectory(page, [owner, { ...tester, contactEmail: "tess@example.test" }], []);
+  await page.route("**/api/invitations/email", (route) => route.fulfill({ json: { available: false } }));
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: /Email it to/ })).toHaveCount(0);
+});
+
 test("a member with no display name reads Name not set, with the ID as plain text, in the table, the menu and both dialogs", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
