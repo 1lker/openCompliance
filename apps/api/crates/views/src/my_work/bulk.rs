@@ -37,7 +37,7 @@ use crate::{
 };
 
 /// Internal members of the workspace in any preset (for risks and vendors).
-const ANY_OPERATOR: Admits = Admits {
+pub(crate) const ANY_OPERATOR: Admits = Admits {
     internal: Internal::Anyone,
     external: &[],
 };
@@ -133,10 +133,10 @@ pub struct BulkMoveWorkDueDate {
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
-struct ParsedItem {
-    kind: WorkKind,
-    id: i64,
-    parent_id: Option<i64>,
+pub(crate) struct ParsedItem {
+    pub(crate) kind: WorkKind,
+    pub(crate) id: i64,
+    pub(crate) parent_id: Option<i64>,
 }
 
 impl ParsedItem {
@@ -356,7 +356,7 @@ async fn require_eligible_owner(
 
 /// Locks every parent record referenced by `items` in deterministic canonical table and ascending
 /// ID order. Returns `404 not_found` if any record does not exist in `member.workspace_id`.
-async fn lock_targets(
+pub(crate) async fn lock_targets(
     connection: &mut PgConnection,
     member: &Member,
     items: &[ParsedItem],
@@ -521,7 +521,7 @@ async fn record_nonconformity_event(
     Ok(())
 }
 
-async fn assign_control_owner(
+pub(crate) async fn assign_control_owner(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
@@ -552,7 +552,7 @@ async fn assign_control_owner(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn assign_evidence_request_owner(
+pub(crate) async fn assign_evidence_request_owner(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
@@ -626,7 +626,7 @@ async fn assign_evidence_request_owner(
     Ok(None)
 }
 
-async fn assign_remediation_owner(
+pub(crate) async fn assign_remediation_owner(
     connection: &mut PgConnection,
     member: &Member,
     task_id: i64,
@@ -770,7 +770,7 @@ async fn assign_corrective_action_owner(
     Ok(None)
 }
 
-async fn assign_risk_owner(
+pub(crate) async fn assign_risk_owner(
     connection: &mut PgConnection,
     member: &Member,
     risk_id: i64,
