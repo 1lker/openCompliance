@@ -119,6 +119,68 @@ async fn save_settings(app: &Router, workspace: &str, cookie: &str, subprocessor
     assert_eq!(status, StatusCode::OK, "{saved}");
 }
 
+/// A subprocessor in the workspace's vendor register. A new vendor is only proposed, so the public
+/// subprocessor list does not show it until [`put_in_use`].
+async fn create_subprocessor(app: &Router, workspace: &str, cookie: &str) -> String {
+    let (status, created) = call_json(
+        app,
+        Method::POST,
+        "/api/vendors",
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-create",
+            "name": "CloudHost EU",
+            "service": "Managed database hosting",
+            "ownerMemberId": "priya",
+            "dataShared": "none",
+            "processingRole": "subprocessor",
+            "country": "Ireland",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created["vendor"]["id"].as_str().unwrap().to_owned()
+}
+
+/// Approves the vendor and puts it in use.
+async fn put_in_use(pool: &PgPool, app: &Router, workspace: &str, cookie: &str, vendor: &str) {
+    let today: chrono::NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let (status, approved) = call_json(
+        app,
+        Method::POST,
+        &format!("/api/vendors/{vendor}/approval"),
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-approve",
+            "expectedRevision": 1,
+            "approvedOn": today.to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let (status, in_use) = call_json(
+        app,
+        Method::POST,
+        &format!("/api/vendors/{vendor}/use"),
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-use",
+            "expectedRevision": 2,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{in_use}");
+}
+
 /// The page at `path` and the sitemap of `router` agree: the page asks to be indexed and the
 /// sitemap lists `location` when `indexed`, and neither does when not.
 async fn assert_indexing(router: &Router, path: &str, location: &str, indexed: bool, case: &str) {
@@ -366,6 +428,10 @@ async fn the_app_indexes_and_lists_a_trust_center_exactly_when_it_has_public_con
     save_settings(&fx.app, &other, &operator, false).await;
     check(false, "saved settings alone").await;
     save_settings(&fx.app, &other, &operator, true).await;
+    check(false, "the list switched on, no subprocessor in use").await;
+    let vendor = create_subprocessor(&fx.app, &other, &operator).await;
+    check(false, "the list switched on, a subprocessor not yet in use").await;
+    put_in_use(&fx.pool, &fx.app, &other, &operator, &vendor).await;
     check(true, "only the subprocessor list is public").await;
     save_settings(&fx.app, &other, &operator, false).await;
     check(false, "the subprocessor list switched off again").await;
@@ -397,6 +463,10 @@ async fn the_site_indexes_and_lists_its_page_exactly_when_it_has_public_content(
     save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
     check(false, "saved settings alone").await;
     save_settings(&fx.app, &fx.workspace, &fx.operator, true).await;
+    check(false, "the list switched on, no subprocessor in use").await;
+    let vendor = create_subprocessor(&fx.app, &fx.workspace, &fx.operator).await;
+    check(false, "the list switched on, a subprocessor not yet in use").await;
+    put_in_use(&fx.pool, &fx.app, &fx.workspace, &fx.operator, &vendor).await;
     check(true, "only the subprocessor list is public").await;
     save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
     check(false, "the subprocessor list switched off again").await;

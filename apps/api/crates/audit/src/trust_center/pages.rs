@@ -17,7 +17,10 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 
-use super::{PublicPage, PublicTrustCenter, has_public_content, load_public, public_url};
+use super::{
+    PublicPage, PublicTrustCenter, has_public_content, listed_subprocessor_condition, load_public,
+    public_url,
+};
 use crate::{
     AppState, access,
     route_guard::{NOINDEX, X_ROBOTS_TAG},
@@ -452,9 +455,12 @@ async fn sitemap_entries(
         return Ok(Vec::new());
     }
     // Every workspace that has settings or a published document; a workspace with neither has
-    // nothing public. `has_public_content` then decides, as it does for the page.
-    let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
-        "SELECT w.id, d.workspace_id IS NOT NULL, COALESCE(s.subprocessors_enabled, false),
+    // nothing public. `has_public_content` then decides, as it does for the page: the list counts
+    // only when it is switched on and has a vendor the page would show.
+    let statement = format!(
+        "SELECT w.id, d.workspace_id IS NOT NULL,
+                COALESCE(s.subprocessors_enabled, false)
+                    AND EXISTS (SELECT 1 FROM vendor_current v WHERE {listed}),
                 GREATEST(s.updated_at, d.published_at)
          FROM workspaces w
          LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
@@ -468,19 +474,22 @@ async fn sitemap_entries(
            AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
          ORDER BY w.id",
-    )
-    .bind(access::DEMO_WORKSPACE)
-    .bind(site_workspace.as_deref())
-    .bind(surface == Surface::TrustCenter)
-    .fetch(&state.pool);
+        listed = listed_subprocessor_condition("w.id"),
+    );
+    let mut candidates =
+        sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(&statement)
+            .bind(access::DEMO_WORKSPACE)
+            .bind(site_workspace.as_deref())
+            .bind(surface == Surface::TrustCenter)
+            .fetch(&state.pool);
     let mut entries = Vec::new();
     while entries.len() < SITEMAP_MAX_URLS
-        && let Some((workspace, has_document, subprocessors_enabled, modified)) = candidates
+        && let Some((workspace, has_document, has_subprocessor, modified)) = candidates
             .try_next()
             .await
             .map_err(crate::errors::database_unavailable)?
     {
-        if has_public_content(has_document, subprocessors_enabled) {
+        if has_public_content(has_document, has_subprocessor) {
             entries.push((public_url(&state.access, &workspace), modified));
         }
     }
