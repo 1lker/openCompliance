@@ -26,6 +26,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/program/training-files",
+            route_guard::post(Members(MANAGE_PROGRAM), training::upload_material),
+        )
+        .route(
+            "/program/trainings/{id}/material",
+            route_guard::get(Members(MANAGE_PROGRAM), training::download_material),
+        )
+        .route(
             "/program/trainings/{id}/archive",
             route_guard::post(Members(MANAGE_PROGRAM), training::archive)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
@@ -43,6 +51,10 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/trainings/mine",
             route_guard::get(Members(ANY_MEMBER), training::list_mine),
+        )
+        .route(
+            "/trainings/{id}/material",
+            route_guard::get(Members(ANY_MEMBER), training::download_my_material),
         )
         .route(
             "/trainings/{id}/complete",

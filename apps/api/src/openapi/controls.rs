@@ -273,6 +273,9 @@ define_openapi! {
         training::record_completion,
         training::withdraw_completion,
         training::list_mine,
-        training::complete_mine
+        training::complete_mine,
+        training::upload_material,
+        training::download_material,
+        training::download_my_material
     )
 }

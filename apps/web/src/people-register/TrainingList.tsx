@@ -55,7 +55,7 @@ export default function TrainingList({
   onScopeError: (failure: unknown) => void;
 }) {
   const query = useQuery(trainingsQuery(access));
-  const trainings = query.data ?? [];
+  const trainings = query.data?.trainings ?? [];
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
 
@@ -94,7 +94,7 @@ export default function TrainingList({
           onRetry={() => void query.refetch()} />
       ) : trainings.length === 0 ? (
         <EmptyState variant="first-use" action={<Button label="New training" variant="secondary" onClick={onCreate} />}>
-          Add a training as a link or a video, assign it to everyone or to groups, and each person completes it from My work.
+          Add a training as a link, a video or a file, assign it to everyone or to groups, and each person completes it from My work.
         </EmptyState>
       ) : (
         <>
