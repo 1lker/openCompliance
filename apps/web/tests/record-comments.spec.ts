@@ -225,3 +225,36 @@ test("a reply to a thread resolved meanwhile says so where it stays readable, an
   await hotfixes.getByRole("button", { name: "Reopen" }).click();
   await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toBeVisible();
 });
+
+test("earlier comments that fail to load offer Retry where the button was, and Retry loads them", async ({ page }) => {
+  await mockControl(page);
+  let earlierFails = true;
+  await page.route("**/api/comments?*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before !== null && earlierFails) return route.fulfill({ status: 500, json: { error: "internal" } });
+    const answer: RecordComments = {
+      access: operator,
+      record: { kind: "control", id: "12", title: control.title, controlId: null },
+      total: 2,
+      openThreads: 2,
+      threads: [before === null ? thread(comment("9", marcus, "Does this cover hotfixes?")) : thread(comment("8", lena, "The release log is attached."))],
+      nextBefore: before === null ? "9" : null,
+      mentionable: [marcus, lena],
+      canComment: true,
+    };
+    return route.fulfill({ json: answer });
+  });
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByText("Does this cover hotfixes?")).toBeVisible();
+  await region.getByRole("button", { name: "Show earlier comments" }).click();
+  await expect(region.getByText("Could not load earlier comments")).toBeVisible();
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+
+  earlierFails = false;
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(region.getByText("The release log is attached.")).toBeVisible();
+  await expect(region.getByText("Could not load earlier comments")).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+});

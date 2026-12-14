@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatComposer, ChatComposerInput, type ChatComposerInputHandle, type ChatComposerTrigger } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
@@ -186,7 +185,6 @@ export default function RecordComments({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replyError, setReplyError] = useState("");
-  const [actionError, setActionError] = useState("");
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -282,26 +280,24 @@ export default function RecordComments({
   async function markDone(comment: RecordComment) {
     controller.current?.abort();
     controller.current = new AbortController();
-    setActionError("");
     try {
       await done.mutateAsync({ commentId: comment.id, signal: controller.current.signal });
       toast.done("Mention marked done.");
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      setActionError("Could not mark the mention done. Try again.");
+      toast.failed("Could not mark the mention done. Try again.");
     }
   }
 
   async function changeResolution(target: CommentThread, change: "resolve" | "reopen") {
     controller.current?.abort();
     controller.current = new AbortController();
-    setActionError("");
     try {
       await resolution.mutateAsync({ commentId: target.comment.id, change, signal: controller.current.signal });
       toast.done(change === "resolve" ? "Thread resolved." : "Thread reopened.");
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      setActionError(change === "resolve" ? "Could not resolve the thread. Try again." : "Could not reopen the thread. Try again.");
+      toast.failed(change === "resolve" ? "Could not resolve the thread. Try again." : "Could not reopen the thread. Try again.");
     }
   }
 
@@ -385,7 +381,14 @@ export default function RecordComments({
         )
       ) : (
         <>
-          {thread.hasNextPage && (
+          {thread.isFetchNextPageError ? (
+            <PageFailure
+              kind="load"
+              title="Could not load earlier comments"
+              onRetry={() => void thread.fetchNextPage()}
+              isRetrying={thread.isFetchingNextPage}
+            />
+          ) : thread.hasNextPage && (
             <Actions>
               <Button
                 label="Show earlier comments"
@@ -395,10 +398,6 @@ export default function RecordComments({
               />
             </Actions>
           )}
-          {thread.isFetchNextPageError && (
-            <Banner status="error" title="Could not load earlier comments." />
-          )}
-          {actionError && <Banner status="error" title={actionError} />}
           {threads.length === 0 ? (
             <EmptyState variant="first-use" placement="region">
               {canComment
