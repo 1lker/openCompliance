@@ -632,7 +632,6 @@ test("a vendor with a tier and no review starts its review first, and approval i
 });
 
 test("the vendor peek offers Start review as its one primary until a review exists", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "The register opens a full record below 640 px.");
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [courier]) }));
   await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, courier) }));
