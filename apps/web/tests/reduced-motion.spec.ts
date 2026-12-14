@@ -304,7 +304,7 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
 
   // 3. Dropdown menu + About dialog open and close cleanly with no motion.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const accountButton = nav.getByRole("button", { name: "Operator", exact: true });
+  const accountButton = nav.getByRole("button", { name: "Operator" });
   await accountButton.click();
   const aboutMenuItem = page.getByRole("menuitem", { name: "About", exact: true });
   await expect(aboutMenuItem).toBeVisible();

@@ -68,6 +68,7 @@ const labels = new Map<string, string>([
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
+  ["workspace_name_changed", "Workspace name changed"],
   ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],

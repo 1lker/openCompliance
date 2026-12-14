@@ -1120,12 +1120,7 @@ pub async fn for_controls_on_for_test(
     day: NaiveDate,
     before: DateTime<Utc>,
 ) -> Result<HashMap<i64, Vec<(String, Option<NaiveDate>, bool)>>, AppError> {
-    let member = Member {
-        workspace_id: workspace_id.to_owned(),
-        member_id: member_id.to_owned(),
-        role: crate::access::Role::Operator,
-        presets: Vec::new(),
-    };
+    let member = Member::new(workspace_id, member_id, crate::access::Role::Operator, &[]);
     let by_control = for_controls_on(connection, &member, controls, day, before).await?;
     Ok(by_control
         .into_iter()

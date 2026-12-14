@@ -224,7 +224,13 @@ export function Person({
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
         <Text type={size}><PersonNameText name={name} /></Text>
-        {supporting.length > 0 && <InlineFacts items={supporting} />}
+        {supporting.length > 0 && (
+          <>
+            {/* The space keeps the name apart from the facts in the row's text, as a control named by it is read and checked. */}
+            {" "}
+            <InlineFacts items={supporting} />
+          </>
+        )}
       </VStack>
     </HStack>
   );

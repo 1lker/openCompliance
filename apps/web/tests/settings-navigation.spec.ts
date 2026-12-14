@@ -197,7 +197,7 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await page.goto("/settings/workspace");
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
   await expect(identity).toBeVisible();
-  // The name and sign-in method have no edit control: the muted line says who sets them, while loading, on failure and when read.
+  // The sign-in method has no edit control: the muted line under it says who sets it, while loading, on failure and when read.
   const serverNote = identity.getByText("Set by your server administrator.", { exact: true });
   await expect(serverNote).toBeVisible();
   await expect(identity.getByRole("status", { name: "Loading sign-in method", exact: true })).toBeVisible();

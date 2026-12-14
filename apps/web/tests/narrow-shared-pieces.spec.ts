@@ -845,7 +845,7 @@ test("region actions fit beside their title or wrap under it, form drawer, info 
 
   // 5. InfoDialog footer (About Open Compliance).
   const accountArea = await openAccountArea(page);
-  await accountArea.getByRole("button", { name: "Operator", exact: true }).click();
+  await accountArea.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "About", exact: true }).click();
   const infoDialog = page.getByRole("dialog", { name: "About Open Compliance" });
   await expect(infoDialog).toBeVisible();

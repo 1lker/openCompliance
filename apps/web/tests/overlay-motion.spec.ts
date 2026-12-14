@@ -1040,7 +1040,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.goto("/controls");
     await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await nav.getByRole("button", { name: "Administrator, Compliance manager", exact: true }).click();
+    await nav.getByRole("button", { name: "Administrator, Compliance manager" }).click();
     await page.getByRole("menuitem", { name: "About", exact: true }).click();
     const aboutDialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
     await expect(aboutDialog).toBeVisible();

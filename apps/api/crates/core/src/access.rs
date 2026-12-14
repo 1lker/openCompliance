@@ -52,6 +52,13 @@ pub struct Member {
     pub member_id: String,
     pub role: Role,
     pub presets: Vec<Preset>,
+    /// What the member is called: their display name, else their contact email. `None` when the
+    /// member has neither, and for a member read without a session.
+    #[sqlx(default)]
+    pub display_name: Option<String>,
+    /// What the workspace is called. `None` until an administrator sets it.
+    #[sqlx(default)]
+    pub workspace_name: Option<String>,
 }
 
 /// The member as the API answers with it: the presets with the capabilities they grant, read
@@ -72,6 +79,14 @@ struct MemberView<'a> {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     capabilities: Vec<Grant>,
+    /// The member's display name, else their contact email; left out when they have neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    display_name: Option<&'a str>,
+    /// The workspace's display name; left out until an administrator sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    workspace_name: Option<&'a str>,
 }
 
 impl Member {
@@ -85,6 +100,8 @@ impl Member {
             } else {
                 Vec::new()
             },
+            display_name: None,
+            workspace_name: None,
         }
     }
 
@@ -95,6 +112,8 @@ impl Member {
             role: self.role,
             presets: &self.presets,
             capabilities: self.capabilities(),
+            display_name: self.display_name.as_deref(),
+            workspace_name: self.workspace_name.as_deref(),
         }
     }
 }
@@ -325,9 +344,15 @@ async fn session_holder(
         return Ok(None);
     }
     sqlx::query_as(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets
+        concat!(
+            "SELECT m.workspace_id, m.member_id, m.role, m.presets, ",
+            crate::profile_display_name_sql!("p"),
+            " AS display_name, w.display_name AS workspace_name
          FROM sessions s
          JOIN workspace_members m USING (workspace_id, member_id)
+         LEFT JOIN workspace_member_profiles p
+           ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
+         JOIN workspaces w ON w.id = m.workspace_id
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
            AND (
                ($2::text IS NULL AND s.authentication_method = 'preview'
@@ -336,7 +361,8 @@ async fn session_holder(
                    AND s.oidc_generation = $4 AND EXISTS (
                        SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
                    ))
-           )",
+           )"
+        ),
     )
     .bind(digest.as_slice())
     .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))

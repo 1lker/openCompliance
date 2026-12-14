@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 166] {
+fn writers() -> [Writer; 167] {
     [
         Writer {
             name: "record a remediation fix",
@@ -224,6 +224,13 @@ fn writers() -> [Writer; 166] {
                 })
             },
             event: Some("risk_revised"),
+        },
+        Writer {
+            name: "rename the workspace",
+            method: Method::PUT,
+            path: "/api/workspace/name",
+            body: |_, _| json!({"displayName": "Northwind Compliance"}),
+            event: Some("workspace_name_changed"),
         },
         Writer {
             name: "add a member",
