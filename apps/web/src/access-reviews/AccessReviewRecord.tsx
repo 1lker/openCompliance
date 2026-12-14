@@ -20,6 +20,7 @@ import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, Row
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personFact, UNNAMED_PERSON_LABEL } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -293,30 +294,34 @@ export default function AccessReviewRecord({
       )}
       overlays={(
         <>
-          {opened?.kind === "decide" && (
-            <DecideAccountDialog
-              access={access}
-              reviewId={reviewId}
-              account={opened.account}
-              label={accountLabel(review, opened.account)}
-              onClose={() => setOpened(null)}
-              onSaved={saved}
-              onAuthFailure={onAccessChange}
-              onStale={stale}
-            />
-          )}
-          {opened?.kind === "removal" && (
-            <RecordRemovalDialog
-              access={access}
-              reviewId={reviewId}
-              account={opened.account}
-              label={accountLabel(review, opened.account)}
-              onClose={() => setOpened(null)}
-              onSaved={saved}
-              onAuthFailure={onAccessChange}
-              onStale={stale}
-            />
-          )}
+          <OverlayPresence value={opened?.kind === "decide" ? opened : null}>
+            {(active) => (
+              <DecideAccountDialog
+                access={access}
+                reviewId={reviewId}
+                account={active.account}
+                label={accountLabel(review, active.account)}
+                onClose={() => setOpened(null)}
+                onSaved={saved}
+                onAuthFailure={onAccessChange}
+                onStale={stale}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={opened?.kind === "removal" ? opened : null}>
+            {(active) => (
+              <RecordRemovalDialog
+                access={access}
+                reviewId={reviewId}
+                account={active.account}
+                label={accountLabel(review, active.account)}
+                onClose={() => setOpened(null)}
+                onSaved={saved}
+                onAuthFailure={onAccessChange}
+                onStale={stale}
+              />
+            )}
+          </OverlayPresence>
           <ConfirmDialog
             isOpen={opened?.kind === "sign_off"}
             title="Sign off this review?"

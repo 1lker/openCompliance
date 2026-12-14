@@ -7,6 +7,7 @@ import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
 import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { auditsListTabs } from "./audits/AuditsShell";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
@@ -378,20 +379,22 @@ export default function AuditEngagements({
 
   const overlays = (
     <>
-      {requestedPeekId && !creating && (
-        <EngagementPeek
-          access={access}
-          peekId={requestedPeekId}
-          summary={peekSummary}
-          onClose={closePeek}
-          onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
-          onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
-          hasNavigation={peekIndex >= 0 && engagements.length > 1}
-          onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId, section }))}
-          onMissing={removeStaleEngagement}
-          onAuthFailure={handleAuthFailure}
-        />
-      )}
+      <OverlayPresence value={!creating ? requestedPeekId : null}>
+        {(peekId) => (
+          <EngagementPeek
+            access={access}
+            peekId={peekId}
+            summary={peekSummary}
+            onClose={closePeek}
+            onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
+            onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
+            hasNavigation={peekIndex >= 0 && engagements.length > 1}
+            onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: peekId, section }))}
+            onMissing={removeStaleEngagement}
+            onAuthFailure={handleAuthFailure}
+          />
+        )}
+      </OverlayPresence>
       {createDrawer}
     </>
   );

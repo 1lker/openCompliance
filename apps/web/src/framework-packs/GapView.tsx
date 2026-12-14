@@ -909,26 +909,28 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         )}
       </OverlayPresence>
-      {linkingPolicyControlId && (
-        <LinkPolicyDrawer
-          access={access}
-          controlId={linkingPolicyControlId}
-          linkedPolicyIds={EMPTY_LINKED_POLICIES}
-          isOpen
-          onClose={() => setLinkingPolicyControlId(undefined)}
-          onLinked={(links) => {
-            setLinkingPolicyControlId(undefined);
-            toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
-            void gaps.load();
-            readAgain();
-          }}
-          onScopeFailure={(failure) => {
-            setLinkingPolicyControlId(undefined);
-            gaps.rejectScope(failure);
-          }}
-        />
-      )}
-      {mapOpen && (
+      <OverlayPresence value={linkingPolicyControlId ?? null}>
+        {(controlId) => (
+          <LinkPolicyDrawer
+            access={access}
+            controlId={controlId}
+            linkedPolicyIds={EMPTY_LINKED_POLICIES}
+            isOpen
+            onClose={() => setLinkingPolicyControlId(undefined)}
+            onLinked={(links) => {
+              setLinkingPolicyControlId(undefined);
+              toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
+              void gaps.load();
+              readAgain();
+            }}
+            onScopeFailure={(failure) => {
+              setLinkingPolicyControlId(undefined);
+              gaps.rejectScope(failure);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={mapOpen}>
         <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen
           onClose={() => setMapOpen(false)}
           onMapped={(identifier, title) => {
@@ -947,7 +949,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             readAgain();
           }}
           onScopeFailure={gaps.rejectScope} />
-      )}
+      </OverlayPresence>
     </>
   );
 
