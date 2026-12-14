@@ -143,3 +143,53 @@ test("a create refused for the person's role keeps the drawer and its input, and
   expect(posts).toBe(2);
   expect(world.writes.filter(({ path }) => path === "/api/audit-engagements")).toHaveLength(1);
 });
+
+test("a refusal that names a first-step field sends the person back to the first step with what was entered", async ({ page }) => {
+  const { drawer } = await openDrawer(page);
+  let answer = { status: 422, error: "iso27001_soa_not_approved" };
+  await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: answer.status, json: { error: answer.error } })
+    : route.fallback());
+
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+
+  for (const [refusal, message] of [
+    [{ status: 422, error: "iso27001_soa_not_approved" }, "Only an approved ISO 27001 Statement of Applicability version can be selected."],
+    [{ status: 404, error: "not_found" }, "The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace."],
+    [{ status: 400, error: "invalid_input" }, "Check the title, the lead reviewer, the dates and the selected items."],
+  ] as const) {
+    answer = refusal;
+    await createButton(drawer).click();
+
+    await expect(drawer.getByRole("alert").filter({ hasText: message })).toBeVisible();
+    await expect(continueButton(drawer)).toBeEnabled();
+    await expect(createButton(drawer)).toHaveCount(0);
+    await expect(drawer.getByLabel("Engagement title")).toHaveValue("Northwind December sample");
+
+    await continueToEvidence(drawer);
+    await expect(drawer.getByRole("checkbox", { name: "Production change approval", exact: true })).toBeChecked();
+  }
+});
+
+test(
+  "a double-click on Continue after Back opens the evidence step and does not press Create",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    const { world, drawer } = await openDrawer(page);
+    await fillEngagementScope(page);
+    await continueToEvidence(drawer);
+    await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+    await backButton(drawer).click();
+    await expect(continueButton(drawer)).toBeVisible();
+
+    await continueButton(drawer).dblclick();
+
+    await expect(evidenceHeading(drawer)).toBeVisible();
+    await expect(createButton(drawer)).toBeEnabled();
+    await expect(createButton(drawer)).not.toHaveAttribute("aria-busy", "true");
+    await expect(backButton(drawer)).toBeEnabled();
+    expect(world.writes.filter(({ path }) => path === "/api/audit-engagements")).toHaveLength(0);
+  },
+);

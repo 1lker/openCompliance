@@ -876,6 +876,7 @@ function CreateEngagementForm({
           setStep("scope");
         } else if (error.code === "iso27001_soa_not_approved") {
           setSubmitError("Only an approved ISO 27001 Statement of Applicability version can be selected.");
+          setStep("scope");
         } else if (error.code === "github_window_outside_engagement_period") {
           setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
@@ -889,8 +890,10 @@ function CreateEngagementForm({
           setStep("scope");
         } else if (error.status === 404) {
           setSubmitError("The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace.");
+          setStep("scope");
         } else if (error.status === 400) {
           setSubmitError("Check the title, the lead reviewer, the dates and the selected items.");
+          setStep("scope");
         } else {
           setSubmitError("Could not create the audit engagement. Try again.");
         }

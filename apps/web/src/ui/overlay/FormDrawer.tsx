@@ -139,6 +139,9 @@ export function FormDrawer({
   const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
   authErrorRef.current = authError;
   const saveActionActiveRef = useRef(false);
+  /** The click count of the last click in the form, and the step it began on: see `submit`. */
+  const clickCountRef = useRef(1);
+  const gestureStepRef = useRef(stepKey);
   const explicitDismissRef = useRef(false);
   const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
   /** A refusal reached the session while a retry was saving: it counts once that retry ends with the drawer still open. */
@@ -473,6 +476,8 @@ export function FormDrawer({
 
   /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
   function guardLink(event: MouseEvent) {
+    clickCountRef.current = event.detail;
+    if (event.detail <= 1) gestureStepRef.current = stepKey;
     if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
     const href = link?.getAttribute("href");
@@ -524,6 +529,8 @@ export function FormDrawer({
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
+    // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
+    if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
     if (effectiveOpen && !isSubmitting && !blocked) {
       beginSaveAttempt();
       setSubmitTick((count) => count + 1);
