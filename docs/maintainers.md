@@ -4,7 +4,7 @@ How the repository is protected, how a release is made, and how anyone can check
 
 ## Who can merge
 
-[`.github/CODEOWNERS`](../.github/CODEOWNERS) names the only code owner, [@1lker](https://github.com/1lker), so every pull request needs his approval. He is the repository admin, so his own pull requests merge once the required checks pass (tick **Merge without waiting for requirements to be met**). [@canerkosem](https://github.com/canerkosem) has write access: he reviews, and merges a pull request once @1lker has approved its latest push. Everyone else contributes through a fork and a pull request.
+[`.github/CODEOWNERS`](../.github/CODEOWNERS) names the code owners: [@1lker](https://github.com/1lker) and [@canerkosem](https://github.com/canerkosem). Either one's approval lets a pull request merge, but nobody can approve their own, so @canerkosem's pull requests need @1lker's approval. @1lker is the repository admin and may merge his own pull requests without an approval or before the hosted checks finish (tick **Merge without waiting for requirements to be met**). Everyone else contributes through a fork and a pull request.
 
 ## Rulesets
 
@@ -21,7 +21,7 @@ To update an existing ruleset, find its ID with `gh api repos/1lker/openComplian
 | Ruleset | What it enforces | Who can bypass |
 |---|---|---|
 | `main-checks.json` | No deletion, no force push, linear history, changes only by pull request, squash merge only, conversations resolved, required checks green (`verify`, `DCO`, `Secret scan`, `Workflow security`, `Dependency review`) and no new high CodeQL alert | Repository admins, by merging a pull request (they run the same checks locally) |
-| `main-review.json` | One approving review from a code owner (@1lker), on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
+| `main-review.json` | One approving review from a code owner, on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
 | `release-tags.json` | Only admins create `v*` tags; tags cannot be moved or deleted | Repository admins |
 
 The `verify` job runs the full suite (Rust tests, database tests, contract check, web build and the Playwright matrix against Compose). While the repository is private it only runs when started by hand, so a required check reports as skipped.
