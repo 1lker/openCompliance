@@ -212,6 +212,9 @@ test("an operator defines a custom rule, which is not reported until a result ar
   await expect(identifier).toBeFocused();
   await drawer.getByRole("button", { name: "Define rule" }).click();
   await expect(identifier).toHaveAttribute("aria-invalid", "true");
+  // Every empty field is refused, so the list of fields that need attention takes focus a frame after the first
+  // field shows its error. Typing before that is typing into a field that is about to lose focus.
+  await expect(identifier).not.toBeFocused();
   expect(writes).toHaveLength(0);
 
   // A field that holds input is checked when it loses focus.
