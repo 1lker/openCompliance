@@ -5,7 +5,6 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -38,6 +37,7 @@ import {
   ItemLines,
   MachineText,
   PageFailure,
+  RecordPages,
   Region,
   RegisterTable,
   TightStack,
@@ -95,6 +95,20 @@ type LoadRoundOptions = {
   historyPage?: number;
   historyCursors?: Array<string | null>;
   mode?: "initial" | "recipients_page" | "history_page";
+};
+
+/** A page of a round's recipients or history that could not be read, with what Retry needs to read it again. */
+type RoundPageFailure = {
+  kind: "recipients" | "history";
+  roundId: string;
+  options: LoadRoundOptions;
+};
+
+/** A page of direct assignments that could not be read. */
+type LegacyPageFailure = {
+  before: string | null;
+  page: number;
+  cursors: Array<string | null>;
 };
 
 function sameRoundQueryKey(left: RoundQueryKey, right: RoundQueryKey): boolean {
@@ -288,6 +302,8 @@ export default function PolicyAcknowledgements({
   const [pagingMore, setPagingMore] = useState(false);
   const [historyPaging, setHistoryPaging] = useState(false);
   const [loadingOlderRounds, setLoadingOlderRounds] = useState(false);
+  const [roundPageFailure, setRoundPageFailure] = useState<RoundPageFailure | null>(null);
+  const [legacyPageFailure, setLegacyPageFailure] = useState<LegacyPageFailure | null>(null);
 
   const [legacyAssignments, setLegacyAssignments] = useState<Assignment[]>([]);
   const [legacyNextBefore, setLegacyNextBefore] = useState<string | null>(null);
@@ -538,6 +554,7 @@ export default function PolicyAcknowledgements({
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
+      setRoundPageFailure(null);
       if (mode === "recipients_page") {
         setPagingMore(true);
         setHistoryPaging(false);
@@ -585,13 +602,19 @@ export default function PolicyAcknowledgements({
             onScopeErrorRef.current(failure);
             return;
           }
-          if (mode === "initial") setRoundStatus("error");
-          else if (mode === "history_page") toast.failed("Could not load round history page.");
-          else toast.failed("Could not load recipients page.");
+          if (mode === "initial") {
+            setRoundStatus("error");
+            return;
+          }
+          setRoundPageFailure({
+            kind: mode === "history_page" ? "history" : "recipients",
+            roundId,
+            options: { before, page, cursors, historyBefore, historyPage, historyCursors, mode },
+          });
         },
       );
     },
-    [access, patchOverviewRoundSummary, policy.id, statusFilter, toast, trimmedSearch],
+    [access, patchOverviewRoundSummary, policy.id, statusFilter, trimmedSearch],
   );
 
   const loadLegacy = useCallback(
@@ -606,6 +629,7 @@ export default function PolicyAcknowledgements({
       const controller = new AbortController();
       roundAbort.current = controller;
       setHistoryPaging(false);
+      setLegacyPageFailure(null);
       if (isPageChange) {
         setPagingMore(true);
       } else {
@@ -631,11 +655,11 @@ export default function PolicyAcknowledgements({
             return;
           }
           if (!isPageChange) setLegacyStatus("error");
-          else toast.failed("Could not load direct assignments page.");
+          else setLegacyPageFailure({ before, page: targetPage, cursors: nextCursors });
         },
       );
     },
-    [access, lastPublishedRevision, toast],
+    [access, lastPublishedRevision],
   );
 
   useEffect(() => {
@@ -680,16 +704,10 @@ export default function PolicyAcknowledgements({
       !pagingMore &&
       !historyPaging,
   );
-  const showRecipientsPagination = Boolean(
-    matchingRoundDetail &&
-      loadedRound &&
-      (recipientPage > 1 || matchingRoundDetail.nextBefore !== null),
-  );
-  const showHistoryPagination = Boolean(
-    matchingRoundDetail &&
-      loadedRound &&
-      (historyPage > 1 || matchingRoundDetail.nextHistoryBefore !== null),
-  );
+  const recipientsPageFailed =
+    roundPageFailure?.kind === "recipients" && roundPageFailure.roundId === matchingRoundDetail?.round.id;
+  const historyPageFailed =
+    roundPageFailure?.kind === "history" && roundPageFailure.roundId === matchingRoundDetail?.round.id;
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const activeReassign = useMemo(
     () => (reassignTarget && activeRound ? { roundId: activeRound.id, recipient: reassignTarget } : null),
@@ -1772,16 +1790,21 @@ export default function PolicyAcknowledgements({
                     columns={recipientWideColumns}
                     narrowColumns={recipientNarrowColumns}
                     pagination={
-                      showRecipientsPagination ? (
-                        <Pagination
-                          variant="none"
-                          label="Recipient pages"
-                          page={recipientPage}
-                          hasMore={Boolean(matchingRoundDetail.nextBefore)}
-                          isDisabled={!canPageRecipients}
-                          onChange={goToRecipientsPage}
-                        />
-                      ) : undefined
+                      <RecordPages
+                        label="Recipient pages"
+                        page={recipientPage}
+                        hasMore={Boolean(matchingRoundDetail.nextBefore)}
+                        isDisabled={!canPageRecipients}
+                        onChange={goToRecipientsPage}
+                        failure={
+                          recipientsPageFailed && roundPageFailure
+                            ? {
+                                title: "Could not load this page of recipients.",
+                                onRetry: () => loadRound(roundPageFailure.roundId, roundPageFailure.options),
+                              }
+                            : undefined
+                        }
+                      />
                     }
                   />
                 )}
@@ -1808,16 +1831,22 @@ export default function PolicyAcknowledgements({
                 columns={legacyWideColumns}
                 narrowColumns={legacyNarrowColumns}
                 pagination={
-                  legacyPage > 1 || legacyNextBefore !== null ? (
-                    <Pagination
-                      variant="none"
-                      label="Direct assignment pages"
-                      page={legacyPage}
-                      hasMore={legacyNextBefore !== null}
-                      isDisabled={pagingMore}
-                      onChange={goToLegacyPage}
-                    />
-                  ) : undefined
+                  <RecordPages
+                    label="Direct assignment pages"
+                    page={legacyPage}
+                    hasMore={legacyNextBefore !== null}
+                    isDisabled={pagingMore}
+                    onChange={goToLegacyPage}
+                    failure={
+                      legacyPageFailure
+                        ? {
+                            title: "Could not load this page of direct assignments.",
+                            onRetry: () =>
+                              loadLegacy(legacyPageFailure.before, legacyPageFailure.page, legacyPageFailure.cursors, true),
+                          }
+                        : undefined
+                    }
+                  />
                 }
               />
             )}
@@ -1846,16 +1875,21 @@ export default function PolicyAcknowledgements({
             columns={eventWideColumns}
             narrowColumns={eventNarrowColumns}
             pagination={
-              showHistoryPagination ? (
-                <Pagination
-                  variant="none"
-                  label="Round history pages"
-                  page={historyPage}
-                  hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
-                  isDisabled={!canPageHistory}
-                  onChange={goToHistoryPage}
-                />
-              ) : undefined
+              <RecordPages
+                label="Round history pages"
+                page={historyPage}
+                hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
+                isDisabled={!canPageHistory}
+                onChange={goToHistoryPage}
+                failure={
+                  historyPageFailed && roundPageFailure
+                    ? {
+                        title: "Could not load this page of round history.",
+                        onRetry: () => loadRound(roundPageFailure.roundId, roundPageFailure.options),
+                      }
+                    : undefined
+                }
+              />
             }
           />
         </Region>
