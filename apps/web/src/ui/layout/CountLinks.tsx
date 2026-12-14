@@ -23,7 +23,7 @@ export type CountLinkItem = {
  */
 export function CountLinks({ "aria-label": ariaLabel, items }: { "aria-label": string; items: readonly CountLinkItem[] }) {
   return (
-    <HStack as="ul" gap={4} wrap="wrap" vAlign="center" aria-label={ariaLabel} className="oc-count-links">
+    <HStack as="ul" role="list" gap={4} wrap="wrap" vAlign="center" aria-label={ariaLabel} className="oc-count-links">
       {items.map((item) => {
         const content = (
           <HStack as="span" gap={1.5} vAlign="center" wrap="nowrap">
@@ -32,7 +32,7 @@ export function CountLinks({ "aria-label": ariaLabel, items }: { "aria-label": s
           </HStack>
         );
         return (
-          <li key={item.id}>
+          <li key={item.id} role="listitem">
             {item.count > 0 ? (
               <Link
                 href={item.href}
