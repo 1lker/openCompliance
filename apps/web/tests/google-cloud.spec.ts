@@ -174,8 +174,8 @@ test.describe("Google Cloud connection", () => {
     const access = page.getByRole("region", { name: "Access", exact: true });
     await expect(access.getByText(identity)).toHaveCount(0);
     await access.getByRole("button", { name: "Verify connection" }).click();
-    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
-    await expect(access.locator("dd").filter({ hasText: sourceIdentity })).toHaveCount(1);
+    await expect(fact(page, "Identity used")).toContainText(identity);
+    await expect(fact(page, "Source identity")).toContainText(sourceIdentity);
     await expect.poll(() => horizontalOverflow(page)).toBe(0);
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);
@@ -192,6 +192,25 @@ test.describe("Google Cloud connection", () => {
     await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
     // Only the identity is new: with nothing to impersonate there is no source identity fact.
     await expect(access.locator("dd")).toHaveCount(facts + 1);
+  });
+
+  test("a later Verify that fails does not leave the earlier identity on screen", async ({ page }) => {
+    await open(page, connected);
+    const identity = "oc-reader@example-project.iam.gserviceaccount.com";
+    let posts = 0;
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) => {
+      posts += 1;
+      return posts === 1
+        ? route.fulfill({ json: { ...verification, identity } })
+        : route.fulfill({ status: 502, json: { error: "upstream_error" } });
+    });
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).not.toHaveCount(0);
+    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(0);
+    expect(posts).toBe(2);
   });
 
   test("a refused credential is named and never confirmed as verified", async ({ page }) => {
