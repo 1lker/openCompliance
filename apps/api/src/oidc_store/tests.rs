@@ -128,10 +128,13 @@ async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
         &pool,
         &state,
         &[3; 32],
-        &workspace,
         &pending,
-        generation,
-        Some(&replaced_session),
+        StartContext {
+            workspace: &workspace,
+            generation,
+            previous_session_digest: Some(&replaced_session),
+            invitation_digest: None,
+        },
     )
     .await
     .unwrap();
@@ -460,18 +463,34 @@ impl OidcTestEnv {
         if let Some(target) = return_to {
             form.append_pair("returnTo", target);
         }
-        let start_response = self
-            .router
+        self.flow(form.finish(), subject, tampered_stored_return_to, person)
+            .await
+    }
+
+    async fn start(&self, form: String) -> Response {
+        self.router
             .clone()
             .oneshot(
                 Request::post("/api/oidc/start")
                     .header(header::ORIGIN, OIDC_ORIGIN)
                     .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                    .body(Body::from(form.finish()))
+                    .body(Body::from(form))
                     .unwrap(),
             )
             .await
-            .unwrap();
+            .unwrap()
+    }
+
+    /// Starts a sign-in with this form, has the provider answer for `subject`, and returns the
+    /// callback's response.
+    async fn flow(
+        &self,
+        form: String,
+        subject: &str,
+        tampered_stored_return_to: Option<&str>,
+        person: &IdpPersonClaims<'_>,
+    ) -> Response {
+        let start_response = self.start(form).await;
         assert_eq!(start_response.status(), StatusCode::SEE_OTHER);
 
         let start_headers = start_response.headers();
@@ -1126,4 +1145,254 @@ async fn oidc_sign_in_ignores_unverified_or_missing_email_verified_claim() {
         Some(&(Some("corp-missing"), None))
     );
     assert_eq!(profiles.get("op-missing-only"), Some(&(None, None)));
+}
+
+impl OidcTestEnv {
+    /// Adds a member with no linked identity, and an invitation for them; returns its code.
+    async fn invite(&self, member_id: &str, contact_email: Option<&str>) -> String {
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(&self.workspace)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, 'participant')",
+        )
+        .bind(&self.workspace)
+        .bind(member_id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        if let Some(email) = contact_email {
+            sqlx::query(
+                "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email, created_at)
+                 VALUES ($1, $2, $3, statement_timestamp())",
+            )
+            .bind(&self.workspace)
+            .bind(member_id)
+            .bind(email)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        let mut tx = self.pool.begin().await.unwrap();
+        let issued = crate::members::store::issue_identity_invitation(
+            &mut tx,
+            &self.workspace,
+            member_id,
+            "owner",
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        issued.code
+    }
+
+    async fn linked_member(&self, subject: &str) -> Option<String> {
+        sqlx::query_scalar(
+            "SELECT member_id FROM oidc_identities WHERE workspace_id = $1 AND issuer = $2 AND subject = $3",
+        )
+        .bind(&self.workspace)
+        .bind(&self.fixture.issuer)
+        .bind(subject)
+        .fetch_optional(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    async fn invitations(&self, member_id: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&self.workspace)
+        .bind(member_id)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    fn workspace_form(&self) -> String {
+        form_urlencoded::Serializer::new(String::new())
+            .append_pair("workspaceId", &self.workspace)
+            .finish()
+    }
+}
+
+fn invitation_form(code: &str) -> String {
+    form_urlencoded::Serializer::new(String::new())
+        .append_pair("invitation", code)
+        .finish()
+}
+
+fn location(response: &Response) -> &str {
+    response.headers()[header::LOCATION].to_str().unwrap()
+}
+
+fn starts_session(response: &Response) -> bool {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|cookie| {
+            cookie.starts_with("oc_loopback_session=")
+                && !cookie.starts_with("oc_loopback_session=;")
+        })
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_works_once() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    let code = env.invite("ines", None).await;
+
+    let response = env
+        .flow(
+            invitation_form(&code),
+            "sub-ines",
+            None,
+            &IdpPersonClaims::default(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&response), "/");
+    assert!(starts_session(&response));
+    assert_eq!(env.linked_member("sub-ines").await.as_deref(), Some("ines"));
+    assert_eq!(env.invitations("ines").await, 0);
+
+    // The same identity signs in again by the workspace, without the link.
+    let again = env
+        .flow(
+            env.workspace_form(),
+            "sub-ines",
+            None,
+            &IdpPersonClaims::default(),
+        )
+        .await;
+    assert!(starts_session(&again));
+
+    // The used link names no workspace any more, so a second person cannot use it.
+    let reused = env.start(invitation_form(&code)).await;
+    assert_eq!(reused.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&reused), "/?signIn=invitation_invalid");
+    assert_eq!(env.linked_member("sub-someone-else").await, None);
+
+    // A malformed code is refused before anything is stored.
+    assert_eq!(
+        env.start(invitation_form("not-a-code")).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn an_invitation_link_does_not_move_an_identity_that_already_belongs_to_a_member() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    env.seed_member("owner", crate::access::Role::Operator, "sub-owner")
+        .await;
+    let code = env.invite("ines", None).await;
+
+    // The owner opens Ines's link by mistake: they sign in as themselves, and the invitation stays.
+    let response = env
+        .flow(
+            invitation_form(&code),
+            "sub-owner",
+            None,
+            &IdpPersonClaims::default(),
+        )
+        .await;
+    assert!(starts_session(&response));
+    assert_eq!(
+        env.linked_member("sub-owner").await.as_deref(),
+        Some("owner")
+    );
+    assert_eq!(env.invitations("ines").await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
+async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_nothing_else_does()
+{
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    env.invite("mara", Some("mara@example.invalid")).await;
+    env.invite("twin-a", Some("twin@example.invalid")).await;
+    env.invite("twin-b", Some("twin@example.invalid")).await;
+
+    // An email the provider did not verify claims nothing.
+    let unverified = env
+        .flow(
+            env.workspace_form(),
+            "sub-mara-unverified",
+            None,
+            &IdpPersonClaims {
+                email: Some("mara@example.invalid"),
+                email_verified: Some(false),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert_eq!(location(&unverified), "/?signIn=not_a_member");
+    assert!(!starts_session(&unverified));
+    assert_eq!(env.linked_member("sub-mara-unverified").await, None);
+
+    // A verified email, in any case, claims the one invitation with that contact email.
+    let verified = env
+        .flow(
+            env.workspace_form(),
+            "sub-mara",
+            None,
+            &IdpPersonClaims {
+                email: Some("Mara@Example.invalid"),
+                email_verified: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(starts_session(&verified));
+    assert_eq!(env.linked_member("sub-mara").await.as_deref(), Some("mara"));
+    assert_eq!(env.invitations("mara").await, 0);
+
+    // Two invited members share an email: neither is claimed by it.
+    let shared = env
+        .flow(
+            env.workspace_form(),
+            "sub-twin",
+            None,
+            &IdpPersonClaims {
+                email: Some("twin@example.invalid"),
+                email_verified: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert_eq!(location(&shared), "/?signIn=not_a_member");
+    assert_eq!(env.linked_member("sub-twin").await, None);
+    assert_eq!(env.invitations("twin-a").await, 1);
+
+    // An identity nobody invited lands on the sign-in screen with the reason, without a session.
+    let stranger = env
+        .flow(
+            env.workspace_form(),
+            "sub-stranger",
+            None,
+            &IdpPersonClaims::default(),
+        )
+        .await;
+    assert_eq!(location(&stranger), "/?signIn=not_a_member");
+    assert!(!starts_session(&stranger));
 }

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -23,6 +22,7 @@ import {
   type IsmsObjective,
   type IsmsObjectiveStatus,
 } from "./transport";
+import { Notice } from "../ui/states";
 
 const STATUS_OPTIONS: { value: IsmsObjectiveStatus; label: string }[] = [
   { value: "active", label: OBJECTIVE_STATUS_LABELS.active },
@@ -220,12 +220,11 @@ export default function ObjectiveDrawer({
       disabledReason={submitted && missingReason ? missingReason : undefined}
     >
       {revisionConflict && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title="Objective changed since you opened it"
           description={error}
-          endContent={(
+          action={(
             <Button
               label="Reload objectives"
               variant="secondary"
@@ -285,7 +284,7 @@ export default function ObjectiveDrawer({
       />
 
       <DateField
-        label="Target date"
+        label="Target date" utcSuffix={false}
         value={toDateValue(targetOn)}
         onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}

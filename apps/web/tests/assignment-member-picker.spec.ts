@@ -328,7 +328,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   mode = "401";
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
   // Mismatched page.access discards selection/cache and revalidates session.
   mode = "ok";

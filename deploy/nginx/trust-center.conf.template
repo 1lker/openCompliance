@@ -1,0 +1,40 @@
+# The public Trust Center site (compose.trust-center.yaml): its own host name and certificate on the
+# same TLS listener, proxied to the app's Trust Center listener, which serves only the published
+# Trust Center page, its document downloads, the web app's assets, robots.txt and sitemap.xml.
+
+upstream open_compliance_trust_center {
+    zone open_compliance_trust_center 64k;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    server app:3001 resolve;
+}
+
+server {
+    listen 8443 ssl;
+    server_name ${OPEN_COMPLIANCE_TRUST_HTTPS_HOST};
+    ssl_certificate /run/secrets/open_compliance_trust_tls_certificate;
+    ssl_certificate_key /run/secrets/open_compliance_trust_tls_key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_tickets off;
+
+    # No includeSubDomains or preload: the organization's other host names are not ours to bind.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # The site answers reads only.
+    client_max_body_size 1k;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port "";
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Forwarded "";
+    proxy_buffering off;
+
+    location / {
+        proxy_pass http://open_compliance_trust_center;
+    }
+}

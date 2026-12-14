@@ -26,6 +26,7 @@ pub mod updates;
 /// and the import size setting, when present, must be usable.
 pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     library::require_valid()?;
+    super::starter_risks::require_valid()?;
     super::evidence_items::shipped::require_valid()?;
     import::configure()
 }
@@ -131,7 +132,7 @@ async fn lock_workspace(connection: &mut PgConnection, member: &Member) -> Resul
         .map_err(errors::database_unavailable)
 }
 
-fn request_digest(value: &impl Serialize) -> String {
+pub(super) fn request_digest(value: &impl Serialize) -> String {
     let canonical = serde_json::to_vec(value).unwrap_or_default();
     sha256_hex(&canonical)
 }

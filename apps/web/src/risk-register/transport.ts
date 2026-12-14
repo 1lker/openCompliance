@@ -442,7 +442,8 @@ function decodeRisk(value: unknown): Risk {
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)
-    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX) {
+    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
+    || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
     throw new ControlScopeError();
   }
   const annexACodes = decodeAnnexACodes(raw.annexACodes);
@@ -465,6 +466,7 @@ function decodeRisk(value: unknown): Risk {
     closure,
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
+    ...(raw.draft === true ? { draft: true } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };

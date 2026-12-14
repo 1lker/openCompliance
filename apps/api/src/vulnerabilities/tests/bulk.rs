@@ -633,3 +633,370 @@ async fn bulk_change_returns_an_expired_acceptance_to_open_before_it_changes_it(
         "alice"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bulk_changes_treat_collected_tenable_and_qualys_findings_like_every_other_row() {
+    use crate::{
+        qualys_vmdr::{
+            self, Config as QualysConfig, QualysPlatform, RuleSettings as QualysRuleSettings,
+            Trigger as QualysTrigger,
+            test_support::{
+                FakeQualysVmdr, HOST_WEB_ID, UV_CRIT_IGNORED,
+                credential_files as qualys_credential_files,
+            },
+        },
+        tenable_vm::{
+            self, Config as TenableConfig, Deployment as TenableDeployment,
+            RuleSettings as TenableRuleSettings, Trigger as TenableTrigger,
+            test_support::{
+                ASSET_WEB_UUID, FakeTenableVm, PLUGIN_NGINX_HIGH, PLUGIN_OPENSSL_CRIT,
+                key_files as tenable_key_files,
+            },
+        },
+    };
+
+    async fn run_tenable(pool: &PgPool, config: &TenableConfig) -> tenable_vm::RunSummary {
+        let mut conn = pool.acquire().await.unwrap();
+        let settings = TenableRuleSettings::resolve(&mut conn, config.workspace())
+            .await
+            .unwrap();
+        drop(conn);
+        let collected = tenable_vm::collect_with_settings(
+            config,
+            Vec::new(),
+            &settings,
+            tenable_vm::deadline(),
+        )
+        .await;
+        let mut tx = pool.begin().await.unwrap();
+        let summary = tenable_vm::store_run(
+            &mut tx,
+            config,
+            TenableTrigger::Manual,
+            Some("alice"),
+            collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        summary
+    }
+
+    async fn run_qualys(pool: &PgPool, config: &QualysConfig) -> qualys_vmdr::RunSummary {
+        let mut conn = pool.acquire().await.unwrap();
+        let settings = QualysRuleSettings::resolve(&mut conn, config.workspace())
+            .await
+            .unwrap();
+        drop(conn);
+        let collected = qualys_vmdr::collect_with_settings(
+            config,
+            Vec::new(),
+            &settings,
+            qualys_vmdr::deadline(),
+        )
+        .await;
+        let mut tx = pool.begin().await.unwrap();
+        let summary = qualys_vmdr::store_run(
+            &mut tx,
+            config,
+            QualysTrigger::Manual,
+            Some("alice"),
+            collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        summary
+    }
+
+    let w = workspace().await;
+    let fake_tenable = FakeTenableVm::start().await;
+    fake_tenable.critical_and_high_past_deadline();
+    let (_tenable_dir, tenable_access, tenable_secret) = tenable_key_files();
+    let tenable_config = TenableConfig::with_origin_for_test(
+        &w.id,
+        TenableDeployment::Cloud,
+        fake_tenable.origin.clone(),
+        tenable_access,
+        tenable_secret,
+    );
+
+    let fake_qualys = FakeQualysVmdr::start().await;
+    fake_qualys.upstream_ignored_and_disabled();
+    let (_qualys_dir, qualys_user, qualys_pass) = qualys_credential_files();
+    let qualys_config = QualysConfig::with_origin_for_test(
+        &w.id,
+        QualysPlatform::Us1,
+        fake_qualys.origin.clone(),
+        qualys_user,
+        qualys_pass,
+    );
+
+    let first_tenable = run_tenable(&w.pool, &tenable_config).await;
+    assert!(first_tenable.complete);
+    assert_eq!(first_tenable.vulnerability_sync.created_count, 3);
+    let first_qualys = run_qualys(&w.pool, &qualys_config).await;
+    assert!(first_qualys.complete);
+    assert_eq!(first_qualys.vulnerability_sync.created_count, 2);
+
+    let manual_id = record(
+        &w,
+        "bulk-collected-manual",
+        "Manual finding alongside scanners",
+        "alice",
+    )
+    .await;
+
+    // Collected Tenable VM and Qualys VMDR findings appear in the sorted register list alongside
+    // manual findings with active operator ownership and scanner attribution.
+    let (status, page) = call(
+        &w.app,
+        Method::GET,
+        "/api/vulnerabilities?sort=severity_desc",
+        &w.alice,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let listed = page["vulnerabilities"].as_array().unwrap();
+    assert_eq!(listed.len(), 6, "{page}");
+    let severities: Vec<&str> = listed
+        .iter()
+        .map(|item| item["severity"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        severities,
+        ["critical", "critical", "critical", "high", "high", "high"]
+    );
+
+    let tenable_crit_key =
+        format!("tenable_vm:cloud:{ASSET_WEB_UUID}:{PLUGIN_OPENSSL_CRIT}:443/tcp");
+    let tenable_high_key = format!("tenable_vm:cloud:{ASSET_WEB_UUID}:{PLUGIN_NGINX_HIGH}:443/tcp");
+    let qualys_crit_key = format!("qualys_vmdr:US1:{HOST_WEB_ID}:{UV_CRIT_IGNORED}");
+
+    let find_id = |scanner: &str, key: &str| {
+        listed
+            .iter()
+            .find(|item| item["scannerName"] == scanner && item["externalKey"] == key)
+            .map(|item| {
+                assert_eq!(item["source"], "scanner_import");
+                assert_eq!(item["ownerMemberId"], "alice");
+                assert_eq!(item["ownerActive"], true);
+                assert_eq!(item["status"], "open");
+                item["id"].as_str().unwrap().to_owned()
+            })
+            .unwrap_or_else(|| panic!("missing {scanner} row {key}: {page}"))
+    };
+    let tenable_crit_id = find_id("Tenable VM", &tenable_crit_key);
+    let tenable_high_id = find_id("Tenable VM", &tenable_high_key);
+    let qualys_crit_id = find_id("Qualys VMDR", &qualys_crit_key);
+
+    // Close one collected Tenable VM finding so the batch exercises skipped closed scanner rows.
+    fix(&w, &tenable_high_id).await;
+
+    let batch_ids = [
+        tenable_crit_id.as_str(),
+        qualys_crit_id.as_str(),
+        manual_id.as_str(),
+        tenable_high_id.as_str(),
+    ];
+
+    // 1. Bulk owner reassignment updates open Tenable VM, upstream-ignored Qualys VMDR, and manual
+    //    rows in one transaction while skipping the closed collected row and replaying on retry.
+    let reassign_body = owner_batch(&w, "bulk-collected-owner-1", &batch_ids, "bob");
+    let (status, reassigned) = call(
+        &w.app,
+        Method::POST,
+        REASSIGN,
+        &w.alice,
+        Some(reassign_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassigned}");
+    assert_eq!(
+        ids_of(&reassigned["updated"]),
+        [
+            tenable_crit_id.clone(),
+            qualys_crit_id.clone(),
+            manual_id.clone(),
+        ]
+    );
+    assert_eq!(reassigned["updated"][0]["scannerName"], "Tenable VM");
+    assert_eq!(reassigned["updated"][0]["ownerMemberId"], "bob");
+    assert_eq!(reassigned["updated"][1]["scannerName"], "Qualys VMDR");
+    assert_eq!(reassigned["updated"][1]["ownerMemberId"], "bob");
+    assert_eq!(reassigned["updated"][2]["source"], "manual");
+    assert_eq!(reassigned["updated"][2]["ownerMemberId"], "bob");
+    assert_eq!(
+        reassigned["skipped"],
+        json!([{"id": tenable_high_id, "reason": "closed"}])
+    );
+    assert_eq!(
+        updated_in_activity(&w).await,
+        BTreeSet::from([
+            tenable_crit_id.clone(),
+            qualys_crit_id.clone(),
+            manual_id.clone(),
+        ])
+    );
+
+    let (status, replayed_owner) = call(
+        &w.app,
+        Method::POST,
+        REASSIGN,
+        &w.alice,
+        Some(reassign_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed_owner}");
+    assert_eq!(
+        ids_of(&replayed_owner["updated"]),
+        ids_of(&reassigned["updated"])
+    );
+    assert_eq!(replayed_owner["skipped"], reassigned["skipped"]);
+
+    let (status, already_owned) = call(
+        &w.app,
+        Method::POST,
+        REASSIGN,
+        &w.alice,
+        Some(owner_batch(
+            &w,
+            "bulk-collected-owner-2",
+            &[tenable_crit_id.as_str(), qualys_crit_id.as_str()],
+            "bob",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{already_owned}");
+    assert_eq!(already_owned["updated"], json!([]));
+    assert_eq!(
+        already_owned["skipped"],
+        json!([
+            {"id": tenable_crit_id, "reason": "unchanged"},
+            {"id": qualys_crit_id, "reason": "unchanged"},
+        ])
+    );
+
+    // 2. Bulk status change moves open Tenable VM, Qualys VMDR, and manual rows to `in_progress`
+    //    while preserving their reassigned owner and skipping the closed collected row.
+    let status_body = status_batch(&w, "bulk-collected-status-1", &batch_ids, "in_progress");
+    let (status, moved) = call(
+        &w.app,
+        Method::POST,
+        CHANGE_STATUS,
+        &w.alice,
+        Some(status_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(
+        ids_of(&moved["updated"]),
+        [
+            tenable_crit_id.clone(),
+            qualys_crit_id.clone(),
+            manual_id.clone(),
+        ]
+    );
+    for item in moved["updated"].as_array().unwrap() {
+        assert_eq!(item["status"], "in_progress");
+        assert_eq!(item["ownerMemberId"], "bob");
+    }
+    assert_eq!(
+        moved["skipped"],
+        json!([{"id": tenable_high_id, "reason": "closed"}])
+    );
+    let (status, replayed_status) = call(
+        &w.app,
+        Method::POST,
+        CHANGE_STATUS,
+        &w.alice,
+        Some(status_body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed_status}");
+    assert_eq!(
+        ids_of(&replayed_status["updated"]),
+        ids_of(&moved["updated"])
+    );
+
+    // 3. Re-collecting both scanners preserves the bulk-reassigned owner and `in_progress` status.
+    let second_tenable = run_tenable(&w.pool, &tenable_config).await;
+    assert!(second_tenable.complete);
+    assert_eq!(second_tenable.vulnerability_sync.created_count, 0);
+    let second_qualys = run_qualys(&w.pool, &qualys_config).await;
+    assert!(second_qualys.complete);
+    assert_eq!(second_qualys.vulnerability_sync.created_count, 0);
+
+    for (id, expected_scanner) in [
+        (&tenable_crit_id, "Tenable VM"),
+        (&qualys_crit_id, "Qualys VMDR"),
+    ] {
+        let detail = read(&w, id).await;
+        assert_eq!(detail["vulnerability"]["scannerName"], expected_scanner);
+        assert_eq!(detail["vulnerability"]["ownerMemberId"], "bob");
+        assert_eq!(detail["vulnerability"]["status"], "in_progress");
+    }
+
+    // 4. A complete scan with `close_missing_on_complete_scan` enabled closes bulk-moved
+    //    `in_progress` collected rows as `fixed` without resetting their reassigned owner, and
+    //    later bulk writes skip those closed rows.
+    let (status, policy) = call(
+        &w.app,
+        Method::POST,
+        "/api/vulnerabilities/policy",
+        &w.alice,
+        Some(json!({
+            "workspaceId": w.id,
+            "memberId": "alice",
+            "requestId": "bulk-collected-policy-1",
+            "criticalDays": 7,
+            "highDays": 30,
+            "mediumDays": 90,
+            "lowDays": 180,
+            "defaultSeverityScale": "cvss_v3",
+            "closeMissingOnCompleteScan": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{policy}");
+
+    fake_tenable.scanned_and_clean();
+    fake_qualys.scanned_and_clean();
+    let third_tenable = run_tenable(&w.pool, &tenable_config).await;
+    assert!(third_tenable.vulnerability_sync.close_missing_applied);
+    assert!(third_tenable.vulnerability_sync.closed_as_fixed_count >= 1);
+    let third_qualys = run_qualys(&w.pool, &qualys_config).await;
+    assert!(third_qualys.vulnerability_sync.close_missing_applied);
+    assert!(third_qualys.vulnerability_sync.closed_as_fixed_count >= 1);
+
+    for id in [&tenable_crit_id, &qualys_crit_id] {
+        let detail = read(&w, id).await;
+        assert_eq!(detail["vulnerability"]["status"], "fixed");
+        assert_eq!(detail["vulnerability"]["ownerMemberId"], "bob");
+    }
+
+    let (status, closed_batch) = call(
+        &w.app,
+        Method::POST,
+        REASSIGN,
+        &w.alice,
+        Some(owner_batch(
+            &w,
+            "bulk-collected-owner-3",
+            &[tenable_crit_id.as_str(), qualys_crit_id.as_str()],
+            "carol",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{closed_batch}");
+    assert_eq!(closed_batch["updated"], json!([]));
+    assert_eq!(
+        closed_batch["skipped"],
+        json!([
+            {"id": tenable_crit_id, "reason": "closed"},
+            {"id": qualys_crit_id, "reason": "closed"},
+        ])
+    );
+}

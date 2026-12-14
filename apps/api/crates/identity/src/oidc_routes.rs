@@ -20,6 +20,7 @@ use crate::{
     access::{self, ended as access_ended},
     config::setting,
     errors,
+    members::store,
     oidc_provider::{self, Config, Provider},
     oidc_store,
 };
@@ -27,6 +28,14 @@ use crate::{
 /// Where an identity sign-in lands when the reviewer's audit access has ended. The sign-in
 /// screen explains it; no session starts.
 const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
+
+/// Where an identity sign-in lands when the identity belongs to no member of the workspace and
+/// claims no invitation. The sign-in screen says to ask an administrator for one; no session starts.
+const NOT_A_MEMBER_REDIRECT: &str = "/?signIn=not_a_member";
+
+/// Where a sign-in started from an invitation link lands when the invitation has expired, was
+/// used, or was replaced by a newer one. The sign-in screen says to ask for a new link.
+const INVITATION_INVALID_REDIRECT: &str = "/?signIn=invitation_invalid";
 
 /// Where a reviewer lands after signing in: My work, their start screen. Every other member opens the home
 /// path, where an operator starts and a role without the overview is sent on to its start screen.
@@ -46,14 +55,25 @@ fn landing(member: &access::Member, return_to: Option<&str>) -> String {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct AuthOptions {
     oidc: bool,
+    /// With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
+    /// sign-in screen need not ask for it.
+    #[schema(required = true)]
+    workspace_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StartLogin {
-    workspace_id: String,
+    /// The workspace to sign in to. Left out when `invitation` is given: the invitation names it.
+    #[serde(default)]
+    workspace_id: Option<String>,
+    /// The code of the invitation link the person opened. Their first identity sign-in links
+    /// their identity to the invited member.
+    #[serde(default)]
+    invitation: Option<String>,
     /// Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen.
     #[serde(default)]
     return_to: Option<String>,
@@ -280,9 +300,30 @@ fn flow_cookie(
     responses((status = 200, description = "Available sign-in method", body = AuthOptions))
 )]
 pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
+    let workspace_id = if state.oidc.is_some() {
+        only_workspace(&state.pool).await
+    } else {
+        None
+    };
     Json(AuthOptions {
         oidc: state.oidc.is_some(),
+        workspace_id,
     })
+}
+
+/// The ID of the deployment's one workspace, when it holds exactly one. A failed read names none;
+/// the sign-in screen then asks for it.
+async fn only_workspace(pool: &PgPool) -> Option<String> {
+    let workspaces: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT workspace_id FROM workspace_members ORDER BY workspace_id LIMIT 2",
+    )
+    .fetch_all(pool)
+    .await
+    .ok()?;
+    match <[String; 1]>::try_from(workspaces) {
+        Ok([workspace]) => Some(workspace),
+        Err(_) => None,
+    }
 }
 
 #[utoipa::path(
@@ -290,7 +331,7 @@ pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
     path = "/api/oidc/start",
     request_body(content = StartLogin, content_type = "application/x-www-form-urlencoded"),
     responses(
-        (status = 303, description = "Redirect to the identity provider"),
+        (status = 303, description = "Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced"),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
@@ -305,7 +346,28 @@ pub async fn start(
     let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     state.access.require_origin(&headers)?;
     let Form(payload) = payload.map_err(|_| errors::invalid())?;
-    if !crate::valid_id(&payload.workspace_id) {
+    let invitation = match payload.invitation.as_deref() {
+        None => None,
+        Some(code) => Some(access::digest_token(code).ok_or_else(errors::invalid)?),
+    };
+    let workspace_id = match invitation {
+        Some(digest) => {
+            let mut connection = state
+                .pool
+                .acquire()
+                .await
+                .map_err(errors::database_unavailable)?;
+            match store::invitation_workspace(&mut connection, digest.as_slice())
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                Some(workspace) => workspace,
+                None => return Ok(Redirect::to(INVITATION_INVALID_REDIRECT).into_response()),
+            }
+        }
+        None => payload.workspace_id.clone().ok_or_else(errors::invalid)?,
+    };
+    if !crate::valid_id(&workspace_id) {
         return Err(errors::invalid());
     }
 
@@ -325,10 +387,13 @@ pub async fn start(
         &state.pool,
         attempt.pending.state(),
         browser_digest.as_slice(),
-        &payload.workspace_id,
         &attempt.pending,
-        policy.generation,
-        previous.as_ref().map(|digest| digest.as_slice()),
+        oidc_store::StartContext {
+            workspace: &workspace_id,
+            generation: policy.generation,
+            previous_session_digest: previous.as_ref().map(|digest| digest.as_slice()),
+            invitation_digest: invitation.as_ref().map(|digest| digest.as_slice()),
+        },
     )
     .await
     .map_err(errors::database_unavailable)?;
@@ -353,7 +418,7 @@ pub(crate) async fn no_referrer(request: Request, next: Next) -> Response {
     get,
     path = "/api/oidc/callback",
     responses(
-        (status = 303, description = "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"),
+        (status = 303, description = "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen"),
         (status = 401, description = "Identity sign-in was invalid or unavailable", body = ApiError),
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
@@ -398,15 +463,58 @@ pub async fn callback(
     {
         return Err(failed());
     }
-    let member = oidc_store::member(
+    let mut member = oidc_store::member(
         &mut tx,
         &attempt.workspace_id,
         &identity.issuer,
         &identity.subject,
     )
     .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(failed)?;
+    .map_err(errors::database_unavailable)?;
+    if member.is_none() {
+        let claim = match (
+            attempt.invitation_digest.as_deref(),
+            identity.email.as_deref(),
+        ) {
+            (Some(digest), _) => Some(store::InvitationClaim::Code(digest)),
+            (None, Some(email)) => Some(store::InvitationClaim::VerifiedEmail(email)),
+            (None, None) => None,
+        };
+        if let Some(claim) = claim
+            && store::accept_identity_invitation(
+                &mut tx,
+                &attempt.workspace_id,
+                &identity.issuer,
+                &identity.subject,
+                claim,
+            )
+            .await
+            .map_err(AppError::from)?
+            .is_some()
+        {
+            member = oidc_store::member(
+                &mut tx,
+                &attempt.workspace_id,
+                &identity.issuer,
+                &identity.subject,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
+    }
+    let Some(member) = member else {
+        tx.rollback().await.map_err(errors::database_unavailable)?;
+        let target = if attempt.invitation_digest.is_some() {
+            INVITATION_INVALID_REDIRECT
+        } else {
+            NOT_A_MEMBER_REDIRECT
+        };
+        let mut response = Redirect::to(target).into_response();
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);
+        return Ok(response);
+    };
     if access_ended::has_ended(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?

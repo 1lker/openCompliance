@@ -11,6 +11,7 @@ import {
 } from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
+import { distinctContactEmail } from "../people/personRecord";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
@@ -97,7 +98,9 @@ async function loadAllDpiaApprovers(
     for (const memberId of page.memberIds) {
       if (byId.has(memberId)) continue;
       const member = members.get(memberId);
-      const detail = [roleLabels.operator, member?.contactEmail].filter(Boolean).join(" · ") || undefined;
+      const detail = [roleLabels.operator, distinctContactEmail(member?.displayName, member?.contactEmail)]
+        .filter(Boolean)
+        .join(" · ") || undefined;
       byId.set(memberId, {
         memberId,
         displayName: member ? member.displayName : UNKNOWN_MEMBER_LABEL,

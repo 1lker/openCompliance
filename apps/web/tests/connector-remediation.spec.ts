@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
+import { TEXT_MAX } from "../src/shared/limits";
 import { routeChecks } from "./support/checkRoutes";
 import { chosenPerson } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -129,6 +130,44 @@ test("an operator assigns an owner, a severity and a different due date with a r
   await expect(remediation.getByText(task.dueReason!, { exact: false })).toBeVisible();
   await expect(remediation.getByRole("link")).toHaveCount(0);
   await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
+});
+
+test("a reason longer than the text limit is refused on its field before anything is sent", async ({ page }) => {
+  let current: RemediationTask | null = null;
+  await workspace(page, operator, () => current);
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    current = task;
+    return request.fulfill({ json: task });
+  });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  const due = drawer.getByRole("combobox", { name: /^Due date/ });
+  await due.fill("2037-01-15");
+  await due.press("Tab");
+  const reason = drawer.getByRole("textbox", { name: /^Reason for a different date/ });
+  const assign = drawer.getByRole("button", { name: "Assign owner", exact: true });
+
+  // The text area's counter does not stop typing, so the save is where the limit holds.
+  await reason.fill("r".repeat(TEXT_MAX + 1));
+  await expect(assign).toBeEnabled();
+  await assign.click();
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  await expect(reason).toBeFocused();
+  expect(writes).toEqual([]);
+
+  await reason.fill("r".repeat(TEXT_MAX));
+  await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+  await assign.click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({ ownerMemberId: owner.id, dueOn: "2037-01-15", dueReason: "r".repeat(TEXT_MAX) });
+  await expect(drawer).toHaveCount(0);
 });
 
 test("the severity's default due date is pre-filled and saved without a reason", async ({ page }) => {

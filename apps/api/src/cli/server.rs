@@ -12,9 +12,9 @@ use crate::{
     config::DueSoonWindow,
     connector_contract, control_register, evidence_documents,
     evidence_store::EvidenceStore,
-    github_inventory, github_routes, handoff_package, installation_identity, my_work,
+    first_setup, github_inventory, github_routes, handoff_package, installation_identity, my_work,
     notifications, oidc_routes, ops_metrics, platform_migration,
-    route_guard_app::app,
+    route_guard_app::{app, trust_center_site},
     runtime_config::{
         DEFAULT_BIND, RuntimeAccess, environment_evidence_store, runtime_access_configuration,
     },
@@ -117,6 +117,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         policy: mut access,
         seed_demo,
         seed_example,
+        trust_center_bind,
     } = startup.runtime_access;
     let evidence_store = startup.evidence_store;
     let (oidc, github, github_refused) = if seed_example {
@@ -161,6 +162,14 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         }
         None => None,
     };
+    let trust_center_listener = match trust_center_bind {
+        Some(address) => {
+            let listener = TcpListener::bind(address).await?;
+            tracing::info!(address = %listener.local_addr()?, "Trust Center site listening");
+            Some(listener)
+        }
+        None => None,
+    };
 
     let state = AppState {
         pool,
@@ -180,9 +189,31 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     }
     if seed_example {
         approval_example::content::seed(&state).await?;
+    } else if !state.access.public_demo
+        && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
+    {
+        // Printed outside the log pipeline, whose redactor hides the one-time code.
+        eprintln!("{}", first_setup::announcement(&link));
     }
 
     let router = app(state.clone(), Path::new(&web_dist));
+    let trust_center_server = match (
+        trust_center_listener,
+        trust_center_site(state.clone(), Path::new(&web_dist)),
+    ) {
+        (Some(listener), Some(site)) => Some(tokio::spawn(async move {
+            let served = axum::serve(
+                listener,
+                site.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown())
+            .await;
+            if served.is_err() {
+                tracing::warn!("Trust Center site listener exited with an error");
+            }
+        })),
+        _ => None,
+    };
     let extensions = schedulers::StartupExtensions {
         prowler: startup.prowler,
         due_soon: startup.due_soon,
@@ -208,6 +239,9 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     .await;
     if let Some(server) = metrics_server {
         server.shutdown().await;
+    }
+    if let Some(server) = trust_center_server {
+        server.abort();
     }
     tasks.abort_all().await;
     result?;

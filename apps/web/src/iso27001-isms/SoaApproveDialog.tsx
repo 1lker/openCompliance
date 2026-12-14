@@ -19,6 +19,7 @@ import {
   type Iso27001SoaDetail,
   type Iso27001SoaHeader,
 } from "./transport";
+import { Notice } from "../ui/states";
 
 const NO_DECISION_REASON =
   "Record an exclusion or an implementation status for at least one Annex A control before approving.";
@@ -158,12 +159,11 @@ export default function SoaApproveDialog({
       }
     >
       {revisionConflict && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title="Draft changed since you opened it"
           description={error}
-          endContent={(
+          action={(
             <Button
               label="Reload draft"
               variant="secondary"

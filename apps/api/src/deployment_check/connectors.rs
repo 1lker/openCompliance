@@ -29,6 +29,8 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) snyk: OptionalConfiguration,
     pub(super) sophos_central: OptionalConfiguration,
     pub(super) snowflake: OptionalConfiguration,
+    pub(super) tenable_vm: OptionalConfiguration,
+    pub(super) qualys_vmdr: OptionalConfiguration,
 }
 
 impl AsyncConnectorChecks {
@@ -58,6 +60,8 @@ impl AsyncConnectorChecks {
             snyk: state,
             sophos_central: state,
             snowflake: state,
+            tenable_vm: state,
+            qualys_vmdr: state,
         }
     }
 }
@@ -95,6 +99,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     snyk,
                     sophos_central,
                     snowflake,
+                    tenable_vm,
+                    qualys_vmdr,
                 ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
@@ -182,6 +188,14 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::tenable_vm(crate::tenable_vm::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::qualys_vmdr(crate::qualys_vmdr::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 );
                 AsyncConnectorChecks {
                     entra,
@@ -208,6 +222,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     snyk,
                     sophos_central,
                     snowflake,
+                    tenable_vm,
+                    qualys_vmdr,
                 }
             }
             Err(_) => AsyncConnectorChecks::all(OptionalConfiguration::NotChecked),

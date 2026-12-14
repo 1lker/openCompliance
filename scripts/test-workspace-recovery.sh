@@ -333,7 +333,7 @@ def run(scratch):
         transient_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
                                           "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
         contents = compose(source, "exec", "-T", "db", "pg_restore", "--list", data=transient_dump.read_bytes())
-        for table in ["sessions", "access_codes", "oidc_login_attempts"]:
+        for table in ["sessions", "access_codes", "oidc_login_attempts", "identity_invitations", "first_setup_token"]:
             require(f"TABLE DATA public {table} ".encode() in contents,
                     f"Expected transient TABLE DATA entry for {table} in the test fixture")
         (transient / "manifest").write_text(f"{FORMAT} {sha256_file(transient_dump)}\n")

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -13,6 +12,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
 } from "./transport";
+import { Notice } from "../ui/states";
 
 /** Matches `PackFile` / `RequirementEntry` in `framework_packs/format.rs`. */
 const JSON_PACK_EXAMPLE = [
@@ -201,9 +201,8 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
         </>
       )}
       {preview && preview.problems.length > 0 && (
-        <Banner status="error" role="alert"
-          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found in this file.`}
-          collapsible={false}>
+        <Notice status="error"
+          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found in this file.`}>
           <DividerRows kind="log" aria-label="Problems">
             {preview.problems.map((problem, index) => {
               const place = problemPlaceParts(problem, format);
@@ -216,7 +215,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
               );
             })}
           </DividerRows>
-        </Banner>
+        </Notice>
       )}
       {valid && (
         <Text as="p" role="status">

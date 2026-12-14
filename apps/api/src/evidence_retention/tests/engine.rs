@@ -1848,3 +1848,113 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
     .unwrap();
     assert_eq!(final_ado, vec!["alice@contoso.com".to_owned()]);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn people_record_labels_fall_back_from_display_name_to_contact_email_before_the_member_id() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // A provider that sent only an email leaves the profile with no display name.
+    let leavers = [
+        (
+            "leaver-named",
+            Some("Named Leaver"),
+            Some("named.leaver@example.test"),
+        ),
+        ("leaver-email", None, Some("email.only@example.test")),
+        ("leaver-bare", None, None),
+    ];
+    for (member_id, display_name, contact_email) in leavers {
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles
+                 (workspace_id, member_id, display_name, contact_email, deactivated_at)
+             VALUES ($1, $2, $3, $4, '2025-01-01T00:00:00Z')",
+        )
+        .bind(&workspace)
+        .bind(member_id)
+        .bind(display_name)
+        .bind(contact_email)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // The workspace sets no rule, so the insert trigger left no due date; make the leavers due.
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["eligibleCount"], 3, "{preview}");
+    let label_of = |record_id: &str| -> String {
+        preview["eligible"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["recordId"] == record_id)
+            .unwrap_or_else(|| panic!("{record_id} is not in the preview: {preview}"))["label"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(label_of("member:leaver-named"), "Named Leaver");
+    assert_eq!(label_of("member:leaver-email"), "email.only@example.test");
+    assert_eq!(label_of("member:leaver-bare"), "leaver-bare");
+
+    // The record lookup behind legal holds and per-record status reads the same label, whether
+    // the member is gone or still active, locked for share or not.
+    sign_in_as(&pool, &app, &workspace, "active-email", Role::Operator, &[]).await;
+    sign_in_as(&pool, &app, &workspace, "active-bare", Role::Operator, &[]).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'active-email', 'active.email@example.test')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for (record_id, expected) in [
+        ("member:leaver-email", "email.only@example.test"),
+        ("member:active-email", "active.email@example.test"),
+        ("member:active-bare", "active-bare"),
+    ] {
+        let found = lookup_record(
+            &mut tx,
+            &workspace,
+            EvidenceRetentionClass::PeopleRecords,
+            record_id,
+        )
+        .await
+        .unwrap()
+        .unwrap_or_else(|| panic!("{record_id} was not found"));
+        assert_eq!(found.label, expected, "{record_id}");
+        let locked = lookup_record_for_share(
+            &mut tx,
+            &workspace,
+            EvidenceRetentionClass::PeopleRecords,
+            record_id,
+        )
+        .await
+        .unwrap()
+        .unwrap_or_else(|| panic!("{record_id} was not found for share"));
+        assert_eq!(locked.label, expected, "{record_id} for share");
+    }
+    tx.rollback().await.unwrap();
+}

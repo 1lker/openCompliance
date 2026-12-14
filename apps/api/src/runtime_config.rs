@@ -4,7 +4,8 @@ use std::{env, fs, io, time::Duration};
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-use crate::{access::AccessPolicy, approval_example, evidence_store::EvidenceStore};
+use crate::{access::AccessPolicy, approval_example, config, evidence_store::EvidenceStore};
+use open_compliance_core::trust_center_site;
 
 pub(crate) const DEFAULT_BIND: &str = "127.0.0.1:3000";
 
@@ -12,16 +13,25 @@ pub(crate) struct RuntimeAccess {
     pub(crate) policy: AccessPolicy,
     pub(crate) seed_demo: bool,
     pub(crate) seed_example: bool,
+    /// The public Trust Center site's own listener, when `OPEN_COMPLIANCE_TRUST_CENTER_BIND` is set.
+    pub(crate) trust_center_bind: Option<std::net::SocketAddr>,
 }
 
 pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
     let seed_example = approval_example::requested();
-    let policy = AccessPolicy::new(
+    let mut policy = AccessPolicy::new(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
     )?;
+    let trust_center = trust_center_site::configure(&config::setting, policy.origin())?;
+    if trust_center.site.is_some() && policy.public_demo {
+        return Err(io::Error::other(
+            "the public demo serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
+        ));
+    }
+    policy.trust_center = trust_center.site;
     if seed_example {
         if seed_demo || policy.secure() {
             return Err(io::Error::other(
@@ -34,6 +44,7 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         policy,
         seed_demo,
         seed_example,
+        trust_center_bind: trust_center.bind,
     })
 }
 

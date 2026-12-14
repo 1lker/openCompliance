@@ -153,6 +153,8 @@ OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE
 OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE
 OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE
+OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE
+OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE
 OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE
 OPEN_COMPLIANCE_RENDER_TOKEN_FILE
 OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE
@@ -163,6 +165,8 @@ OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE
 OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE
 OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE
 OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE
+OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE
+OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE
 OPEN_COMPLIANCE_VERCEL_TOKEN_FILE
 OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE
 '
@@ -933,19 +937,25 @@ run_pg_dump() {
                 exec pg_dump --format=custom --no-password --host=/var/run/postgresql \
                     --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
-                    --exclude-table-data=public.oidc_login_attempts
+                    --exclude-table-data=public.oidc_login_attempts \
+                    --exclude-table-data=public.identity_invitations \
+                    --exclude-table-data=public.first_setup_token
             '
             ;;
         host)
             PGSERVICEFILE="$pg_host_service_file" \
                 pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
-                    --exclude-table-data=public.oidc_login_attempts
+                    --exclude-table-data=public.oidc_login_attempts \
+                    --exclude-table-data=public.identity_invitations \
+                    --exclude-table-data=public.first_setup_token
             ;;
         docker_postgres)
             pg_docker_exec pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                 --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
-                --exclude-table-data=public.oidc_login_attempts
+                --exclude-table-data=public.oidc_login_attempts \
+                --exclude-table-data=public.identity_invitations \
+                --exclude-table-data=public.first_setup_token
             ;;
     esac
 }
@@ -1524,7 +1534,7 @@ EOF
                         exit 1
                     fi
                     contents=$(pg_restore --format=custom --list "$scratch/database.dump")
-                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts) "; then
+                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) "; then
                         printf "%s\n" "Backup contains transient sign-in data." >&2
                         exit 1
                     fi
@@ -1559,7 +1569,7 @@ EOF
                 cp "$archive" "$staged_dump"
                 [ "$(sha256 "$staged_dump")" = "$digest" ] || fail 'Backup checksum does not match database.dump.'
                 contents=$(pg_restore --format=custom --list "$staged_dump")
-                if printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts) '; then
+                if printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) '; then
                     fail 'Backup contains transient sign-in data.'
                 fi
                 if ! printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public _sqlx_migrations '; then
@@ -1592,7 +1602,7 @@ EOF
                         exit 1
                     fi
                     contents=$(pg_restore --format=custom --list "$scratch/database.dump")
-                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts) "; then
+                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) "; then
                         printf "%s\n" "Backup contains transient sign-in data." >&2
                         exit 1
                     fi

@@ -18,6 +18,14 @@ curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` to use a different host port, and keep `OPEN_COMPLIANCE_POSTGRES_PASSWORD` in your environment or `.env` (using URL-safe characters such as `openssl rand -hex 24`) across restarts.
 
+On first start the server prints a one-time setup link, because no administrator exists yet:
+
+```sh
+docker compose logs app | grep -A1 "no administrator yet"
+```
+
+Open that link, name the workspace and yourself, and you become its first administrator; with access codes you are signed in at once, and with single sign-on you continue to your identity provider. The link works once. Each restart while no administrator exists prints a new one and ends the old one, and `docker compose exec -T app open-compliance-api setup-link` prints a new one on demand. Once an administrator exists, no setup link is offered again.
+
 The initial workspace is empty. For a demo with fictional records and a dedicated database volume, run:
 
 ```sh
@@ -110,6 +118,37 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.external-pos
   -f compose.https.yaml up --build -d
 ```
 
+### Publish the Trust Center on its own address
+
+A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt` and `sitemap.xml`. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
+
+Point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
+
+```sh
+export OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=trust.example.com
+export OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=/secure/open-compliance/trust-fullchain.pem
+export OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE=/secure/open-compliance/trust-privkey.pem
+export OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE=default
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.trust-center.yaml up --build -d
+```
+
+Both host names share the proxy's address and port; the proxy picks the certificate by name. The site's proxy sends HSTS for its own name only, without `includeSubDomains`.
+
+**Who reaches the app.** The app stays reachable from every network by default, which external auditors need to read the evidence shared with them. To keep it on internal networks while the Trust Center stays public, set `OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS` to the comma-separated addresses or CIDR ranges that may reach the app's host name (for example your office or VPN, `10.0.0.0/8,203.0.113.7`); the proxy refuses everyone else with `403`. The proxy filters on the address a connection comes from. Behind another load balancer, or where Docker forwards the published port through its own gateway (Docker Desktop, rootless Docker), every client arrives with that one address, so filter there instead.
+
+**Search engines and link previews.** The page arrives with its title, description, canonical address, Open Graph and Twitter tags, schema.org data and its content as plain HTML, so it reads the same without JavaScript. The site's `robots.txt` allows it and names its `sitemap.xml`. The app's own pages ask not to be indexed, except `/trust/<workspace>`, whose canonical address is the site when the site serves that workspace. A Trust Center with no settings and nothing published asks not to be indexed. Document downloads ask not to be indexed: search results lead to the page.
+
+**Without the bundled proxy.** Set these on the app and route the site's host name to the app's site listener yourself (a cloud load balancer with its managed certificate works the same way):
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` | The site's origin, for example `https://trust.example.com`. HTTPS, or HTTP on a loopback host; it must differ from the app's origin. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` | The workspace whose Trust Center the site serves. Default `default`. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
+
+A listener or workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
+
 ### Optional container resource limits
 
 Compose runs `app`, `db`, and `proxy` without container memory or process limits by default. Leaving a variable unset or empty keeps that limit off (unlimited). Set any of the deployment variables below to apply a Docker `mem_limit` or `pids_limit` to that service; `app` mounts `/tmp` on a disk-backed Compose volume (`app-tmp`) rather than RAM `tmpfs` so staged migration uploads use disk space instead of container memory.
@@ -197,7 +236,7 @@ The verifier checks the signature, that the fingerprint matches, and the size an
 
 ## Evidence access
 
-In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.
+The first administrator comes from the setup link (see [Run locally](#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator
@@ -288,7 +327,9 @@ Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-ho
 
 Start or recreate the app after setting these values. Startup requires all provider settings in OIDC mode. Restart after changing provider metadata or signing keys. Changing the issuer, client ID, or required ACR retires existing app sessions. Returning to an earlier configuration still requires users to sign in again. A Docker deployment needs an issuer URL reachable from both the browser and the app container. Keep the demonstration stack separate from the identity provider configuration. [OIDC and Keycloak decision](docs/decisions/0002-authentication.md)
 
-An operator grants access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
+The usual way in is an invitation. An administrator adds the person in **Members** and sends the invitation link; their first sign-in through the provider links that account to the member and ends the invitation. When someone signs in without the link, their account is linked only if the provider marks its email as verified and that email is the contact email of exactly one invited member, so check the contact email before you invite, above all with a provider shared by many organizations. An account that is already linked never moves to another member.
+
+An operator can also grant access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
 
 ```sh
 docker compose exec -T app open-compliance-api link-oidc-identity default owner PROVIDER_SUBJECT operator
@@ -361,9 +402,13 @@ The interface is built on [Astryx](https://github.com/meta/astryx), an open-sour
 
 Open Compliance is licensed under the [Apache License 2.0](LICENSE). The app serves the same text at `/licenses/open-compliance.txt` and names the license under `About`.
 
+## Support the project
+
+Open Compliance is free to self-host. If it saves your team time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/1lker) with the **Sponsor** button at the top of the repository. Starring the repository, reporting bugs and contributing code help too.
+
 ## Contribute
 
-Get an independent review on each pull request before merging.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: every commit is signed off under the [Developer Certificate of Origin](CONTRIBUTING.md#developer-certificate-of-origin), every pull request needs green checks and an approving review from a [code owner](.github/CODEOWNERS), and security problems go to the private [vulnerability report](SECURITY.md). Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 See the [runtime decision](docs/decisions/0001-runtime.md), [domain terms](CONTEXT.md), [design language](DESIGN.md), and [connector and check plan](docs/connector-and-check-plan.md). Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25.
 
@@ -375,7 +420,7 @@ pnpm --dir apps/web build
 pnpm --dir apps/web lint
 ```
 
-`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. No workflow runs it, so run it before opening a pull request.
+`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. The checks workflow runs it too; run it before opening a pull request.
 
 If `pnpm --dir apps/web ...` from the repository root fails with `ERR_PNPM_BAD_PM_VERSION` when Corepack's global pnpm differs from `apps/web/package.json`'s `pnpm@11.25.0`, run commands from inside `apps/web` (`cd apps/web && pnpm ...`).
 
@@ -431,7 +476,7 @@ CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:
 
 ### CI budget
 
-The hosted workflow is opt-in. Run the checks locally on private drafts and use a hosted run for a specific review or release decision. GitHub requires a dispatchable workflow to exist on the default branch before manual dispatch is available. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+The checks workflow runs on every pull request and every push to `main` while the repository is public. While it is private the full run is opt-in, to save Actions minutes: run the checks locally on drafts and start a hosted run by hand for a specific review or release decision. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 Standard GitHub-hosted runners are free for public repositories. For private work, evaluate OCI Always Free only if we need another machine. Verify capacity, idle reclamation, architecture support for Chromium and WebKit, and storage or network costs before adopting it. A self-hosted runner should run trusted jobs in an isolated environment without production secrets. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [GitHub runner security](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) · [OCI Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
 

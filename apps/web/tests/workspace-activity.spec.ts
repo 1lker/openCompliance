@@ -1180,9 +1180,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
     event("9007199254740999", "snyk_schedule_configured"),
     event("9007199254740998", "snowflake_collected"),
     event("9007199254740997", "snowflake_schedule_configured"),
-    event("9007199254740996", "people_joins_collected"),
-    event("9007199254740995", "people_joins_training_imported"),
-    event("9007199254740994", "people_joins_screening_imported"),
+    event("9007199254740996", "tenable_vm_collected"),
+    event("9007199254740995", "tenable_vm_schedule_configured"),
+    event("9007199254740994", "qualys_vmdr_collected"),
+    event("9007199254740993", "qualys_vmdr_schedule_configured"),
+    event("9007199254740992", "people_joins_collected"),
+    event("9007199254740991", "people_joins_training_imported"),
+    event("9007199254740990", "people_joins_screening_imported"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1194,7 +1198,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(25);
+  await expect(rows).toHaveCount(29);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1216,9 +1220,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.nth(19)).toContainText("Snyk schedule updated");
   await expect(rows.nth(20)).toContainText("Snowflake check run");
   await expect(rows.nth(21)).toContainText("Snowflake schedule updated");
-  await expect(rows.nth(22)).toContainText("People joins check run");
-  await expect(rows.nth(23)).toContainText("Training completion import recorded");
-  await expect(rows.nth(24)).toContainText("Pre-employment screening import recorded");
+  await expect(rows.nth(22)).toContainText("Tenable VM check run");
+  await expect(rows.nth(23)).toContainText("Tenable VM schedule updated");
+  await expect(rows.nth(24)).toContainText("Qualys VMDR check run");
+  await expect(rows.nth(25)).toContainText("Qualys VMDR schedule updated");
+  await expect(rows.nth(26)).toContainText("People joins check run");
+  await expect(rows.nth(27)).toContainText("Training completion import recorded");
+  await expect(rows.nth(28)).toContainText("Pre-employment screening import recorded");
 
   // Datadog, PagerDuty, BambooHR, Deel and People joins activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
@@ -1259,6 +1267,20 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(snowflakePeek).toBeVisible();
   await expectFilterMenuItem(page, snowflakePeek, /Filter by connectors/i);
   await expect(snowflakePeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Tenable VM schedule updated" }).click();
+  const tenablePeek = page.getByRole("dialog", { name: "Tenable VM schedule updated" });
+  await expect(tenablePeek).toBeVisible();
+  await expectFilterMenuItem(page, tenablePeek, /Filter by connectors/i);
+  await expect(tenablePeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Qualys VMDR schedule updated" }).click();
+  const qualysPeek = page.getByRole("dialog", { name: "Qualys VMDR schedule updated" });
+  await expect(qualysPeek).toBeVisible();
+  await expectFilterMenuItem(page, qualysPeek, /Filter by connectors/i);
+  await expect(qualysPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();

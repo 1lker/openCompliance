@@ -2,9 +2,9 @@
 
 use crate::{
     ApiError, ErrorCode, access, api_tokens, approval_example, assignment_members,
-    audit_engagement, control_register, evidence_retention, incidents, installation_identity,
-    limits, members, my_work, oidc_routes, ops_health, ops_metrics, setup_check, vendors,
-    workspace_activity, workspace_name,
+    audit_engagement, control_register, evidence_retention, first_setup, incidents,
+    installation_identity, limits, members, my_work, oidc_routes, ops_health, ops_metrics,
+    setup_check, vendors, workspace_activity, workspace_name,
 };
 
 define_openapi! {
@@ -32,6 +32,8 @@ define_openapi! {
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
+        first_setup::read,
+        first_setup::create,
         setup_check::read,
         installation_identity::get_identity,
         installation_identity::confirm_identity

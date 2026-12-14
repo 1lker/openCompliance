@@ -4,10 +4,8 @@ import { PublicTrustCenterPage } from "../../trust-center/public/PublicTrustCent
 import { usePublicTrustCenter } from "../../trust-center/public/queries";
 import { usePublicAppearanceMenu } from "../publicAppearance";
 
-/** Anonymous public Trust Center route screen mounted at `/trust/$slug` outside WorkspaceShell. */
-export default function PublicTrustCenterScreen() {
-  const params = useParams({ strict: false });
-  const slug = typeof params.slug === "string" ? params.slug : "";
+/** The anonymous public Trust Center of `slug`, outside WorkspaceShell. */
+export function PublicTrustCenterView({ slug }: { slug: string }) {
   const state = usePublicTrustCenter(slug);
   const appearanceMenu = usePublicAppearanceMenu();
 
@@ -22,4 +20,11 @@ export default function PublicTrustCenterScreen() {
   }, [pageTitle]);
 
   return <PublicTrustCenterPage state={state} appearanceMenu={appearanceMenu} />;
+}
+
+/** Anonymous public Trust Center route screen mounted at `/trust/$slug` outside WorkspaceShell. */
+export default function PublicTrustCenterScreen() {
+  const params = useParams({ strict: false });
+  const slug = typeof params.slug === "string" ? params.slug : "";
+  return <PublicTrustCenterView slug={slug} />;
 }

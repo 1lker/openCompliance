@@ -386,24 +386,34 @@ test("requires a returned operator and accepts a risk without assessment, scope 
 test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;
+  let refused = true;
   await mockSession(page, () => active);
+  const older: Risk = { ...original, id: "17", title: "Older recorded risk" };
   let reads = 0;
   await page.route(riskPath, (route) => {
     reads += 1;
     if (!new URL(route.request().url()).searchParams.has("before")) {
       return route.fulfill({ json: { access: operator, risks: [original], nextBefore: original.id } });
     }
+    if (!refused) return route.fulfill({ json: { access: operator, risks: [older], nextBefore: null } });
     return malformed
       ? route.fulfill({ status: 200, contentType: "text/html", body: "<p>Unexpected response</p>" })
       : route.fulfill({ json: { access: { ...operator, memberId: "different-operator" }, risks: [], nextBefore: null } });
   });
+  const table = page.getByRole("table", { name: "Recorded risks" });
   for (const unreadable of [true, false]) {
     malformed = unreadable;
+    refused = true;
     await page.goto("/?view=risk-register");
-    await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(original.title);
+    await expect(table).toContainText(original.title);
     await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
     await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
     await expect(page.getByText(original.title, { exact: true })).toHaveCount(0);
+    // Recheck access reads the register again, at the page the URL names, once the server answers that page.
+    refused = false;
+    await page.getByRole("button", { name: "Recheck access" }).click();
+    await expect(table).toContainText(older.title);
+    await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
   }
   const operatorReads = reads;
   active = undefined;
@@ -461,6 +471,94 @@ test("pages the register by number, and a reload or Back keeps the page", async 
   await expect(page.getByRole("dialog", { name: older.title, exact: true })).toHaveCount(0);
   await expect(table).toContainText(older.title);
   await expect(page).toHaveURL(/page=2/);
+});
+
+test("a risk filter chosen on a later page starts the list again on page 1, and a reload keeps the filter and the page", async ({ page }) => {
+  await mockSession(page);
+  const older: Risk = { ...original, id: "17", title: "Older recorded risk" };
+  const mitigated: Risk = { ...original, id: "40", title: "Restore drills are mitigated" };
+  const olderMitigated: Risk = { ...original, id: "12", title: "Vendor review is mitigated" };
+  const reads: Array<{ treatment: string | null; before: string | null }> = [];
+  await page.route(riskPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const treatment = params.get("treatment");
+    const before = params.get("before");
+    reads.push({ treatment, before });
+    const [newest, oldest] = treatment === "mitigate" ? [mitigated, olderMitigated] : [original, older];
+    return route.fulfill({ json: before
+      ? { access: operator, risks: [oldest], nextBefore: null }
+      : { access: operator, risks: [newest], nextBefore: newest.id } });
+  });
+  await page.goto("/risk-register?page=2");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  const pages = page.getByRole("navigation", { name: "Risk pages" });
+  await expect(table).toContainText(older.title);
+
+  await (await revealFilterCombobox(page, /^Treatment\b/)).click();
+  await page.getByRole("option", { name: "Mitigate", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]treatment=mitigate(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table).toContainText(mitigated.title);
+  await expect(table).not.toContainText(older.title);
+
+  await pages.getByRole("button", { name: /next/i }).click();
+  await expect(table).toContainText(olderMitigated.title);
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]treatment=mitigate(?:&|$)/);
+
+  reads.length = 0;
+  await page.reload();
+  await expect(table).toContainText(olderMitigated.title);
+  await expect(table).not.toContainText(mitigated.title);
+  await expect(await revealFilterCombobox(page, /^Treatment\b/)).toContainText("Mitigate");
+  expect(reads).toEqual([{ treatment: "mitigate", before: null }, { treatment: "mitigate", before: mitigated.id }]);
+});
+
+test("closing the last risk on a later page shows the page before it while the list is read again", async ({ page }) => {
+  await mockSession(page);
+  const lena = person(owner, "Lena Fischer");
+  const first: Risk = { ...original, id: "40", title: "Vendor access is never reviewed", ownerMemberId: owner, ownerActive: true, owner: lena, closure: null };
+  let last: Risk = { ...original, id: "29", title: "Backups are not restored in drills", ownerMemberId: owner, ownerActive: true, owner: lena, closure: null };
+  let held: Promise<void> | undefined;
+  let release = () => {};
+  await page.route(riskPath, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    await held;
+    const open = [first, last].filter((risk) => !risk.closure);
+    const answer = params.get("before") === first.id
+      ? { risks: open.filter((risk) => risk.id !== first.id), nextBefore: null }
+      : { risks: [first], nextBefore: open.length > 1 ? first.id : null };
+    return route.fulfill({ json: { access: operator, ...answer, hasMore: false, owners: [lena] } });
+  });
+  await page.route(riskDetailPath, (route) => route.fulfill({ json: { access: operator, risk: last } }));
+  await page.route("**/api/program/risks/29/close", (route) => {
+    last = { ...last, closure: { closedAt: "2026-12-02T09:00:00Z", closedByMemberId: operator.memberId, closedBy: person(operator.memberId, "Priya Shah"), reason: "Closing test." } };
+    return route.fulfill({ json: { access: operator, risk: last } });
+  });
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/29/treatment-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+
+  await page.goto(`/risk-register?page=2&peek=risk:${last.id}`);
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  await expect(table.getByRole("link", { name: last.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: last.title, exact: true })).toBeVisible();
+
+  held = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    await closeRiskFromMenu(page, "Closing test.");
+    await expect(notifications(page).getByText("Risk closed.")).toBeVisible();
+    // The emptied page is not shown while the list is read again: the page before it stays, never the empty register.
+    await expect(table.getByRole("link", { name: first.title, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No open risks" })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table.getByRole("link", { name: first.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: last.title, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No open risks" })).toHaveCount(0);
 });
 
 test("ignores a held risk receipt after an operator changes", async ({ page }) => {
