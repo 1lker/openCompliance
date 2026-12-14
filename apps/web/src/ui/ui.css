@@ -793,6 +793,23 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: anywhere;
 }
 
+/*
+ * A status never truncates (DESIGN.md 2.4). Beside other content a badge keeps its whole width and the content around
+ * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
+ * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
+ * instead (`RegisterTable`), so there it stays on one line.
+ */
+.oc-status-text .oc-status-badge {
+  flex-shrink: 0;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: max(var(--spacing-5), 1lh);
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
+  white-space: nowrap;
+}
+
 /* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
 .oc-status-mark {
   display: flex;
