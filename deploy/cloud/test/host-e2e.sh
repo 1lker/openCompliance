@@ -40,7 +40,7 @@ export OC_CONFIG="$root/etc/deploy.env" OC_SRC="$root/src" OC_DATA="$root/data"
 . "$repo/deploy/cloud/host/install.sh"
 cli="$root/src/deploy/cloud/host/opencompliance"
 
-https() { curl -fsS -k --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+ready() { curl -fsS -k --noproxy "*" --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain/api/health/ready" >/dev/null; }
 
 load_config
 ensure_secrets
@@ -52,13 +52,13 @@ check "the TLS key belongs to the proxy user only" test "$(stat -c '%u %a' "$OC_
 check "the Compose settings are readable by root only" test "$(stat -c '%a' "$OC_SRC/.env")" = 600
 
 start_stack
-check "the app is ready behind the HTTPS proxy" https "$domain" /api/health/ready >/dev/null
-check "the web app loads" sh -c "curl -fsS -k --resolve '$domain:443:127.0.0.1' 'https://$domain/' | grep -qF '<title>Open Compliance</title>'"
+check "the app is ready behind the HTTPS proxy" ready
+check "the web app loads" sh -c "curl -fsS -k --noproxy \"*\" --resolve '$domain:443:127.0.0.1' 'https://$domain/' | grep -qF '<title>Open Compliance</title>'"
 check "another host name is refused" \
-    test "$(curl -sS -k -o /dev/null -w '%{http_code}' --resolve "other.example:443:127.0.0.1" https://other.example/)" = 421
+    test "$(curl -sS -k --noproxy "*" -o /dev/null -w '%{http_code}' --resolve "other.example:443:127.0.0.1" https://other.example/)" = 421
 check "evidence needs a session" \
-    test "$(curl -sS -k -o /dev/null -w '%{http_code}' --resolve "$domain:443:127.0.0.1" "https://$domain/api/check-summaries")" = 401
-no_app_port() { ! compose port app 3000 >/dev/null 2>&1; }
+    test "$(curl -sS -k --noproxy "*" -o /dev/null -w '%{http_code}' --resolve "$domain:443:127.0.0.1" "https://$domain/api/check-summaries")" = 401
+no_app_port() { ! curl -s --noproxy "*" --max-time 3 -o /dev/null http://127.0.0.1:3000/api/health/live; }
 check "the app publishes no port of its own" no_app_port
 
 output=$("$cli" setup-link 2>&1 || true)
@@ -87,7 +87,7 @@ ensure_secrets
 write_compose_env
 start_stack
 check "a second run keeps the generated secrets" test "$before" = "$(cat "$OC_DATA/secrets/postgres-password")"
-check "the app is still ready after a second run" https "$domain" /api/health/ready >/dev/null
+check "the app is still ready after a second run" ready
 
 [ "$failures" = 0 ] || { printf '%s check(s) failed\n' "$failures"; compose logs --tail 50; exit 1; }
 printf 'all checks passed\n'
