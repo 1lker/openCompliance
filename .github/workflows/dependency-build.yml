@@ -1,0 +1,80 @@
+name: Dependency build
+# While the repository is private, the full `verify` job in checks.yml runs only by hand to save
+# Actions minutes. This cheaper check still compiles the code (tests included) whenever a pull
+# request changes dependencies, so a dependency bump that breaks the build can't be merged green.
+# Once the repository is public, `verify` runs on every pull request and this check is skipped.
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - "rust-toolchain.toml"
+      - "apps/web/package.json"
+      - "apps/web/pnpm-lock.yaml"
+      - ".github/workflows/dependency-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          files="$(git diff --name-only "$BASE...$HEAD")"
+          rust=false
+          web=false
+          if grep -Eq '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^\.github/workflows/dependency-build\.yml$' <<<"$files"; then rust=true; fi
+          if grep -Eq '^apps/web/(package\.json|pnpm-lock\.yaml)$|^\.github/workflows/dependency-build\.yml$' <<<"$files"; then web=true; fi
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: Rust compile
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile the workspace and its tests
+        run: cargo check --locked --workspace --all-targets
+
+  web:
+    name: Web build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: pnpm --dir apps/web lint
+      - run: pnpm --dir apps/web build
