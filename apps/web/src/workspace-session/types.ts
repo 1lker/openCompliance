@@ -32,6 +32,7 @@ export type WorkspaceView =
   | "controls"
   | "program-scope"
   | "risk-register"
+  | "people"
   | "incidents"
   | "vendors"
   | "changes"

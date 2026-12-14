@@ -71,6 +71,25 @@ export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactN
   return <ViewTabs label="Privacy sections" tabs={tabs} currentId={view} end={end} />;
 }
 
+function isPrivacyDetail(view: PrivacyView, search: string, locationHref: string): boolean {
+  if (view === "data-subject-requests") {
+    return Boolean(new URLSearchParams(search).get("request")?.trim());
+  }
+  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
+  return isProcessingActivityRecordPath(pathname);
+}
+
+/** The title of the Privacy page while its sections are tabs under it; one section or a record keeps its own. */
+export function privacyAreaTitle(
+  view: PrivacyView,
+  access: WorkspaceAccess | undefined,
+  search: string,
+  locationHref: string,
+): string | undefined {
+  const sections = access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : [];
+  return !isPrivacyDetail(view, search, locationHref) && sections.length > 1 ? "Privacy" : undefined;
+}
+
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
  * Multi-tab list views use the title `"Privacy"` over plain `AreaNav` section links, with no
@@ -86,13 +105,7 @@ export default function PrivacyShell({
 }): ReactNode {
   const { access, search, locationHref } = useWorkspaceRoute();
 
-  const isDetail = useMemo(() => {
-    if (view === "data-subject-requests") {
-      return Boolean(new URLSearchParams(search).get("request")?.trim());
-    }
-    const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
-    return isProcessingActivityRecordPath(pathname);
-  }, [locationHref, search, view]);
+  const isDetail = useMemo(() => isPrivacyDetail(view, search, locationHref), [locationHref, search, view]);
 
   const allowedTabs = useMemo(
     () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []),
@@ -107,7 +120,7 @@ export default function PrivacyShell({
 
   return (
     <PageHostProvider
-      title={isMultiTabList ? "Privacy" : undefined}
+      title={privacyAreaTitle(view, access, search, locationHref)}
       areaTabs={areaTabs}
       areaBreadcrumbs={isDetail ? DETAIL_BREADCRUMBS : undefined}
     >

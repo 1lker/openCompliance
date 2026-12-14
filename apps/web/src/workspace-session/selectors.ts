@@ -52,6 +52,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
+    || requestedView === "people"
     || requestedView === "incidents"
     || requestedView === "vendors"
     || requestedView === "changes"
@@ -126,7 +127,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
-    || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
+    || view === "program-scope" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
@@ -192,6 +193,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "access-reviews") return access.workspaceId === "demo" || access.role !== "operator";
+  if (view === "people") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");

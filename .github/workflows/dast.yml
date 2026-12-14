@@ -1,0 +1,108 @@
+name: Dynamic scan
+# Weekly attack-style test of a running instance. Builds this commit with Docker Compose, starts the
+# seeded approval example on loopback, then:
+#   1. scripts/security-scan/dynamic_check.py: sign-in and session revocation, the role matrix on
+#      every API route for every example role and preset, one-time code replay, upload/download
+#      hardening, CSRF and CORS;
+#   2. OWASP ZAP (passive rules) through scripts/security-scan/zap_scan.py, signed out and as each
+#      example role.
+# scripts/security-scan/dynamic_gate.py fails the run on any regression and writes the summary.
+# Synthetic data only; nothing leaves the runner. Nothing here runs for pull requests.
+# Scheduled scans run only on the public upstream repository, where standard runners are free.
+on:
+  schedule:
+    - cron: "47 2 * * 4"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PORT: "6404"
+  # OWASP ZAP 2.17.1 (ghcr.io/zaproxy/zaproxy:stable on 2026-12-14).
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+
+jobs:
+  scan:
+    name: Approval example on loopback
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the approval example
+        run: |
+          set -euo pipefail
+          OPEN_COMPLIANCE_PORT="$PORT" OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml up --build --detach
+          curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 2 \
+            "http://127.0.0.1:$PORT/api/health" >/dev/null
+      - name: Start OWASP ZAP (passive, no telemetry)
+        run: |
+          set -euo pipefail
+          zap_tmp="$(mktemp -d)"
+          chmod 755 "$zap_tmp"
+          key="$(openssl rand -hex 24)"
+          (umask 077 && printf 'api.key=%s\n' "$key" > "$zap_tmp/zap-api.conf")
+          zap_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+          # The helper writes the filtered OpenAPI file into zap_tmp and asks ZAP to import it by
+          # path, so the directory is mounted at the same path inside the container.
+          docker run --detach --name oc-zap --network host --volume "$zap_tmp:$zap_tmp" "$ZAP_IMAGE" \
+            zap.sh -daemon -host 127.0.0.1 -port "$zap_port" -silent \
+              -config api.key="$key" \
+              -config start.checkForUpdates=false -config start.checkAddonUpdates=false \
+              -config start.installAddonUpdates=false -config start.installScannerRules=false \
+              -config telemetry.enabled=false >/dev/null
+          {
+            echo "ZAP_TMP=$zap_tmp"
+            echo "ZAP_PORT=$zap_port"
+          } >> "$GITHUB_ENV"
+      - name: Dynamic checks (auth, roles, uploads, CSRF, CORS)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dast/zap"
+          OC_SCAN_TARGET_URL="http://127.0.0.1:$PORT" \
+          OC_SCAN_ORIGIN="http://127.0.0.1:$PORT" \
+          OC_SCAN_OPENAPI=apps/web/openapi.json \
+          OC_SCAN_OUT_FILE="$RUNNER_TEMP/dast/dynamic-check.json" \
+            python3 scripts/security-scan/dynamic_check.py
+      - name: ZAP passive scan, signed out and as each example role
+        run: |
+          OC_ZAP_PORT="$ZAP_PORT" \
+          OC_ZAP_KEY_FILE="$ZAP_TMP/zap-api.conf" \
+          OC_ZAP_TARGET="http://127.0.0.1:$PORT" \
+          OC_ZAP_ORIGIN="http://127.0.0.1:$PORT" \
+          OC_ZAP_OPENAPI=apps/web/openapi.json \
+          OC_ZAP_OUT_DIR="$RUNNER_TEMP/dast/zap" \
+          OC_ZAP_TMP_DIR="$ZAP_TMP" \
+            python3 scripts/security-scan/zap_scan.py
+      - name: Verdict
+        run: |
+          set -uo pipefail
+          status=0
+          python3 scripts/security-scan/dynamic_gate.py \
+            "$RUNNER_TEMP/dast/dynamic-check.json" "$RUNNER_TEMP/dast/zap/zap-summary.json" \
+            > "$RUNNER_TEMP/dast/summary.md" || status=$?
+          cat "$RUNNER_TEMP/dast/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dynamic-scan
+          path: ${{ runner.temp }}/dast
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Show app logs
+        if: failure()
+        run: docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml logs app --tail 200
+      - name: Stop
+        if: always()
+        run: |
+          docker rm --force oc-zap >/dev/null 2>&1 || true
+          docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml down --volumes

@@ -93,6 +93,7 @@ const workActions: readonly WorkAction[] = [
   "open_incident_follow_up",
   "send_reminders",
   "start_renewal",
+  "complete_training",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -146,6 +147,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
+  "training",
 ];
 const workKinds = allWorkKinds;
 
@@ -641,5 +643,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
     case "policy_acknowledgement_renewal":
       return policyRecordHref(item.id, { tab: "acknowledgements" });
+    // A training is done over My work: its peek opens the material and records the member's completion.
+    case "training":
+      return workspaceHref("my-work", { peek: workItemKey(item) });
   }
 }
