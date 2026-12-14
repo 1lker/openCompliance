@@ -31,16 +31,14 @@
 
 ## Features
 
-| | |
-| --- | --- |
-| **22 frameworks** | SOC 2, ISO/IEC 27001, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more. Starter controls come mapped to each framework. |
-| **40 read-only connectors** | AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API. |
-| **Your whole program** | Controls, tests, evidence and requests, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records and the Statement of Applicability. |
-| **Audits** | Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits too. |
-| **Trust Center** | A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed. |
-| **My work** | Everyone gets one list of what is overdue, due soon and waiting on them, plus a daily email digest and Slack, Teams or webhook alerts. |
-| **Access** | Single sign-on with OpenID Connect and MFA, invitation links, separate roles for your team, auditors, testers and policy signers, and a full activity log. |
-| **Automation and AI** | A versioned API with scoped tokens, and a read-only MCP server so AI assistants can answer questions about your program. |
+- **22 frameworks.** SOC 2, ISO/IEC 27001, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more. Starter controls come mapped to each framework.
+- **40 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **Your whole program.** Controls, tests, evidence and requests, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records and the Statement of Applicability.
+- **Audits.** Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits too.
+- **Trust Center.** A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed.
+- **My work.** Everyone gets one list of what is overdue, due soon and waiting on them, plus a daily email digest and Slack, Teams or webhook alerts.
+- **Access.** Single sign-on with OpenID Connect and MFA, invitation links, separate roles for your team, auditors, testers and policy signers, and a full activity log.
+- **Automation and AI.** A versioned API with scoped tokens, and a read-only MCP server so AI assistants can answer questions about your program.
 
 <table>
   <tr>
