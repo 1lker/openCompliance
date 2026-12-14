@@ -2547,9 +2547,11 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(page).toHaveURL(/section=traceability/);
   await inspectTraceBtn.click();
   await expect(page).toHaveURL(/risk=1/);
+  await expect(traceDrawer).toBeVisible();
 
-  // Switching sections from Traceability clears risk while preserving engagementId; switching from Gaps clears gapKind while preserving engagementId
-  await sectionNav.getByRole("link", { name: /^Gaps/ }).click();
+  // Switching sections from Traceability clears risk while preserving engagementId; switching from Gaps clears gapKind while preserving engagementId.
+  // Once it has opened, the drawer covers the end of the tab row, so the switch goes by keyboard.
+  await sectionNav.getByRole("link", { name: /^Gaps/ }).press("Enter");
   await expect(page).toHaveURL(/section=gaps/);
   await expect(page).toHaveURL(/engagementId=eng-iso-1/);
   await expect(page).not.toHaveURL(/(?:^|[?&])risk=/);
