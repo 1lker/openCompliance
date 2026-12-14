@@ -430,7 +430,7 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
     let https = fs::read_to_string(root.join("compose.https.yaml")).unwrap();
     let example = fs::read_to_string(root.join("compose.approval-example.yaml")).unwrap();
     let external = fs::read_to_string(root.join("compose.external-postgres.yaml")).unwrap();
-    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let readme = fs::read_to_string(root.join("docs/self-hosting.md")).unwrap();
     let checks_workflow = fs::read_to_string(root.join(".github/workflows/checks.yml")).unwrap();
     let legacy_creds = concat!("portable", ":", "portable");
 
@@ -550,7 +550,7 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
         );
         assert!(
             readme.contains(mem_var) && readme.contains(pids_var),
-            "README.md must document {mem_var} and {pids_var}"
+            "docs/self-hosting.md must document {mem_var} and {pids_var}"
         );
     }
 

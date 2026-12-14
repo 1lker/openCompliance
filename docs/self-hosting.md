@@ -1,0 +1,187 @@
+# Self-hosting
+
+Everything you need to run Open Compliance on your own server: local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address and optional settings. To try role-by-role sign-in with synthetic data, see the [change approval example](approval-example.md).
+
+## Install on a cloud
+
+Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](../deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`.
+
+## Run locally
+
+Install Docker Engine 28 or newer with Compose, set a unique password for the bundled PostgreSQL service (`compose.yaml` ships no default password), and run:
+
+```sh
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+docker compose up --build -d
+curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` to use a different host port, and keep `OPEN_COMPLIANCE_POSTGRES_PASSWORD` in your environment or `.env` (using URL-safe characters such as `openssl rand -hex 24`) across restarts.
+
+On first start the server prints a one-time setup link, because no administrator exists yet:
+
+```sh
+docker compose logs app | grep -A1 "no administrator yet"
+```
+
+Open that link, name the workspace and yourself, and you become its first administrator; with access codes you are signed in at once, and with single sign-on you continue to your identity provider. The link works once. Each restart while no administrator exists prints a new one and ends the old one, and `docker compose exec -T app open-compliance-api setup-link` prints a new one on demand. Once an administrator exists, no setup link is offered again.
+
+The initial workspace is empty. For a demo with fictional records and a dedicated database volume, run:
+
+```sh
+OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24) \
+  OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
+```
+
+Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
+
+The demo serves only its synthetic workspace. Run it with the provider settings unset. Its startup leaves stored authentication policy intact. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
+
+When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
+
+See [Backup, restore, and upgrade](workspace-recovery.md) to take a snapshot of the bundled PostgreSQL database and verify it in a separate Compose installation.
+
+## Check deployment settings and migrations
+
+With PostgreSQL running, run the check using the app image and the same Compose project and configuration you plan to start.
+
+```sh
+docker compose run --rm --no-deps app check-deployment
+```
+
+The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
+
+Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check unless you add `--live`.
+
+### Prove sign-in, connectors and HTTPS before go-live
+
+```sh
+docker compose run --rm --no-deps app check-deployment --live
+```
+
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+
+The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
+
+Three limits are yours to set. Without a value the probe reports the measured value for information and does not fail on it.
+
+| Setting | Effect when set |
+| --- | --- |
+| `OPEN_COMPLIANCE_PREFLIGHT_TLS_WARNING_DAYS` | Certificates that expire within this many days are a `warning` |
+| `OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS` | A database clock further than this from the app host's clock is `failed` |
+| `OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES` | Less free space than this on the evidence volume is `failed` |
+
+The container image also reports its health: `open-compliance-api healthcheck` reads `/api/health` on the port in `APP_BIND`, and Docker runs it as the image's health check.
+
+Run `verify-recovery` on an isolated restore before opening it to users. It checks private artifact bytes and confirms that sign-in state was excluded. [Recovery verification](workspace-recovery.md#verify-an-isolated-restore)
+
+## Use external PostgreSQL
+
+Store the provider's PostgreSQL connection URL on the Docker host as a single line in a private file. The app container runs as UID/GID `10001`. Give that identity read access to the file and restrict access to it on the host. For a server outside a private local network, use `sslmode=verify-full` in the URL and the hostname on the server certificate. If the provider requires a custom CA, mount it read-only in the app container and supply its container path with `sslrootcert`.
+
+```sh
+export OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/open-compliance/postgres-url
+docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml up --build -d
+docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml \
+  run --rm --no-deps app check-deployment
+```
+
+A new external database reports `empty` until the app applies its first migrations. Run the deployment check before starting against an existing database.
+
+The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. `scripts/workspace-recovery.sh` supports external PostgreSQL major versions 15, 16, 17, and 18 via `compose.external-postgres.yaml` or `--database-url-file`, alongside your provider's own backup tooling. [Recovery procedures](workspace-recovery.md)
+
+## Run shared deployments over HTTPS
+
+Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
+
+Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname; the app sends `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
+
+Configure [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) and register the exact callback for the public origin. For the settings below, that callback is `https://compliance.example.com/api/oidc/callback`.
+
+```sh
+export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export OPEN_COMPLIANCE_AUTH_MODE=oidc
+export OPEN_COMPLIANCE_HTTPS_AUTHORITY=compliance.example.com
+export OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0
+export OPEN_COMPLIANCE_HTTPS_PORT=443
+export OPEN_COMPLIANCE_TLS_CERT_FILE=/secure/open-compliance/fullchain.pem
+export OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
+```
+
+Set the authority to the ASCII hostname or canonical IPv4 address clients use. Supply only the host and, when needed, a port from 1 to 65535. Include a non-default port in the public callback. The overlay derives the app origin from this authority and serves only HTTPS on the published address and port. The operator supplies and renews certificates. Recreate the proxy after replacing its certificate or key.
+
+To use [external PostgreSQL](#use-external-postgresql) with this ingress, apply its overlay before the HTTPS overlay. Set its URL file as documented above and use the same Compose options for maintenance commands.
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.external-postgres.yaml \
+  -f compose.https.yaml up --build -d
+```
+
+## Publish the Trust Center on its own address
+
+A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt` and `sitemap.xml`. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
+
+Point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
+
+```sh
+export OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=trust.example.com
+export OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=/secure/open-compliance/trust-fullchain.pem
+export OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE=/secure/open-compliance/trust-privkey.pem
+export OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE=default
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.trust-center.yaml up --build -d
+```
+
+Both host names share the proxy's address and port; the proxy picks the certificate by name. The site's proxy sends HSTS for its own name only, without `includeSubDomains`.
+
+**Who reaches the app.** The app stays reachable from every network by default, which external auditors need to read the evidence shared with them. To keep it on internal networks while the Trust Center stays public, set `OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS` to the comma-separated addresses or CIDR ranges that may reach the app's host name (for example your office or VPN, `10.0.0.0/8,203.0.113.7`); the proxy refuses everyone else with `403`. The proxy filters on the address a connection comes from. Behind another load balancer, or where Docker forwards the published port through its own gateway (Docker Desktop, rootless Docker), every client arrives with that one address, so filter there instead.
+
+**Search engines and link previews.** The page arrives with its title, description, canonical address, Open Graph and Twitter tags, schema.org data and its content as plain HTML, so it reads the same without JavaScript. The site's `robots.txt` allows it and names its `sitemap.xml`. The app's own pages ask not to be indexed, except `/trust/<workspace>`, whose canonical address is the site when the site serves that workspace. A Trust Center with no settings and nothing published asks not to be indexed. Document downloads ask not to be indexed: search results lead to the page.
+
+**Without the bundled proxy.** Set these on the app and route the site's host name to the app's site listener yourself (a cloud load balancer with its managed certificate works the same way):
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` | The site's origin, for example `https://trust.example.com`. HTTPS, or HTTP on a loopback host; it must differ from the app's origin. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` | The workspace whose Trust Center the site serves. Default `default`. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
+
+A listener or workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
+
+## Optional container resource limits
+
+Compose runs `app`, `db`, and `proxy` without container memory or process limits by default. Leaving a variable unset or empty keeps that limit off (unlimited). Set any of the deployment variables below to apply a Docker `mem_limit` or `pids_limit` to that service; `app` mounts `/tmp` on a disk-backed Compose volume (`app-tmp`) rather than RAM `tmpfs` so staged migration uploads use disk space instead of container memory.
+
+| Setting | What it bounds | Default |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_APP_MEM_LIMIT` | Memory limit (`mem_limit`) for the `app` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_APP_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `app` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_DB_MEM_LIMIT` | Memory limit (`mem_limit`) for the `db` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_DB_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `db` service | Off (unlimited) |
+| `OPEN_COMPLIANCE_PROXY_MEM_LIMIT` | Memory limit (`mem_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
+| `OPEN_COMPLIANCE_PROXY_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
+
+## Workspace settings
+
+### My work
+
+Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Operators see control reviews they own, evidence requests and remediation tasks assigned to them and the expired exceptions they own that Overview also lists. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on the program Overview, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
+
+Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
+
+### Starter controls
+
+Operators open **Add starter controls** from the empty Controls page, the Frameworks screen or a framework's requirements to create controls from the shipped starter library, mapped to the frameworks they choose, or to import their own control list as CSV or JSON. The flow has four steps: frameworks (any chosen framework that is not active yet is activated after a confirmation), controls, one owner for the set, and a review that shows how many requirements of each framework now have a control and ends on the Controls list. A link with `starter=` (`frameworks`, `controls`, `owner` or `review`) opens the flow on that step on arrival; the flow itself changes no address. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
+
+Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list import request the server accepts, as a whole number of bytes greater than zero. When it is unset, imports up to 2 MiB (2097152 bytes) are accepted. Larger requests are refused with `413` and nothing is created. An invalid value stops the server at startup.
+
+## Connector credentials
+
+See the [self-hosted connector setup guide](connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
+
+The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connector-setup.md#select-repositories).
+
+To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](connector-setup.md#first-result-from-a-clean-install). `compose.github.yaml` mounts the GitHub App's private key, `compose.google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
+
+Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes greater than zero to bound every HTTP connector response body (and OIDC provider responses) with one deployment-wide limit. When unset, nothing changes (readers with a built-in limit keep it and uncapped readers stay uncapped). When set, it replaces built-in reader limits; invalid values stop startup, and an oversized response ends only that read as incomplete with a reason stating that the response was larger than the deployment allows. See [Connector response size limit](connector-setup.md#connector-response-size-limit).

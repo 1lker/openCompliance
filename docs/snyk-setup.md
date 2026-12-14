@@ -28,7 +28,7 @@ Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Po
 | `SNYK-AU-01` | `https://api.au.snyk.io/rest` |
 
   See [About the REST API — API URLs](https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md#api-urls). Calling a different region than the one that hosts your Snyk tenant returns HTTP `401 Unauthorized` even when the token itself is valid.
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Because the connector reads provider credentials from the server, Open Compliance refuses to start it without shared OIDC sign-in or in public demo mode.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Because the connector reads provider credentials from the server, Open Compliance refuses to start it without shared OIDC sign-in or in public demo mode.
 
 ## Create a narrowest read-only Service Account API token
 
