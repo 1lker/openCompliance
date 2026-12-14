@@ -87,7 +87,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label="Health">
+        <MetadataListItem label="Evidence health">
           {control.health || control.freshness ? (
             <ControlHealthMark control={control} stacked={!narrow} />
           ) : (

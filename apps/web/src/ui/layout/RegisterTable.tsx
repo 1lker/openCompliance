@@ -11,6 +11,7 @@ import {
   useState,
   type CSSProperties,
   type HTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
@@ -60,6 +61,11 @@ const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
   borderBlockWidth: 0,
   overflow: "hidden",
 };
+
+/** The visible "Select all" beside a one-column list's header checkbox toggles that checkbox. */
+function clickSelectAll(event: ReactMouseEvent<HTMLElement>) {
+  event.currentTarget.closest("tr")?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+}
 
 export type RegisterTableKind = "records" | "log";
 
@@ -730,11 +736,21 @@ export function RegisterTable<T extends Record<string, unknown>>({
       };
     }
     if (hidesHeaderLabel) {
+      // A one-column list's header row holds only the select-all checkbox. Its column name stays for
+      // screen readers, and the row says what the checkbox does, so it does not read as an empty band.
       nextPlugins.ocHideHeaderLabel = {
         rowModel: "flat",
         transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
           ? props
-          : { ...props, content: <VisuallyHidden>{props.content}</VisuallyHidden> }),
+          : {
+            ...props,
+            content: (
+              <>
+                <VisuallyHidden>{props.content}</VisuallyHidden>
+                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>Select all</span>
+              </>
+            ),
+          }),
       };
     }
     // R5: The whole register row is the target; clicking non-interactive space activates the row's
