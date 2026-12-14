@@ -84,7 +84,7 @@ test("EvidenceAccess recovers via PageFailure Retry after sign-in options fail",
 
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(main.getByLabel("Access code")).toBeVisible();
+  await expect(main.getByLabel("Sign-in link or code")).toBeVisible();
   expect(authAttempts).toBe(2);
 });
 

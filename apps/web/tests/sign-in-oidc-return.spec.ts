@@ -93,9 +93,9 @@ test.describe("sign-in UI (IAN-308)", () => {
       route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
 
     await page.goto("/program-scope");
-    const section = page.getByRole("region", { name: "Sign in with a code" });
+    const section = page.getByRole("region", { name: "Sign in with a link" });
     const form = section.locator("form");
-    const field = page.getByLabel("Access code");
+    const field = page.getByLabel("Sign-in link or code");
     const submit = form.getByRole("button", { name: "Sign in", exact: true });
     await expect(submit).toBeDisabled();
     const reasonId = await submit.getAttribute("aria-describedby");

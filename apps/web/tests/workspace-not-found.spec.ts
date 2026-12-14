@@ -154,11 +154,11 @@ test.describe("unknown workspace addresses (IAN-345)", () => {
       const workspace = await routeWorkspace(page, undefined, { signInAs: access });
 
       await page.goto("/does-not-exist");
-      await expect(page.getByLabel("Access code")).toBeVisible();
+      await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toHaveCount(0);
 
-      await page.getByLabel("Access code").fill("a".repeat(64));
+      await page.getByLabel("Sign-in link or code").fill("a".repeat(64));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
       await expect(page).toHaveURL(/\/does-not-exist$/);

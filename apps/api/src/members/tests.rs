@@ -1539,3 +1539,81 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
     assert_eq!(at_limit["members"].as_array().unwrap().len(), 0);
     assert!(at_limit["nextAfter"].is_null());
 }
+
+/// Seconds from now until a code's `expiresAt`.
+fn seconds_left(code: &Value) -> i64 {
+    let expires_at =
+        chrono::DateTime::parse_from_rfc3339(code["expiresAt"].as_str().unwrap()).unwrap();
+    (expires_at.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_invitation_lasts_a_week_until_the_member_first_signs_in() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    let quarter_hour = i64::from(store::SIGN_IN_CODE_MINUTES) * 60;
+
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "ines", "participant")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let left = seconds_left(&added["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    // A new code before the first sign-in is still an invitation.
+    let (status, reissued) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    let left = seconds_left(&reissued["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+    assert_eq!(
+        redeem_status(&app, added["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED,
+        "the reissued invitation replaces the first"
+    );
+    redeem(&app, reissued["accessCode"]["code"].as_str().unwrap()).await;
+
+    // Once the member has signed in, a new code is a short sign-in code.
+    let (status, sign_in_code) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sign_in_code}");
+    let left = seconds_left(&sign_in_code["accessCode"]);
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+
+    // The command on the deployment host always prints a short code.
+    let mut tx = pool.begin().await.unwrap();
+    let command_code = store::issue_code(
+        &mut tx,
+        &workspace,
+        "owner",
+        None,
+        None,
+        store::CodeLifetime::SignIn,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let left = (command_code.expires_at - chrono::Utc::now()).num_seconds();
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+}

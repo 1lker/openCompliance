@@ -917,7 +917,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 
   // 3. Operator B in Workspace B signs in on the same browser tab -> never sees Operator A's arrival link or query URL.
-  await page.getByLabel("Access code").fill("operator-b-code");
+  await page.getByLabel("Sign-in link or code").fill("operator-b-code");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
   await expect(arrivalNav).toHaveCount(0);

@@ -43,7 +43,7 @@ async function signInUi(
 ) {
   const code = issueCode(workspace, member, role);
   await page.goto(path);
-  const input = page.getByLabel("Access code");
+  const input = page.getByLabel("Sign-in link or code");
   await expect(input).toBeVisible();
   await input.fill(code);
   await input.press("Enter");

@@ -316,8 +316,8 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   await closeSettings.click();
   await nav.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-  await expect(page.getByLabel("Access code")).toBeVisible();
-  await page.getByLabel("Access code").fill("southwind-code");
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
+  await page.getByLabel("Sign-in link or code").fill("southwind-code");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Settings", exact: true }).click();

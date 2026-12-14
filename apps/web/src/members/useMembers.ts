@@ -26,7 +26,7 @@ export const memberRefusals: Readonly<Record<string, string>> = {
   last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
   identity_linked: "This identity or member is already linked.",
-  sign_in_method_unavailable: "Sign-in codes are not used in this workspace.",
+  sign_in_method_unavailable: "Sign-in links are not used in this workspace.",
   request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
 };
 const PERMISSIONS_UNCHANGED_MESSAGE = "This member already has those permissions.";

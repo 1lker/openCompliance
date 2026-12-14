@@ -69,7 +69,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
   return (
     <FormDrawer isOpen={isOpen} title="Add member" size={draft.role === "operator" ? "wide" : "default"}
       subtitle={method === "accessCode"
-        ? "They sign in with a one-time code you share with them."
+        ? "You get an invitation link to send them. It works once, for 7 days."
         : "They sign in through your identity provider."}
       onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired

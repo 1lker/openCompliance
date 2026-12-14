@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Heading } from "@astryxdesign/core/Heading";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AccessEndedBanner } from "./access-ended/AccessEndedBanner";
 import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
@@ -10,6 +10,7 @@ import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { SignInFrame } from "./ui/layout";
 import type { ProtectedView } from "./workspace-session/types";
+import { takeCodeFromLocation } from "./workspace-session/signInLink";
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 
 const signInHeadings: Record<ProtectedView, string> = {
@@ -102,6 +103,7 @@ export default function WorkspaceSignIn({
   const heading = notFound ? signInHeadings.overview : signInHeadings[view];
   useDocumentTitle(heading);
   const accessEnded = useAccessEndedNotice();
+  const [invitationCode] = useState(takeCodeFromLocation);
   const { search, locationHref, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = notFound ? undefined : returnedSessionEnded(view, search);
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
@@ -117,7 +119,8 @@ export default function WorkspaceSignIn({
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
         : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
       <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
-      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)} />
+      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
+        invitationCode={invitationCode} />
     </SignInFrame>
   );
 }

@@ -12,15 +12,19 @@ import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
+import { codeFromInput } from "./workspace-session/signInLink";
 
 export function EvidenceSignIn({
   onSuccess,
   showHeading = true,
   returnTo,
+  invitationCode,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
   returnTo?: string;
+  /** The code of the invitation or sign-in link the page was opened with. */
+  invitationCode?: string;
 }) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -56,7 +60,9 @@ export function EvidenceSignIn({
         />
       )}
       {method === "oidc" && <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} />}
-      {method === "code" && <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} />}
+      {method === "code" && (
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} />
+      )}
     </ContentStack>
   );
 }
@@ -113,8 +119,13 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; onSuccess: () => void }) {
-  const [code, setCode] = useState("");
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
+  headingLevel: 2 | 3;
+  onSuccess: () => void;
+  invitationCode?: string;
+}) {
+  const [code, setCode] = useState(invitationCode ?? "");
+  const [fromLink, setFromLink] = useState(Boolean(invitationCode));
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -129,11 +140,12 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
     setBusy(true);
     setError(null);
     try {
-      await changeSession(code.trim());
+      await changeSession(codeFromInput(code));
       setCode("");
       onSuccess();
     } catch (failure) {
       setCode("");
+      setFromLink(false);
       setError(signInErrorNotice(failure));
     } finally {
       submitting.current = false;
@@ -142,15 +154,17 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
   }
 
   return (
-    <Region title="Sign in with a code" level={headingLevel}>
+    <Region title="Sign in with a link" level={headingLevel}>
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <Text as="p" color="secondary">
-            Operators of your workspace issue one-time access codes. Ask one of them for a code.
+            {fromLink
+              ? "Your link is filled in. Sign in to continue; the link then stops working."
+              : "Open the invitation or sign-in link an administrator sent you, or paste it here."}
           </Text>
           <FormLayout defaultOptionality="required">
             <TextInput
-              label="Access code"
+              label="Sign-in link or code"
               type="password"
               autoComplete="one-time-code"
               isRequired
@@ -167,7 +181,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
             />
           )}
           <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
+            {blocked && <SignInBlocked id={blockedId}>Paste your sign-in link to continue.</SignInBlocked>}
             <Actions>
               <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
                 aria-describedby={blocked ? blockedId : undefined} />

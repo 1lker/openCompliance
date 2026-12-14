@@ -21,6 +21,52 @@ pub struct IssuedCode {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Minutes a sign-in code lasts for a member who has signed in before, and for the codes the
+/// `issue-access` command prints on the deployment host.
+pub const SIGN_IN_CODE_MINUTES: i32 = 15;
+/// Minutes an invitation lasts: a code issued in the app to a member who has never signed in.
+/// The person often reads it later, so it lasts seven days; it still works once.
+pub const INVITATION_CODE_MINUTES: i32 = 7 * 24 * 60;
+
+/// How long a new sign-in code lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeLifetime {
+    SignIn,
+    Invitation,
+}
+
+impl CodeLifetime {
+    const fn minutes(self) -> i32 {
+        match self {
+            Self::SignIn => SIGN_IN_CODE_MINUTES,
+            Self::Invitation => INVITATION_CODE_MINUTES,
+        }
+    }
+
+    /// An invitation for a member who has never signed in, otherwise a sign-in code.
+    pub async fn for_member(
+        connection: &mut PgConnection,
+        workspace: &str,
+        member: &str,
+    ) -> Result<Self, sqlx::Error> {
+        let signed_in: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM access_events
+                 WHERE workspace_id = $1 AND member_id = $2 AND kind = 'signed_in'
+             )",
+        )
+        .bind(workspace)
+        .bind(member)
+        .fetch_one(connection)
+        .await?;
+        Ok(if signed_in {
+            Self::SignIn
+        } else {
+            Self::Invitation
+        })
+    }
+}
+
 struct Event<'a> {
     workspace: &'a str,
     member: &'a str,
@@ -124,6 +170,7 @@ pub async fn issue_code(
     member: &str,
     actor: Option<&str>,
     check: Option<&str>,
+    lifetime: CodeLifetime,
 ) -> Result<IssuedCode, MemberError> {
     if !oidc_store::require_preview_policy(connection).await? {
         return Err(MemberError::SignInMethodUnavailable);
@@ -137,12 +184,14 @@ pub async fn issue_code(
         .execute(&mut *connection)
         .await?;
     let expires_at = sqlx::query_scalar(
-        "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES ($1, $2, $3)
+        "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(mins => $4))
          RETURNING expires_at",
     )
     .bind(digest.as_slice())
     .bind(workspace)
     .bind(member)
+    .bind(lifetime.minutes())
     .fetch_one(&mut *connection)
     .await?;
     record(
@@ -182,7 +231,8 @@ pub async fn replace_unused_code(
     if !unused {
         return Ok(None);
     }
-    issue_code(connection, workspace, member, Some(actor), None)
+    let lifetime = CodeLifetime::for_member(connection, workspace, member).await?;
+    issue_code(connection, workspace, member, Some(actor), None, lifetime)
         .await
         .map(Some)
 }
@@ -362,9 +412,16 @@ pub async fn add(
     )
     .await?;
     match sign_in {
-        SignInSetup::AccessCode => issue_code(connection, workspace, member, Some(actor), None)
-            .await
-            .map(Some),
+        SignInSetup::AccessCode => issue_code(
+            connection,
+            workspace,
+            member,
+            Some(actor),
+            None,
+            CodeLifetime::Invitation,
+        )
+        .await
+        .map(Some),
         SignInSetup::Identity { issuer, subject } => {
             link_identity(
                 connection,

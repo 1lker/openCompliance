@@ -165,9 +165,9 @@ test("operators add a member without typing an ID and see the one-time code once
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
 
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Paula Participant" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Paula Participant" });
   await expect(codeDialog.getByText(code)).toBeVisible();
-  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
   await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
@@ -176,7 +176,7 @@ test("operators add a member without typing an ID and see the one-time code once
     displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null, requestId,
   } });
   expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
   await expect(page.getByText(code)).toHaveCount(0);
@@ -205,14 +205,14 @@ test("operators add an operator with the permissions they choose", async ({ page
   await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
   await dialog.getByRole("checkbox", { name: /Approver/ }).check();
   await dialog.getByRole("button", { name: "Add member" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Omar Haddad" });
   await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId,
     displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner", "approver"], oidcSubject: null, requestId,
   } });
   expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
 });
@@ -235,7 +235,7 @@ test("adding an operator without changing the default permissions grants no admi
   await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
 
   await dialog.getByRole("button", { name: "Add member" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Nadia Contributor" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Nadia Contributor" });
   await expect(codeDialog).toBeVisible();
 
   expect(writes).toHaveLength(1);
@@ -245,7 +245,7 @@ test("adding an operator without changing the default permissions grants no admi
   expect(body.presets).not.toContain("administrator");
   expect(body.presets).not.toContain("compliance_manager");
 
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Nadia Contributor" }).getByText("Contributor", { exact: true })).toBeVisible();
 });
@@ -326,16 +326,16 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await page.goto("/?view=members");
 
   await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Tess Tester" });
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(codeDialog.getByText(code)).toBeVisible();
-  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
   expect(writes.at(-1)).toEqual({ path: "/api/members/tess/access-code", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId,
   } });
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
   await expect(page.getByText(code)).toHaveCount(0);
@@ -376,10 +376,10 @@ test("a member with no display name reads Name not set, with the ID as plain tex
   await roleDialog.getByRole("button", { name: "Cancel" }).click();
 
   await openMenu(page, `Name not set (${nameless.memberId})`);
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Name not set" });
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Name not set" });
   await expect(codeDialog).toContainText(nameless.memberId);
-  await expect(codeDialog).toContainText("Share it with this member through a private channel");
+  await expect(codeDialog).toContainText("Send it to this member through a private channel");
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);
 });
@@ -849,9 +849,9 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
 
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Zoe Zimmerman" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Zoe Zimmerman" });
   await expect(codeDialog).toBeVisible();
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
 
@@ -906,10 +906,10 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 
   // 409 refusal while vm.status === "error" surfaces an error toast without stacking a second banner.
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
   const toastRegion = notifications(page);
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  await expect(toastRegion).toContainText(/sign-in code/i);
+  await expect(toastRegion).toContainText(/new link/i);
   await expect(toastRegion.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -920,9 +920,9 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   // 500 failure while vm.status === "error" surfaces an error toast with Retry that recovers with the same requestId.
   outcome = "500";
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  await expect(toastRegion).toContainText(/sign-in code|try again/i);
+  await expect(toastRegion).toContainText(/new link|try again/i);
   const retryButton = toastRegion.getByRole("button", { name: "Retry" });
   await expect(retryButton).toBeVisible();
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -930,12 +930,12 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 
   outcome = "200";
   await retryButton.click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Omar Haddad" });
   await expect(codeDialog).toBeVisible();
   await expect(codeDialog.getByText(code)).toBeVisible();
   expect(reissueRequestIds).toHaveLength(3);
   expect(reissueRequestIds[2]).toBe(reissueRequestIds[1]);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
 });

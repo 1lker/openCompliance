@@ -15,6 +15,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
+import { newLinkLabel, signInLinkSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -35,7 +36,7 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   if (method === "oidc") {
     return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
   }
-  return "Sign-in code";
+  return signInLinkSummary(member);
 }
 
 export function MemberPeek({
@@ -132,7 +133,7 @@ function MemberPeekBody({
           ? [{ label: "Change permissions", onClick: () => onAction(member, "presets", true) }]
           : []),
         ...(method === "accessCode"
-          ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code", true) }]
+          ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code", true) }]
           : []),
         ...(isSelf
           ? []
@@ -205,7 +206,7 @@ function MemberPeekBody({
             <Text>{signInSummary(member, method)}</Text>
           </MetadataListItem>
           {member.role !== null && !member.exampleRoster && method === "accessCode" && member.codeExpiresAt && (
-            <MetadataListItem label="Unused sign-in code">
+            <MetadataListItem label={member.lastSignedInAt === null ? "Invitation" : "Unused sign-in link"}>
               <Text hasTabularNumbers>Expires <CheckTimestamp value={member.codeExpiresAt} /></Text>
             </MetadataListItem>
           )}

@@ -156,7 +156,7 @@ pub async fn list(
     post, path = "/api/members", operation_id = "addWorkspaceMember",
     request_body = AddMember,
     responses(
-        (status = 200, description = "Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.", body = MemberChange),
+        (status = 200, description = "Member added. In access-code mode the one-time invitation code is included once; it works once and lasts seven days. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.", body = MemberChange),
         (status = 400, description = "Invalid member ID, name, email, identity or request ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
@@ -229,7 +229,7 @@ pub async fn add(
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
     request_body = OperatorRequest,
     responses(
-        (status = 200, description = "Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
+        (status = 200, description = "Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
@@ -254,12 +254,16 @@ pub async fn reissue_code(
     let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         store::replace_unused_code(&mut tx, &actor.workspace_id, member, &actor.member_id).await?
     } else {
+        let lifetime = store::CodeLifetime::for_member(&mut tx, &actor.workspace_id, member)
+            .await
+            .map_err(errors::database_unavailable)?;
         let code = store::issue_code(
             &mut tx,
             &actor.workspace_id,
             member,
             Some(&actor.member_id),
             None,
+            lifetime,
         )
         .await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
