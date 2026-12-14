@@ -325,14 +325,6 @@ export function FormDrawer({
     setSummaryActive(false);
   }, [isSubmitting]);
 
-  // A save that ends with the drawer open and a field the server refused moves focus to that field, as a submit does.
-  const wasSubmittingRef = useRef(isSubmitting);
-  useEffect(() => {
-    const ended = wasSubmittingRef.current && !isSubmitting;
-    wasSubmittingRef.current = isSubmitting;
-    if (ended && effectiveOpenRef.current) setSubmitTick((count) => count + 1);
-  }, [isSubmitting]);
-
   const applySubmitHarvest = useCallback((harvested: FormErrorSummaryItem[]) => {
     if (harvested.length >= 2) {
       awaitingErrorsRef.current = 0;
