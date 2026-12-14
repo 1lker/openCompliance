@@ -180,7 +180,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   expect(revisionCursors).toHaveLength(0);
   await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(linked).toContainText("Retired approval procedure");
-  await expect(linked).not.toContainText("Linked at risk revision 1");
+  await expect(linked).not.toContainText(historical.title);
   const form = await addControl(page, section);
   await chooseControl(page, form, duplicate);
   const preview = form.getByRole("region", { name: "Control preview", exact: true });

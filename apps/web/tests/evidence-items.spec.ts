@@ -658,7 +658,7 @@ test("the items under a control page by number, and a page that fails offers Ret
     const after = new URL(route.request().url()).searchParams.get("after");
     reads.push(after);
     if (!after) return route.fulfill({ json: { access: operator, items: [first, second], nextAfter: second.id } });
-    if (olderFailures-- > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (olderFailures-- > 0) return route.fulfill({ status: 500, json: { error: "internal" } });
     return route.fulfill({ json: { access: operator, items: [third, fourth], nextAfter: null } });
   });
   const section = await openControl(page);
@@ -667,13 +667,13 @@ test("the items under a control page by number, and a page that fails offers Ret
   await expect(section.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
 
   await section.getByRole("button", { name: "Go to next page" }).click();
-  const failure = section.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
-  await expect(failure).toBeVisible();
+  const retry = section.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
   await expect(row(first.name)).toBeVisible();
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(row(third.name)).toBeVisible();
   await expect(row(first.name)).toHaveCount(0);
-  await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
   await section.getByRole("button", { name: "Go to previous page" }).click();

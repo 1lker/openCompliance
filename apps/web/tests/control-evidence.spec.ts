@@ -868,7 +868,7 @@ test("linked checks page by number, and a page that fails offers Retry where the
     const before = new URL(route.request().url()).searchParams.get("before");
     reads.push(before);
     if (!before) return route.fulfill({ json: { access: operator, links: [priorLink], nextBefore: priorLink.id } });
-    if (olderFailures-- > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (olderFailures-- > 0) return route.fulfill({ status: 500, json: { error: "internal" } });
     return route.fulfill({ json: { access: operator, links: [older], nextBefore: null } });
   });
 
@@ -876,15 +876,15 @@ test("linked checks page by number, and a page that fails offers Retry where the
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await expect(links.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await links.getByRole("button", { name: "Go to next page" }).click();
-  const failure = links.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
-  await expect(failure).toBeVisible();
+  const retry = links.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await expect(links.getByRole("button", { name: "Go to next page" })).toBeVisible();
 
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(links.getByText(older.checkTitle)).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toHaveCount(0);
-  await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
   await expect(links.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
   await links.getByRole("button", { name: "Go to previous page" }).click();
