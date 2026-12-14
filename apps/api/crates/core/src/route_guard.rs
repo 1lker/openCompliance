@@ -13,7 +13,7 @@ use axum::{
     handler::Handler,
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{self, MethodRouter},
 };
 use tower_http::{
@@ -30,7 +30,9 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
-    trust_center_site::{PageRenderer, PageRequest, Surface, TrustCenterSite, is_public_page},
+    trust_center_site::{
+        PageRenderer, PageRequest, Surface, TrustCenterSite, app_page_without_slash, is_public_page,
+    },
 };
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
@@ -1008,12 +1010,8 @@ impl InternalApi {
 /// describe them; everything else is the workspace app behind sign-in.
 pub const NOINDEX: &str = "noindex, nofollow";
 
-fn indexable_app_path(path: &str) -> bool {
-    path.starts_with("/trust/") || path == "/robots.txt" || path == "/sitemap.xml"
-}
-
 async fn app_robots(request: Request, next: Next) -> Response {
-    let indexable = indexable_app_path(request.uri().path());
+    let indexable = is_public_page(Surface::App, request.uri().path());
     let mut response = next.run(request).await;
     if !indexable && !response.headers().contains_key(X_ROBOTS_TAG) {
         response
@@ -1066,6 +1064,12 @@ fn page_service(
         let pages = pages.clone();
         async move {
             let readable = request.method() == Method::GET || request.method() == Method::HEAD;
+            if readable
+                && surface == Surface::App
+                && let Some(page) = app_page_without_slash(request.uri().path())
+            {
+                return Ok(Redirect::permanent(page).into_response());
+            }
             if readable
                 && is_public_page(surface, request.uri().path())
                 && let Some(pages) = pages
@@ -1289,6 +1293,8 @@ pub const API_TOKEN_SCHEME: &str = "apiToken";
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use axum::{
         body::Body,
         http::{Request, header},
@@ -1299,18 +1305,22 @@ mod tests {
     use super::{Requirement::Public, *};
     use crate::access::AccessPolicy;
 
-    #[tokio::test]
-    async fn downloads_go_out_as_stored_and_other_answers_are_compressed() {
+    fn state_without_a_database() -> AppState {
         let pool = PgPoolOptions::new()
             .connect_lazy("postgres://unused@127.0.0.1:9/unused")
             .unwrap();
-        let state = AppState {
+        AppState {
             pool,
             evidence_store: None,
             access: AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap(),
             oidc: None,
             github: None,
-        };
+        }
+    }
+
+    #[tokio::test]
+    async fn downloads_go_out_as_stored_and_other_answers_are_compressed() {
+        let state = state_without_a_database();
         let answers = [
             ("json", "application/json"),
             ("zip", "application/zip"),
@@ -1346,6 +1356,100 @@ mod tests {
             let expected = (kind == "application/json").then_some(HeaderValue::from_static("gzip"));
             assert_eq!(encoding, expected, "{kind}");
         }
+    }
+
+    type Asked = Arc<Mutex<Vec<(Surface, String)>>>;
+
+    /// A renderer that answers every path it is handed and records which paths that were.
+    fn recording_renderer() -> (PageRenderer, Asked) {
+        let asked = Asked::default();
+        let record = asked.clone();
+        let pages: PageRenderer = Arc::new(
+            move |_state: AppState,
+                  request: PageRequest|
+                  -> std::pin::Pin<
+                Box<dyn std::future::Future<Output = Option<Response>> + Send>,
+            > {
+                record.lock().unwrap().push((request.surface, request.path));
+                Box::pin(async { Some((StatusCode::OK, "a rendered page").into_response()) })
+            },
+        );
+        (pages, asked)
+    }
+
+    async fn send(router: &Router, method: Method, path: &str) -> Response {
+        router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    fn web_build() -> tempfile::TempDir {
+        let dist = tempfile::tempdir().unwrap();
+        std::fs::write(dist.path().join("index.html"), "the web app").unwrap();
+        dist
+    }
+
+    fn trust_center_site() -> TrustCenterSite {
+        TrustCenterSite::new(
+            "https://trust.example.test",
+            "acme",
+            "http://127.0.0.1:3000",
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_app_lets_crawlers_index_only_the_pages_it_renders() {
+        let dist = web_build();
+        let (pages, asked) = recording_renderer();
+        let app = ApiRoutes::new().into_app_with_pages(
+            state_without_a_database(),
+            dist.path(),
+            Some(pages),
+        );
+        let noindex = |response: &Response| {
+            response
+                .headers()
+                .get(X_ROBOTS_TAG)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        for path in ["/trust/acme", "/robots.txt", "/sitemap.xml"] {
+            let response = send(&app, Method::GET, path).await;
+            assert_eq!(noindex(&response), None, "{path}");
+        }
+        for path in ["/trust/", "/trust/a/b", "/trust/acme/x", "/controls"] {
+            let response = send(&app, Method::GET, path).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(noindex(&response).as_deref(), Some(NOINDEX), "{path}");
+        }
+
+        // The copy of a link that ends in a slash moves to the page's one address.
+        asked.lock().unwrap().clear();
+        for method in [Method::GET, Method::HEAD] {
+            let response = send(&app, method.clone(), "/trust/acme/").await;
+            assert_eq!(
+                response.status(),
+                StatusCode::PERMANENT_REDIRECT,
+                "{method}"
+            );
+            assert_eq!(
+                response.headers()[header::LOCATION],
+                "/trust/acme",
+                "{method}"
+            );
+        }
+        assert!(asked.lock().unwrap().is_empty());
+        let response = send(&app, Method::GET, "/trust/a/b/").await;
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]

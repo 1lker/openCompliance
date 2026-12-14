@@ -390,7 +390,7 @@ fn robots(state: &AppState, surface: Surface) -> Response {
         },
         Surface::App if state.access.public_demo => "User-agent: *\nDisallow: /\n".to_owned(),
         Surface::App => format!(
-            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {}/sitemap.xml\n",
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\nAllow: /api/public/trust-center/\n\nSitemap: {}/sitemap.xml\n",
             state.access.origin()
         ),
     };
@@ -424,9 +424,9 @@ async fn sitemap(state: &AppState, surface: Surface) -> Response {
     response
 }
 
-/// The Trust Center pages worth offering to crawlers: those with settings or a published
-/// document. The site lists its own page; the app lists every other workspace's page, since the
-/// site's page has the site as its canonical address.
+/// The Trust Center pages worth offering to crawlers: those of workspaces with a document
+/// published now. The site lists its own page; the app lists every other workspace's page, since
+/// the site's page has the site as its canonical address.
 async fn sitemap_entries(
     state: &AppState,
     surface: Surface,
@@ -445,15 +445,14 @@ async fn sitemap_entries(
     let rows: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT w.id, GREATEST(s.updated_at, d.published_at) AS modified
          FROM workspaces w
-         LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
-         LEFT JOIN (
+         JOIN (
              SELECT workspace_id, max(published_at) AS published_at
              FROM trust_center_documents
              WHERE withdrawn_at IS NULL
              GROUP BY workspace_id
          ) d ON d.workspace_id = w.id
+         LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
          WHERE w.id <> $1
-           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
          ORDER BY w.id
          LIMIT $4",

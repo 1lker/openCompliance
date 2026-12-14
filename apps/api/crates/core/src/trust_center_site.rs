@@ -92,6 +92,13 @@ pub fn is_public_page(surface: Surface, path: &str) -> bool {
     })
 }
 
+/// The public page on the app that `path` names with a trailing slash: `/trust/acme/` is
+/// `/trust/acme`. The app sends it there, so crawlers keep one address per Trust Center.
+pub(crate) fn app_page_without_slash(path: &str) -> Option<&str> {
+    let page = path.strip_suffix('/')?;
+    (page.starts_with("/trust/") && is_public_page(Surface::App, page)).then_some(page)
+}
+
 /// Renders the pages a surface owns. `None` means the renderer does not own the path: the app
 /// then serves the web app's `index.html`, the site answers 404.
 pub type PageRenderer = Arc<
@@ -295,6 +302,22 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn only_a_workspaces_trust_center_page_has_a_slash_free_address() {
+        assert_eq!(app_page_without_slash("/trust/acme/"), Some("/trust/acme"));
+        for path in [
+            "/trust/acme",
+            "/trust/",
+            "/trust//",
+            "/trust/a/b/",
+            "/robots.txt/",
+            "/",
+            "/controls/",
+        ] {
+            assert_eq!(app_page_without_slash(path), None, "{path}");
+        }
     }
 
     #[test]

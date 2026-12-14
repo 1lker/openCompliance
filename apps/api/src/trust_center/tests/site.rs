@@ -52,11 +52,15 @@ async fn site_fixture() -> SiteFixture {
 }
 
 async fn publish(fx: &SiteFixture, title: &str) -> String {
+    publish_document(&fx.app, &fx.workspace, &fx.operator, title).await
+}
+
+async fn publish_document(app: &Router, workspace: &str, cookie: &str, title: &str) -> String {
     let actor = UploadActor {
-        app: &fx.app,
-        workspace: &fx.workspace,
+        app,
+        workspace,
         member: "priya",
-        cookie: &fx.operator,
+        cookie,
     };
     let uploaded = upload_pdf(
         &actor,
@@ -67,12 +71,12 @@ async fn publish(fx: &SiteFixture, title: &str) -> String {
     )
     .await;
     let (status, published) = call_json(
-        &fx.app,
+        app,
         Method::POST,
         "/api/trust-center/documents",
-        Some(&fx.operator),
+        Some(cookie),
         Some(json!({
-            "workspaceId": fx.workspace,
+            "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "publish-soc2",
             "documentId": uploaded["document"]["id"],
@@ -217,11 +221,26 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     assert_eq!(robots_header(&headers), None);
 
     // The workspace app is behind sign-in: it asks not to be indexed.
-    for path in ["/", "/controls", "/trust-center"] {
+    for path in ["/", "/controls", "/trust-center", "/trust/", "/trust/a/b"] {
         let (status, headers, _) = send_raw(&fx.app, Method::GET, path, None, None).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(robots_header(&headers), Some("noindex, nofollow"), "{path}");
     }
+
+    // A copied link that ends in a slash goes to the page's one address.
+    let (status, headers, _) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/trust/{}/", fx.workspace),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        headers[header::LOCATION],
+        format!("/trust/{}", fx.workspace)
+    );
 
     // An unknown Trust Center is a real 404 the web app still renders.
     let (status, _, body) =
@@ -263,7 +282,7 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     assert_eq!(
         text(&body),
         format!(
-            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {ORIGIN}/sitemap.xml\n"
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\nAllow: /api/public/trust-center/\n\nSitemap: {ORIGIN}/sitemap.xml\n"
         )
     );
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
@@ -273,6 +292,44 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
         "the site lists its own page: {sitemap}"
     );
     assert!(!sitemap.contains(&untouched), "{sitemap}");
+
+    // Saving settings does not publish a Trust Center: only a published document lists it.
+    let other = access::random_token().unwrap();
+    let other_operator = sign_in_as(&fx.pool, &fx.app, &other, "priya", Role::Operator, &[]).await;
+    let (status, _) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&other_operator),
+        Some(json!({
+            "workspaceId": other,
+            "memberId": "priya",
+            "subprocessorsEnabled": false,
+            "title": "Contoso Trust Center",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
+    assert!(!text(&body).contains(&other), "{}", text(&body));
+    let id = publish_document(&fx.app, &other, &other_operator, "SOC 2").await;
+    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
+    assert!(
+        text(&body).contains(&format!("<loc>{ORIGIN}/trust/{other}</loc>")),
+        "{}",
+        text(&body)
+    );
+    let (status, withdrawn) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/trust-center/documents/{id}/withdraw"),
+        Some(&other_operator),
+        Some(json!({ "workspaceId": other, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
+    assert!(!text(&body).contains(&other), "{}", text(&body));
 
     // Operators see where the page is published.
     let (status, overview) = call_json(
@@ -320,6 +377,13 @@ async fn without_a_site_the_app_page_is_canonical_and_listed() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
+    assert!(
+        !text(&body).contains(&own),
+        "settings alone do not publish a Trust Center: {}",
+        text(&body)
+    );
+    publish_document(&fx.app, &fx.workspace, &fx.operator, "SOC 2 attestation").await;
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
     assert!(text(&body).contains(&format!("<loc>{own}</loc>")));
     assert!(
