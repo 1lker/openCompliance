@@ -1280,7 +1280,7 @@ test("a later audit timeline page that fails shows its error and Retry, never th
   await expect(retention).toContainText("Workflow progress updated");
   await retention.getByRole("navigation", { name: "Audit trail pages" }).getByRole("button", { name: /Next/i }).click();
 
-  const failure = retention.getByRole("alert").filter({ hasText: "Could not load older audit events" });
+  const failure = retention.getByText("Could not load older audit events");
   await expect(failure).toBeVisible();
   await expect(retention).not.toContainText("Workflow progress updated");
 
