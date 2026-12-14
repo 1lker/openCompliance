@@ -140,6 +140,7 @@ export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
+  renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
