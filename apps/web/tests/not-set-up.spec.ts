@@ -584,3 +584,69 @@ for (const connectorName of ["Azure DevOps", "Bitbucket Cloud", "AWS"] as const)
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
   });
 }
+
+/** The steps an operator follows to turn a connector on, which the page shows outside its not-set-up group. */
+function turnOnSteps(page: Page) {
+  return page.getByRole("region", { name: "How to turn it on" });
+}
+
+test("an operator sees how to turn an unconnected connector on, with this server's redirect address and the Compose files to add", async ({ page }) => {
+  await mockOperatorBase(page);
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = turnOnSteps(page);
+  const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
+  // Without shared sign-in on the server, setting it up is one more step: six in all.
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  const origin = new URL(page.url()).origin;
+  await expect(steps).toContainText(`${origin}/api/connectors/slack/callback`);
+  await expect(steps).toContainText("-f deploy/compose/slack.yaml -f compose.encryption-secret.yaml");
+  await expect(steps).not.toContainText("docker compose");
+});
+
+test("the steps leave out single sign-on once the server uses it, and a connector without sign-in approval has no redirect address", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  const authenticated = page.waitForResponse("**/api/authentication");
+  await page.goto(aws.path);
+  await authenticated;
+
+  const steps = turnOnSteps(page);
+  const list = steps.getByRole("list", { name: "Steps to turn on AWS" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(steps.getByText("-f deploy/compose/aws.yaml", { exact: true })).toBeVisible();
+  await expect(steps).not.toContainText("/callback");
+});
+
+test("the example workspace offers no server steps", async ({ page }) => {
+  const exampleOperator = { workspaceId: "example", memberId: "example-operator", role: "operator" } satisfies WorkspaceAccess;
+  await mockOperatorBase(page);
+  await page.route("**/api/session", (route) => route.fulfill({ json: exampleOperator }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({
+    json: { workspaceId: "example", members: [{ memberId: "example-operator", displayName: "Priya Shah", role: "operator" }] },
+  }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+    json: { access: exampleOperator, entries: [], unknown: [] },
+  }));
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access: exampleOperator } }));
+  // The steps never show, not even while the roster that names the example workspace is loading.
+  let stepsShown = false;
+  await page.exposeFunction("ocStepsShown", () => { stepsShown = true; });
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label^="Steps to turn on"]')) (window as unknown as { ocStepsShown: () => void }).ocStepsShown();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const roster = page.waitForResponse("**/api/example/roster");
+  await page.goto(aws.path);
+  await roster;
+
+  await expect(page.getByRole("group", { name: "AWS", exact: true })).toBeVisible();
+  await expect(turnOnSteps(page)).toHaveCount(0);
+  expect(stepsShown).toBe(false);
+});
