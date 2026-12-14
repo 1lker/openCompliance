@@ -28,6 +28,13 @@ export const site = {
   },
 };
 
+// Vercel Web Analytics and Speed Insights: cookieless, aggregate counts, free on the Hobby plan.
+// On by default for Vercel production builds; set OC_SITE_VERCEL_INSIGHTS=0 to turn them off.
+export function vercelInsightsEnabled() {
+  if (process.env.OC_SITE_VERCEL_INSIGHTS === "0") return false;
+  return process.env.OC_SITE_VERCEL_INSIGHTS === "1" || process.env.VERCEL_ENV === "production";
+}
+
 export function analyticsEnabled() {
   const { googleAnalyticsId, posthogKey } = site.analytics;
   return Boolean((googleAnalyticsId || posthogKey) && site.operator.name && site.operator.email);

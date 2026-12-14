@@ -116,7 +116,7 @@
 
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
 dialog.oc-command-menu {
-  margin-block: min(14vh, var(--spacing-24, 6rem)) auto;
+  margin-block: min(14vh, calc(var(--spacing-12) * 2)) auto;
 }
 
 .oc-command-label {

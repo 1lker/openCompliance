@@ -113,6 +113,7 @@ define_error_codes! {
     CloudflareRunInProgress => "cloudflare_run_in_progress",
     CollectionPaused => "collection_paused",
     CollectionUnavailable => "collection_unavailable",
+    CommentThreadResolved => "comment_thread_resolved",
     Conflict => "conflict",
     ConnectorConnected => "connector_connected",
     ConnectorDisconnected => "connector_disconnected",

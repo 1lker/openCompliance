@@ -132,17 +132,43 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/comments",
-            route_guard::get(Members(record_comments::COMMENTERS), record_comments::list)
-                .post(
-                    Members(record_comments::COMMENTERS),
-                    record_comments::create,
-                )
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::list,
+            )
+            .post(
+                Members(record_comments::COMMENTERS),
+                record_comments::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/comments/open-threads",
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::open_threads,
+            ),
         )
         .route(
             "/comments/{id}/done",
             route_guard::post(Members(record_comments::COMMENTERS), record_comments::done)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/resolve",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::resolve,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/reopen",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::reopen,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/my-work",

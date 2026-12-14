@@ -1,10 +1,18 @@
-import { analyticsEnabled, site } from "../site.config.mjs";
+import { analyticsEnabled, site, vercelInsightsEnabled } from "../site.config.mjs";
 import { esc, html } from "../lib/html.mjs";
+
+// Vercel Web Analytics and Speed Insights set no cookies and store nothing on your device,
+// so they run without the consent banner (legitimate interest), like the server logs.
+const vercelStats = () =>
+  vercelInsightsEnabled()
+    ? '<p>We also use Vercel Web Analytics and Vercel Speed Insights to count page views and measure how fast pages load. They set no cookies, store nothing on your device and do not track you across sites: a visit is recognised only by a hash of the request that is discarded after 24 hours, and we see aggregate numbers only (legal basis: our legitimate interest in knowing which pages help people). See <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel\'s analytics privacy notes</a>.</p>'
+    : "";
 
 function body() {
   if (!analyticsEnabled()) {
-    return html`<p>This website sets no cookies and runs no analytics or tracking. It is a set of static pages.</p>
+    return html`<p>This website sets no cookies and runs no tracking. It is a set of static pages.</p>
 <p>The hosting provider, Vercel, processes the technical data any web server needs to deliver a page, such as your IP address and browser, and keeps short-lived logs for security and operations. See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.</p>
+${vercelStats()}
 <p>Links to GitHub take you to GitHub's own site and privacy terms.</p>
 <p>The Open Compliance software itself is self-hosted: when you install it, your data stays on your own server and is never sent to us.</p>`;
   }
@@ -15,7 +23,8 @@ function body() {
 <p>This website is run by ${esc(name)}. Contact: <a href="mailto:${esc(email)}">${esc(email)}</a>.</p>
 
 <h2>What we collect without your consent</h2>
-<p>Nothing beyond what any web server needs. The hosting provider, Vercel, processes technical data such as your IP address and browser to deliver the pages and keeps short-lived logs for security and operations (legal basis: our legitimate interest in running a secure website). See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.</p>
+<p>No cookies and nothing that identifies you. The hosting provider, Vercel, processes technical data such as your IP address and browser to deliver the pages and keeps short-lived logs for security and operations (legal basis: our legitimate interest in running a secure website). See <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.</p>
+${vercelStats()}
 
 <h2>Analytics, only with your consent</h2>
 <p>If you click Accept in the cookie banner, we load analytics to count visits and see which pages help people. If you click Decline, or do nothing, no analytics script is loaded and no analytics cookie is set. Legal basis: your consent (GDPR Article 6(1)(a); KVKK Article 5(1)). You can change your choice at any time with <button type="button" class="link-button" data-consent-open>Cookie settings</button>.</p>

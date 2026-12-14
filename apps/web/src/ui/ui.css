@@ -431,6 +431,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   inline-size: 100%;
 }
 
+/* Line test: a row that opens with a ghost button starts its label on the text edge above (Astryx's ghost inline padding is --spacing-3). */
+.oc-actions-flush {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
 .oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
 .oc-actions-stretched > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),

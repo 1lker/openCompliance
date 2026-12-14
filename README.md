@@ -2,6 +2,7 @@
 
 <p align="center">
   Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 19 more frameworks.<br>
+  <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
   <a href="docs/README.md"><strong>Docs</strong></a>

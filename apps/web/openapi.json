@@ -10408,7 +10408,7 @@
           {
             "name": "recordId",
             "in": "query",
-            "description": "ID of the record",
+            "description": "ID of the record: the rule ID of a test",
             "required": true,
             "schema": {
               "type": "string"
@@ -10426,11 +10426,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 comments on the record, newest first, and the members who may be mentioned",
+            "description": "Up to 30 threads on the record, newest first, each with its replies, and the members who may be mentioned",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommentThread"
+                  "$ref": "#/components/schemas/RecordComments"
                 }
               }
             }
@@ -10486,7 +10486,7 @@
             }
           }
         },
-        "x-required-capability": "any_internal_member | participant"
+        "x-required-capability": "any_internal_member | participant | reviewer"
       },
       "post": {
         "tags": [
@@ -10555,7 +10555,7 @@
             }
           },
           "404": {
-            "description": "Record unavailable in this scope",
+            "description": "Record unavailable in this scope, or the comment replied to does not open a thread on it",
             "content": {
               "application/json": {
                 "schema": {
@@ -10565,7 +10565,7 @@
             }
           },
           "409": {
-            "description": "Request ID already used for another comment (request_id_reused)",
+            "description": "Request ID already used for another comment (request_id_reused), or the thread replied to is resolved (comment_thread_resolved)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10575,7 +10575,7 @@
             }
           },
           "422": {
-            "description": "A mentioned member may not read the record (mention_not_readable)",
+            "description": "A mentioned member may not take part in the record's discussion (mention_not_readable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10596,6 +10596,78 @@
           }
         },
         "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/open-threads": {
+      "get": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "countOpenCommentThreads",
+        "parameters": [
+          {
+            "name": "recordKind",
+            "in": "query",
+            "description": "Kind of the records",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The records of the kind with threads that are not resolved, among those the member may read, with how many each has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenThreadCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The counts could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant | reviewer"
       }
     },
     "/api/comments/{id}/done": {
@@ -10678,6 +10750,190 @@
           },
           "500": {
             "description": "The mention could not be marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/reopen": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "reopenRecordCommentThread",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the comment that opened the thread",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadResolutionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The thread is open again and takes replies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, or it replies in a thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The thread could not be reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/resolve": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "resolveRecordCommentThread",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the comment that opened the thread",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadResolutionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The thread is resolved, by the signed-in member unless it already was; it stays readable and asks no one in My work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, or it replies in a thread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The thread could not be resolved",
             "content": {
               "application/json": {
                 "schema": {
@@ -70804,6 +71060,17 @@
               }
             ]
           },
+          "recordComment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityRecordComment",
+                "description": "The record a comment event is about. The comment's text stays with the record and is never\npart of the activity."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recordedAt": {
             "type": "string",
             "format": "date-time"
@@ -71064,6 +71331,44 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ActivityRecordComment": {
+        "type": "object",
+        "description": "The record a comment was added to, or whose thread was resolved or reopened.",
+        "required": [
+          "recordKind",
+          "recordId",
+          "recordTitle",
+          "controlId",
+          "commentId"
+        ],
+        "properties": {
+          "commentId": {
+            "type": "string",
+            "description": "The comment the event names: the comment added, or the one that opened the thread."
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control of an evidence request; null for every other kind."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "The record's ID: the rule ID of a test."
+          },
+          "recordKind": {
+            "$ref": "#/components/schemas/RecordKind"
+          },
+          "recordTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record's current title; null when the record no longer exists."
           }
         }
       },
@@ -81176,6 +81481,7 @@
         "description": "One comment on a record.",
         "required": [
           "id",
+          "replyToId",
           "author",
           "body",
           "createdAt",
@@ -81198,7 +81504,7 @@
           },
           "mentionOpen": {
             "type": "boolean",
-            "description": "True when the comment mentions the signed-in member and they have not replied on the\nrecord or marked the mention done since."
+            "description": "True when the comment mentions the signed-in member, its thread is not resolved, and they\nhave not replied on the record or marked the mention done since."
           },
           "mentions": {
             "type": "array",
@@ -81206,52 +81512,45 @@
               "$ref": "#/components/schemas/PersonRef"
             },
             "description": "Members the comment mentions, in the order they were named."
+          },
+          "replyToId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The comment that opened the thread this comment replies to; null for a comment that opens a\nthread."
           }
         }
       },
       "CommentThread": {
         "type": "object",
-        "description": "The comments on one record, newest first, and who may be mentioned there.",
+        "description": "A thread: the comment that opened it and its replies. A resolved thread stays readable.",
         "required": [
-          "access",
-          "record",
-          "total",
-          "comments",
-          "nextBefore",
-          "mentionable"
+          "comment",
+          "replies",
+          "resolution"
         ],
         "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
+          "comment": {
+            "$ref": "#/components/schemas/Comment"
           },
-          "comments": {
+          "replies": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Comment"
             },
-            "description": "Up to 30 comments, newest first."
+            "description": "Replies, oldest first."
           },
-          "mentionable": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PersonRef"
-            },
-            "description": "Members other than the signed-in member who may read the record, by name: the members a\ncomment may mention."
-          },
-          "nextBefore": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Pass as `before` for the next, older page; null on the last page."
-          },
-          "record": {
-            "$ref": "#/components/schemas/CommentedRecord"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Comments on the record, at asOf."
+          "resolution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Resolution",
+                "description": "Who resolved the thread and when; null while it is open."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -96518,6 +96817,7 @@
           "cloudflare_run_in_progress",
           "collection_paused",
           "collection_unavailable",
+          "comment_thread_resolved",
           "conflict",
           "connector_connected",
           "connector_disconnected",
@@ -121617,13 +121917,21 @@
             "items": {
               "type": "string"
             },
-            "description": "Members the comment mentions, up to 10, each of whom may read the record. The signed-in\nmember is left out."
+            "description": "Members the comment mentions, up to 10, each of whom may take part in the record's\ndiscussion. The signed-in member is left out."
           },
           "recordId": {
-            "type": "string"
+            "type": "string",
+            "description": "The record's ID: the rule ID of a test."
           },
           "recordKind": {
             "$ref": "#/components/schemas/RecordKind"
+          },
+          "replyToId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The comment that opened the thread this comment replies to, on the same record; leave it out\nto open a thread. A resolved thread takes no reply until it is reopened."
           },
           "requestId": {
             "type": "string",
@@ -125095,6 +125403,47 @@
           },
           "prompt": {
             "type": "string"
+          }
+        }
+      },
+      "OpenThreadCount": {
+        "type": "object",
+        "description": "How many threads on one record are not resolved.",
+        "required": [
+          "recordId",
+          "openThreads"
+        ],
+        "properties": {
+          "openThreads": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recordId": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenThreadCounts": {
+        "type": "object",
+        "description": "The records of one kind that have threads that are not resolved, among those the signed-in\nmember may read.",
+        "required": [
+          "access",
+          "recordKind",
+          "records"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "recordKind": {
+            "$ref": "#/components/schemas/RecordKind"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenThreadCount"
+            },
+            "description": "Every record of the kind with at least one open thread that the member may read, by ID; a\nrecord that is not listed has none."
           }
         }
       },
@@ -135863,6 +136212,63 @@
         },
         "additionalProperties": false
       },
+      "RecordComments": {
+        "type": "object",
+        "description": "The threads on one record, newest first, and who may be mentioned there.",
+        "required": [
+          "access",
+          "record",
+          "total",
+          "openThreads",
+          "threads",
+          "nextBefore",
+          "mentionable",
+          "canComment"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canComment": {
+            "type": "boolean",
+            "description": "Whether the signed-in member may comment, reply, resolve and reopen here; a reviewer reads\nonly."
+          },
+          "mentionable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Members other than the signed-in member who may take part in the record's discussion, by\nname: the members a comment may mention."
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `before` for the next, older page; null on the last page."
+          },
+          "openThreads": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Threads on the record that are not resolved."
+          },
+          "record": {
+            "$ref": "#/components/schemas/CommentedRecord"
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentThread"
+            },
+            "description": "Up to 30 threads, newest first, each with every reply."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Comments on the record, replies included, at asOf."
+          }
+        }
+      },
       "RecordControlReview": {
         "allOf": [
           {
@@ -136149,7 +136555,8 @@
           "policy",
           "risk",
           "evidence_request",
-          "vendor"
+          "vendor",
+          "test"
         ]
       },
       "RecordManualEvidence": {
@@ -141063,6 +141470,23 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Resolution": {
+        "type": "object",
+        "description": "Who resolved a thread, and when.",
+        "required": [
+          "by",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },
@@ -153271,6 +153695,23 @@
             "type": "string"
           }
         }
+      },
+      "ThreadResolutionChange": {
+        "type": "object",
+        "description": "Resolves or reopens a thread as the signed-in member.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Tier": {
         "type": "string",

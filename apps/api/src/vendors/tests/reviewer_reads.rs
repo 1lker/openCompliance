@@ -18,7 +18,8 @@ type VendorRead = (String, String, String, String);
 async fn vendor_reads(pool: &PgPool, workspace: &str) -> Vec<VendorRead> {
     sqlx::query_as(
         "SELECT member_id, kind, audit_engagement_id, audit_item_id FROM access_events
-         WHERE workspace_id=$1 AND kind IN ('audit_vendor_read','audit_vendor_revisions_read')",
+         WHERE workspace_id=$1
+           AND kind IN ('audit_vendor_read','audit_vendor_revisions_read','audit_vendor_comments_read')",
     )
     .bind(workspace)
     .fetch_all(pool)
@@ -68,8 +69,13 @@ async fn revoke(fx: &Fixture, engagement: &str) {
     assert_eq!(status, StatusCode::OK, "{revoked}");
 }
 
-/// Exercises one vendor read route (`suffix` after the vendor path) for every kind of reader.
-async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
+/// The path of vendor `vendor`'s own page of `suffix` (empty for the vendor itself).
+fn vendor_path(vendor: &Value, suffix: &str) -> String {
+    format!("{VENDORS}/{}{suffix}", vendor["id"].as_str().unwrap())
+}
+
+/// Exercises one vendor read route (`path` of a vendor) for every kind of reader.
+async fn recorded_for_reviewers_only(path: impl Fn(&Value) -> String, kind: &str) {
     let fx = fixture(None).await;
     let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
     let outsider = sign_in(&fx.pool, &fx.app, &fx.workspace, "outsider", Role::Reviewer).await;
@@ -96,7 +102,6 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     let unselected = fx
         .create("unselected", "Payroll provider", "none", "processor")
         .await;
-    let path = |vendor: &Value| format!("{VENDORS}/{}{suffix}", vendor["id"].as_str().unwrap());
     let first = engage(&fx, "first", "auditor", &[&selected]).await;
 
     // An operator reads the register as part of their work: nothing is recorded as a reviewer read.
@@ -172,13 +177,32 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reading_a_vendor_is_recorded_for_reviewers_only() {
-    recorded_for_reviewers_only("", "audit_vendor_read").await;
+    recorded_for_reviewers_only(|vendor| vendor_path(vendor, ""), "audit_vendor_read").await;
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reading_vendor_history_is_recorded_for_reviewers_only() {
-    recorded_for_reviewers_only("/revisions", "audit_vendor_revisions_read").await;
+    recorded_for_reviewers_only(
+        |vendor| vendor_path(vendor, "/revisions"),
+        "audit_vendor_revisions_read",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reading_vendor_comments_is_recorded_for_reviewers_only() {
+    recorded_for_reviewers_only(
+        |vendor| {
+            format!(
+                "/api/comments?recordKind=vendor&recordId={}",
+                vendor["id"].as_str().unwrap()
+            )
+        },
+        "audit_vendor_comments_read",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -212,7 +236,11 @@ async fn every_page_of_vendor_history_a_reviewer_reads_is_recorded() {
     assert_eq!(vendor_reads(&fx.pool, &fx.workspace).await.len(), 2);
 }
 
-const VENDOR_READ_KINDS: [&str; 2] = ["audit_vendor_read", "audit_vendor_revisions_read"];
+const VENDOR_READ_KINDS: [&str; 3] = [
+    "audit_vendor_read",
+    "audit_vendor_revisions_read",
+    "audit_vendor_comments_read",
+];
 
 /// The check that keeps a vendor read to its engagement and vendor.
 const VENDOR_READ_TARGET_CHECK: &str = "access_events_audit_vendor_target_check";
