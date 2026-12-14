@@ -328,7 +328,8 @@ fn request_select_sql() -> String {
                     JOIN trust_center_documents t
                       ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
                     LEFT JOIN LATERAL (
-                        SELECT count(*) AS download_count, max(d.downloaded_at) AS last_downloaded_at
+                        SELECT sum(d.downloads)::bigint AS download_count,
+                               max(d.last_downloaded_at) AS last_downloaded_at
                         FROM trust_center_document_downloads d
                         WHERE (d.workspace_id, d.access_request_id, d.trust_center_document_id)
                             = (rd.workspace_id, rd.request_id, rd.trust_center_document_id)
@@ -825,21 +826,41 @@ pub async fn create(
     .await
     .map_err(errors::database_unavailable)?;
 
+    // Every submission counts toward the hourly limit, also one that adds to a waiting request.
+    let (recent, pending): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE requested_at > statement_timestamp() - interval '1 hour'),
+                count(*) FILTER (WHERE status = 'pending')
+         FROM trust_center_access_requests WHERE workspace_id = $1",
+    )
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if recent >= MAX_REQUESTS_PER_HOUR || (existing.is_none() && pending >= MAX_PENDING_REQUESTS) {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+
     let request_id = match existing {
-        Some(id) => id,
-        None => {
-            let (recent, pending): (i64, i64) = sqlx::query_as(
-                "SELECT count(*) FILTER (WHERE requested_at > statement_timestamp() - interval '1 hour'),
-                        count(*) FILTER (WHERE status = 'pending')
-                 FROM trust_center_access_requests WHERE workspace_id = $1",
+        Some(id) => {
+            // A new submission from the same address replaces the details the operator reads and
+            // moves the request to the top, so nothing it adds goes unseen.
+            sqlx::query(
+                "UPDATE trust_center_access_requests
+                 SET requester_name = $3, organisation = $4, purpose = $5,
+                     requested_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
             )
             .bind(&slug)
-            .fetch_one(&mut *tx)
+            .bind(&id)
+            .bind(&name)
+            .bind(&organisation)
+            .bind(&purpose)
+            .execute(&mut *tx)
             .await
-            .map_err(errors::database_unavailable)?;
-            if recent >= MAX_REQUESTS_PER_HOUR || pending >= MAX_PENDING_REQUESTS {
-                return Err(AppError::too_many_requests(ErrorCode::RateLimited));
-            }
+            .map_err(errors::database_input)?;
+            id
+        }
+        None => {
             let token = access::random_token()
                 .map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
             let id = token[..REQUEST_ID_LEN].to_owned();
@@ -1142,7 +1163,7 @@ pub async fn download(
         tracing::error!("Granted Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    record_download(&state, &slug, &id, version, Some(&grant.id)).await?;
+    record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,

@@ -12,8 +12,8 @@ export function PublicFrameworksSection({ frameworks }: { frameworks: readonly P
       description="The standards this organization tracks its controls against."
     >
       <DividerRows as="ul" aria-label="Frameworks">
-        {frameworks.map((framework) => (
-          <Text key={framework.name}><bdi>{framework.name}</bdi></Text>
+        {frameworks.map((framework, index) => (
+          <Text key={`${index}:${framework.name}`}><bdi>{framework.name}</bdi></Text>
         ))}
       </DividerRows>
     </Region>

@@ -313,7 +313,7 @@ export async function decideAccessRequest(
   if (
     !isAccessRequest(payload.request)
     || payload.request.id !== id
-    || (payload.accessUrl !== undefined && (typeof payload.accessUrl !== "string" || !/^https?:\/\/[^/]+\/(trust\/[^/]+\/)?access\/[^/]+$/.test(payload.accessUrl)))
+    || (payload.accessUrl !== undefined && (typeof payload.accessUrl !== "string" || !/^https?:\/\/\S+$/.test(payload.accessUrl)))
   ) {
     throw new Error("Invalid Trust Center access request decision");
   }

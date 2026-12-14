@@ -428,7 +428,12 @@ const PublicTrustCenterAccessView = lazy(() => import("./routes/screens/PublicTr
 function siteAccessToken(): string | null {
   if (typeof window === "undefined") return null;
   const match = /^\/access\/([^/]+)\/?$/.exec(window.location.pathname);
-  return match?.[1] ? decodeURIComponent(match[1]) : null;
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 /**

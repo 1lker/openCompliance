@@ -445,7 +445,7 @@ fn document_select_sql() -> String {
                 t.document_version, v.file_name, v.content_type, v.size_bytes,
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
                 t.public_title, t.public_summary, t.access,
-                (SELECT count(*) FROM trust_center_document_downloads dl
+                (SELECT coalesce(sum(dl.downloads), 0) FROM trust_center_document_downloads dl
                  WHERE (dl.workspace_id, dl.trust_center_document_id) = (t.workspace_id, t.id))
                     AS download_count,
                 t.published_at,
@@ -692,6 +692,15 @@ pub async fn update_settings(
         nda_version: Option<i32>,
         access_days: i32,
     }
+    // Serialize settings writes per workspace: the first save has no row to lock, and the NDA
+    // version number below must not be chosen twice.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('trust_center_settings:' || $1, 0))",
+    )
+    .bind(&member.workspace_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days
@@ -1641,7 +1650,7 @@ pub async fn public_download(
         tracing::error!("Published Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    record_download(&state, &slug, &id, stored.document_version, None).await?;
+    record_download(&state, &slug, &id, stored.document_version, None).await;
     let mut response =
         evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
     // The Trust Center page is what search results lead to; its files are reached from there.
@@ -1653,26 +1662,33 @@ pub async fn public_download(
 }
 
 /// Records one download of a published document, anonymous or through an access request.
+///
+/// Counting is best-effort: the file is served even when the count cannot be written.
 pub(crate) async fn record_download(
     state: &AppState,
     workspace_id: &str,
     trust_center_document_id: &str,
     document_version: i32,
     access_request_id: Option<&str>,
-) -> Result<(), AppError> {
-    sqlx::query(
-        "INSERT INTO trust_center_document_downloads
-             (workspace_id, trust_center_document_id, document_version, access_request_id)
-         VALUES ($1, $2, $3, $4)",
+) {
+    let recorded = sqlx::query(
+        "INSERT INTO trust_center_document_downloads AS d
+             (workspace_id, trust_center_document_id, document_version, access_request_id,
+              hour, downloads, last_downloaded_at)
+         VALUES ($1, $2, $3, $4, date_bin('1 hour', statement_timestamp(), 'epoch'), 1,
+                 statement_timestamp())
+         ON CONFLICT ON CONSTRAINT trust_center_document_downloads_bucket DO UPDATE
+         SET downloads = d.downloads + 1, last_downloaded_at = excluded.last_downloaded_at",
     )
     .bind(workspace_id)
     .bind(trust_center_document_id)
     .bind(document_version)
     .bind(access_request_id)
     .execute(&state.pool)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok(())
+    .await;
+    if let Err(error) = recorded {
+        tracing::warn!(?error, "a Trust Center download could not be counted");
+    }
 }
 
 #[cfg(test)]

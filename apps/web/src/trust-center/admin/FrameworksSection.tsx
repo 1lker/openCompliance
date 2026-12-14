@@ -47,8 +47,8 @@ export default function FrameworksSection({
         />
       ) : (
         <DividerRows as="ul" aria-label="Active frameworks">
-          {frameworks.map((framework) => (
-            <Text key={framework.name}><bdi>{framework.name}</bdi></Text>
+          {frameworks.map((framework, index) => (
+            <Text key={`${index}:${framework.name}`}><bdi>{framework.name}</bdi></Text>
           ))}
         </DividerRows>
       )}

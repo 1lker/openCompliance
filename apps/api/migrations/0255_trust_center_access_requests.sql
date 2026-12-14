@@ -90,14 +90,18 @@ CREATE TABLE trust_center_access_request_documents (
 );
 
 -- Every download of a published document: anonymous for a public one, per grant otherwise.
+-- Downloads are counted per document version, access request (none for an anonymous public
+-- download) and hour, so anonymous requests cannot grow the table by one row per hit.
 CREATE TABLE trust_center_document_downloads (
     workspace_id text NOT NULL,
-    id bigint GENERATED ALWAYS AS IDENTITY,
     trust_center_document_id text NOT NULL,
     document_version integer NOT NULL CHECK (document_version > 0),
     access_request_id text,
-    downloaded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    PRIMARY KEY (workspace_id, id),
+    hour timestamptz NOT NULL,
+    downloads integer NOT NULL CHECK (downloads > 0),
+    last_downloaded_at timestamptz NOT NULL CHECK (last_downloaded_at >= hour),
+    CONSTRAINT trust_center_document_downloads_bucket UNIQUE NULLS NOT DISTINCT
+        (workspace_id, trust_center_document_id, document_version, access_request_id, hour),
     FOREIGN KEY (workspace_id, trust_center_document_id)
         REFERENCES trust_center_documents (workspace_id, id),
     FOREIGN KEY (workspace_id, access_request_id)
@@ -105,7 +109,7 @@ CREATE TABLE trust_center_document_downloads (
 );
 
 CREATE INDEX trust_center_document_downloads_by_request
-    ON trust_center_document_downloads (workspace_id, access_request_id, downloaded_at DESC)
+    ON trust_center_document_downloads (workspace_id, access_request_id)
     WHERE access_request_id IS NOT NULL;
 CREATE INDEX trust_center_document_downloads_by_document
     ON trust_center_document_downloads (workspace_id, trust_center_document_id);
