@@ -531,6 +531,7 @@ test.describe("shared web helpers structural and contract guards", () => {
     expect(exportedDecoderNames).toEqual([
       "codePointLength",
       "isBoundedText",
+      "isHandoverNote",
       "isIsoTimestamp",
       "isNonBlankString",
       "isNonEmptyString",

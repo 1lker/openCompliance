@@ -9,7 +9,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, Region, RegisterTable, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -313,7 +313,7 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
   const observations: GoogleDirectoryObservation[] = [...receipt.observations];
   const userCell = (account: GoogleDirectoryObservation) => (
     <TightStack>
-      <Identifier value={account.id} label="Google user ID" />
+      <TruncatedMachineValue value={account.id} />
       <Text as="span" type="supporting" color="secondary">
         {account.isAdmin ? "Super-admin" : "Not a super-admin"} · {accountState(account)}
       </Text>

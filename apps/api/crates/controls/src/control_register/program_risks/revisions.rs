@@ -20,7 +20,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, RiskReadScope, Role},
     control_register::{
-        ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+        ControlQuery, PAGE_SIZE,
+        handover::{self, HandedOver},
+        invalid, not_found, positive_id,
         revisions::{
             OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
         },
@@ -86,6 +88,19 @@ pub struct ProgramRiskRevisionPage {
     next_before: Option<String>,
     /// Close and reopen lifecycle transitions recorded on the revisions in this page, newest first.
     lifecycle_events: Vec<closure::RiskLifecycleEvent>,
+    /// Why the risk was handed to its new owner, for each revision in this page a member handover
+    /// wrote, newest first.
+    handovers: Vec<RiskRevisionHandover>,
+}
+
+/// The reason a member handover gave for the owner change a risk revision records.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskRevisionHandover {
+    /// The revision the handover wrote.
+    revision: i32,
+    /// The reason the administrator gave when handing the risk over.
+    reason: String,
 }
 
 #[utoipa::path(
@@ -150,6 +165,22 @@ pub async fn list(
     let lifecycle_events =
         closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
             .await?;
+    let numbers: Vec<i32> = revisions.iter().map(|risk| risk.revision).collect();
+    let handovers = handover::revision_notes(
+        &mut tx,
+        &member.workspace_id,
+        HandedOver::Risk,
+        id,
+        &numbers,
+    )
+    .await?
+    .into_iter()
+    .rev()
+    .map(|(revision, note)| RiskRevisionHandover {
+        revision,
+        reason: note.reason,
+    })
+    .collect();
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
@@ -157,6 +188,7 @@ pub async fn list(
         revisions,
         next_before,
         lifecycle_events,
+        handovers,
     }))
 }
 

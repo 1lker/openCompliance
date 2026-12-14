@@ -20,6 +20,7 @@ export type HistoryDisplayEntry = {
   dueReason?: string | null;
   note?: string | null;
   fixDocument?: FixDocumentRef | null;
+  handover?: { reason: string; from: PersonRecord };
 };
 
 function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assignedLabel: string): string {
@@ -78,7 +79,7 @@ export function RemediationHistoryList({
           ? (entry.actor ? personInSentence(entry.actor) : "Former member")
           : null;
         const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(", ");
-        const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body);
+        const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body || entry.handover);
         return (
           <ListRow
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
@@ -96,9 +97,17 @@ export function RemediationHistoryList({
               <TightStack>
                 {entry.kind === "assigned" && entry.owner && (
                   <Text type="supporting" color="secondary">
-                    Assigned to <bdi>{personInSentence(entry.owner)}</bdi>
+                    {entry.handover ? (
+                      <>
+                        Handed over from <bdi>{personInSentence(entry.handover.from)}</bdi> to{" "}
+                        <bdi>{personInSentence(entry.owner)}</bdi>
+                      </>
+                    ) : (
+                      <>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></>
+                    )}
                   </Text>
                 )}
+                {entry.handover && <WrittenText>{entry.handover.reason}</WrittenText>}
                 {entry.fixDocument && (
                   <Text type="supporting" color="secondary">
                     {opensDocuments ? (

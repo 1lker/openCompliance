@@ -15,7 +15,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
-import HandoverDrawer, { type HandoverInput, type HandoverPurpose } from "./HandoverDrawer";
+import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
 import MemberTable, { type MemberAction } from "./MemberTable";
@@ -63,6 +63,8 @@ type Task =
     change?: RoleChange;
     /** New owners found deactivated when the handover was saved. */
     deactivatedOwners?: ReadonlySet<string>;
+    /** What the last save moved and left when the deactivation or role change waited. */
+    waiting?: HandoverWaiting;
     error?: string;
     fromPeek?: boolean;
   }
@@ -337,14 +339,13 @@ export default function MembersView({
     if (result.member === null) {
       const fresh = await workToHandOver(active.member, change ?? null);
       const departed = new Set(result.skipped.filter((item) => item.reason === "owner_deactivated").map((item) => item.ownerMemberId));
-      const notMoved = result.skipped.length === 1 ? "1 item was" : `${result.skipped.length} items were`;
       setTask({
         ...active,
-        groups: Array.isArray(fresh) ? fresh : active.groups,
+        // No groups left means nothing is left to hand over; only a read that failed keeps the groups the drawer had.
+        groups: Array.isArray(fresh) ? fresh : fresh === null ? [] : active.groups,
         deactivatedOwners: departed,
-        error: departed.size > 0
-          ? `${notMoved} not handed over: a new owner was deactivated. Choose another owner.`
-          : `${notMoved} not handed over: the new owner may not own it, or it changed. Choose again.`,
+        waiting: { handedOver: result.handedOver, skipped: result.skipped },
+        error: undefined,
       });
       return;
     }
@@ -591,6 +592,7 @@ export default function MembersView({
             purpose={active.purpose}
             groups={active.groups}
             deactivatedOwners={active.deactivatedOwners ?? NO_OWNERS}
+            waiting={active.waiting}
             busy={handover.busy || vm.busy || checking}
             error={active.error ?? (active.purpose === "role" ? roleError : "")}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}

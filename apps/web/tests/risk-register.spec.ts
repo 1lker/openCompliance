@@ -516,7 +516,8 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
       recordedByMemberId: operator.memberId,
       recordedBy: person(operator.memberId, "Priya Shah"),
     }] : [];
-    return route.fulfill({ json: { access: operator, revisions, lifecycleEvents, nextBefore: revisionFour && !before ? "3" : null } });
+    const handovers = before ? [{ revision: 2, reason: "Priya Shah is leaving; Lena Fischer takes over her risks." }] : [];
+    return route.fulfill({ json: { access: operator, revisions, lifecycleEvents, handovers, nextBefore: revisionFour && !before ? "3" : null } });
   });
 
   await page.goto("/risk-register?risk=29");
@@ -580,6 +581,9 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   await expect(revisionTwoRow).toContainText("Owner");
   await expect(revisionTwoRow).toContainText("Unknown member");
   await expect(revisionTwoRow).not.toContainText(revisionTwo.ownerMemberId);
+  await expect(revisionTwoRow).toContainText("Handed over by");
+  await expect(revisionTwoRow).toContainText("Priya Shah is leaving; Lena Fischer takes over her risks.");
+  await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).not.toContainText("takes over her risks");
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
 });
 

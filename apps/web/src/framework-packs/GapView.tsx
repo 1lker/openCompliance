@@ -65,7 +65,7 @@ import {
   SplitView,
   TightStack,
 } from "../ui/layout";
-import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
+import { Person, PersonFact, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
@@ -233,7 +233,7 @@ function ControlEvidenceText({ control }: { control: MappedControl }) {
 /** Compact single-line meta items for a mapped control row: owner, applicability, then evidence state. */
 function mappedControlMetaItems(control: MappedControl): ReactNode[] {
   const items: ReactNode[] = [
-    control.owner ? personName(control.owner) : NO_OWNER_LABEL,
+    control.owner ? personName(control.owner) : <PersonFact key="owner" person={null} />,
     personStatus(control.owner),
     control.applicability === "excluded" && "Excluded",
   ];

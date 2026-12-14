@@ -19,7 +19,9 @@ use super::{
     ControlResponse, ControlWriteInput, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
     control_derived_joins, control_fields, due_soon_days,
     evidence_schedule::{EvidenceCadence, EvidenceInterval},
-    finish_write, record_activity,
+    finish_write,
+    handover::{self, HandedOver, HandoverNote},
+    record_activity,
     retirement::{require_active_control, require_not_retired},
 };
 use crate::{
@@ -119,6 +121,10 @@ struct ControlRevision {
     control: Control,
     /// Fields that changed from the preceding revision, in display order; empty on revision 1.
     changes: Vec<ControlFieldChange>,
+    /// Why the control was handed to its new owner, on the revision a member handover wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    handover: Option<HandoverNote>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -327,7 +333,11 @@ fn build_revision_page(rows: Vec<Control>) -> (Vec<ControlRevision>, Option<Stri
             Some(previous) => field_changes(previous, &control),
             None => Vec::new(),
         };
-        revisions.push(ControlRevision { control, changes });
+        revisions.push(ControlRevision {
+            control,
+            changes,
+            handover: None,
+        });
     }
     let next_before = has_more
         .then(|| {
@@ -397,7 +407,22 @@ pub async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (revisions, next_before) = build_revision_page(rows);
+    let (mut revisions, next_before) = build_revision_page(rows);
+    let numbers: Vec<i32> = revisions
+        .iter()
+        .map(|entry| entry.control.revision)
+        .collect();
+    let mut notes = handover::revision_notes(
+        &mut tx,
+        &member.workspace_id,
+        HandedOver::Control,
+        id,
+        &numbers,
+    )
+    .await?;
+    for entry in &mut revisions {
+        entry.handover = notes.remove(&entry.control.revision);
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RevisionPage {
         access: member,
@@ -742,6 +767,47 @@ pub async fn reassign_owner_revision(
     owner_member_id: &str,
     request_id: &str,
 ) -> Result<Option<i32>, AppError> {
+    owner_revision(
+        connection,
+        member,
+        control_id,
+        owner_member_id,
+        None,
+        request_id,
+    )
+    .await
+}
+
+/// [`reassign_owner_revision`] for a member handover from `from`: when `from` is also the member
+/// asked for the control's periodic evidence, the same revision asks the new owner instead, as a
+/// revision naming a new evidence assignee does. Every member who may own a control may be asked.
+pub async fn hand_over_owner_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    from: &str,
+    owner_member_id: &str,
+    request_id: &str,
+) -> Result<Option<i32>, AppError> {
+    owner_revision(
+        connection,
+        member,
+        control_id,
+        owner_member_id,
+        Some(from),
+        request_id,
+    )
+    .await
+}
+
+async fn owner_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    owner_member_id: &str,
+    assignee_from: Option<&str>,
+    request_id: &str,
+) -> Result<Option<i32>, AppError> {
     require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     if head.definition.owner_member_id == owner_member_id {
@@ -752,6 +818,11 @@ pub async fn reassign_owner_revision(
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     head.definition.owner_member_id = owner_member_id.to_owned();
+    if let Some(from) = assignee_from {
+        head.definition
+            .evidence
+            .hand_over_assignee(from, owner_member_id);
+    }
     insert_revision_row(
         &mut *connection,
         member,

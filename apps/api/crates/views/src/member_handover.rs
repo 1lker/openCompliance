@@ -1,10 +1,12 @@
 //! A member's owned work and its handover to new owners (IAN-103), for the members who manage
 //! members (`ADMINISTER`). Owned work is the controls, open risks, evidence requests waiting for a
-//! submission and open remediation tasks a member owns. A handover moves chosen items, a whole group
-//! or single items, to new owners in one transaction: each item changes owner the way the work
-//! queue's owner batch changes it (a control or risk revision that changes only the owner, an
-//! evidence request reassignment, a remediation task assignment) and keeps a handover record (from,
-//! to, by, when, reason) in `member_handover_items`. An item the new owner may not own, or that is
+//! submission, open remediation tasks, open corrective actions and policies in use a member owns. A
+//! handover moves chosen items, a whole group or single items, to new owners in one transaction:
+//! each item changes owner the way its own owner change does (a control, risk or corrective action
+//! revision that changes only the owner, and also a control's evidence assignee when that was the
+//! member, an evidence request reassignment, a remediation task assignment, a policy governance
+//! revision) and keeps a handover record (from, to, by, when, reason) in `member_handover_items`,
+//! which the item's history reads. An item the new owner may not own, or that is
 //! no longer open work of the member, or whose new owner was deactivated meanwhile, is skipped with
 //! its reason. A handover may name the membership change it leads to (deactivation or a role
 //! change): the change runs in the same transaction, so a refused change moves no work, and it is
@@ -28,7 +30,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{Acquire, PgConnection, types::Json as DbJson};
+use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
@@ -41,6 +43,7 @@ use crate::{
             PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields,
             roles::ASSIGNEES,
         },
+        policies::governance::hand_over_policy,
     },
     errors::{self, conflict, forbidden, invalid, not_found},
     github_inventory,
@@ -68,14 +71,19 @@ pub enum OwnedKind {
     Risk,
     EvidenceRequest,
     RemediationTask,
+    /// A nonconformity's corrective action, by the nonconformity's ID.
+    CorrectiveAction,
+    Policy,
 }
 
 impl OwnedKind {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 6] = [
         Self::Control,
         Self::Risk,
         Self::EvidenceRequest,
         Self::RemediationTask,
+        Self::CorrectiveAction,
+        Self::Policy,
     ];
 
     const fn as_str(self) -> &'static str {
@@ -84,16 +92,21 @@ impl OwnedKind {
             Self::Risk => "risk",
             Self::EvidenceRequest => "evidence_request",
             Self::RemediationTask => "remediation_task",
+            Self::CorrectiveAction => "corrective_action",
+            Self::Policy => "policy",
         }
     }
 
-    /// The work queue kind whose owner change this kind uses.
-    const fn work_kind(self) -> WorkKind {
+    /// The work queue kind whose owner change this kind uses; a policy has none and is locked by
+    /// the handover itself.
+    const fn work_kind(self) -> Option<WorkKind> {
         match self {
-            Self::Control => WorkKind::ControlOwner,
-            Self::Risk => WorkKind::RiskOwner,
-            Self::EvidenceRequest => WorkKind::EvidenceRequest,
-            Self::RemediationTask => WorkKind::RemediationTask,
+            Self::Control => Some(WorkKind::ControlOwner),
+            Self::Risk => Some(WorkKind::RiskOwner),
+            Self::EvidenceRequest => Some(WorkKind::EvidenceRequest),
+            Self::RemediationTask => Some(WorkKind::RemediationTask),
+            Self::CorrectiveAction => Some(WorkKind::CorrectiveAction),
+            Self::Policy => None,
         }
     }
 
@@ -103,7 +116,8 @@ impl OwnedKind {
             Self::Control => CONTROL_OWNERS,
             Self::Risk => ANY_OPERATOR,
             Self::EvidenceRequest => ASSIGNEES,
-            Self::RemediationTask => REMEDIATION_OWNERS,
+            Self::RemediationTask | Self::CorrectiveAction => REMEDIATION_OWNERS,
+            Self::Policy => ANY_OPERATOR,
         }
     }
 }
@@ -152,6 +166,28 @@ fn owned_sql(kind: OwnedKind, org: &str, installation: &str) -> String {
                AND task.source_kind <> 'nonconformity'",
             tasks = open_remediations(org, installation),
         ),
+        OwnedKind::CorrectiveAction => "SELECT nc.id, NULL::bigint AS parent_id, latest.title,
+                    NULL::text AS detail
+             FROM nonconformities nc
+             JOIN LATERAL (
+                 SELECT title, status, owner_member_id FROM nonconformity_revisions revision
+                 WHERE (revision.workspace_id, revision.nonconformity_id) = (nc.workspace_id, nc.id)
+                 ORDER BY revision.revision DESC LIMIT 1
+             ) latest ON TRUE
+             WHERE nc.workspace_id = $1 AND latest.status <> 'closed'
+               AND latest.owner_member_id = $2"
+            .to_owned(),
+        OwnedKind::Policy => "SELECT policy.id, NULL::bigint AS parent_id, head.title,
+                    NULL::text AS detail
+             FROM program_policies policy
+             LEFT JOIN LATERAL (
+                 SELECT title FROM program_policy_revisions revision
+                 WHERE (revision.workspace_id, revision.policy_id) = (policy.workspace_id, policy.id)
+                 ORDER BY revision.revision DESC LIMIT 1
+             ) head ON TRUE
+             WHERE policy.workspace_id = $1 AND policy.retired_at IS NULL
+               AND policy.owner_member_id = $2"
+            .to_owned(),
     }
 }
 
@@ -633,7 +669,7 @@ async fn still_owned(
         ("presets" = Option<String>, Query, description = "With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets")
     ),
     responses(
-        (status = 200, description = "Per kind: how many controls, open risks, evidence requests waiting for a submission and open remediation tasks the member owns, whether the member may own that kind, and up to 30 of them in ID order", body = OwnedWork),
+        (status = 200, description = "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order", body = OwnedWork),
         (status = 400, description = "Invalid kind, cursor, role or presets", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only members who manage members may read owned work", body = ApiError),
@@ -915,6 +951,7 @@ async fn require_request(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn record_item(
     connection: &mut PgConnection,
     actor: &Member,
@@ -923,12 +960,13 @@ async fn record_item(
     reason: &str,
     item: &HandedOverItem,
     (id, parent): (i64, Option<i64>),
+    remediation_history_id: Option<i64>,
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO member_handover_items
              (workspace_id, handed_over_by_member_id, request_id, item_kind, item_id, parent_id,
-              from_member_id, to_member_id, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+              from_member_id, to_member_id, reason, remediation_history_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(&actor.workspace_id)
     .bind(&actor.member_id)
@@ -939,18 +977,22 @@ async fn record_item(
     .bind(from)
     .bind(&item.owner_member_id)
     .bind(reason)
+    .bind(remediation_history_id)
     .execute(connection)
     .await
     .map_err(errors::database_input)?;
     Ok(())
 }
 
-/// Changes one item's owner the way the work queue's owner batch does; `true` when it changed.
+/// Changes one item's owner from `from` the way the work queue's owner batch does, or a policy's
+/// the way its owner change does; `true` when it changed. A control's evidence assignee moves with
+/// it when it is `from`.
 #[allow(clippy::too_many_arguments)]
 async fn change_owner(
-    connection: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     actor: &Member,
     (kind, id, parent): (OwnedKind, i64, Option<i64>),
+    from: &str,
     owner: &str,
     reason: &str,
     item_request_id: &str,
@@ -959,11 +1001,10 @@ async fn change_owner(
 ) -> Result<bool, AppError> {
     let skipped = match kind {
         OwnedKind::Control => {
-            bulk::assign_control_owner(connection, actor, id, owner, item_request_id).await?
+            bulk::assign_control_owner(tx, actor, id, owner, item_request_id, Some(from)).await?
         }
         OwnedKind::Risk => {
-            let skipped =
-                bulk::assign_risk_owner(connection, actor, id, owner, item_request_id).await?;
+            let skipped = bulk::assign_risk_owner(tx, actor, id, owner, item_request_id).await?;
             if skipped.is_none() {
                 sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, risk_id)
@@ -972,7 +1013,7 @@ async fn change_owner(
                 .bind(&actor.workspace_id)
                 .bind(&actor.member_id)
                 .bind(id)
-                .execute(&mut *connection)
+                .execute(&mut **tx)
                 .await
                 .map_err(errors::database_input)?;
             }
@@ -981,7 +1022,7 @@ async fn change_owner(
         OwnedKind::EvidenceRequest => {
             let control = parent.ok_or_else(invalid)?;
             bulk::assign_evidence_request_owner(
-                connection,
+                tx,
                 actor,
                 control,
                 id,
@@ -993,11 +1034,147 @@ async fn change_owner(
             .await?
         }
         OwnedKind::RemediationTask => {
-            bulk::assign_remediation_owner(connection, actor, id, owner, installation).await?
+            bulk::assign_remediation_owner(tx, actor, id, owner, installation).await?
+        }
+        OwnedKind::CorrectiveAction => {
+            bulk::assign_corrective_action_owner(tx, actor, id, owner, item_request_id, digest)
+                .await?
+        }
+        OwnedKind::Policy => {
+            return hand_over_policy(tx, actor, id, owner, item_request_id).await;
         }
     };
     Ok(skipped.is_none())
 }
+
+/// The remediation task whose history shows an item's owner change, locked until the transaction
+/// ends: the task itself, or a corrective action's task.
+async fn history_task(
+    connection: &mut PgConnection,
+    workspace: &str,
+    kind: OwnedKind,
+    id: i64,
+) -> Result<Option<i64>, AppError> {
+    let task = match kind {
+        OwnedKind::RemediationTask => Some(id),
+        OwnedKind::CorrectiveAction => sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT remediation_task_id FROM nonconformities WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .flatten(),
+        _ => None,
+    };
+    let Some(task) = task else {
+        return Ok(None);
+    };
+    sqlx::query("SELECT 1 FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(workspace)
+        .bind(task)
+        .execute(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(Some(task))
+}
+
+/// The newest history row of remediation task `task`, or 0.
+async fn newest_history_id(
+    connection: &mut PgConnection,
+    workspace: &str,
+    task: i64,
+) -> Result<i64, AppError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(max(id), 0) FROM remediation_task_history
+         WHERE workspace_id = $1 AND task_id = $2",
+    )
+    .bind(workspace)
+    .bind(task)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The assignment of task `task` to `owner` by `actor` recorded after history row `after`: with
+/// the task locked, the row the handover's owner change wrote.
+async fn assignment_history_id(
+    connection: &mut PgConnection,
+    workspace: &str,
+    (task, after): (i64, i64),
+    actor: &str,
+    owner: &str,
+) -> Result<Option<i64>, AppError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM remediation_task_history
+         WHERE workspace_id = $1 AND task_id = $2 AND id > $3 AND kind = 'assigned'
+           AND actor_member_id = $4 AND owner_member_id = $5
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(task)
+    .bind(after)
+    .bind(actor)
+    .bind(owner)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Locks policies `ids` of the workspace in the order given; a policy the workspace does not hold
+/// answers `404`.
+async fn lock_policies(
+    connection: &mut PgConnection,
+    workspace: &str,
+    ids: impl Iterator<Item = i64>,
+) -> Result<(), AppError> {
+    for id in ids {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT true FROM program_policies WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    }
+    Ok(())
+}
+
+/// Locks the departing member's row for the membership change, after every item: the last lock a
+/// handover takes. The writers of items lock the item, then its owner's row (`FOR SHARE`), and a
+/// member's own write holds their row (`FOR SHARE`, by the guard) before it locks an item. Waiting
+/// here while holding items could close a cycle with the second, so a row someone holds answers
+/// `409 member_busy` at once, and rolls the handover back, for the drawer to send again.
+async fn lock_leaver(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "SELECT 1 FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2
+         FOR UPDATE NOWAIT",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(connection)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(database)
+            if database.code().as_deref() == Some(LOCK_NOT_AVAILABLE) =>
+        {
+            conflict(ErrorCode::MemberBusy)
+        }
+        _ => errors::database_unavailable(error),
+    })?;
+    Ok(())
+}
+
+/// PostgreSQL's SQLSTATE for a `NOWAIT` lock someone else holds.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
 
 #[utoipa::path(
     post, path = "/api/members/{memberId}/handover", operation_id = "handOverMemberWork",
@@ -1010,7 +1187,7 @@ async fn change_owner(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "The member, an item or a new owner is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over", body = ApiError),
+        (status = 409, description = "Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over", body = ApiError),
         (status = 500, description = "The handover could not be recorded", body = ApiError)
     )
 )]
@@ -1087,12 +1264,28 @@ pub async fn hand_over(
                 .or_insert_with(|| (parent, owner.clone()));
         }
     }
+    // Lock order: the workspace and the actor's own row (the guard), the new owners' rows
+    // (`FOR SHARE`), the policies, the other items (`lock_targets`), and the departing member's row
+    // last (`lock_leaver`). Policies come first because linking a policy to a control locks the
+    // policy, then the control; items come before the member because each item's writer locks the
+    // item, then its owner's row.
+    lock_policies(
+        &mut tx,
+        &workspace,
+        items
+            .keys()
+            .filter(|(kind, _)| *kind == OwnedKind::Policy)
+            .map(|(_, id)| *id),
+    )
+    .await?;
     let parsed: Vec<ParsedItem> = items
         .iter()
-        .map(|((kind, id), (parent, _))| ParsedItem {
-            kind: kind.work_kind(),
-            id: *id,
-            parent_id: *parent,
+        .filter_map(|((kind, id), (parent, _))| {
+            Some(ParsedItem {
+                kind: kind.work_kind()?,
+                id: *id,
+                parent_id: *parent,
+            })
         })
         .collect();
     if !parsed.is_empty() {
@@ -1127,10 +1320,15 @@ pub async fn hand_over(
             continue;
         }
         let item_request_id = format!("{}:handover:{}:{id}", input.request_id, kind.as_str());
+        let history_floor = match history_task(&mut tx, &workspace, kind, id).await? {
+            Some(task) => Some((task, newest_history_id(&mut tx, &workspace, task).await?)),
+            None => None,
+        };
         let changed = change_owner(
             &mut tx,
             &actor,
             (kind, id, parent),
+            &member_id,
             &owner,
             &reason,
             &item_request_id,
@@ -1148,6 +1346,12 @@ pub async fn hand_over(
             parent_id: parent.map(|parent| parent.to_string()),
             owner_member_id: owner.clone(),
         };
+        let history_id = match history_floor {
+            Some(floor) => {
+                assignment_history_id(&mut tx, &workspace, floor, &actor.member_id, &owner).await?
+            }
+            None => None,
+        };
         record_item(
             &mut tx,
             &actor,
@@ -1156,11 +1360,13 @@ pub async fn hand_over(
             &reason,
             &item,
             (id, parent),
+            history_id,
         )
         .await?;
         result.handed_over.push(item);
     }
     if let Some(change) = &change {
+        lock_leaver(&mut tx, &workspace, &member_id).await?;
         // The change runs after the items moved, so a refusal rolls them back with it. With an item
         // skipped the change waits for the next handover, but a refusal still moves nothing.
         let mut savepoint = (&mut tx)
