@@ -57,14 +57,21 @@ jobs:
             --format sarif --output-file osv.sarif || status=$?
           # 0 = clean, 1 = vulnerabilities found (reported in the Security tab); anything else is an error.
           if [ "$status" -gt 1 ]; then exit "$status"; fi
-          osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L apps/web/pnpm-lock.yaml --format markdown >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload osv-scanner results
         if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: osv.sarif
           category: osv-scanner
+      - name: Summary
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Dependency advisories" \
+            --what "Known vulnerabilities in the Rust and web dependencies (Cargo.lock, pnpm-lock.yaml)." \
+            --sarif osv.sarif \
+            --category osv-scanner
       - name: cargo-deny (advisories, licenses, bans, sources)
         run: cargo-deny --locked check --hide-inclusion-graph advisories licenses bans sources
 
@@ -124,14 +131,6 @@ jobs:
           trivy image --skip-version-check --image-src remote --platform linux/amd64 \
             --scanners vuln,secret --ignorefile .trivyignore --ignore-unfixed \
             --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy-image.sarif "$IMAGE"
-          {
-            echo '### High and critical fixable vulnerabilities in `'"$IMAGE"'`'
-            echo '```'
-            trivy image --skip-version-check --image-src remote --platform linux/amd64 \
-              --scanners vuln --ignorefile .trivyignore --ignore-unfixed \
-              --severity HIGH,CRITICAL --format table --quiet "$IMAGE"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Write the SBOM (CycloneDX)
         if: steps.image.outputs.found == 'true'
         env:
@@ -151,3 +150,13 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ matrix.tag }}
+      - name: Summary
+        if: ${{ !cancelled() && steps.image.outputs.found == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Container image $TAG" \
+            --what "Fixable vulnerabilities and secrets inside the published image ghcr.io/1lker/opencompliance." \
+            --sarif trivy-image.sarif \
+            --category "trivy-image-$TAG"
