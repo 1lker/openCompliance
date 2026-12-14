@@ -179,12 +179,30 @@ const pagerduty: Connector = {
   secretReference: { source: "file", reference: "/run/secrets/pagerduty_oauth_client_secret" },
 };
 
-const googleCloudOff: GoogleCloud = {
-  access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
-  credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
+/** Google Cloud reads two projects through a service account it impersonates; the inventory names the setting that chooses it. */
+const googleCloud: Connector = {
+  provider: "google_cloud",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["northwind-prod-421", "northwind-staging-422"],
+  secretReference: { source: "setting", reference: "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-04T08:59:00Z",
+  lastCompleteRunAt: "2026-12-04T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-05T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
 };
-const googleCloudOn: GoogleCloud = {
-  ...googleCloudOff,
+
+/** What the Google Cloud page reads for itself. */
+const googleCloudPage: GoogleCloud = {
+  access: operator,
+  schedule: null,
   configured: true,
   tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
   scopeKind: "projects",
@@ -295,9 +313,8 @@ const peopleJoinsReady: PeopleJoinsStatus = {
 };
 
 /** What each connector the inventory does not report on reads on its own screen. */
-type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains; peopleJoins: PeopleJoinsStatus };
+type OwnReads = { slack: Slack; emailDomains: EmailDomains; peopleJoins: PeopleJoinsStatus };
 const ownDefaults: OwnReads = {
-  googleCloud: googleCloudOff,
   slack: slackOff,
   emailDomains: noEmailDomains,
   peopleJoins: noPeopleJoins,
@@ -323,7 +340,6 @@ async function expectAccessible(page: Page) {
 
 async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   const reads = { ...ownDefaults, ...own };
-  await page.route(googleCloudPath, (route) => route.fulfill({ json: reads.googleCloud }));
   await page.route(slackPath, (route) => route.fulfill({ json: reads.slack }));
   await page.route(emailDomainsPath, (route) => route.fulfill({ json: reads.emailDomains }));
   await page.route(peopleJoinsPath, (route) => route.fulfill({ json: reads.peopleJoins }));
@@ -560,7 +576,8 @@ test("lists every connector with its state, and its name opens its own page", as
     collection: "disconnected", health: "disconnected", lastRunCoverage: null,
     disconnected: { at: "2026-12-01T11:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
   };
-  await openInventory(page, [github, azure], { googleCloud: googleCloudOn });
+  await openInventory(page, [github, azure, googleCloud]);
+  await page.route(googleCloudPath, (route) => route.fulfill({ json: googleCloudPage }));
   const table = page.getByRole("table", { name: "Connectors" });
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
@@ -594,7 +611,7 @@ test("lists every connector with its state, and its name opens its own page", as
   }
   await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 5);
   // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(2);
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
@@ -683,6 +700,55 @@ test("Rippling disconnects and reconnects through the inventory from its actions
     "/api/connectors/inventory/rippling/disconnect", "/api/connectors/inventory/rippling/reconnect",
   ]);
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "done");
+});
+
+test("Google Cloud is listed from the inventory, never from its own page's read, and disconnects and reconnects there", async ({ page }) => {
+  let ownReads = 0;
+  await page.route(googleCloudPath, (route) => {
+    ownReads += 1;
+    return route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await mockConnectorCoverage(page, everyConnectorCoverage());
+  await openInventory(page, [github, googleCloud]);
+  const row = connectorRow(page, "Google Cloud");
+  await expect(row.getByRole("link", { name: "Google Cloud", exact: true })).toHaveAttribute("href", "/google-cloud");
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "done");
+  await expect(row).toContainText("2 projects");
+  await expect(row.locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
+  const peek = await openPeek(page, "Google Cloud");
+  await expect(peekFact(peek, "Next run").locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  await expect(peekFact(peek, "Secret reference")).toContainText("OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT");
+  await closePeek(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...googleCloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : googleCloud;
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "Google Cloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Google Cloud?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "plain");
+  await expect(row).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/google_cloud/disconnect"]);
+
+  await openMenu(page, "Google Cloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/google_cloud/disconnect", "/api/connectors/inventory/google_cloud/reconnect",
+  ]);
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "done");
+  expect(ownReads).toBe(0);
 });
 
 test("Microsoft Intune and Jamf Pro are listed from the inventory, never from their own pages, and disconnect and reconnect through the inventory", async ({ page }) => {
@@ -971,8 +1037,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes cred
 });
 
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@narrow" }, async ({ page }) => {
-  await openInventory(page, [github, google], {
-    googleCloud: googleCloudOn,
+  await openInventory(page, [github, google, googleCloud], {
     slack: slackConnected,
     emailDomains: listedEmailDomains(true),
     peopleJoins: peopleJoinsReady,
@@ -1114,12 +1179,11 @@ test("an Administrator, who holds only workspace administration, reads every con
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page, administrator);
   await routeOwnReads(page, {
-    googleCloud: { ...googleCloudOn, access: administrator },
     slack: slackConnected,
     emailDomains: { ...listedEmailDomains(true), access: administrator },
     peopleJoins: { ...peopleJoinsReady, access: administrator },
   });
-  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, okta, pagerduty] } }));
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, googleCloud, okta, pagerduty] } }));
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   // Every read was answered, so no row says it could not be read.
@@ -1260,14 +1324,13 @@ test("a connector whose own read has not answered says nothing about its secret 
 
 test("only a read that failed says Not available for its secret reference, and Retry replaces it with what the read says", async ({ page }) => {
   const answered = {
-    googleCloud: googleCloudOn,
     slack: slackConnected,
     emailDomains: listedEmailDomains(true),
     peopleJoins: peopleJoinsReady,
   };
   await mockConnectorCoverage(page, everyConnectorCoverage());
   await openInventory(page, [github], answered);
-  for (const name of ["Google Cloud", "Slack", "Email domains", "People joins"]) {
+  for (const name of ["Slack", "Email domains", "People joins"]) {
     const peek = await openPeek(page, name);
     await expect(peek, name).not.toContainText("Not available");
     await closePeek(page);
@@ -1280,7 +1343,7 @@ test("only a read that failed says Not available for its secret reference, and R
   await expect(await secretFact(page, "Slack")).toHaveText("Not available");
   await closePeek(page);
   // The other connectors that answered keep what they read.
-  for (const name of ["Google Cloud", "Email domains", "People joins"]) {
+  for (const name of ["Email domains", "People joins"]) {
     const peek = await openPeek(page, name);
     await expect(peek, name).not.toContainText("Not available");
     await closePeek(page);
@@ -1292,27 +1355,9 @@ test("only a read that failed says Not available for its secret reference, and R
   await expect(secret).not.toContainText("Not available");
 });
 
-test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
-  await mockConnectorCoverage(page, everyConnectorCoverage());
-  const texts: string[] = [];
-  for (const credentialSource of ["application_default", "host_identity", "key_file"] as const) {
-    await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
-    const secret = await secretFact(page, "Google Cloud");
-    await expect(secret).toHaveText(/\S/);
-    texts.push((await secret.innerText()).trim());
-  }
-  // Each source reads differently, and none reads as a missing or unknown value.
-  expect(new Set(texts).size).toBe(3);
-  for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
-});
-
 test("with no connector enabled in the inventory, a connector read on its own page still shows its secret reference", async ({ page }) => {
   await mockConnectorCoverage(page, everyConnectorCoverage());
-  // Google Cloud is set up on this server, or Slack is connected; no connector the inventory reports is enabled.
-  await openInventory(page, [], { googleCloud: googleCloudOn });
-  const googleCloud = await secretFact(page, "Google Cloud");
-  await expect(googleCloud).toHaveText(/\S/);
-  await expect(googleCloud).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+  // Slack is connected; no connector the inventory reports is enabled.
   await openInventory(page, [], { slack: slackConnected });
   await expect((await secretFact(page, "Slack")).getByRole("link", { name: "On the Slack page" })).toBeVisible();
 });
@@ -1330,17 +1375,16 @@ test("with no connector enabled in the inventory, the secret reference waits for
   await openInventory(page, []);
   let answer: () => void = () => {};
   const held = new Promise<void>((resolve) => { answer = resolve; });
-  await page.route(googleCloudPath, async (route) => {
+  await page.route(slackPath, async (route) => {
     await held;
-    await route.fulfill({ json: googleCloudOn });
+    await route.fulfill({ json: slackConnected });
   });
   await page.reload();
-  // Google Cloud has not answered yet, so its peek names no secret reference until it does.
-  const secret = await secretFact(page, "Google Cloud");
+  // Slack has not answered yet, so its peek names no secret reference until it does.
+  const secret = await secretFact(page, "Slack");
   await expect(secret).toHaveCount(0);
   answer();
-  await expect(secret).toHaveText(/\S/);
-  await expect(secret).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+  await expect(secret.getByRole("link", { name: "On the Slack page" })).toBeVisible();
 });
 
 test("a connector with no credential, or none stored yet, names no secret reference", async ({ page }) => {
@@ -1383,7 +1427,7 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   // The read failed, so the row shows no connection status.
   await expect(statusOf(page, "Slack")).toHaveCount(0);
   // Only the connector that failed is named; the others were read.
-  await expect(notice).not.toContainText("Google Cloud");
+  await expect(notice).not.toContainText("Email domains");
   const readsBeforeRetry = reads;
   readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
@@ -1398,13 +1442,13 @@ test("a connector read the workspace scope refuses reads as not available and is
   await openInventory(page, [github]);
   let reads = 0;
   // An answer for another workspace is refused by the scope check, which is not a response the app retries.
-  await page.route(googleCloudPath, (route) => {
+  await page.route(emailDomainsPath, (route) => {
     reads += 1;
-    return route.fulfill({ json: { ...googleCloudOn, access: { ...operator, workspaceId: "other" } } });
+    return route.fulfill({ json: { ...listedEmailDomains(true), access: { ...operator, workspaceId: "other" } } });
   });
   await page.reload();
-  await expect(page.getByRole("alert").filter({ hasText: "Google Cloud" })).toBeVisible();
-  await expect(statusOf(page, "Google Cloud")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "Email domains" })).toBeVisible();
+  await expect(statusOf(page, "Email domains")).toHaveCount(0);
   // No second read follows: a refused read is not retried on the backoff the app gives a read that failed.
   const settled = reads;
   await page.clock.fastForward(2_500);
@@ -1675,10 +1719,6 @@ test("loading connector cells stay decorative without unnamed status live region
   const ownReadsHeld = new Promise<void>((resolve) => { releaseOwnReads = resolve; });
   await mockSession(page, operator);
   await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
-  await page.route(googleCloudPath, async (route) => {
-    await ownReadsHeld;
-    return route.fulfill({ json: ownDefaults.googleCloud });
-  });
   await page.route(slackPath, async (route) => {
     await ownReadsHeld;
     return route.fulfill({ json: ownDefaults.slack });
@@ -1694,17 +1734,15 @@ test("loading connector cells stay decorative without unnamed status live region
 
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  const googleCloudRow = table.getByRole("row").filter({ hasText: "Google Cloud" });
   const slackRow = table.getByRole("row").filter({ hasText: "Slack" });
   const emailDomainsRow = table.getByRole("row").filter({ hasText: "Email domains" });
   const peopleJoinsRow = table.getByRole("row").filter({ hasText: "People joins" });
-  await expect(googleCloudRow).toBeVisible();
   await expect(slackRow).toBeVisible();
   await expect(emailDomainsRow).toBeVisible();
   await expect(peopleJoinsRow).toBeVisible();
 
   try {
-    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow, peopleJoinsRow]) {
+    for (const loadingRow of [slackRow, emailDomainsRow, peopleJoinsRow]) {
       await expect(loadingRow.getByRole("status")).toHaveCount(0);
       await expect(loadingRow.locator('[aria-busy="true"]')).toHaveCount(0);
     }
@@ -1713,7 +1751,7 @@ test("loading connector cells stay decorative without unnamed status live region
     releaseOwnReads();
   }
 
-  await expect(googleCloudRow).toContainText(notEnabled);
+  await expect(slackRow).toContainText(notEnabled);
 });
 
 test("loads a not_configured inventory connector without offering a Disconnect action", async ({ page }) => {
