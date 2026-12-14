@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -23,6 +22,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
+import { Notice } from "../ui/states";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
@@ -501,7 +501,7 @@ export default function ControlDefinitionForm({
         </>
       )}
       {conflict && (
-        <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
+        <Notice status="error" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
       )}
     </FormDrawer>
   );

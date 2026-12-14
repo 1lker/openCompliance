@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -27,6 +26,7 @@ import { EvidenceDates } from "./ManualEvidenceDetails";
 import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { isControlDate } from "./transport";
 import { reachesSection } from "../workspace-session/capabilities";
+import { Notice } from "../ui/states";
 
 type Method = "file" | "reference" | "existing";
 
@@ -164,7 +164,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       {method === "existing" ? (
         <TightStack>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
+          {problems.existing && <Notice status="error" title={problems.existing} />}
         </TightStack>
       ) : (
         <>

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -21,6 +20,7 @@ import {
 } from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
+import { Notice } from "../ui/states";
 
 /**
  * Self-contained `Request evidence` form drawer usable from a control peek or record page
@@ -207,12 +207,11 @@ export default function EvidenceRequestForm({
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>
       {showStaleBanner && onReloadControl && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={reloadError || "The control revision changed."}
           description="Reload the control to update to the latest revision before sending this request."
-          endContent={
+          action={
             <Button
               type="button"
               label="Reload control"
