@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 161] {
+fn writers() -> [Writer; 163] {
     [
         Writer {
             name: "record a remediation fix",
