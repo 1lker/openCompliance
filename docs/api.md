@@ -34,3 +34,19 @@ curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempoten
 ```
 
 The file goes through the document library's own checks: the same allow-listed types, size limit, file name rules and declared SHA-256. A token acts only within its creator's current rights: its creator can scope it only to controls and evidence requests they may upload to in the browser, and if the creator is deactivated or loses those rights (or the control or request is reassigned away), the token stops working with the same `401 api_token_invalid` as an unknown token. It is stored as a document under the token's creator and names the token, and every screen that shows it says it came through the API token. A file sent to `/api/v1/controls/{controlId}/files` is pinned to the control's current revision; one sent to `/api/v1/evidence-requests/{evidenceRequestId}/files` is submitted to the request for review, with `coversFrom` and `coversTo` when the request names no period of its own, and a request that is not waiting for a submission is refused with `409 evidence_request_already_submitted`. The same `Idempotency-Key` from the same token stores one file: a repeat answers `200` with it, and a different upload under that key `409 idempotency_key_reused`. A control or request outside the token's scope is refused with `403 scope_not_granted`, and an upload token reads no status, evidence or record. Activity records the upload, the pin and the submission under the token's name.
+
+## AI assistants (MCP server)
+
+`POST /api/v1/mcp` is a read-only MCP server (streamable HTTP, one JSON answer per request). An administrator turns it on in Settings, AI assistants; until then it refuses every call. Every member, auditors, testers and participants included, connects their own assistant, which reads only what that member's role reads and changes nothing. Activity records every tool call.
+
+An assistant connects in one of two ways:
+
+- **A pasted token.** Claude Code, Claude Desktop and Cursor send an AI assistant token, which the member creates in Settings, AI assistants, as `Authorization: Bearer oct_…`.
+- **Sign-in (OAuth 2.1).** ChatGPT, claude.ai and other clients that cannot hold a pasted token sign the member in. The deployment is its own authorization server, and its issuer is `APP_ORIGIN`:
+  - The client reads `/.well-known/oauth-protected-resource` (also under `/api/v1/mcp`) and `/.well-known/oauth-authorization-server`. The MCP server's `401` names the first in `WWW-Authenticate`.
+  - It registers itself at `POST /api/oauth/register` (RFC 7591). It is a public client and proves each code with PKCE (`S256`). The deployment takes at most 100 new clients an hour.
+  - It sends the member's browser to `/settings/ai-assistants`. There the member allows or refuses it, and the browser returns to the client with a one-time code (5 minutes) and `iss` (RFC 9207).
+  - It trades the code at `POST /api/oauth/token` for an access token (1 hour) and a refresh token. Each refresh replaces both tokens. The connection ends `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` after its last refresh, and never later than `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` after it was allowed.
+  - The connection shows up as one of the member's AI assistant tokens, under the client's name. Revoking it there stops reads and refreshes. A code traded twice revokes the token it was traded for.
+
+A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has to be reachable from the internet over HTTPS.

@@ -293,9 +293,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "privacy",
     "data-subject-requests",
     "vulnerabilities",
+    "settings",
+    "ai-assistants",
   ],
-  tester: ["my-work", "audits", "findings"],
-  participant: ["my-work", "assigned-policies", "changes"],
+  tester: ["my-work", "audits", "findings", "settings", "ai-assistants"],
+  participant: ["my-work", "assigned-policies", "changes", "settings", "ai-assistants"],
 };
 
 /**

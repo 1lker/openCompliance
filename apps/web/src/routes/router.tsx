@@ -322,7 +322,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const aiAssistantsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["ai-assistants"],
-    validateSearch: searchParams(),
+    // An AI assistant's sign-in (OAuth) sends the member here with its request.
+    validateSearch: searchParams(
+      "client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state", "resource", "scope",
+    ),
     ...screenOptions("ai-assistants", () => import("./screens/AiAssistantsScreen")),
   });
   const activityRoute = createRoute({
