@@ -596,6 +596,31 @@ test("Select all takes no more controls than one bulk action does when a new con
   releaseRelist();
 });
 
+test("a bulk change that leaves controls unchanged shows its notice where the user is", async ({ page }) => {
+  const rows = numberedControls("Quarterly control", BULK_ACTION_LIMIT, 100);
+  await mockBaseWorkspace(page, () => complianceManager, () => rows);
+  await page.route(reassignPath, (route) => {
+    const body = route.request().postDataJSON() as ReassignRequest;
+    return route.fulfill({
+      status: 201,
+      json: { access: complianceManager, updated: [], skipped: body.controlIds.map((id) => ({ id, reason: "unchanged" })) },
+    });
+  });
+
+  await page.goto("/controls");
+  const list = controlsTable(page);
+  const lastRow = list.getByRole("checkbox", { name: "Select Quarterly control 30" });
+  await lastRow.scrollIntoViewIfNeeded();
+  await lastRow.check();
+  const dialog = await reassignTo(page, /^Priya Shah/);
+  await dialog.getByRole("button", { name: "Reassign 1 control", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const notice = page.getByRole("status").filter({ hasText: "Quarterly control 30" });
+  await expect(notice).toBeVisible();
+  await expect(notice).toBeInViewport();
+});
+
 test("Shift-click selects every control between two checkboxes without selecting text", { tag: ["@webkit"] }, async ({ page }) => {
   const rows = numberedControls("Page one control", 6, 60);
   await mockBaseWorkspace(page, () => complianceManager, () => rows);

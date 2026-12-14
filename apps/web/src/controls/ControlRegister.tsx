@@ -213,6 +213,10 @@ export default function ControlRegister({
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const bulkEvidenceIds = useMemo(() => bulkEvidenceTargets?.map((target) => target.id) ?? null, [bulkEvidenceTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const skippedBannerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (skippedNotice) skippedBannerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [skippedNotice]);
   const savedRowScopeKey = JSON.stringify([
     route.q,
     route.framework ?? null,
@@ -756,6 +760,7 @@ export default function ControlRegister({
 
   const skippedBanner = skippedNotice ? (
     <Banner
+      ref={skippedBannerRef}
       status="info"
       role="status"
       title={skippedNoticeTitle(skippedNotice, CONTROL_NOUN)}
