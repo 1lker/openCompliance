@@ -470,7 +470,7 @@ fn register_sql() -> String {
         ("afterDueOn"=Option<String>,Query,description="Due date from nextAfter"),
         ("afterControlId"=Option<String>,Query,description="Control ID from nextAfter"),
         ("afterId"=Option<String>,Query,description="Request ID from nextAfter"),
-        ("page"=Option<u32>,Query,description="Page number from 1, 30 requests a page; not with a cursor")
+        ("page"=Option<u32>,Query,minimum=1,description="Page number from 1, 30 requests a page; not with a cursor")
     ),
     responses(
         (status=200, description="Every evidence request of the workspace with its state, counts by state and up to 30 requests, earliest due first", body=EvidenceRegister),
@@ -562,6 +562,10 @@ struct SkippedRequest {
 struct BulkResult {
     updated: Vec<RegisterRequestKey>,
     skipped: Vec<SkippedRequest>,
+    #[serde(default)]
+    remaining: Option<i64>,
+    #[serde(default)]
+    next_after: Option<RegisterRequestKey>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -570,6 +574,14 @@ pub struct BulkOutcome {
     access: Member,
     updated: Vec<RegisterRequestKey>,
     skipped: Vec<SkippedRequest>,
+    /// With `matching`: the matching requests after this call's, still to act on. While it is above
+    /// zero, the next call sends it as `count` with `nextAfter` as `after`. Null for a list.
+    #[schema(required = true)]
+    remaining: Option<i64>,
+    /// With `matching` while `remaining` is above zero: the last request this call reached. Null
+    /// otherwise.
+    #[schema(required = true)]
+    next_after: Option<RegisterRequestKey>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -581,7 +593,8 @@ pub struct BulkReassign {
     /// One to 30 distinct requests; leave empty with `matching`.
     #[serde(default)]
     requests: Vec<RegisterRequestKey>,
-    /// Every request the register's filters match that waits for a submission; instead of `requests`.
+    /// The requests the register's filters match that wait for a submission, a page at a time;
+    /// instead of `requests`.
     #[serde(default)]
     matching: Option<MatchingRequests>,
     /// An active operator or participant.
@@ -598,15 +611,18 @@ pub struct BulkDueDate {
     /// One to 30 distinct requests; leave empty with `matching`.
     #[serde(default)]
     requests: Vec<RegisterRequestKey>,
-    /// Every request the register's filters match that waits for a submission; instead of `requests`.
+    /// The requests the register's filters match that wait for a submission, a page at a time;
+    /// instead of `requests`.
     #[serde(default)]
     matching: Option<MatchingRequests>,
     due_on: NaiveDate,
     reason: String,
 }
 
-/// Every request of the register that matches its filters and waits for a submission, on any page:
-/// the filters as the list takes them, and the count the person confirmed.
+/// The requests of the register that match its filters and wait for a submission, on any page: the
+/// filters as the list takes them, and how many the person confirmed. One call acts on at most a
+/// page of them, the first by control and request ID after `after`, and its answer's `remaining`
+/// and `nextAfter` name the next call.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MatchingRequests {
@@ -615,12 +631,16 @@ pub struct MatchingRequests {
     owner: Option<String>,
     framework: Option<String>,
     control: Option<String>,
-    /// The register's `awaitingMatching` under these filters, as the person confirmed it. The server
-    /// reads the filters again in the action's transaction and refuses with
-    /// `evidence_requests_changed` when it counts another number, so the action never changes
-    /// more requests than the person was told.
+    /// The matching requests after `after` still to act on: on the first call the register's
+    /// `awaitingMatching` under these filters, as the person confirmed it, and on each later call
+    /// the previous answer's `remaining`. The server reads the filters again in the action's
+    /// transaction and refuses with `evidence_requests_changed`, changing nothing, when it counts
+    /// another number, so the action never changes more requests than the person was told.
     #[schema(minimum = 1)]
     count: i64,
+    /// The previous answer's `nextAfter`; left out on the first call.
+    #[serde(default)]
+    after: Option<RegisterRequestKey>,
 }
 
 impl MatchingRequests {
@@ -641,6 +661,13 @@ impl MatchingRequests {
         })
     }
 
+    fn after(&self) -> Result<Option<(i64, i64)>, AppError> {
+        self.after
+            .as_ref()
+            .map(|key| Ok((positive_id(&key.control_id)?, positive_id(&key.id)?)))
+            .transpose()
+    }
+
     /// What the batch digest binds besides the change itself.
     fn digest_input(&self) -> impl Serialize + '_ {
         (
@@ -651,14 +678,16 @@ impl MatchingRequests {
             &self.framework,
             &self.control,
             self.count,
+            &self.after,
         )
     }
 }
 
-/// The requests a bulk action names: a list of up to a page, or every matching request.
+/// The requests a bulk action names: a list of up to a page, or the matching requests after a key,
+/// with the number of them the caller expects.
 enum Selection {
     Keys(Vec<(i64, i64)>),
-    Matching(Filters, i64),
+    Matching(Filters, i64, Option<(i64, i64)>),
 }
 
 impl Selection {
@@ -669,43 +698,81 @@ impl Selection {
         match matching {
             None => Ok(Self::Keys(batch_keys(requests)?)),
             Some(_) if !requests.is_empty() => Err(invalid()),
-            Some(matching) => Ok(Self::Matching(matching.filters()?, matching.count)),
+            Some(matching) => Ok(Self::Matching(
+                matching.filters()?,
+                matching.count,
+                matching.after()?,
+            )),
         }
     }
 
-    /// The requests as `(control, request)` IDs, earliest due first for a filter. A filter is read
-    /// again here, inside the action's transaction, and refused when it no longer matches the
-    /// confirmed count.
-    async fn keys(
+    /// The requests this call acts on, as `(control, request)` IDs, with their controls locked, and
+    /// for a filter how many matching requests come after them. A list is taken as sent. A filter
+    /// is read again inside the action's transaction and gives its first page after `after`, by
+    /// control and request ID: an order no bulk action changes, so a request this action reached
+    /// is never counted or taken again. It is refused when the requests after `after` no longer
+    /// number the expected count, and again when a second read, once the controls are locked, finds
+    /// other requests than the first.
+    async fn lock(
         self,
         connection: &mut PgConnection,
         member: &Member,
-    ) -> Result<Vec<(i64, i64)>, AppError> {
-        let (filters, count) = match self {
-            Self::Keys(keys) => return Ok(keys),
-            Self::Matching(filters, count) => (filters, count),
+    ) -> Result<(Vec<(i64, i64)>, Option<i64>), AppError> {
+        let (filters, count, after) = match self {
+            Self::Keys(keys) => {
+                lock_controls(connection, member, &keys).await?;
+                return Ok((keys, None));
+            }
+            Self::Matching(filters, count, after) => (filters, count, after),
         };
-        let keys: Vec<(i64, i64)> = sqlx::query_as(&format!(
-            "{ctes} SELECT matching.control_id,matching.id FROM matching
-             WHERE matching.awaiting_submission
-             ORDER BY matching.due_on,matching.control_id,matching.id",
-            ctes = register_ctes(),
-        ))
-        .bind(&member.workspace_id)
-        .bind(filters.owners.as_deref())
-        .bind(filters.no_owner)
-        .bind(filters.controls.as_deref())
-        .bind(filters.frameworks.as_deref())
-        .bind(filters.states.as_deref())
-        .bind(filters.search.as_deref())
-        .fetch_all(connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-        if keys.len() as i64 != count {
+        let counted = matching_page(connection, member, &filters, after).await?;
+        if counted.1 != count {
             return Err(conflict(ErrorCode::EvidenceRequestsChanged));
         }
-        Ok(keys)
+        lock_controls(connection, member, &counted.0).await?;
+        if matching_page(connection, member, &filters, after).await? != counted {
+            return Err(conflict(ErrorCode::EvidenceRequestsChanged));
+        }
+        let remaining = count - counted.0.len() as i64;
+        Ok((counted.0, Some(remaining)))
     }
+}
+
+/// The first page of the requests `filters` match that wait for a submission, after `after` by
+/// control and request ID, as `(control, request)` IDs, and how many such requests there are.
+async fn matching_page(
+    connection: &mut PgConnection,
+    member: &Member,
+    filters: &Filters,
+    after: Option<(i64, i64)>,
+) -> Result<(Vec<(i64, i64)>, i64), AppError> {
+    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(&format!(
+        "{ctes} SELECT matching.control_id,matching.id,count(*) OVER () FROM matching
+         WHERE matching.awaiting_submission
+           AND ($8::bigint IS NULL OR (matching.control_id,matching.id)>($8,$9))
+         ORDER BY matching.control_id,matching.id LIMIT $10",
+        ctes = register_ctes(),
+    ))
+    .bind(&member.workspace_id)
+    .bind(filters.owners.as_deref())
+    .bind(filters.no_owner)
+    .bind(filters.controls.as_deref())
+    .bind(filters.frameworks.as_deref())
+    .bind(filters.states.as_deref())
+    .bind(filters.search.as_deref())
+    .bind(after.map(|(control_id, _)| control_id))
+    .bind(after.map(|(_, id)| id))
+    .bind(PAGE_SIZE as i64)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let total = rows.first().map_or(0, |&(_, _, total)| total);
+    Ok((
+        rows.into_iter()
+            .map(|(control_id, id, _)| (control_id, id))
+            .collect(),
+        total,
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -825,7 +892,19 @@ fn outcome(member: Member, result: BulkResult) -> Json<BulkOutcome> {
         access: member,
         updated: result.updated,
         skipped: result.skipped,
+        remaining: result.remaining,
+        next_after: result.next_after,
     })
+}
+
+/// What a filter leaves for the next call: how many matching requests come after this call's, and
+/// while any do, the last request this call reached.
+fn rest(result: &mut BulkResult, keys: &[(i64, i64)], remaining: Option<i64>) {
+    result.remaining = remaining;
+    result.next_after = remaining
+        .filter(|&remaining| remaining > 0)
+        .and_then(|_| keys.last())
+        .map(|&(control_id, id)| key(control_id, id));
 }
 
 fn key(control_id: i64, id: i64) -> RegisterRequestKey {
@@ -848,12 +927,12 @@ fn skipped(control_id: i64, id: i64, reason: SkipReason) -> SkippedRequest {
     request_body=BulkReassign,
     responses(
         (status=200, description="Original answer for an exact retry", body=BulkOutcome),
-        (status=201, description="Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped", body=BulkOutcome),
+        (status=201, description="Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain", body=BulkOutcome),
         (status=400, description="Invalid reason, assignee, request list or filters, or both a list and filters", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="A control, request or the assignee is unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed)", body=ApiError),
+        (status=409, description="Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)", body=ApiError),
         (status=422, description="The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)", body=ApiError),
         (status=500, description="The reassignment could not be recorded", body=ApiError)
     )
@@ -896,8 +975,7 @@ pub async fn reassign(
         return Ok((StatusCode::OK, outcome(member, result)));
     }
     assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id).await??;
-    let keys = selection.keys(&mut tx, &member).await?;
-    lock_controls(&mut tx, &member, &keys).await?;
+    let (keys, remaining) = selection.lock(&mut tx, &member).await?;
     let mut result = BulkResult::default();
     for (index, &(control_id, request_id)) in keys.iter().enumerate() {
         let request = by_id(&mut tx, &member, control_id, request_id).await?;
@@ -952,6 +1030,7 @@ pub async fn reassign(
         .await?;
         result.updated.push(key(control_id, request_id));
     }
+    rest(&mut result, &keys, remaining);
     record_batch(&mut tx, &member, &input.request_id, kind, &digest, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, outcome(member, result)))
@@ -962,12 +1041,12 @@ pub async fn reassign(
     request_body=BulkDueDate,
     responses(
         (status=200, description="Original answer for an exact retry", body=BulkOutcome),
-        (status=201, description="Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped", body=BulkOutcome),
+        (status=201, description="Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain", body=BulkOutcome),
         (status=400, description="Invalid reason, due date, request list or filters, both a list and filters, or a due date before today in UTC (invalid_due_date)", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="A control or request is unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed)", body=ApiError),
+        (status=409, description="Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)", body=ApiError),
         (status=500, description="The new due dates could not be recorded", body=ApiError)
     )
 )]
@@ -1012,8 +1091,7 @@ pub async fn change_due_date(
     if !upcoming {
         return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
-    let keys = selection.keys(&mut tx, &member).await?;
-    lock_controls(&mut tx, &member, &keys).await?;
+    let (keys, remaining) = selection.lock(&mut tx, &member).await?;
     let mut result = BulkResult::default();
     for &(control_id, request_id) in &keys {
         let request = by_id(&mut tx, &member, control_id, request_id).await?;
@@ -1065,6 +1143,7 @@ pub async fn change_due_date(
         .await?;
         result.updated.push(key(control_id, request_id));
     }
+    rest(&mut result, &keys, remaining);
     record_batch(&mut tx, &member, &input.request_id, kind, &digest, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, outcome(member, result)))

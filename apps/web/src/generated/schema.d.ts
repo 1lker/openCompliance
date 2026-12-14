@@ -11998,6 +11998,13 @@ export interface components {
         };
         BulkOutcome: {
             access: components["schemas"]["Member"];
+            nextAfter: null | components["schemas"]["RegisterRequestKey"];
+            /**
+             * Format: int64
+             * @description With `matching`: the matching requests after this call's, still to act on. While it is above
+             *     zero, the next call sends it as `count` with `nextAfter` as `after`. Null for a list.
+             */
+            remaining: number | null;
             skipped: components["schemas"]["SkippedRequest"][];
             updated: components["schemas"]["RegisterRequestKey"][];
         };
@@ -22491,17 +22498,21 @@ export interface components {
             workspaceId: string;
         };
         /**
-         * @description Every request of the register that matches its filters and waits for a submission, on any page:
-         *     the filters as the list takes them, and the count the person confirmed.
+         * @description The requests of the register that match its filters and wait for a submission, on any page: the
+         *     filters as the list takes them, and how many the person confirmed. One call acts on at most a
+         *     page of them, the first by control and request ID after `after`, and its answer's `remaining`
+         *     and `nextAfter` name the next call.
          */
         MatchingRequests: {
+            after?: null | components["schemas"]["RegisterRequestKey"];
             control?: string | null;
             /**
              * Format: int64
-             * @description The register's `awaitingMatching` under these filters, as the person confirmed it. The server
-             *     reads the filters again in the action's transaction and refuses with
-             *     `evidence_requests_changed` when it counts another number, so the action never changes
-             *     more requests than the person was told.
+             * @description The matching requests after `after` still to act on: on the first call the register's
+             *     `awaitingMatching` under these filters, as the person confirmed it, and on each later call
+             *     the previous answer's `remaining`. The server reads the filters again in the action's
+             *     transaction and refuses with `evidence_requests_changed`, changing nothing, when it counts
+             *     another number, so the action never changes more requests than the person was told.
              */
             count: number;
             framework?: string | null;
@@ -84948,7 +84959,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped */
+            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -84993,7 +85004,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed) */
+            /** @description Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -85035,7 +85046,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped */
+            /** @description Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -85080,7 +85091,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed) */
+            /** @description Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;

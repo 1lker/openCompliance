@@ -64724,7 +64724,7 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "minimum": 1
             }
           }
         ],
@@ -64811,7 +64811,7 @@
             }
           },
           "201": {
-            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped",
+            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain",
             "content": {
               "application/json": {
                 "schema": {
@@ -64861,7 +64861,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed)",
+            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -64912,7 +64912,7 @@
             }
           },
           "201": {
-            "description": "Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped",
+            "description": "Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain",
             "content": {
               "application/json": {
                 "schema": {
@@ -64962,7 +64962,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the requests the filters match changed since the register was read (evidence_requests_changed)",
+            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73502,7 +73502,7 @@
               },
               {
                 "$ref": "#/components/schemas/MatchingRequests",
-                "description": "Every request the register's filters match that waits for a submission; instead of `requests`."
+                "description": "The requests the register's filters match that wait for a submission, a page at a time;\ninstead of `requests`."
               }
             ]
           },
@@ -73588,11 +73588,32 @@
         "required": [
           "access",
           "updated",
-          "skipped"
+          "skipped",
+          "remaining",
+          "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegisterRequestKey",
+                "description": "With `matching` while `remaining` is above zero: the last request this call reached. Null\notherwise."
+              }
+            ]
+          },
+          "remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "With `matching`: the matching requests after this call's, still to act on. While it is above\nzero, the next call sends it as `count` with `nextAfter` as `after`. Null for a list."
           },
           "skipped": {
             "type": "array",
@@ -73654,7 +73675,7 @@
               },
               {
                 "$ref": "#/components/schemas/MatchingRequests",
-                "description": "Every request the register's filters match that waits for a submission; instead of `requests`."
+                "description": "The requests the register's filters match that wait for a submission, a page at a time;\ninstead of `requests`."
               }
             ]
           },
@@ -111575,11 +111596,22 @@
       },
       "MatchingRequests": {
         "type": "object",
-        "description": "Every request of the register that matches its filters and waits for a submission, on any page:\nthe filters as the list takes them, and the count the person confirmed.",
+        "description": "The requests of the register that match its filters and wait for a submission, on any page: the\nfilters as the list takes them, and how many the person confirmed. One call acts on at most a\npage of them, the first by control and request ID after `after`, and its answer's `remaining`\nand `nextAfter` name the next call.",
         "required": [
           "count"
         ],
         "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegisterRequestKey",
+                "description": "The previous answer's `nextAfter`; left out on the first call."
+              }
+            ]
+          },
           "control": {
             "type": [
               "string",
@@ -111589,7 +111621,7 @@
           "count": {
             "type": "integer",
             "format": "int64",
-            "description": "The register's `awaitingMatching` under these filters, as the person confirmed it. The server\nreads the filters again in the action's transaction and refuses with\n`evidence_requests_changed` when it counts another number, so the action never changes\nmore requests than the person was told.",
+            "description": "The matching requests after `after` still to act on: on the first call the register's\n`awaitingMatching` under these filters, as the person confirmed it, and on each later call\nthe previous answer's `remaining`. The server reads the filters again in the action's\ntransaction and refuses with `evidence_requests_changed`, changing nothing, when it counts\nanother number, so the action never changes more requests than the person was told.",
             "minimum": 1
           },
           "framework": {
