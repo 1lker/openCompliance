@@ -767,6 +767,13 @@ test("select-all in the header is unchecked and disabled over a page the limit l
   await expect(bulkToolbar(page).getByText(`${BULK_ACTION_LIMIT} selected, the most at once`)).toBeVisible();
   await expect(header).toBeChecked();
   await expect(header).toBeEnabled();
+  // The header stays where the keyboard is while its state changes.
+  await expect(header).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(bulkToolbar(page)).toHaveCount(0);
+  await expect(header).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(header).toBeChecked();
 
   await pager(page).getByRole("link", { name: /next/i }).click();
   await expect(list.getByRole("link", { name: "Page two control 1", exact: true })).toBeVisible();
