@@ -8,7 +8,7 @@ import { memberLabel } from "../people/personRecord";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
-import { ListRow, Region, Rows } from "../ui/layout";
+import { FoldedRows, ListRow, Region, Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { HandoverAssignment, MemberRow, OwnedKind, OwnedWorkGroup } from "./transport";
@@ -43,8 +43,15 @@ const PICKER_SOURCES: Record<OwnedKind, PickerSource> = {
   remediation_task: { role: "operator", capability: ASSIGNABLE_OPERATOR_CAPABILITY, reach: ASSIGNABLE_OPERATOR_REACH },
 };
 
-function itemCount(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
+const ITEM_NOUNS: Record<OwnedKind, readonly [one: string, many: string]> = {
+  control: ["control", "controls"],
+  risk: ["risk", "risks"],
+  evidence_request: ["evidence request", "evidence requests"],
+  remediation_task: ["remediation task", "remediation tasks"],
+};
+
+function count(total: number, [one, many]: readonly [string, string]): string {
+  return `${total} ${total === 1 ? one : many}`;
 }
 
 export type HandoverInput = { reason: string; assignments: HandoverAssignment[] };
@@ -134,13 +141,7 @@ export default function HandoverDrawer({
         const source = PICKER_SOURCES[group.kind];
         const more = group.total - group.items.length;
         return (
-          <Region key={group.kind} title={GROUP_TITLES[group.kind]} level={3} meta={String(group.total)}>
-            <Rows aria-label={GROUP_TITLES[group.kind]}>
-              {group.items.map((item) => (
-                <ListRow key={`${item.parentId ?? ""}:${item.id}`} title={item.title} meta={item.detail ?? undefined} />
-              ))}
-              {more > 0 && <ListRow title={`${itemCount(more)} more`} />}
-            </Rows>
+          <Region key={group.kind} title={GROUP_TITLES[group.kind]} level={3}>
             <PersonPicker
               {...source}
               access={access}
@@ -149,16 +150,24 @@ export default function HandoverDrawer({
               onChange={(memberId) => setOwners((current) => ({ ...current, [group.kind]: memberId }))}
               onReturnedIdsChange={(ids) => setReturned((current) => ({ ...current, [group.kind]: ids }))}
               disabledMemberReason={(memberId) => (memberId === member.memberId ? "Owns this work now" : undefined)}
-              onAuthFailure={(failure) => onAuthFailure(failure?.status === 404 ? undefined : failure)}
+              onAuthFailure={onAuthFailure}
               isOptional
               isDisabled={busy}
             />
+            <FoldedRows label={count(group.total, ITEM_NOUNS[group.kind])}>
+              <Rows aria-label={GROUP_TITLES[group.kind]}>
+                {group.items.map((item) => (
+                  <ListRow key={`${item.parentId ?? ""}:${item.id}`} title={item.title} meta={item.detail ?? undefined} />
+                ))}
+                {more > 0 && <ListRow title={`${count(more, ITEM_NOUNS[group.kind])} more`} />}
+              </Rows>
+            </FoldedRows>
           </Region>
         );
       })}
       {left.length > 0 && (
         <CheckboxInput
-          label={`Leave ${itemCount(leftCount)} without an active owner`}
+          label={`Leave ${count(leftCount, ["item", "items"])} without an active owner`}
           value={leaveRest}
           isDisabled={busy}
           onChange={setLeaveRest}

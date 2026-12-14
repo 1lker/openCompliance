@@ -946,8 +946,9 @@ test("deactivating a member who owns work hands it over first and leaves the res
   await openMenu(page, "Lena Leaver");
   await page.getByRole("menuitem", { name: "Deactivate" }).click();
   const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await drawer.getByRole("button", { name: "2 controls" }).click();
   await expect(drawer.getByRole("list", { name: "Controls" }).getByText("Access reviews")).toBeVisible();
-  await expect(drawer.getByRole("list", { name: "Evidence requests" }).getByText("Quarterly access list")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "1 evidence request" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Deactivate member" })).toBeDisabled();
 
   await drawer.getByRole("combobox", { name: /New control owner/ }).click();
@@ -990,8 +991,8 @@ test("a role change that would leave work its owner can no longer hold asks for 
 
   // A participant may still answer evidence requests, so only the controls need a new owner.
   const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
-  await expect(drawer.getByRole("list", { name: "Controls" })).toBeVisible();
-  await expect(drawer.getByRole("list", { name: "Evidence requests" })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "2 controls" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "1 evidence request" })).toHaveCount(0);
   expect(reads).toEqual(["?role=participant"]);
   expect(writes).toHaveLength(0);
   await drawer.getByRole("combobox", { name: /New control owner/ }).click();
