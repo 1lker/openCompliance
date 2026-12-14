@@ -8685,6 +8685,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFirstSetup"];
+        put?: never;
+        post: operations["createFirstAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/starter-controls": {
         parameters: {
             query?: never;
@@ -18151,6 +18167,30 @@ export interface components {
             scannerVersion: string;
             service: string;
             sourceDigest: string;
+        };
+        FirstAdministrator: {
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * @description The administrator's one-time invitation code: with access codes, sign in with it now;
+             *     with identity sign-in, start single sign-on with it.
+             */
+            invitationCode: string;
+            /** @description How the administrator signs in next. */
+            signInMethod: components["schemas"]["SignInMethod"];
+        };
+        FirstSetup: {
+            /**
+             * @description The first administrator's work email. With identity sign-in, a provider-verified email
+             *     that matches it also links their account.
+             */
+            contactEmail?: string | null;
+            /** @description The first administrator's name. */
+            displayName: string;
+            /** @description The code after `#setup=` in the setup link. */
+            setupCode: string;
+            /** @description What people call the workspace. Left out, it keeps no name until an administrator gives it one. */
+            workspaceName?: string | null;
         };
         FixDocument: {
             id: string;
@@ -30440,6 +30480,10 @@ export interface components {
          * @enum {string}
          */
         SetupChecklistStepState: "done" | "to_do" | "not_available";
+        SetupState: {
+            /** @description No administrator exists yet, so the sign-in screen offers setup. */
+            needed: boolean;
+        };
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -80212,6 +80256,104 @@ export interface operations {
                 };
             };
             /** @description Session could not be ended */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readFirstSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the deployment still needs its first administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createFirstAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstSetup"];
+            };
+        };
+        responses: {
+            /** @description The first administrator of the `default` workspace exists, with the Administrator and Compliance manager presets, and the setup link no longer works. The response carries their one-time invitation code once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdministrator"];
+                };
+            };
+            /** @description Invalid name, email or workspace name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No setup is pending, the setup code is not the current one, or this mode has no setup */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The administrator could not be created */
             500: {
                 headers: {
                     [name: string]: unknown;

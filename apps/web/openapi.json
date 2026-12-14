@@ -58471,6 +58471,116 @@
         "x-required-capability": "public"
       }
     },
+    "/api/setup": {
+      "get": {
+        "tags": [
+          "first_setup"
+        ],
+        "operationId": "readFirstSetup",
+        "responses": {
+          "200": {
+            "description": "Whether the deployment still needs its first administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "first_setup"
+        ],
+        "operationId": "createFirstAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstSetup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first administrator of the `default` workspace exists, with the Administrator and Compliance manager presets, and the setup link no longer works. The response carries their one-time invitation code once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstAdministrator"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, email or workspace name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No setup is pending, the setup code is not the current one, or this mode has no setup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The administrator could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/starter-controls": {
       "get": {
         "tags": [
@@ -95839,6 +95949,68 @@
           },
           "sourceDigest": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FirstAdministrator": {
+        "type": "object",
+        "required": [
+          "signInMethod",
+          "invitationCode",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invitationCode": {
+            "type": "string",
+            "description": "The administrator's one-time invitation code: with access codes, sign in with it now;\nwith identity sign-in, start single sign-on with it."
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod",
+            "description": "How the administrator signs in next."
+          }
+        }
+      },
+      "FirstSetup": {
+        "type": "object",
+        "required": [
+          "setupCode",
+          "displayName"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first administrator's work email. With identity sign-in, a provider-verified email\nthat matches it also links their account.",
+            "maxLength": 254
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The first administrator's name.",
+            "maxLength": 160,
+            "minLength": 1
+          },
+          "setupCode": {
+            "type": "string",
+            "description": "The code after `#setup=` in the setup link.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "workspaceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What people call the workspace. Left out, it keeps no name until an administrator gives it one.",
+            "maxLength": 160,
+            "minLength": 1
           }
         },
         "additionalProperties": false
@@ -140367,6 +140539,18 @@
           "to_do",
           "not_available"
         ]
+      },
+      "SetupState": {
+        "type": "object",
+        "required": [
+          "needed"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "No administrator exists yet, so the sign-in screen offers setup."
+          }
+        }
       },
       "Severity": {
         "type": "string",
