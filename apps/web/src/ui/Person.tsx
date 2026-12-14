@@ -262,20 +262,25 @@ export function Person({
 /**
  * A person as one fact of a row's muted meta line: the name, with how they relate to the record and whether they left
  * (`personFact`). A record nobody owns says `No owner` (or `emptyLabel`) in the Attention form, its warning mark beside
- * the words in ink, so it does not read like the facts around it.
+ * the words in ink, so it does not read like the facts around it. Only an `open` record asks someone to act: a record
+ * that is finished (collected, retired, closed) says it in plain text, like the facts around it.
  */
 export function PersonFact({
   person,
   notes,
   operator,
   emptyLabel = NO_OWNER_LABEL,
+  open = true,
 }: {
   person: PersonRecord | null | undefined;
   notes?: readonly string[];
   operator?: boolean;
   emptyLabel?: string;
+  open?: boolean;
 }) {
-  if (!person) return <StatusMark form="attention" label={emptyLabel} size="supporting" appearance="plain" />;
+  if (!person) {
+    return open ? <StatusMark form="attention" label={emptyLabel} size="supporting" appearance="plain" /> : emptyLabel;
+  }
   return personFact(person, notes, operator);
 }
 

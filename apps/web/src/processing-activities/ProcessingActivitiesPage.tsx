@@ -117,7 +117,7 @@ function activityCountText(count: number, summary: ProcessingActivitySummary | n
 function activityMeta(activity: ProcessingActivity): ReactNode[] {
   return [
     processingRoleLabels[activity.role],
-    <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} />,
+    <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} open={activity.status === "active"} />,
     activity.legalBasis
       ? legalBasisLabels[activity.legalBasis]
       : activity.role === "controller"

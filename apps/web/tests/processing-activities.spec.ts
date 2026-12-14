@@ -838,6 +838,40 @@ test("shows workspace overdue count only when unfiltered and omits it when filte
   await expect(countLine).not.toContainText(/overdue/i);
 });
 
+test("an activity nobody owns says No owner as something to act on while it is active, and plainly once it is retired", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const unownedActive = makeActivity({
+    id: "104", name: "Recruitment screening", ownerMemberId: daniel.id, ownerActive: false, owner: daniel,
+  });
+  const unownedRetired = makeActivity({
+    id: "105", name: "Legacy marketing newsletter", status: "retired", ownerMemberId: daniel.id, ownerActive: false,
+    owner: daniel, overdue: false, reviewState: "not_scheduled", nextReviewDueOn: null,
+  });
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      summary: { ...emptySummary, totalActive: 2, controllerCount: 2 },
+      activities: [billingActivity, unownedActive, unownedRetired],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/processing-activities?status=all");
+  const rowOf = (name: string) => page
+    .getByRole("table", { name: "Processing activities", exact: true })
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name, exact: true }) });
+  const active = rowOf(unownedActive.name);
+  await expect(active).toContainText("No owner");
+  await expect(active.locator('[data-status-form="attention"]', { hasText: "No owner" })).toHaveCount(1);
+  const retired = rowOf(unownedRetired.name);
+  await expect(retired).toContainText("No owner");
+  await expect(retired.locator('[data-status-form="attention"]', { hasText: "No owner" })).toHaveCount(0);
+  const owned = rowOf(billingActivity.name);
+  await expect(owned).toContainText(priya.displayName);
+  await expect(owned.getByText("No owner")).toHaveCount(0);
+});
+
 test("pages revision history with Astryx Pagination instead of a Show earlier revisions button", async ({ page }) => {
   await mockSession(page, () => operator);
 

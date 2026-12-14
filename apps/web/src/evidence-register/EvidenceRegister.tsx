@@ -108,7 +108,7 @@ function requestCount(count: number) {
 function requestMetaItems(request: RegisterRequest) {
   return [
     request.controlTitle,
-    <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} />,
+    <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} open={request.state !== "collected"} />,
     shortRequirements(request.requirements),
   ];
 }
