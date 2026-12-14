@@ -464,7 +464,10 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
         );
         checked += 1;
     }
-    assert!(checked > 50, "expected every Compose file to be checked, checked {checked}");
+    assert!(
+        checked > 50,
+        "expected every Compose file to be checked, checked {checked}"
+    );
     for entry in fs::read_dir(root.join("scripts")).unwrap() {
         let path = entry.unwrap().path();
         if path.is_file() {
