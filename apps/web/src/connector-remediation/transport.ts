@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../remediation/transport";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, readApiError } from "../shared/apiError";
-import { isOptionalString, isRecord } from "../shared/decoders";
+import { isHandoverNote, isOptionalString, isRecord } from "../shared/decoders";
 import { REMEDIATION_LOOKUP_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 
@@ -44,6 +44,8 @@ export type RemediationHistoryEntry = {
   fixDocument?: FixDocument | null;
   /** On a returned fix or a closure by decision: the reason or note recorded with it. */
   note?: string;
+  /** On an assignment a member handover wrote: who held the task before, and the reason given. */
+  handover?: { reason: string; from: PersonRecord };
 };
 
 /** The vendor review finding a task was opened from. */
@@ -145,6 +147,12 @@ function decodeFixDocument(value: unknown): FixDocument | null {
   };
 }
 
+function decodeHandover(value: unknown): RemediationHistoryEntry["handover"] {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value) || !isHandoverNote(value) || !isPerson(value.from)) throw new ApiError(500);
+  return { reason: value.reason, from: value.from };
+}
+
 function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
   if (!isRecord(value)
     || (value.kind !== "assigned" && value.kind !== "fixed" && value.kind !== "returned"
@@ -154,6 +162,7 @@ function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
     || !isOptionalString(value.note)) {
     throw new ApiError(500);
   }
+  const handover = decodeHandover(value.handover);
   return {
     kind: value.kind,
     actor: value.actor ?? null,
@@ -165,6 +174,7 @@ function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
     ...(typeof value.dueReason === "string" ? { dueReason: value.dueReason } : {}),
     ...(value.fixDocument !== undefined ? { fixDocument: decodeFixDocument(value.fixDocument) } : {}),
     ...(typeof value.note === "string" ? { note: value.note } : {}),
+    ...(handover ? { handover } : {}),
   };
 }
 
