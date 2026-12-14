@@ -289,8 +289,14 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Post-incident review");
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).not.toContainText("Incident response plan");
   expect(creates).toEqual([]);
+  let requiredReads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/program/policies/required") requiredReads += 1;
+  });
   await dialog.getByRole("button", { name: "Create draft", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 1 })).toBeVisible();
+  // The save reads the required policies again once, a cancelled read included.
+  expect(requiredReads).toBe(1);
   expect(creates).toHaveLength(1);
   expect(creates[0]).toMatchObject({ workspaceId: actor.workspaceId, memberId: actor.memberId, title: incident.title, content: incident.content });
   expect(links).toHaveLength(1);
