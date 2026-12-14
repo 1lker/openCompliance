@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { setupGuideHref } from "../src/connector-coverage/display";
+import { providerDisplay } from "../src/connectors/providerDisplay";
+import type { ConnectorProvider } from "../src/connectors/transport";
 import { viewPaths } from "../src/routes/paths";
 import { expectNotSetUp } from "./support/notSetUp";
 
@@ -501,6 +504,45 @@ for (const connector of notSetUpConnectors) {
     if (connector.name === "Snyk") {
       await expect(page.getByRole("region", { name: "Access" })).toHaveCount(0);
     }
+  });
+}
+
+/** The provider whose page a not-set-up entry opens, found by the name the page shows. */
+function providerNamed(name: string): ConnectorProvider {
+  const entry = Object.entries(providerDisplay).find(([, display]) => display.label === name);
+  if (!entry) throw new Error(`No provider is named ${name}`);
+  return entry[0] as ConnectorProvider;
+}
+
+test("every unconnected connection page sends an operator to its own setup guide section, never to Workspace settings", async ({ page }) => {
+  await mockOperatorBase(page);
+  for (const connector of notSetUpConnectors) {
+    await page.route(connector.apiPath, (route) => route.fulfill({ json: connector.payload }));
+    await page.goto(connector.path);
+    const group = page.getByRole("group", { name: connector.name, exact: true });
+    await expect(group, connector.name).toBeVisible();
+    await expect(group.getByRole("link", { name: "Open setup guide" }), connector.name)
+      .toHaveAttribute("href", setupGuideHref(providerNamed(connector.name)));
+    await expect(group.getByRole("link", { name: "Open Workspace settings" }), connector.name).toHaveCount(0);
+    await page.unroute(connector.apiPath);
+  }
+});
+
+for (const connectorName of ["AWS", "BambooHR", "Microsoft Defender for Endpoint"] as const) {
+  const connector = notSetUpConnectors.find((entry) => entry.name === connectorName)!;
+  test(`${connector.name} keeps the permissions it needs on the unconnected page, folded until asked for`, async ({ page }) => {
+    await mockOperatorBase(page);
+    await page.route(connector.apiPath, (route) => route.fulfill({ json: connector.payload }));
+    await page.goto(connector.path);
+    await expect(page.getByRole("group", { name: connector.name, exact: true })).toBeVisible();
+
+    const fold = page.getByRole("button", { name: "Permissions it needs" });
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    const regions = page.getByRole("main").getByRole("region").filter({ visible: true });
+    const before = await regions.count();
+    await fold.click();
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => regions.count(), connector.name).toBeGreaterThan(before);
   });
 }
 

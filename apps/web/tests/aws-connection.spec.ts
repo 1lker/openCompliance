@@ -410,6 +410,7 @@ test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and con
 
   await page.goto("/aws");
   const policyRegion = page.getByRole("region", { name: /ISM-1660/i });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(policyRegion).toBeVisible();
   await expect(policyRegion).toContainText("OpenComplianceAppControlLoggingReadOnly");
   await expect(policyRegion).toContainText("ssm:GetParameter");
@@ -620,6 +621,7 @@ test("shows AWS IAM Identity Center settings and external IdP links on both unco
   };
 
   await page.goto("/aws");
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   const unconfiguredLinks = await expectIdentityCenterRegion();
   await unconfiguredLinks.first().focus();
   await expect(unconfiguredLinks.first()).toBeFocused();
