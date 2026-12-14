@@ -219,7 +219,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     <Region
       level={3}
       title={subscription.subscriptionName}
-      meta={<MachineText>{subscription.subscriptionId}</MachineText>}
+      meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
       <RegisterTable
         kind="log"
