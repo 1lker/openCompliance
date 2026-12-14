@@ -462,9 +462,8 @@ test.describe("throttled sign-in", () => {
       } else {
         await expect(alert).toBeVisible();
         await expect(waitNotice).toHaveCount(0);
-        // The banner already asks for a new code, so the button does not ask for one a second time.
-        await expect(blockedReason).toHaveCount(0);
-        await expect(signInButton).not.toHaveAttribute("aria-describedby", /.+/);
+        await expect(blockedReason).toBeVisible();
+        await expect(signInButton).toHaveAttribute("aria-describedby", blockedId);
       }
     }
 

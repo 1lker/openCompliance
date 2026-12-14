@@ -120,8 +120,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
   const submitting = useRef(false);
   const blockedId = useId();
   const throttled = error?.kind === "throttled";
-  // An error banner already says what to do next, so the disabled button does not say it a second time.
-  const blocked = !code.trim() && !busy && error === null;
+  const blocked = !code.trim() && !busy && !throttled;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
