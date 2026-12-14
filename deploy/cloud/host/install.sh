@@ -329,6 +329,10 @@ write_compose_env() {
         printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
         printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
         printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
+        if [ "$OC_DEMO" = true ]; then
+            # The demo holds only the sample data; this lets it answer on the HTTPS address.
+            printf 'PUBLIC_DEMO_HOSTED=true\n'
+        fi
         if trust_site; then
             printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"

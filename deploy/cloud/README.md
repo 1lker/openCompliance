@@ -114,7 +114,8 @@ From the CLI, put `tenancy_ocid`, `compartment_ocid`, `region` and `admin_email`
 Every package has a demo option (`demo` in Terraform, `Demo` in CloudFormation, **Public demo with
 fictional records** on Oracle). It runs
 `compose.demo.yaml`: anyone can look around the fictional workspace, nobody can sign up, and nothing
-is backed up. Use it to show Open Compliance, never for real records. The demo cannot also publish a
+is backed up. The install sets `PUBLIC_DEMO_HOSTED=true` so the demo answers on its HTTPS address.
+Use it to show Open Compliance, never for real records. The demo cannot also publish a
 separate Trust Center site; its Trust Center is at `/trust/<workspace>` on the demo's own address.
 
 ## Run the server
