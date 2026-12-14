@@ -46,10 +46,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The web bundle first: built next to the Rust compile, Node runs out of memory on the runner.
+      # The web bundle first, with a larger Node heap: next to the Rust compile, and with Node's default
+      # heap on a small runner, it runs out of memory.
       # It stays in this job's builder only; no cache outlives the job.
       - name: Build the web bundle
-        run: docker buildx build --platform "$PLATFORM" --target web .
+        run: docker buildx build --platform "$PLATFORM" --target web --build-arg NODE_OPTIONS=--max-old-space-size=4096 .
         env:
           PLATFORM: ${{ matrix.platform }}
       - id: build
@@ -57,6 +58,7 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          build-args: NODE_OPTIONS=--max-old-space-size=4096
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

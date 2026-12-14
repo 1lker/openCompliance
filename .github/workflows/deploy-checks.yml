@@ -48,11 +48,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      # The web bundle first: built next to the Rust compile, Node runs out of memory on the runner.
+      # The web bundle first, with a larger Node heap: next to the Rust compile, and with Node's default
+      # heap on a 7 GB runner, it runs out of memory.
       - name: Build the web bundle
-        run: docker build --target web .
+        run: docker build --target web --build-arg NODE_OPTIONS=--max-old-space-size=4096 .
       - name: Build the image
-        run: docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
+        run: docker build --build-arg NODE_OPTIONS=--max-old-space-size=4096 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
       - name: Run the host script against it
         run: sudo deploy/cloud/test/host-e2e.sh opencompliance-e2e ci
 
