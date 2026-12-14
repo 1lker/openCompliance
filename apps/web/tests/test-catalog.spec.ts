@@ -287,7 +287,7 @@ test("the Okta test links to the Okta screen only for a member whose presets ope
     await mockCatalog(page, access, [github, google, okta]);
     await page.goto("/?view=tests&rule=okta.admin-mfa");
     await expect(page.getByText("Connect Okta to run this test", { exact: true }), access.presets.join(", ")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Okta" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect Okta" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
@@ -308,7 +308,7 @@ test("a JumpCloud test links to the JumpCloud screen only for a member whose pre
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, access, [github, google, jumpcloud]);
     await page.goto("/?view=tests&rule=jumpcloud.admin-mfa");
-    await expect(page.getByRole("link", { name: "Open JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
