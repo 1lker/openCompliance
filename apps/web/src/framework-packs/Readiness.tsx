@@ -69,7 +69,7 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
   return (
     <ProgressFigure
-      label="Ready"
+      label="Readiness"
       isLabelHidden={isLabelHidden}
       value={figure.met}
       max={Math.max(figure.applicable, 1)}

@@ -344,7 +344,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
       },
     });
   });
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-kinds$/, (route) => route.fulfill({
@@ -579,7 +579,7 @@ test("governance-only engagement shows review summary with consistent counts and
   };
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-gov-only$/, (route) => route.fulfill({
@@ -667,7 +667,7 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   }
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-ctrl-followup$/, (route) => route.fulfill({

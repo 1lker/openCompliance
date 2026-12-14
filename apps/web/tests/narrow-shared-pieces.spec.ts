@@ -289,7 +289,7 @@ async function mockPolicyInspectEngagement(page: Page) {
 
   await mockSession(page, reviewer);
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route(`**/api/audit-engagements/${engagementId}`, (route) =>
     route.fulfill({
