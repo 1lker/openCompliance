@@ -6,13 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import {
-  proportional,
-  TableSelectionToolbar,
-  useTableSelection,
-  useTableSelectionState,
-  type TableColumn,
-} from "@astryxdesign/core/Table";
+import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -21,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -38,6 +32,7 @@ import {
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
+  useBulkSelection,
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -213,7 +208,6 @@ export default function ControlRegister({
   const canBulkActions = reachesSection(access, "reassignControlOwners");
   const [form, setForm] = useState<"new" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const [bulkEvidenceTargets, setBulkEvidenceTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
@@ -235,7 +229,7 @@ export default function ControlRegister({
   const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
   const controlsTableRef = useRef<HTMLTableElement>(null);
 
-  const selectionScopeKey = JSON.stringify([
+  const bulkScopeKey = JSON.stringify([
     access.workspaceId,
     access.memberId,
     access.role,
@@ -250,17 +244,16 @@ export default function ControlRegister({
     route.sort ?? null,
     route.page,
   ]);
-  const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
-  if (shownSelectionScope !== selectionScopeKey) {
-    setShownSelectionScope(selectionScopeKey);
-    setSelectedKeys(new Set());
+  const [shownBulkScope, setShownBulkScope] = useState(bulkScopeKey);
+  if (shownBulkScope !== bulkScopeKey) {
+    setShownBulkScope(bulkScopeKey);
     setBulkTargets(null);
     setBulkEvidenceTargets(null);
     setSkippedNotice(null);
   }
   useEffect(() => {
     if (pendingFocus.current === "table") pendingFocus.current = undefined;
-  }, [selectionScopeKey]);
+  }, [bulkScopeKey]);
 
   const peekRoute = verifiedRoute?.peek;
   const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
@@ -331,41 +324,20 @@ export default function ControlRegister({
   const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
   const owners = state.kind === "ready" ? state.owners : [];
   const frameworks = state.kind === "ready" ? state.frameworks : [];
-  useEffect(() => {
-    if (state.kind !== "ready") return;
-    setSelectedKeys((previous) => {
-      if (previous.size === 0) return previous;
-      const visible = new Set(controls.map((control) => control.id));
-      let changed = false;
-      const next = new Set<string>();
-      for (const key of previous) {
-        if (visible.has(key)) next.add(key);
-        else changed = true;
-      }
-      return changed ? next : previous;
-    });
-  }, [state.kind, controls]);
-
-  const { selectionConfig, selectionState } = useTableSelectionState({
-    data: controls,
+  const bulkSelection = useBulkSelection({
+    rows: controls,
     idKey: "id",
-    selectedKeys,
-    setSelectedKeys,
-  });
-  const selection = useTableSelection({
-    ...selectionConfig,
-    getRowLabel: (control) => control.title,
-    hasRowHighlight: false,
+    getLabel: (control) => control.title,
+    limit: BULK_SELECTION_MAX,
+    scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role, canBulkActions]),
   });
   const tablePlugins = useMemo(
-    () => (canBulkActions && !narrow ? { selection } : undefined),
-    [canBulkActions, narrow, selection],
+    () => (canBulkActions && !narrow ? { selection: bulkSelection.plugin } : undefined),
+    [canBulkActions, narrow, bulkSelection.plugin],
   );
 
   function selectedTargets(): BulkTarget[] {
-    return controls
-      .filter((control) => selectedKeys.has(control.id))
-      .map(({ id, title }) => ({ id, title }));
+    return bulkSelection.items.map(({ id, label }) => ({ id, title: label }));
   }
 
   function openBulkReassign() {
@@ -390,7 +362,7 @@ export default function ControlRegister({
       reason: item.reason,
     }));
     pendingFocus.current = "table";
-    setSelectedKeys(new Set());
+    bulkSelection.clear();
     setBulkTargets(null);
     setSkippedNotice(
       skipped.length > 0
@@ -417,7 +389,7 @@ export default function ControlRegister({
 
   function handleBulkEvidenceSuccess(created: EvidenceRequest[]) {
     pendingFocus.current = "table";
-    setSelectedKeys(new Set());
+    bulkSelection.clear();
     setBulkEvidenceTargets(null);
     if (created.length === 1) {
       markSaved(created[0]!.controlId);
@@ -728,13 +700,13 @@ export default function ControlRegister({
     />
   ) : undefined;
 
-  const selectionToolbar = canBulkActions && !narrow && selectionState.hasSelection ? (
+  const selectionToolbar = canBulkActions && !narrow && bulkSelection.state.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk control actions">
       <TableSelectionToolbar
-        selection={selectionState}
+        selection={bulkSelection.state}
         label="Selected controls"
         clearLabel="Unselect all"
-        renderSelectionLabel={(count) => `${count} selected`}
+        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
         startContent={(
           <Actions>
             <Button

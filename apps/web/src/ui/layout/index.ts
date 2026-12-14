@@ -16,6 +16,7 @@ export {
   type ShellPageContextValue,
 } from "./PageContext";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
+export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
 export {
   DividerRow,
   DividerRows,
