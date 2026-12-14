@@ -21,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormDrawer, FormDrawerFooterContent, useFormDrawerRefusalHeld } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
@@ -260,6 +260,38 @@ function asDate(value: string) {
 
 /** The two steps of the create drawer: what the engagement covers and who may see it, then the evidence it holds. */
 type Step = "scope" | "evidence";
+
+const BACK_HELD_NOTE_ID = "create-engagement-back-held";
+
+/**
+ * Back on the evidence step. While a refused create holds the drawer, leaving the step would settle the refusal and
+ * close the drawer with everything entered, so Back waits and `BackHeldNote` says why.
+ */
+function BackButton({ isDisabled, onClick }: { isDisabled: boolean; onClick: () => void }) {
+  const refusalHeld = useFormDrawerRefusalHeld();
+  return (
+    <Button
+      type="button"
+      label="Back"
+      variant="ghost"
+      isDisabled={isDisabled || refusalHeld}
+      aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
+      onClick={onClick}
+    />
+  );
+}
+
+function BackHeldNote() {
+  const refusalHeld = useFormDrawerRefusalHeld();
+  if (!refusalHeld) return null;
+  return (
+    <FormDrawerFooterContent>
+      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
+        Back is unavailable while this save is refused. Create engagement tries again, and Cancel closes the drawer.
+      </Text>
+    </FormDrawerFooterContent>
+  );
+}
 
 /** The create form in its side drawer. The drawer opens from the page header's primary action. */
 export function CreateEngagementDrawer({ isOpen, ...props }: {
@@ -896,11 +928,12 @@ function CreateEngagementForm({
       isDirty={isDirty} isSubmitDisabled={onEvidenceStep && !canSubmit}
       disabledReason={disabledReason}
       secondaryActions={onEvidenceStep ? (
-        <Button type="button" label="Back" variant="ghost" isDisabled={submitting || pendingCheckCount > 0} onClick={backToScope} />
+        <BackButton isDisabled={submitting || pendingCheckCount > 0} onClick={backToScope} />
       ) : undefined}
       error={submitError || undefined} formRef={formRef}>
       {onEvidenceStep ? (
         <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label="Evidence">
+          <BackHeldNote />
           {refused.length > 0 && (
             <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
               <Banner

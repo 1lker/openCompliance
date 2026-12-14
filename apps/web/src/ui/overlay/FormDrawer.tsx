@@ -42,6 +42,18 @@ const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
 
+/** True while a refused save (a 401 or 403) holds the drawer open. */
+const RefusalHeld = createContext(false);
+
+/**
+ * Whether a refused save holds this drawer. A step change settles the refusal and closes the drawer with what was
+ * entered, so a stepped drawer whose steps can be left while the refusal shows (Back) disables that action meanwhile
+ * and says why. Read it from the drawer's children or its `secondaryActions`.
+ */
+export function useFormDrawerRefusalHeld(): boolean {
+  return useContext(RefusalHeld);
+}
+
 /**
  * Puts content in the drawer's footer, above the reason the primary is disabled and the buttons: the record picker's
  * selection tray (DESIGN.md pattern 9). It renders where the screen places it and shows in the footer, so the screen
@@ -589,5 +601,9 @@ export function FormDrawer({
   );
 
   const portalTarget = getOverlayPortalContainer();
-  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
+  return (
+    <RefusalHeld.Provider value={effectiveOpen && authError !== null}>
+      {portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode}
+    </RefusalHeld.Provider>
+  );
 }
