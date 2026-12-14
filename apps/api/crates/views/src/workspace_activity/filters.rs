@@ -152,20 +152,22 @@ impl ActivityRecordType {
 
     fn type_sql(self) -> &'static str {
         match self {
-            Self::Control => "a.control_id IS NOT NULL",
-            Self::Policy => "a.policy_id IS NOT NULL",
+            Self::Control => "(a.control_id IS NOT NULL OR commented.record_kind = 'control')",
+            Self::Policy => "(a.policy_id IS NOT NULL OR commented.record_kind = 'policy')",
             Self::Document => "(a.document_id IS NOT NULL OR a.kind = 'document_access_denied')",
             Self::Check => "a.check_id IS NOT NULL",
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
             Self::Statement => "a.applicability_statement_id IS NOT NULL",
             Self::ScopeEntry => "a.scope_entry_id IS NOT NULL",
-            Self::Risk => "a.risk_id IS NOT NULL",
+            Self::Risk => "(a.risk_id IS NOT NULL OR commented.record_kind = 'risk')",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
                 "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
             }
-            Self::Vendor => "a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')",
+            Self::Vendor => {
+                "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read') OR commented.record_kind = 'vendor')"
+            }
             Self::Dsr => "(a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')",
             Self::InternalAudit => {
                 "(a.kind LIKE 'internal_audit_%' OR a.kind = 'audit_internal_audit_read')"
@@ -191,7 +193,7 @@ impl ActivityRecordType {
             Self::Connector => {
                 "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%')"
             }
-            Self::Test => "a.test_rule_id IS NOT NULL",
+            Self::Test => "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test')",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
         }
     }
@@ -585,6 +587,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "vulnerability.title",
     "resolved.vendor_name",
     "resolved.risk_title",
+    "commented_record.title",
     "resolved.dsr_ref",
     "resolved.internal_audit_title",
     "resolved.management_review_title",
@@ -620,6 +623,16 @@ fn push_search_contains(qb: &mut QueryBuilder<'_, Postgres>, expr: &str) {
     qb.push("), search_term.q) > 0");
 }
 
+/// Closes a record ID predicate opened with ` AND (<column> = <id>`, also matching the comment
+/// events on the record of `kind` whose ID is `id`.
+fn push_commented_record(qb: &mut QueryBuilder<'_, Postgres>, kind: &'static str, id: String) {
+    qb.push(" OR (commented.record_kind = '");
+    qb.push(kind);
+    qb.push("' AND commented.record_id = ");
+    qb.push_bind(id);
+    qb.push("))");
+}
+
 fn push_record_id_predicate<'a>(
     qb: &mut QueryBuilder<'a, Postgres>,
     record_type: ActivityRecordType,
@@ -627,12 +640,14 @@ fn push_record_id_predicate<'a>(
 ) {
     match (record_type, id) {
         (ActivityRecordType::Control, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.control_id = ");
+            qb.push(" AND (a.control_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "control", v.to_string());
         }
         (ActivityRecordType::Policy, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.policy_id = ");
+            qb.push(" AND (a.policy_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "policy", v.to_string());
         }
         (ActivityRecordType::Document, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.document_id = ");
@@ -647,8 +662,9 @@ fn push_record_id_predicate<'a>(
             qb.push_bind(*v);
         }
         (ActivityRecordType::Risk, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.risk_id = ");
+            qb.push(" AND (a.risk_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "risk", v.to_string());
         }
         (ActivityRecordType::Incident, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.incident_id = ");
@@ -682,9 +698,13 @@ fn push_record_id_predicate<'a>(
             qb.push(" AND a.external_finding_id = ");
             qb.push_bind(v);
         }
+        (ActivityRecordType::Vendor, RecordIdFilter::Text(v)) => {
+            qb.push(" AND (a.audit_item_id = ");
+            qb.push_bind(v);
+            push_commented_record(qb, "vendor", v.clone());
+        }
         (
-            ActivityRecordType::Vendor
-            | ActivityRecordType::Dsr
+            ActivityRecordType::Dsr
             | ActivityRecordType::InternalAudit
             | ActivityRecordType::ManagementReview
             | ActivityRecordType::Nonconformity,
@@ -708,8 +728,9 @@ fn push_record_id_predicate<'a>(
             qb.push(")");
         }
         (ActivityRecordType::Test, RecordIdFilter::Text(v)) => {
-            qb.push(" AND a.test_rule_id = ");
+            qb.push(" AND (a.test_rule_id = ");
             qb.push_bind(v);
+            push_commented_record(qb, "test", v.clone());
         }
         _ => {
             qb.push(" AND FALSE");

@@ -232,6 +232,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_revised", "Risk revised"),
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
+    ("record_comment_added", "Comment added"),
+    ("record_comment_thread_resolved", "Comment thread resolved"),
+    ("record_comment_thread_reopened", "Comment thread reopened"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -834,7 +837,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0239_tenable_vm_and_qualys_vmdr_connectors.sql");
+        include_str!("../../../../migrations/0252_record_comment_threads.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

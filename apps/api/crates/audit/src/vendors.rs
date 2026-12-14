@@ -19,8 +19,8 @@ use crate::{
     validation::positive_id,
 };
 use queries::{
-    Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, selected_for,
-    vendor_fields, vendor_joins, vendor_member, writer,
+    Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, vendor_fields,
+    vendor_joins, vendor_member, writer,
 };
 use requests::{
     ListFilters, due_soon_days, optional_catalog_vendor_id, request_digest, valid_date,
@@ -44,6 +44,7 @@ pub mod tiering;
 mod types;
 
 pub use mutations::*;
+pub use queries::selected_for;
 pub use requests::{
     AnswerTierQuestions, ApproveVendor, ChangeVendorOwner, CreateVendor, EditVendor, ListQuery,
     OffboardVendor, ReopenVendor, StartVendorUse,
