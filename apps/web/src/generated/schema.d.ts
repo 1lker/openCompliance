@@ -13688,6 +13688,7 @@ export interface components {
         ControlRevision: components["schemas"]["Control"] & {
             /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
             changes: components["schemas"]["ControlFieldChange"][];
+            handover?: null | components["schemas"]["HandoverNote"];
         };
         /** @description Live section counts for a control's current revision. */
         ControlSectionCounts: {
@@ -19358,6 +19359,11 @@ export interface components {
             ownerMemberId: string;
             parentId?: string | null;
         };
+        /** @description Why an administrator handed a record over to a new owner, shown on the history entry the handover wrote. */
+        HandoverNote: {
+            /** @description The reason the administrator gave when handing the record over. */
+            reason: string;
+        };
         /**
          * @description A member who may take over a kind of work, by display name (empty when the member has not set
          *     one), with their role and the contact email that tells two members of the same name apart.
@@ -23790,10 +23796,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nonconformity: components["schemas"]["NonconformityDetail"];
         };
+        /** @description A nonconformity as one of its revisions recorded it. */
+        NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
+            handover?: null | components["schemas"]["HandoverNote"];
+        };
         NonconformityRevisionPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
-            revisions: components["schemas"]["NonconformitySummary"][];
+            revisions: components["schemas"]["NonconformityRevision"][];
         };
         /** @enum {string} */
         NonconformitySourceKind: "internal_audit" | "external_audit" | "incident" | "failed_check" | "review";
@@ -25968,6 +25978,7 @@ export interface components {
             changedAt: string;
             changedBy: components["schemas"]["PersonRef"];
             changedByMemberId: string;
+            handover?: null | components["schemas"]["HandoverNote"];
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             policyId: string;
@@ -26548,6 +26559,11 @@ export interface components {
         };
         ProgramRiskRevisionPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Why the risk was handed to its new owner, for each revision in this page a member handover
+             *     wrote, newest first.
+             */
+            handovers: components["schemas"]["RiskRevisionHandover"][];
             /** @description Close and reopen lifecycle transitions recorded on the revisions in this page, newest first. */
             lifecycleEvents: components["schemas"]["RiskLifecycleEvent"][];
             nextBefore: string | null;
@@ -27631,6 +27647,13 @@ export interface components {
             reason: string;
             taskId: string;
         };
+        /** @description A member handover as a task's history shows it. */
+        RemediationHandover: {
+            /** @description The member who owned the task before the handover. */
+            from: components["schemas"]["RemediationPerson"];
+            /** @description The reason the administrator gave when handing the task over. */
+            reason: string;
+        };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -27639,6 +27662,7 @@ export interface components {
             dueOn?: string | null;
             dueReason?: string | null;
             fixDocument?: null | components["schemas"]["FixDocument"];
+            handover?: null | components["schemas"]["RemediationHandover"];
             kind: components["schemas"]["HistoryKind"];
             /** @description On a returned fix or a closure by decision: the reason or note recorded with it. */
             note?: string | null;
@@ -29476,6 +29500,16 @@ export interface components {
         };
         /** @enum {string} */
         RiskOwnerSkipReason: "unchanged" | "closed";
+        /** @description The reason a member handover gave for the owner change a risk revision records. */
+        RiskRevisionHandover: {
+            /** @description The reason the administrator gave when handing the risk over. */
+            reason: string;
+            /**
+             * Format: int32
+             * @description The revision the handover wrote.
+             */
+            revision: number;
+        };
         RiskScaleCriteria: {
             high: string;
             low: string;
