@@ -46,9 +46,11 @@ export type {
 };
 
 export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
+/** How many engagements the Open and Closed lists hold under the search; absent from older servers. */
+export type EngagementListCounts = components["schemas"]["EngagementListCounts"];
 export type AuditEngagementPage =
-  Omit<paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"], "engagements">
-  & { engagements: AuditEngagement[] };
+  Omit<paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"], "engagements" | "counts">
+  & { engagements: AuditEngagement[]; counts?: EngagementListCounts };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
     "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "frameworkReadiness">
@@ -149,9 +151,15 @@ export type AuditFeedbackThread =
 export type WriteAuditFeedback =
   paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
 export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
+/**
+ * The register's two lists: open engagements (every state but completed and access ended, the default) and closed ones
+ * (completed, or whose access ended).
+ */
+export type EngagementList = "open" | "closed";
 export type AuditEngagementListFilters = {
   q?: string;
   state?: EngagementState;
+  list?: EngagementList;
 };
 export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
@@ -174,7 +182,13 @@ export interface AuditEngagementsProps {
   onAccessChange: (error?: ApiError) => void;
 }
 
-export type ParsedEngagementParams = {
+/** The register's list, search and status, kept in the URL (`list=closed`, `q`, `state`) beside its page and peek. */
+export type EngagementListParams = {
+  list: EngagementList;
+  q: string;
+  state?: EngagementState;
+};
+export type ParsedEngagementParams = EngagementListParams & {
   engagementId?: string;
   peekId?: string;
   after?: string;

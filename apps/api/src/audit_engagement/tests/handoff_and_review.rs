@@ -846,6 +846,115 @@ async fn engagement_list_filters_by_search_and_state_and_reports_progress() {
     // Invalid state is rejected with 400.
     let (status, _) = call(&app, &format!("{ENGAGEMENTS}?state=bogus"), &operator, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 3. A revoked engagement is closed: the Open and Closed lists and their counts split on it.
+    let (status, ended) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "eng-ended",
+            "title": "SOC 2 Type I — West",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [check_sel],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ended}");
+    let ended_id = ended["id"].as_str().unwrap().to_owned();
+    let (status, revoked) = call(
+        &app,
+        &format!("{ENGAGEMENTS}/{ended_id}/revoke"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "revoke-ended",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+
+    let ids = |page: &Value| -> Vec<String> {
+        page["engagements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (status, all) = call(&app, ENGAGEMENTS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["engagements"].as_array().unwrap().len(), 3, "{all}");
+    assert_eq!(all["counts"], json!({ "open": 2, "closed": 1 }), "{all}");
+
+    let (status, open) = call(&app, &format!("{ENGAGEMENTS}?list=open"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{open}");
+    let mut open_ids = ids(&open);
+    open_ids.sort();
+    let mut expected = vec![draft_id.clone(), active_id.clone()];
+    expected.sort();
+    assert_eq!(open_ids, expected, "{open}");
+
+    let (status, closed) = call(&app, &format!("{ENGAGEMENTS}?list=closed"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(ids(&closed), vec![ended_id.clone()], "{closed}");
+    assert_eq!(
+        closed["engagements"][0]["state"], "access_ended",
+        "{closed}"
+    );
+
+    // The search narrows both counts; a status narrows only the count of the list it belongs to.
+    let (status, south) = call(
+        &app,
+        &format!("{ENGAGEMENTS}?list=open&q=south"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{south}");
+    assert_eq!(
+        south["counts"],
+        json!({ "open": 1, "closed": 0 }),
+        "{south}"
+    );
+    let (status, drafts) = call(
+        &app,
+        &format!("{ENGAGEMENTS}?list=open&state=draft"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{drafts}");
+    assert_eq!(ids(&drafts), vec![draft_id.clone()], "{drafts}");
+    assert_eq!(
+        drafts["counts"],
+        json!({ "open": 1, "closed": 1 }),
+        "{drafts}"
+    );
+
+    // A status of the other list is refused, and so is an unknown list.
+    let (status, _) = call(
+        &app,
+        &format!("{ENGAGEMENTS}?list=closed&state=draft"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &app,
+        &format!("{ENGAGEMENTS}?list=archived"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

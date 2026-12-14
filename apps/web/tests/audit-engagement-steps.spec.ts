@@ -99,7 +99,7 @@ test("Back keeps what was entered on both steps and Create sends all of it", asy
 
 test("a first-step answer the server refuses sends the person back to the first step", async ({ page }) => {
   const { drawer } = await openDrawer(page);
-  await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
+  await page.route("**/api/audit-engagements*", (route) => route.request().method() === "POST"
     ? route.fulfill({ status: 422, json: { error: "access_window_too_long" } })
     : route.fallback());
 
@@ -118,7 +118,7 @@ test("a create refused for the person's role keeps the drawer and its input, and
   const { world, drawer } = await openDrawer(page);
   let refused = true;
   let posts = 0;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     posts += 1;
     return refused ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } }) : route.fallback();
@@ -147,7 +147,7 @@ test("a create refused for the person's role keeps the drawer and its input, and
 test("a refusal that names a first-step field sends the person back to the first step with what was entered", async ({ page }) => {
   const { drawer } = await openDrawer(page);
   let answer = { status: 422, error: "iso27001_soa_not_approved" };
-  await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
+  await page.route("**/api/audit-engagements*", (route) => route.request().method() === "POST"
     ? route.fulfill({ status: answer.status, json: { error: answer.error } })
     : route.fallback());
 

@@ -71,7 +71,7 @@ export async function prepareCheckPicker(
     },
   }));
   await page.route("**/api/external-findings*", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operator, engagements: [], nextAfter: null },
   }));
   await page.goto("/?view=engagements");

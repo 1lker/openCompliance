@@ -136,7 +136,7 @@ async function setUp(
     },
   }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) => route.request().method() === "GET"
+  await page.route("**/api/audit-engagements*", (route) => route.request().method() === "GET"
     ? route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } })
     : route.fulfill({
       status: 409,
@@ -389,7 +389,7 @@ test("an engagement shows the server's period state next to its audit team state
   const revoked = { ...engagement, id: "eng-revoked", title: "Withdrawn review", periodState: "in_progress",
     revokedAt: "2026-01-05T09:00:00Z", revokedByMemberId: "operator", state: "access_ended" };
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operatorAccess, engagements: [engagement, upcoming, revoked], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-ended", (route) => route.fulfill({

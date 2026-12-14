@@ -4,7 +4,7 @@ import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listAuditEngagements } from "./transport";
-import type { AuditEngagement, AuditEngagementListFilters } from "./types";
+import type { AuditEngagement, AuditEngagementListFilters, EngagementListCounts } from "./types";
 
 /** Owns the engagements list lifecycle, URL-backed cursor pagination, filters, and access-scope clearing. */
 export function useAuditEngagements({
@@ -25,6 +25,7 @@ export function useAuditEngagements({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
+  const [counts, setCounts] = useState<EngagementListCounts>();
   const [cursors, setCursors] = useState<string[]>(() => (urlAfter ? [urlAfter] : []));
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<string>();
@@ -49,7 +50,8 @@ export function useAuditEngagements({
   onAfterChangeRef.current = onAfterChange;
   const filterQ = filters?.q?.trim() || undefined;
   const filterState = filters?.state || undefined;
-  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "" });
+  const filterList = filters?.list || undefined;
+  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "", list: filterList ?? "" });
   const prevEffectDepsRef = useRef<{
     access: WorkspaceAccess;
     attempt: number;
@@ -57,6 +59,7 @@ export function useAuditEngagements({
     verifyingNavigation: boolean;
     filterQ?: string;
     filterState?: AuditEngagementListFilters["state"];
+    filterList?: AuditEngagementListFilters["list"];
   } | null>(null);
 
   const clearListState = useCallback(() => {
@@ -65,6 +68,7 @@ export function useAuditEngagements({
     committedAfterRef.current = undefined;
     failedTurnRef.current = null;
     setEngagements([]);
+    setCounts(undefined);
     setCursors([]);
     setNextAfter(null);
     setLoadedAt(undefined);
@@ -117,7 +121,7 @@ export function useAuditEngagements({
     void listAuditEngagements(
       targetAfter,
       withRequestTimeout(controller.signal),
-      filterQ || filterState ? { q: filterQ, state: filterState } : undefined,
+      filterQ || filterState || filterList ? { q: filterQ, state: filterState, list: filterList } : undefined,
     ).then(
       (pageData) => {
         if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
@@ -131,6 +135,7 @@ export function useAuditEngagements({
         failedTurnRef.current = null;
         setCursors(targetCursors);
         setEngagements(pageData.engagements);
+        setCounts(pageData.counts);
         setNextAfter(pageData.nextAfter ?? null);
         setLoadedAt(new Date().toISOString());
         setFetchedFiltersKey(currentFiltersKey);
@@ -166,19 +171,19 @@ export function useAuditEngagements({
         }
       },
     );
-  }, [access, clearListState, currentFiltersKey, filterQ, filterState, handleAuthFailure]);
+  }, [access, clearListState, currentFiltersKey, filterList, filterQ, filterState, handleAuthFailure]);
 
   useEffect(() => {
     const prev = prevEffectDepsRef.current;
     const filtersChanged = prev !== null
-      && (prev.filterQ !== filterQ || prev.filterState !== filterState);
+      && (prev.filterQ !== filterQ || prev.filterState !== filterState || prev.filterList !== filterList);
     const onlyUrlAfterChanged = prev !== null
       && prev.access === access
       && prev.attempt === attempt
       && prev.enabled === enabled
       && prev.verifyingNavigation === verifyingNavigation
       && !filtersChanged;
-    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation, filterQ, filterState };
+    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation, filterQ, filterState, filterList };
 
     if (!enabled || verifyingNavigation) {
       controllerRef.current?.abort();
@@ -214,7 +219,7 @@ export function useAuditEngagements({
     }
 
     runFetch(nextCursors, false);
-  }, [access, attempt, enabled, filterQ, filterState, runFetch, urlAfter, verifyingNavigation]);
+  }, [access, attempt, enabled, filterList, filterQ, filterState, runFetch, urlAfter, verifyingNavigation]);
 
   useEffect(() => () => {
     controllerRef.current?.abort();
@@ -268,6 +273,7 @@ export function useAuditEngagements({
 
   return {
     engagements,
+    counts,
     page,
     hasMore,
     loadedAt,
