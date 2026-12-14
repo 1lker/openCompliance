@@ -1036,22 +1036,22 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
     }
     for (overlay, setting, secret_path) in [
         (
-            "compose.entra.yaml",
+            "deploy/compose/entra.yaml",
             "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
             "/run/secrets/entra_client_secret",
         ),
         (
-            "compose.entra-certificate.yaml",
+            "deploy/compose/entra-certificate.yaml",
             "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
             "/run/secrets/entra_client_certificate",
         ),
         (
-            "compose.okta.yaml",
+            "deploy/compose/okta.yaml",
             "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
             "/run/secrets/okta_private_key",
         ),
         (
-            "compose.rippling.yaml",
+            "deploy/compose/rippling.yaml",
             "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
             "/run/secrets/rippling_api_token",
         ),
@@ -1069,10 +1069,10 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
 
     let guide = read("docs/connector-setup.md");
     for expected in [
-        "compose.entra.yaml",
-        "compose.entra-certificate.yaml",
-        "compose.okta.yaml",
-        "compose.rippling.yaml",
+        "deploy/compose/entra.yaml",
+        "deploy/compose/entra-certificate.yaml",
+        "deploy/compose/okta.yaml",
+        "deploy/compose/rippling.yaml",
         "Microsoft Entra ID connection",
         "Okta connection",
         "Rippling connection",

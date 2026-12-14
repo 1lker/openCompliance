@@ -133,7 +133,7 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
 
     assert!(
         !base_entries.contains_key("GOOGLE_APPLICATION_CREDENTIALS"),
-        "compose.yaml must not forward bare GOOGLE_APPLICATION_CREDENTIALS; keep it in compose.google-cloud.yaml"
+        "compose.yaml must not forward bare GOOGLE_APPLICATION_CREDENTIALS; keep it in deploy/compose/google-cloud.yaml"
     );
     let leaked_aws: Vec<&String> = base_entries
         .keys()
@@ -144,7 +144,7 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
         "compose.yaml must not forward unprefixed AWS_* variables: {leaked_aws:?}"
     );
 
-    let aws_overlay = read_repo_file("compose.aws.yaml");
+    let aws_overlay = read_repo_file("deploy/compose/aws.yaml");
     let aws_entries = compose_service_env_entries(&aws_overlay);
     let expected_aws_env: &[&str] = &[
         "AWS_REGION",
@@ -160,7 +160,7 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
         "AWS_CONTAINER_AUTHORIZATION_TOKEN",
     ];
     for key in expected_aws_env {
-        assert_self_passthrough("compose.aws.yaml", &aws_entries, key);
+        assert_self_passthrough("deploy/compose/aws.yaml", &aws_entries, key);
     }
     let unmounted_file_vars: Vec<&String> = aws_entries
         .keys()
@@ -168,12 +168,12 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
         .collect();
     assert!(
         unmounted_file_vars.is_empty(),
-        "compose.aws.yaml must not forward unmounted *_FILE host paths: {unmounted_file_vars:?}"
+        "deploy/compose/aws.yaml must not forward unmounted *_FILE host paths: {unmounted_file_vars:?}"
     );
     assert_eq!(
         aws_entries.len(),
         expected_aws_env.len(),
-        "compose.aws.yaml should only forward the documented non-file AWS_* SDK variables"
+        "deploy/compose/aws.yaml should only forward the documented non-file AWS_* SDK variables"
     );
 
     let guide = read_repo_file("docs/connector-setup.md");
@@ -185,9 +185,9 @@ fn compose_base_omits_ambient_cloud_credentials_and_aws_overlays_opt_in() {
         .expect("docs/connector-setup.md defines Google Workspace setup after AWS")
         .0;
     let aws_overlays = [
-        "compose.aws.yaml",
-        "compose.aws-config.yaml",
-        "compose.aws-credentials.yaml",
+        "deploy/compose/aws.yaml",
+        "deploy/compose/aws-config.yaml",
+        "deploy/compose/aws-credentials.yaml",
     ];
     for overlay in aws_overlays {
         assert!(
@@ -394,11 +394,11 @@ type OverlaySpec = (&'static str, &'static [SecretMount]);
 fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
     let overlays: &[OverlaySpec] = &[
         (
-            "compose.aws-config.yaml",
+            "deploy/compose/aws-config.yaml",
             &[("AWS_CONFIG_FILE", "aws_config", "/run/secrets/aws_config")],
         ),
         (
-            "compose.aws-credentials.yaml",
+            "deploy/compose/aws-credentials.yaml",
             &[(
                 "AWS_SHARED_CREDENTIALS_FILE",
                 "aws_shared_credentials",
@@ -406,7 +406,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure.yaml",
+            "deploy/compose/azure.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
                 "azure_client_secret",
@@ -414,7 +414,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure-certificate.yaml",
+            "deploy/compose/azure-certificate.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
                 "azure_client_certificate",
@@ -422,7 +422,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure-devops.yaml",
+            "deploy/compose/azure-devops.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE",
                 "azure_devops_client_secret",
@@ -430,7 +430,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure-devops-certificate.yaml",
+            "deploy/compose/azure-devops-certificate.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE",
                 "azure_devops_client_certificate",
@@ -438,7 +438,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure-devops-pat.yaml",
+            "deploy/compose/azure-devops-pat.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
                 "azure_devops_pat",
@@ -446,7 +446,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.azure-devops-delegated-token.yaml",
+            "deploy/compose/azure-devops-delegated-token.yaml",
             &[(
                 "OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE",
                 "azure_devops_delegated_token",
@@ -454,7 +454,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.bitbucket.yaml",
+            "deploy/compose/bitbucket.yaml",
             &[(
                 "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
                 "bitbucket_token",
@@ -462,7 +462,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.cloudflare.yaml",
+            "deploy/compose/cloudflare.yaml",
             &[(
                 "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
                 "cloudflare_token",
@@ -470,7 +470,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.crowdstrike-falcon.yaml",
+            "deploy/compose/crowdstrike-falcon.yaml",
             &[(
                 "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
                 "crowdstrike_falcon_client_secret",
@@ -478,7 +478,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.datadog.yaml",
+            "deploy/compose/datadog.yaml",
             &[
                 (
                     "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
@@ -493,7 +493,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             ],
         ),
         (
-            "compose.gitlab.yaml",
+            "deploy/compose/gitlab.yaml",
             &[(
                 "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
                 "gitlab_token",
@@ -501,7 +501,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.google-cloud-credentials.yaml",
+            "deploy/compose/google-cloud-credentials.yaml",
             &[(
                 "OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
                 "google_cloud_credentials",
@@ -509,7 +509,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.jira.yaml",
+            "deploy/compose/jira.yaml",
             &[(
                 "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
                 "jira_token",
@@ -517,7 +517,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.jumpcloud.yaml",
+            "deploy/compose/jumpcloud.yaml",
             &[(
                 "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
                 "jumpcloud_api_key",
@@ -525,7 +525,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.knowbe4.yaml",
+            "deploy/compose/knowbe4.yaml",
             &[(
                 "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
                 "knowbe4_api_key",
@@ -533,7 +533,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.linear.yaml",
+            "deploy/compose/linear.yaml",
             &[(
                 "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
                 "linear_client_secret",
@@ -541,7 +541,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.linear-token.yaml",
+            "deploy/compose/linear-token.yaml",
             &[(
                 "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
                 "linear_token",
@@ -549,7 +549,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.microsoft-defender-endpoint.yaml",
+            "deploy/compose/microsoft-defender-endpoint.yaml",
             &[(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
                 "microsoft_defender_endpoint_client_secret",
@@ -557,7 +557,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.microsoft-defender-endpoint-certificate.yaml",
+            "deploy/compose/microsoft-defender-endpoint-certificate.yaml",
             &[(
                 "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
                 "microsoft_defender_endpoint_client_certificate",
@@ -565,7 +565,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.netlify.yaml",
+            "deploy/compose/netlify.yaml",
             &[(
                 "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
                 "netlify_token",
@@ -573,7 +573,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.onepassword.yaml",
+            "deploy/compose/onepassword.yaml",
             &[(
                 "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
                 "onepassword_client_secret",
@@ -581,7 +581,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.pagerduty.yaml",
+            "deploy/compose/pagerduty.yaml",
             &[(
                 "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
                 "pagerduty_api_key",
@@ -589,7 +589,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.pagerduty-oauth.yaml",
+            "deploy/compose/pagerduty-oauth.yaml",
             &[(
                 "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
                 "pagerduty_client_secret",
@@ -597,7 +597,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.qualys-vmdr.yaml",
+            "deploy/compose/qualys-vmdr.yaml",
             &[
                 (
                     "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
@@ -612,7 +612,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             ],
         ),
         (
-            "compose.slack.yaml",
+            "deploy/compose/slack.yaml",
             &[(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
                 "slack_client_secret",
@@ -620,7 +620,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.slack-token.yaml",
+            "deploy/compose/slack-token.yaml",
             &[(
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "slack_token",
@@ -628,7 +628,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.snowflake.yaml",
+            "deploy/compose/snowflake.yaml",
             &[(
                 "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
                 "snowflake_private_key",
@@ -636,7 +636,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.supabase.yaml",
+            "deploy/compose/supabase.yaml",
             &[(
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
                 "supabase_token",
@@ -644,7 +644,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
-            "compose.tenable-vm.yaml",
+            "deploy/compose/tenable-vm.yaml",
             &[
                 (
                     "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
@@ -659,7 +659,7 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             ],
         ),
         (
-            "compose.vercel.yaml",
+            "deploy/compose/vercel.yaml",
             &[(
                 "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
                 "vercel_token",
@@ -702,14 +702,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
 
 #[test]
 fn compose_google_cloud_overlay_does_not_require_service_account() {
-    let gcp_overlay = read_repo_file("compose.google-cloud.yaml");
+    let gcp_overlay = read_repo_file("deploy/compose/google-cloud.yaml");
     assert!(
         !gcp_overlay.contains("OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT:?"),
-        "compose.google-cloud.yaml must not require OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT"
+        "deploy/compose/google-cloud.yaml must not require OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT"
     );
     assert!(
         gcp_overlay.contains("GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_cloud_adc"),
-        "compose.google-cloud.yaml must mount google_cloud_adc at GOOGLE_APPLICATION_CREDENTIALS"
+        "deploy/compose/google-cloud.yaml must mount google_cloud_adc at GOOGLE_APPLICATION_CREDENTIALS"
     );
 
     // Simulating Compose forwarding from compose.yaml without _SERVICE_ACCOUNT enables GCP via

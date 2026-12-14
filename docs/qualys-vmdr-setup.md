@@ -81,13 +81,13 @@ Store the Qualys `Reader` API username and password in two separate regular serv
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_QUALYS_VMDR_*` variables. Use `compose.qualys-vmdr.yaml` to mount both host files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_QUALYS_VMDR_*` variables. Use `deploy/compose/qualys-vmdr.yaml` to mount both host files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.qualys-vmdr.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/qualys-vmdr.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.qualys-vmdr.yaml up -d
+  -f deploy/compose/qualys-vmdr.yaml up -d
 ```
 
 `check-deployment` reports `qualysVmdr: configured` when the settings are valid and both credential files are readable regular files holding usable credentials. `check-deployment --live` and **Setup check** run `qualys_vmdr_connection` and `qualys_vmdr_workspace` without printing credentials or paths.

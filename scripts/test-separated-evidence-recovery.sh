@@ -118,7 +118,7 @@ def run(scratch):
 
     def options(project):
         flags = ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml",
-                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml",
+                 "-f", "deploy/compose/approval-example.yaml", "-f", "compose.evidence-store.yaml",
                  "-f", "compose.encryption-secret.yaml"]
         if image_override.exists() and (project == target or image):
             flags += ["-f", str(image_override)]
@@ -669,7 +669,7 @@ volumes:
         require(bundle(target, operator, numbers[101])[0] == 200, "Original evidence volume did not restore bundle access")
         print("Startup refused the wrong empty volume and recovered with the original volume", flush=True)
 
-        phase = "verifying separated evidence recovery with compose.external-postgres.yaml"
+        phase = "verifying separated evidence recovery with deploy/compose/external-postgres.yaml"
         pg_image = "postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
         ext_network = prefix + "-ext-net"
         ext_pg = prefix + "-ext-pg"
@@ -710,7 +710,7 @@ networks:
 """)
         ext_env = {**os.environ, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
         ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
-                    "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
+                    "-f", "deploy/compose/external-postgres.yaml", "-f", "compose.evidence-store.yaml",
                     "-f", str(ext_override)]
         ext_cleanup["projects"].append((ext_target, ext_opts, ext_env))
         ext_restore_stdout, ext_restore_stderr = execute_output(

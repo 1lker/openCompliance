@@ -6,6 +6,7 @@ on:
     paths:
       - "deploy/cloud/**"
       - "compose*.yaml"
+      - "deploy/compose/**"
       - "deploy/nginx/**"
       - ".github/workflows/deploy-checks.yml"
       - ".github/workflows/deploy-release.yml"

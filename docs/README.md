@@ -5,6 +5,7 @@
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Backup, restore and upgrade](workspace-recovery.md)
+- [Optional Compose overlays](../deploy/compose/README.md): external PostgreSQL and connector secrets
 - [Operations](operations.md): health probes, metrics, logs and alerting
 - [Scheduled security scans](security-scans.md)
 

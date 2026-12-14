@@ -6,7 +6,7 @@ Keep snapshots in private encrypted storage. They contain evidence and account m
 
 `scripts/workspace-recovery.sh` supports:
 - **Bundled Compose PostgreSQL** (`compose.yaml`, optionally with `compose.evidence-store.yaml`)
-- **External PostgreSQL via Compose** (`compose.yaml` + `compose.external-postgres.yaml`, or an external `DATABASE_URL` / `DATABASE_URL_FILE`)
+- **External PostgreSQL via Compose** (`compose.yaml` + `deploy/compose/external-postgres.yaml`, or an external `DATABASE_URL` / `DATABASE_URL_FILE`)
 - **Direct external PostgreSQL** (`--database-url-file PATH`, optionally with `--evidence-dir PATH`, requiring `psql`, `pg_dump`, `pg_restore`, and Python 3 without Docker Compose)
 
 ### Supported external PostgreSQL major versions
@@ -34,7 +34,7 @@ scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 
 ```sh
 OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/secrets/database_url \
   scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
-  -p open-compliance -f compose.yaml -f compose.external-postgres.yaml
+  -p open-compliance -f compose.yaml -f deploy/compose/external-postgres.yaml
 ```
 
 ### External PostgreSQL (direct without Compose)
@@ -86,7 +86,7 @@ scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
 # External PostgreSQL (Compose overlay)
 OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/secrets/target_database_url \
   scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \
-  -p open-compliance-recovered -f compose.yaml -f compose.external-postgres.yaml
+  -p open-compliance-recovered -f compose.yaml -f deploy/compose/external-postgres.yaml
 
 # External PostgreSQL (direct without Compose)
 scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07 \

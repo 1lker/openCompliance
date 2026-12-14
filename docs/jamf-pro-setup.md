@@ -46,13 +46,13 @@ Put only the Jamf Pro client secret in a server-side file readable by the app co
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_JAMF_PRO_*` variables. Use `compose.jamf-pro.yaml` to mount the host file named by `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` read-only at `/run/secrets/jamf_pro_client_secret`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_JAMF_PRO_*` variables. Use `deploy/compose/jamf-pro.yaml` to mount the host file named by `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` read-only at `/run/secrets/jamf_pro_client_secret`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.jamf-pro.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/jamf-pro.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.jamf-pro.yaml up -d
+  -f deploy/compose/jamf-pro.yaml up -d
 ```
 
 `check-deployment` reports `jamfPro: configured` when the settings are valid and the secret file is readable; `check-deployment --live` and **Setup check** probe `jamf_pro_connection` and `jamf_pro_workspace` without printing the secret.

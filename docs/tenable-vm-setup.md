@@ -73,13 +73,13 @@ Store the Tenable VM access key and secret key in two separate regular server-si
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_TENABLE_VM_*` variables. Use `compose.tenable-vm.yaml` to mount both host key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_TENABLE_VM_*` variables. Use `deploy/compose/tenable-vm.yaml` to mount both host key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.tenable-vm.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/tenable-vm.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.tenable-vm.yaml up -d
+  -f deploy/compose/tenable-vm.yaml up -d
 ```
 
 `check-deployment` reports `tenableVm: configured` when the settings are valid and both key files are readable regular files holding usable keys. `check-deployment --live` and **Setup check** run `tenable_vm_connection` and `tenable_vm_workspace` without printing key values or paths.

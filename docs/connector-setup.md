@@ -29,14 +29,14 @@ Each path below starts from a fresh clone and ends with a verified connection an
    OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/secure/open-compliance/github-app.pem
    ```
 
-   `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` is the host path here: `compose.github.yaml` mounts the file read-only as a Compose secret and points the app at its container path.
+   `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` is the host path here: `deploy/compose/github.yaml` mounts the file read-only as a Compose secret and points the app at its container path.
 5. Check the settings, then recreate the app with the overlay. The check reports `github: configured`.
 
    ```sh
    docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-     -f compose.github.yaml run --rm --no-deps app check-deployment
+     -f deploy/compose/github.yaml run --rm --no-deps app check-deployment
    docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-     -f compose.github.yaml up -d
+     -f deploy/compose/github.yaml up -d
    ```
 
 6. **GitHub** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
@@ -58,14 +58,14 @@ Each path below starts from a fresh clone and ends with a verified connection an
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret
    ```
 
-   Leave out the last line without scheduled collection. Both `_FILE` settings are host paths here: `compose.google-workspace.yaml` mounts the client secret and `compose.encryption-secret.yaml` the encryption secret, read-only as Compose secrets, and point the app at their container paths.
-5. Check the settings, then recreate the app with the overlays (leave out `compose.encryption-secret.yaml` without scheduled collection). The check reports `googleWorkspace: configured`. Add `compose.github.yaml` too when you use both connectors.
+   Leave out the last line without scheduled collection. Both `_FILE` settings are host paths here: `deploy/compose/google-workspace.yaml` mounts the client secret and `compose.encryption-secret.yaml` the encryption secret, read-only as Compose secrets, and point the app at their container paths.
+5. Check the settings, then recreate the app with the overlays (leave out `compose.encryption-secret.yaml` without scheduled collection). The check reports `googleWorkspace: configured`. Add `deploy/compose/github.yaml` too when you use both connectors.
 
    ```sh
    docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-     -f compose.google-workspace.yaml -f compose.encryption-secret.yaml run --rm --no-deps app check-deployment
+     -f deploy/compose/google-workspace.yaml -f compose.encryption-secret.yaml run --rm --no-deps app check-deployment
    docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-     -f compose.google-workspace.yaml -f compose.encryption-secret.yaml up -d
+     -f deploy/compose/google-workspace.yaml -f compose.encryption-secret.yaml up -d
    ```
 
 6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Start collection** and approve the read-only scopes in Google as a super admin. Google returns you to a page with one button, **Collect administrator evidence**: choose it, and the browser comes back to **Google Workspace** with the run.
@@ -108,7 +108,7 @@ Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-wi
 1. Start Open Compliance with shared sign-in and open **GitHub** in **Connectors** as a workspace operator. Before the App is configured the screen says the connection is not set up and offers **Create GitHub App**.
 2. Choose **Create GitHub App**, enter the organization's login (as in `github.com/<organization>`; leave it empty for a personal account) and a name. App names are unique on GitHub. **Continue to GitHub** posts the manifest to GitHub with this installation's address as its return address.
 3. On GitHub, review the App and its permissions and choose **Create GitHub App**. GitHub returns to the GitHub connection screen with a one-time code, valid for an hour. The server exchanges it with `POST /api/connectors/github/app-manifest/conversions` and shows the App ID and private key once. Open Compliance does not store or log the key.
-4. Download the key and save it on the server as a file readable only by the app. Set `OPEN_COMPLIANCE_GITHUB_APP_ID` to the App ID and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` to the file's path. With Docker Compose and `compose.github.yaml`, that is the host path in `.env`, outside the checkout (for example `/secure/open-compliance/github-app.pem`): the overlay mounts the file at `/run/secrets/github_app_private_key` and points the app there, as in [First GitHub check](#first-github-check).
+4. Download the key and save it on the server as a file readable only by the app. Set `OPEN_COMPLIANCE_GITHUB_APP_ID` to the App ID and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` to the file's path. With Docker Compose and `deploy/compose/github.yaml`, that is the host path in `.env`, outside the checkout (for example `/secure/open-compliance/github-app.pem`): the overlay mounts the file at `/run/secrets/github_app_private_key` and points the app there, as in [First GitHub check](#first-github-check).
 
 The manifest flow needs the browser and GitHub; the server only makes the code exchange. Without the screen, open the manifest file, replace `compliance.example.com` with the installation's public address, and follow GitHub's manifest steps.
 
@@ -134,7 +134,7 @@ No permission is write, and no other permission is requested. A test whose permi
 ### Install the App and set the connection
 
 1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
-2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service. With Docker Compose, add `compose.github.yaml`: it mounts the key file named by `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` on the host read-only as a Compose secret, as in [First GitHub check](#first-github-check).
+2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service. With Docker Compose, add `deploy/compose/github.yaml`: it mounts the key file named by `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` on the host read-only as a Compose secret, as in [First GitHub check](#first-github-check).
 3. When an upgrade adds a test that needs a permission your App does not have, update your own App, then its installation. Upgrading Open Compliance does not change the App on GitHub:
    1. In the App's settings on GitHub (**Settings**, **Developer settings**, **GitHub Apps**, **Edit** beside the App), open **Permissions & events**, set each new permission in the table above to **Read-only**, and choose **Save changes**.
    2. GitHub then asks every account the App is installed on to approve the new permissions, and emails its owners. An organization owner accepts the request on the installation's page (the organization's **Settings**, **GitHub Apps**, **Configure** beside the App). The new permissions apply only once accepted.
@@ -343,7 +343,7 @@ The server takes its source credentials from the AWS SDK's default chain: enviro
 | `OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION` | Optional, default `24` passwords remembered (Security Hub IAM.16) |
 | `OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS` | Optional, default `90` days (Security Hub IAM.17) |
 
-The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_AWS_*` settings while leaving unprefixed `AWS_*` SDK variables opt-in so ambient host CLI or CI credentials never leak into non-AWS or public demo stacks: add `compose.aws.yaml` when supplying unprefixed AWS SDK environment variables (`AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_ROLE_ARN`, `AWS_ROLE_SESSION_NAME`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`, or `AWS_CONTAINER_AUTHORIZATION_TOKEN`), and add `compose.aws-config.yaml` and/or `compose.aws-credentials.yaml` for read-only mounted config and shared credentials files (see below). Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) and is unavailable in the public demo. Any one of these nine settings turns the connector on: `OPEN_COMPLIANCE_AWS_WORKSPACE`, `_ACCOUNT_ID`, `_ROLE_ARN`, `_EXTERNAL_ID`, `_PROFILE`, `_REGIONS`, `_PASSWORD_MINIMUM_LENGTH`, `_PASSWORD_REUSE_PREVENTION` and `_PASSWORD_MAX_AGE_DAYS`; no other `OPEN_COMPLIANCE_AWS_*` name is read. When sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape, the connector stays off while the server starts; the startup log, `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
+The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_AWS_*` settings while leaving unprefixed `AWS_*` SDK variables opt-in so ambient host CLI or CI credentials never leak into non-AWS or public demo stacks: add `deploy/compose/aws.yaml` when supplying unprefixed AWS SDK environment variables (`AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_ROLE_ARN`, `AWS_ROLE_SESSION_NAME`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`, or `AWS_CONTAINER_AUTHORIZATION_TOKEN`), and add `deploy/compose/aws-config.yaml` and/or `deploy/compose/aws-credentials.yaml` for read-only mounted config and shared credentials files (see below). Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) and is unavailable in the public demo. Any one of these nine settings turns the connector on: `OPEN_COMPLIANCE_AWS_WORKSPACE`, `_ACCOUNT_ID`, `_ROLE_ARN`, `_EXTERNAL_ID`, `_PROFILE`, `_REGIONS`, `_PASSWORD_MINIMUM_LENGTH`, `_PASSWORD_REUSE_PREVENTION` and `_PASSWORD_MAX_AGE_DAYS`; no other `OPEN_COMPLIANCE_AWS_*` name is read. When sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape, the connector stays off while the server starts; the startup log, `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
 
 ### Per-workspace test settings
 
@@ -554,7 +554,7 @@ export OPEN_COMPLIANCE_AWS_ROLE_ARN=arn:aws:iam::111122223333:role/OpenComplianc
 export OPEN_COMPLIANCE_AWS_EXTERNAL_ID="$external_id"
 ```
 
-Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as above. An SSO session expires; run `aws sso login` again when Verify connection reports that the role could not be assumed. With the default profile, leave `OPEN_COMPLIANCE_AWS_PROFILE` unset. With Docker Compose, add `compose.aws.yaml` if you pass `AWS_REGION` or `AWS_PROFILE`; for shared config or credentials files, set `AWS_CONFIG_FILE` and/or `AWS_SHARED_CREDENTIALS_FILE` in `.env` to the host file paths and add `compose.aws-config.yaml` (which mounts `AWS_CONFIG_FILE` read-only inside the container at `/run/secrets/aws_config`) and/or `compose.aws-credentials.yaml` (which mounts `AWS_SHARED_CREDENTIALS_FILE` read-only inside the container at `/run/secrets/aws_shared_credentials`). For an SSO session from `aws sso login`, also mount `~/.aws` (including `~/.aws/sso/cache`) read-only into the app container so the SDK can read the cached SSO tokens.
+Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as above. An SSO session expires; run `aws sso login` again when Verify connection reports that the role could not be assumed. With the default profile, leave `OPEN_COMPLIANCE_AWS_PROFILE` unset. With Docker Compose, add `deploy/compose/aws.yaml` if you pass `AWS_REGION` or `AWS_PROFILE`; for shared config or credentials files, set `AWS_CONFIG_FILE` and/or `AWS_SHARED_CREDENTIALS_FILE` in `.env` to the host file paths and add `deploy/compose/aws-config.yaml` (which mounts `AWS_CONFIG_FILE` read-only inside the container at `/run/secrets/aws_config`) and/or `deploy/compose/aws-credentials.yaml` (which mounts `AWS_SHARED_CREDENTIALS_FILE` read-only inside the container at `/run/secrets/aws_shared_credentials`). For an SSO session from `aws sso login`, also mount `~/.aws` (including `~/.aws/sso/cache`) read-only into the app container so the SDK can read the cached SSO tokens.
 
 ### Runs, schedule and results
 
@@ -692,7 +692,7 @@ The Google Workspace connector collects Directory 2-Step Verification evidence f
 ```sh
 export OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE=/secure/open-compliance/google-client-secret
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.google-workspace.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/google-workspace.yaml run --rm --no-deps app check-deployment
 ```
 
 Use the same project and overlay files when starting the deployment. Add any database or CA overrides used by that installation. With a current database and valid shared sign-in settings, preflight reports `googleWorkspace: configured`. A live acceptance run also requires completing operator consent against a test tenant and verifying the resulting check. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project) · [Create access credentials](https://developers.google.com/workspace/guides/create-credentials) · [Directory API scopes](https://developers.google.com/workspace/admin/directory/v1/guides/authorizing) · [Directory API limits](https://developers.google.com/workspace/admin/directory/v1/limits)
@@ -852,16 +852,16 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | The workspace that owns the connector. |
 | `OPEN_COMPLIANCE_OKTA_ORG_URL` | The org's address, for example `https://northwind.okta.com`, with no path. |
 | `OPEN_COMPLIANCE_OKTA_CLIENT_ID` | The service app's client ID. |
-| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). With Docker Compose and `compose.okta.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/okta_private_key`. |
+| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). With Docker Compose and `deploy/compose/okta.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/okta_private_key`. |
 | `OPEN_COMPLIANCE_OKTA_KEY_ID` | Optional: the key's KID, which Okta needs when the app has more than one key. |
 
-With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the private key file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings, and `compose.okta.yaml` mounts the private key file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `okta: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable key file without printing the key):
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the private key file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings, and `deploy/compose/okta.yaml` mounts the private key file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `okta: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable key file without printing the key):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.okta.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/okta.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.okta.yaml up -d
+  -f deploy/compose/okta.yaml up -d
 ```
 
 The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
@@ -941,15 +941,15 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | The workspace that owns the connector. |
-| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. With Docker Compose and `compose.rippling.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/rippling_api_token`. |
+| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. With Docker Compose and `deploy/compose/rippling.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/rippling_api_token`. |
 
-With Docker Compose, add both settings to `.env` beside `compose.yaml` (keeping the token file outside the checkout, readable by UID 10001). `compose.yaml` forwards both settings, and `compose.rippling.yaml` mounts the token file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `rippling: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable token file without printing the token):
+With Docker Compose, add both settings to `.env` beside `compose.yaml` (keeping the token file outside the checkout, readable by UID 10001). `compose.yaml` forwards both settings, and `deploy/compose/rippling.yaml` mounts the token file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `rippling: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable token file without printing the token):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.rippling.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/rippling.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.rippling.yaml up -d
+  -f deploy/compose/rippling.yaml up -d
 ```
 
 The two parameters for the device disk encryption check (`rippling.device-disk-encryption`) — the device platforms in scope (`MACOS`, `WINDOWS`, `IOS`, `IPADOS`) and the maximum whole days since last MDM sync — are configured on that test's own **Settings** page under **Tests**, not as deployment environment variables. Both parameters have no default because no source states one: each is the organization's own decision. While either is unset, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the check and its receipt name the missing parameter. Each result records the parameter values it was judged with, so replay reproduces the verdict and an earlier run made while a parameter was unset stays undecided after the parameter is set.
@@ -1160,10 +1160,10 @@ This writes `~/.config/gcloud/application_default_credentials.json`. By default,
 
 ```sh
 export OPEN_COMPLIANCE_GCP_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
-docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yaml up -d
+docker compose -f compose.yaml -f compose.https.yaml -f deploy/compose/google-cloud.yaml up -d
 ```
 
-`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_GCP_*` settings without forwarding ambient `GOOGLE_APPLICATION_CREDENTIALS`, `compose.google-cloud.yaml` mounts `OPEN_COMPLIANCE_GCP_ADC_FILE` read-only inside the container at `/run/secrets/google_cloud_adc` without requiring `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT`, and `compose.google-cloud-credentials.yaml` takes the host file path from `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` in `.env` and mounts it read-only inside the container at `/run/secrets/google_cloud_credentials`.
+`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_GCP_*` settings without forwarding ambient `GOOGLE_APPLICATION_CREDENTIALS`, `deploy/compose/google-cloud.yaml` mounts `OPEN_COMPLIANCE_GCP_ADC_FILE` read-only inside the container at `/run/secrets/google_cloud_adc` without requiring `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT`, and `deploy/compose/google-cloud-credentials.yaml` takes the host file path from `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` in `.env` and mounts it read-only inside the container at `/run/secrets/google_cloud_credentials`.
 
 ### Check it works
 
@@ -1188,8 +1188,8 @@ Start from an installation with [shared sign-in with OIDC](sign-in-and-access.md
 | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | The Open Compliance workspace ID the connection belongs to |
 | `OPEN_COMPLIANCE_SLACK_TEAM_ID` | The Slack team ID to accept (`T…`, or the organization ID `E…` for an Enterprise organization install). An install into any other team is refused, and a token Slack issued for it through OAuth is revoked |
 | `OPEN_COMPLIANCE_SLACK_CLIENT_ID` | The app's Client ID (Basic Information, App Credentials) |
-| `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE` | Path to a private file holding only the app's Client Secret. With Docker Compose, add `compose.slack.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_client_secret` |
-| `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` | Instead of the two above: path to a private file holding the User OAuth Token (`xoxp-…`). With Docker Compose, add `compose.slack-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_token` |
+| `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE` | Path to a private file holding only the app's Client Secret. With Docker Compose, add `deploy/compose/slack.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_client_secret` |
+| `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` | Instead of the two above: path to a private file holding the User OAuth Token (`xoxp-…`). With Docker Compose, add `deploy/compose/slack-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_token` |
 
 Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTPS origin. An installation without one (a local run on `http://localhost`) uses the token file instead.
 
@@ -1352,7 +1352,7 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | `OPEN_COMPLIANCE_AZURE_TENANT_ID` | The directory (tenant) ID. A listed subscription of another tenant is refused and its tests record insufficient evidence |
 | `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Required with a secret or certificate file unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set |
-| `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. With Docker Compose, set it in `.env` to the host file path and add `compose.azure.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_secret`) or `compose.azure-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_certificate`). The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. With Docker Compose, set it in `.env` to the host file path and add `deploy/compose/azure.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_secret`) or `deploy/compose/azure-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_certificate`). The file is read when a token is needed and is never stored or logged |
 | `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI` | Set to `true` (or `1`) to sign in with the host's Azure CLI login (`az login`) instead of an app registration. Cannot be combined with `OPEN_COMPLIANCE_AZURE_CLIENT_ID`, `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE`, or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` |
 
 Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) — and, for the two RBAC user checks, a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) — with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
@@ -1471,19 +1471,19 @@ The Microsoft Entra ID connector reads one tenant through an app registration an
 | `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | The workspace the check is recorded in |
 | `OPEN_COMPLIANCE_ENTRA_TENANT_ID` | The directory (tenant) ID, a GUID |
 | `OPEN_COMPLIANCE_ENTRA_CLIENT_ID` | The app registration's application (client) ID, a GUID |
-| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `compose.entra.yaml` (client secret at `/run/secrets/entra_client_secret`) or `compose.entra-certificate.yaml` (certificate PEM at `/run/secrets/entra_client_certificate`). The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `deploy/compose/entra.yaml` (client secret at `/run/secrets/entra_client_secret`) or `deploy/compose/entra-certificate.yaml` (certificate PEM at `/run/secrets/entra_client_certificate`). The file is read when a token is needed and is never stored or logged |
 | `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` *(retired, optional)* | Not required for new installations and never blocks startup or readiness regardless of value. While set, the server logs one warning line at startup without printing its value, and `check-deployment --live` / **Setup check** reports a warning that the setting is no longer read and can be removed. On an upgrade where a workspace has no Microsoft Entra ID roster yet, valid comma-separated object IDs are carried over once at startup as confirmed roster entries with the reason `"Carried over from the server setting"` and no expiry, and the setting is ignored afterwards. Remove it and manage the roster on the **Microsoft Entra ID** screen |
 
-With Docker Compose, add the required settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards the connector settings (including `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` for one-time carry-over on upgraded installs); add `-f compose.entra.yaml` for a client secret or `-f compose.entra-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `entra: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
+With Docker Compose, add the required settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards the connector settings (including `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` for one-time carry-over on upgraded installs); add `-f deploy/compose/entra.yaml` for a client secret or `-f deploy/compose/entra-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `entra: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.entra.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/entra.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.entra.yaml up -d
+  -f deploy/compose/entra.yaml up -d
 ```
 
-Replace `compose.entra.yaml` with `compose.entra-certificate.yaml` when authenticating with a client certificate.
+Replace `deploy/compose/entra.yaml` with `deploy/compose/entra-certificate.yaml` when authenticating with a client certificate.
 
 Each run asks the tenant's token endpoint for a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens stay in memory for that run. The secret, the certificate and the token never reach the browser, the logs, the checks or the receipts. Recreate the application service after changing a setting.
 
@@ -1586,7 +1586,7 @@ Put only the JumpCloud administrator API key in a private file on the server rea
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | The private workspace that owns the JumpCloud connection (`demo` is refused). |
-| `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` | Path to the server-side file containing the JumpCloud administrator API key, read at connect time and sealed at rest. With Docker Compose, add `compose.jumpcloud.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jumpcloud_api_key`. |
+| `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` | Path to the server-side file containing the JumpCloud administrator API key, read at connect time and sealed at rest. With Docker Compose, add `deploy/compose/jumpcloud.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jumpcloud_api_key`. |
 | `OPEN_COMPLIANCE_JUMPCLOUD_REGION` | Optional API region: `us` (default, Console `https://console.jumpcloud.com`, Directory Insights `https://api.jumpcloud.com`), `eu` (Console `https://console.eu.jumpcloud.com`, Directory Insights `https://api.eu.jumpcloud.com`), or `in` (Console `https://console.in.jumpcloud.com`, Directory Insights `https://api.in.jumpcloud.com`). |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required server encryption secret used to seal the JumpCloud API key at rest. |
 
@@ -1653,7 +1653,7 @@ Use a **Scoped Personal Access Token** (`sbp_fc...`), which is strictly narrower
 | --- | --- |
 | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | The workspace that owns the connector and receives its checks (cannot be `demo`) |
 | `OPEN_COMPLIANCE_SUPABASE_ORG_SLUG` | The target Supabase organization slug (1–128 ASCII letters, digits, `-`, or `_`) |
-| `OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE` | Path to the server-side file holding the read-only Scoped PAT (`sbp_fc...`). With Docker Compose and `compose.supabase.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/supabase_token` |
+| `OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE` | Path to the server-side file holding the read-only Scoped PAT (`sbp_fc...`). With Docker Compose and `deploy/compose/supabase.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/supabase_token` |
 
 ### Supabase permissions
 
@@ -1730,7 +1730,7 @@ The Vercel connector reads one Vercel team through a read-only Team-scoped Acces
 | --- | --- |
 | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_VERCEL_TEAM_ID` | The Vercel Team ID (`ASCII` letters, digits, `-` or `_`, up to 128 characters) |
-| `OPEN_COMPLIANCE_VERCEL_TOKEN_FILE` | Path to a server-side file holding the Team-scoped Access Token. Read in memory per run and never stored, logged or returned. With Docker Compose and `compose.vercel.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/vercel_token` |
+| `OPEN_COMPLIANCE_VERCEL_TOKEN_FILE` | Path to a server-side file holding the Team-scoped Access Token. Read in memory per run and never stored, logged or returned. With Docker Compose and `deploy/compose/vercel.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/vercel_token` |
 
 Configure operator parameters for the six parameterized tests (**Allowed team Owners** on `vercel-team-owner-count`, **Leaver grace days** on `vercel-leavers-removed`, **Public preview projects** on `vercel-preview-deployment-protection`, **Minimum certificate days remaining** on `vercel-tls-certificates-valid`, and **Exempt environment variable keys** on `vercel-env-no-readable-secrets` and `vercel-production-secrets-separated`) on each test's **Settings** page under **Tests**. None carries an invented default: `exempt_env_keys` starts empty (`vercel-env-no-readable-secrets` allows non-sensitive `type: "plain"` variables when `visibility: "config"` or when using a browser-public prefix (`NEXT_PUBLIC_`, `VITE_`, or `PUBLIC_`) without `readable-secret` in `securityIssues`, while sensitive-named keys, `readable-secret` findings, and `type: "plain"` variables lacking both Config visibility and a browser-public prefix still fail), and unset required parameters stay `insufficient_evidence` whenever the verdict depends on them. To evaluate `vercel-leavers-removed`, connect at least one HR connector so the shared people roster (`hr_rosters`) is populated.
 
@@ -1805,7 +1805,7 @@ Use an **Account API Token** (owned by the Cloudflare account, `cfat_...` prefix
 | --- | --- |
 | `OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID` | The Cloudflare Account ID (32-character hex ID, or ASCII letters, digits, `-` and `_`, up to 64 characters) |
-| `OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE` | Path to a server-side file holding the custom Account API Token (`cfat_...`). Read in memory per run and never stored, logged or returned. With Docker Compose and `compose.cloudflare.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/cloudflare_token` |
+| `OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE` | Path to a server-side file holding the custom Account API Token (`cfat_...`). Read in memory per run and never stored, logged or returned. With Docker Compose and `deploy/compose/cloudflare.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/cloudflare_token` |
 
 Configure operator parameters for the seven parameterized tests on each test's **Settings** page under **Tests**:
 
@@ -1880,7 +1880,7 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 | --- | --- |
 | `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | The workspace ID that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG` | The target Netlify team slug (1–128 ASCII letters, digits, `-`, or `_`; configure one token per `account_slug`) |
-| `OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE` | Path to the server-side file holding the Netlify Personal Access Token (`nfp_...`); read at run time, never stored in PostgreSQL, logged, or returned in responses. With Docker Compose and `compose.netlify.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/netlify_token` |
+| `OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE` | Path to the server-side file holding the Netlify Personal Access Token (`nfp_...`); read at run time, never stored in PostgreSQL, logged, or returned in responses. With Docker Compose and `deploy/compose/netlify.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/netlify_token` |
 
 ### Roles, permissions, and graceful degradation
 
@@ -1968,7 +1968,7 @@ Do not grant `read-protected`, `global`, `write`, or `write-protected`, and do n
 
 ### Environment settings
 
-Configure shared OIDC sign-in, a server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`), and a server-side token file (`OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`) before enabling Heroku. Credentials are loaded solely from operator-managed regular files (not from browser or HTTP request bodies), validated at startup as readable regular files within 4 KiB. With Docker Compose, layer `compose.heroku.yaml` alongside `compose.encryption-secret.yaml`. The connector refuses to start in public demo mode or without shared OIDC sign-in.
+Configure shared OIDC sign-in, a server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`), and a server-side token file (`OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`) before enabling Heroku. Credentials are loaded solely from operator-managed regular files (not from browser or HTTP request bodies), validated at startup as readable regular files within 4 KiB. With Docker Compose, layer `deploy/compose/heroku.yaml` alongside `compose.encryption-secret.yaml`. The connector refuses to start in public demo mode or without shared OIDC sign-in.
 
 | Setting | Required | Value |
 | --- | --- | --- |
@@ -2074,9 +2074,9 @@ The Render connector requires private mode (`PUBLIC_DEMO` off), shared OIDC sign
 server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals tokens at rest
 using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
 validated at startup as readable regular files within 4 KiB (never passed in HTTP request
-bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`
+bodies). With Docker Compose, layer `deploy/compose/render.yaml` alongside `compose.encryption-secret.yaml`
 (to mount the optional Scale/Enterprise Organization Audit log API key, also layer
-`compose.render-org-audit.yaml`, point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` at your
+`deploy/compose/render-org-audit.yaml`, point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` at your
 key file, and set `OPEN_COMPLIANCE_RENDER_ORG_ID`):
 
 | Variable | Required | Purpose |
@@ -2191,13 +2191,13 @@ Missing a scope causes only the affected rule(s) to return `insufficient_evidenc
 
 The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), shared OIDC sign-in, the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB; raw tokens are never accepted in HTTP request bodies).
 
-- **With Docker Compose** (`compose.digitalocean.yaml` layered alongside `compose.encryption-secret.yaml`): set `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` on the **host** to the host-side PAT file path. Compose bind-mounts that file read-only into the container at `/run/secrets/digitalocean_api_token` and sets the container's `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` environment variable to `/run/secrets/digitalocean_api_token`.
+- **With Docker Compose** (`deploy/compose/digitalocean.yaml` layered alongside `compose.encryption-secret.yaml`): set `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` on the **host** to the host-side PAT file path. Compose bind-mounts that file read-only into the container at `/run/secrets/digitalocean_api_token` and sets the container's `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` environment variable to `/run/secrets/digitalocean_api_token`.
 - **Outside Docker Compose** (running the API binary directly): `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` is the filesystem path read directly by the API process.
 
 ```bash
 OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE=<private-workspace-id>
 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret
-# Host path when using compose.digitalocean.yaml (mounted inside the container at
+# Host path when using deploy/compose/digitalocean.yaml (mounted inside the container at
 # /run/secrets/digitalocean_api_token), or direct path when running the API binary:
 OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/secure/open-compliance/digitalocean-pat
 ```
@@ -2267,7 +2267,7 @@ Open Compliance **deliberately excludes** controls whose Atlas Administration AP
 
 ### Deployment environment variables
 
-Add to `.env` (and mount the secret files read-only by UID 10001; with Docker Compose, layer `compose.mongodb-atlas.yaml` alongside `compose.encryption-secret.yaml`). `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is required and validated at startup as a readable regular file within 4 KiB; raw client secrets are never accepted in HTTP request bodies, and `clientId` cannot contain `:` (RFC 7617 section 2):
+Add to `.env` (and mount the secret files read-only by UID 10001; with Docker Compose, layer `deploy/compose/mongodb-atlas.yaml` alongside `compose.encryption-secret.yaml`). `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is required and validated at startup as a readable regular file within 4 KiB; raw client secrets are never accepted in HTTP request bodies, and `clientId` cannot contain `:` (RFC 7617 section 2):
 
 ```sh
 OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE=default
@@ -2310,18 +2310,18 @@ The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed
 | `OPEN_COMPLIANCE_INTUNE_WORKSPACE` | The workspace the checks are recorded in |
 | `OPEN_COMPLIANCE_INTUNE_TENANT_ID` | The directory (tenant) ID, a GUID |
 | `OPEN_COMPLIANCE_INTUNE_CLIENT_ID` | The app registration's application (client) ID, a GUID |
-| `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `compose.intune.yaml` (client secret at `/run/secrets/intune_client_secret`) or `compose.intune-certificate.yaml` (certificate PEM at `/run/secrets/intune_client_certificate`). Read when a token is needed and never stored or logged |
+| `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `deploy/compose/intune.yaml` (client secret at `/run/secrets/intune_client_secret`) or `deploy/compose/intune-certificate.yaml` (certificate PEM at `/run/secrets/intune_client_certificate`). Read when a token is needed and never stored or logged |
 
-With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings; add `-f compose.intune.yaml` for a client secret or `-f compose.intune-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings; add `-f deploy/compose/intune.yaml` for a client secret or `-f deploy/compose/intune-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `intune: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.intune.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/intune.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.intune.yaml up -d
+  -f deploy/compose/intune.yaml up -d
 ```
 
-Replace `compose.intune.yaml` with `compose.intune-certificate.yaml` when authenticating with a client certificate.
+Replace `deploy/compose/intune.yaml` with `deploy/compose/intune-certificate.yaml` when authenticating with a client certificate.
 
 ### Microsoft Intune permissions
 
@@ -2345,15 +2345,15 @@ The Jamf Pro connector reads one Jamf Pro 11.30.0+ server's managed Mac inventor
 | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | The workspace the checks are recorded in |
 | `OPEN_COMPLIANCE_JAMF_PRO_URL` | The Jamf Pro server `https://` origin (for example `https://example.jamfcloud.com`) |
 | `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID` | The Jamf Pro API Client ID |
-| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` | A server-side file holding the API Client secret. With Docker Compose, set it in `.env` to the host path and add `compose.jamf-pro.yaml` (client secret at `/run/secrets/jamf_pro_client_secret`). Read when a token is needed and never stored or logged |
+| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` | A server-side file holding the API Client secret. With Docker Compose, set it in `.env` to the host path and add `deploy/compose/jamf-pro.yaml` (client secret at `/run/secrets/jamf_pro_client_secret`). Read when a token is needed and never stored or logged |
 
-With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret file outside the checkout, readable by UID 10001). `compose.yaml` forwards all four settings, and `compose.jamf-pro.yaml` mounts the client secret file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `jamfPro: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable secret file without printing the secret):
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret file outside the checkout, readable by UID 10001). `compose.yaml` forwards all four settings, and `deploy/compose/jamf-pro.yaml` mounts the client secret file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `jamfPro: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable secret file without printing the secret):
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.jamf-pro.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/jamf-pro.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.jamf-pro.yaml up -d
+  -f deploy/compose/jamf-pro.yaml up -d
 ```
 
 ### Jamf Pro privileges
@@ -2374,7 +2374,7 @@ The Kandji (Iru Endpoint Management) connector reads managed device inventory (`
 | `OPEN_COMPLIANCE_KANDJI_URL` | Official tenant API origin (`https://{subdomain}.api.{,eu.}{kandji.io,iru.com}`), with no path or port |
 | `OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE` | Path to the regular file holding the read-only Bearer API token (<= 64 KiB) |
 
-With Docker Compose, `compose.yaml` forwards all three variables and `compose.kandji.yaml` mounts the token file read-only at `/run/secrets/kandji_api_token`. Create the token under a dedicated service admin account (deleting the creator deletes their tokens), grant only read-only `Device information` and `FileVault` (Prism read-only `GET`) permissions — **never** `Device FileVault recovery key`, `Device bypass code`, `Device recovery password`, or any write permission — and confirm API / Prism enablement with your Customer Success Manager if Prism endpoints return HTTP `404`. Kandji (Iru) enforces 10,000 requests/hour per tenant shared across all tokens. Configure `max_days_since_last_checkin` and optional `excluded_blueprint_ids` under **Tests** > **Settings**; operators run checks on demand (`POST /api/connectors/kandji/runs`), configure the 1–168 hour schedule (`POST /api/connectors/kandji/schedule`), inspect recorded runs (`GET /api/connectors/kandji`), and disconnect or reconnect via **Connectors**.
+With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/kandji.yaml` mounts the token file read-only at `/run/secrets/kandji_api_token`. Create the token under a dedicated service admin account (deleting the creator deletes their tokens), grant only read-only `Device information` and `FileVault` (Prism read-only `GET`) permissions — **never** `Device FileVault recovery key`, `Device bypass code`, `Device recovery password`, or any write permission — and confirm API / Prism enablement with your Customer Success Manager if Prism endpoints return HTTP `404`. Kandji (Iru) enforces 10,000 requests/hour per tenant shared across all tokens. Configure `max_days_since_last_checkin` and optional `excluded_blueprint_ids` under **Tests** > **Settings**; operators run checks on demand (`POST /api/connectors/kandji/runs`), configure the 1–168 hour schedule (`POST /api/connectors/kandji/schedule`), inspect recorded runs (`GET /api/connectors/kandji`), and disconnect or reconnect via **Connectors**.
 
 ## CrowdStrike Falcon setup
 
@@ -2417,7 +2417,7 @@ Store only the client secret in a file on the server readable by the app contain
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL` | One of the official CrowdStrike Falcon HTTPS cloud origins, with no path: `https://api.crowdstrike.com` (`us-1`), `https://api.us-2.crowdstrike.com` (`us-2`), `https://api.eu-1.crowdstrike.com` (`eu-1`), or `https://api.laggar.gcw.crowdstrike.com` (`us-gov-1`). |
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID` | The Falcon API client ID. |
-| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE` | The container path of the file holding the Falcon API client secret. With Docker Compose and `compose.crowdstrike-falcon.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/crowdstrike_falcon_client_secret`. |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE` | The container path of the file holding the Falcon API client secret. With Docker Compose and `deploy/compose/crowdstrike-falcon.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/crowdstrike_falcon_client_secret`. |
 
 An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/crowdstrike-falcon/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `crowdstrike_falcon` in the connector inventory (`POST /api/connectors/inventory/crowdstrike_falcon/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/crowdstrike_falcon/reconnect` allows runs again.
 
@@ -2506,7 +2506,7 @@ Store either the client secret or a PEM file holding both the X.509 certificate 
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID` | The Microsoft Entra directory (tenant) ID, a GUID. |
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID` | The Defender app registration's application (client) ID, a GUID. |
-| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE` | Exactly one (setting both is refused at startup): the container path of the client secret file, or a PEM file containing the X.509 certificate and its RSA private key. With Docker Compose, set it in `.env` to the host file path and add `compose.microsoft-defender-endpoint.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_secret`) or `compose.microsoft-defender-endpoint-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_certificate`). |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE` | Exactly one (setting both is refused at startup): the container path of the client secret file, or a PEM file containing the X.509 certificate and its RSA private key. With Docker Compose, set it in `.env` to the host file path and add `deploy/compose/microsoft-defender-endpoint.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_secret`) or `deploy/compose/microsoft-defender-endpoint-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_certificate`). |
 
 An operator starts a manual run with `POST /api/connectors/microsoft-defender-endpoint/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/microsoft-defender-endpoint/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `microsoft_defender_endpoint` in the connector inventory (`POST /api/connectors/inventory/microsoft_defender_endpoint/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/microsoft_defender_endpoint/reconnect` allows runs again.
 
@@ -2554,10 +2554,10 @@ Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations 
 | --- | --- |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE` | Private workspace ID that owns the Azure DevOps Services connector (required whenever any `OPEN_COMPLIANCE_AZURE_DEVOPS_*` setting is set) |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY` | Set to `true` (or `1`) on Azure hosts to authenticate via Azure IMDS (`499b84ac-1321-427f-aa17-267ca6975798`) with no stored secret. **`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is not required** in this mode. Optionally set `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID` (GUID) for a user-assigned managed identity; omit it for the system-assigned identity. A workspace cannot request managed identity in a `connect` payload |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a PEM-encoded RSA private key and X.509 certificate for Microsoft Entra service principal `PS256` client assertions (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-certificate.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_certificate` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a Microsoft Entra service principal client secret (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_secret` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a single-organization custom-defined read-only PAT (never a global / "All accessible organizations" PAT — Microsoft retires all global PATs on January 27, 2027). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-pat.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_pat` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a read-only delegated Microsoft Entra bearer token. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-delegated-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_delegated_token` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a PEM-encoded RSA private key and X.509 certificate for Microsoft Entra service principal `PS256` client assertions (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `deploy/compose/azure-devops-certificate.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_certificate` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a Microsoft Entra service principal client secret (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `deploy/compose/azure-devops.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_secret` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a single-organization custom-defined read-only PAT (never a global / "All accessible organizations" PAT — Microsoft retires all global PATs on January 27, 2027). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `deploy/compose/azure-devops-pat.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_pat` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a read-only delegated Microsoft Entra bearer token. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `deploy/compose/azure-devops-delegated-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_delegated_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required for all file-based modes above (readable file with at least 32 bytes) so the credential read at connect time is sealed at rest in PostgreSQL; wiped on disconnect |
 
 Add a service principal or managed identity to the Azure DevOps organisation with at least the **Basic** access level (**Stakeholder** does not include Azure Repos). Then connect the workspace via `POST /api/connectors/azure-devops/connect` supplying the organisation name (plus `tenantId` and `clientId` for Entra service-principal modes); the server reads the configured secret file or uses the configured managed identity. To switch organisations, disconnect first (either on **Connectors** or via `POST /api/connectors/azure-devops/disconnect`), then connect the new organisation.
@@ -2596,7 +2596,7 @@ Atlassian ended app password creation on 9 September 2025 and app passwords were
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_BITBUCKET_WORKSPACE` | Private workspace ID that owns the Bitbucket Cloud connector |
-| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting). With Docker Compose, add `compose.bitbucket.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/bitbucket_token` |
+| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting). With Docker Compose, add `deploy/compose/bitbucket.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/bitbucket_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the API token at rest in PostgreSQL; wiped on disconnect |
 
 Connect the workspace via `POST /api/connectors/bitbucket/connect` with the Bitbucket Cloud workspace slug (`bbWorkspace`) and optional Atlassian account email (`accountEmail`) for HTTP Basic authentication. To switch Bitbucket workspaces, disconnect first (on **Connectors** or via `POST /api/connectors/bitbucket/disconnect`), then connect the new workspace.
@@ -2630,7 +2630,7 @@ Create a **project access token** or **group access token** scoped to the in-sco
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | Private workspace ID that owns the GitLab connector |
-| `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the `read_api`-only access token (validated at startup and read when connecting). With Docker Compose, add `compose.gitlab.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/gitlab_token` |
+| `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the `read_api`-only access token (validated at startup and read when connecting). With Docker Compose, add `deploy/compose/gitlab.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/gitlab_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the token at rest in PostgreSQL; wiped on disconnect |
 
 Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/self` and refuses any token whose scope list is not strictly `["read_api"]` (rejecting both write scopes such as `api` / `write_repository` and extra read scopes such as `read_user` or `read_repository`). To switch GitLab instances (`baseUrl`), disconnect first (on **Connectors** or via `POST /api/connectors/gitlab/disconnect`), then connect the new instance.
@@ -2691,14 +2691,14 @@ Put only the API key or OAuth access token in a server file readable by the app 
 | --- | --- |
 | `OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE` | Private workspace ID that owns the BambooHR connector (never `demo`). |
 | `OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN` | BambooHR company subdomain (letters, digits, and hyphens only; used to build `https://{subdomain}.bamboohr.com`). |
-| `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE` | Path to a readable server file holding the BambooHR API key (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`). With Docker Compose and `compose.bamboohr.yaml`, set this in `.env` to the host path. |
+| `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE` | Path to a readable server file holding the BambooHR API key (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE`). With Docker Compose and `deploy/compose/bamboohr.yaml`, set this in `.env` to the host path. |
 | `OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE` | Path to a readable server file holding the BambooHR OAuth 2.0 Bearer access token (mutually exclusive with `OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE`). |
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.bamboohr.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/bamboohr.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.bamboohr.yaml up -d
+  -f deploy/compose/bamboohr.yaml up -d
 ```
 
 ### People roster, restricted fields, and offline replay
@@ -2744,13 +2744,13 @@ Put only the Organization API token in a server file readable by the app contain
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_DEEL_WORKSPACE` | Private workspace ID that owns the Deel connector (never `demo`). |
-| `OPEN_COMPLIANCE_DEEL_TOKEN_FILE` | Path to a readable server file holding the Deel Organization API token. With Docker Compose and `compose.deel.yaml`, set this in `.env` to the host path. |
+| `OPEN_COMPLIANCE_DEEL_TOKEN_FILE` | Path to a readable server file holding the Deel Organization API token. With Docker Compose and `deploy/compose/deel.yaml`, set this in `.env` to the host path. |
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.deel.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/deel.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.deel.yaml up -d
+  -f deploy/compose/deel.yaml up -d
 ```
 
 ### Rate limits, offset pagination, and offline replay
@@ -2779,7 +2779,7 @@ The Datadog connector reads one Datadog organization over HTTPS using an Organiz
 | --- | --- |
 | `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | The private workspace that owns the Datadog connector (`demo` is refused). |
 | `OPEN_COMPLIANCE_DATADOG_SITE` | One of Datadog's nine official site parameters (see table below); Open Compliance maps it deterministically to `https://api.<site>`. |
-| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). With Docker Compose and `compose.datadog.yaml`, set both key variables in `.env` to their host file paths; the overlay mounts them read-only inside the container at `/run/secrets/datadog_api_key` and `/run/secrets/datadog_app_key`. |
+| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). With Docker Compose and `deploy/compose/datadog.yaml`, set both key variables in `.env` to their host file paths; the overlay mounts them read-only inside the container at `/run/secrets/datadog_api_key` and `/run/secrets/datadog_app_key`. |
 | `OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE` | Server-side path to a regular file holding only the Datadog service-account Application Key (`DD-APPLICATION-KEY`). |
 
 ### Supported Datadog sites
@@ -2842,7 +2842,7 @@ Store only the Reporting API Bearer token in a file on the server readable by th
 | --- | --- |
 | `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
-| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. With Docker Compose and `compose.knowbe4.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/knowbe4_api_key`. |
+| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. With Docker Compose and `deploy/compose/knowbe4.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/knowbe4_api_key`. |
 
 An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
 
@@ -2895,7 +2895,7 @@ Store only the client secret in a file on the server readable by the app contain
 | `OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL` | One of the four official 1Password regional HTTPS origins, with no path: `https://api.1password.com` (`1Password.com (US)`), `https://api.1password.ca` (`1Password.ca (CA)`), `https://api.1password.eu` (`1Password.eu (EU)`), or `https://api.ent.1password.com` (`ent.1password.com (Enterprise)`). |
 | `OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID` | Your 26-character uppercase alphanumeric 1Password Account ID (`A-Z0-9`). |
 | `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID` | The 1Password OAuth client ID (no whitespace or `:`). |
-| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. With Docker Compose and `compose.onepassword.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/onepassword_client_secret`. |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. With Docker Compose and `deploy/compose/onepassword.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/onepassword_client_secret`. |
 
 An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
 
@@ -2942,9 +2942,9 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | Both | Private workspace ID that owns the PagerDuty connector (required; never `demo`). |
 | `OPEN_COMPLIANCE_PAGERDUTY_REGION` | Both | Optional PagerDuty service region: `us` (default, `https://api.pagerduty.com`) or `eu` (`https://api.eu.pagerduty.com`). See [PagerDuty Service Regions](https://docs.pagerduty.com/get-started/service-regions). |
 | `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN` | Required for OAuth; optional label for API key | PagerDuty account subdomain (`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`, forming `https://<subdomain>.pagerduty.com` in US or `https://<subdomain>.eu.pagerduty.com` in EU). |
-| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. With Docker Compose and `compose.pagerduty.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_api_key`. |
+| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. With Docker Compose and `deploy/compose/pagerduty.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_api_key`. |
 | `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID` | Mode B: Scoped OAuth 2.0 Private App | Client ID of a PagerDuty Scoped OAuth (`client_credentials`) Private App. |
-| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. With Docker Compose and `compose.pagerduty-oauth.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_client_secret`. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. With Docker Compose and `deploy/compose/pagerduty-oauth.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_client_secret`. |
 
 #### Mode A — Read-only General Access REST API key
 
@@ -3015,7 +3015,7 @@ Two read-only Atlassian token modes work against the same `https://api.atlassian
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
 | `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
-| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token. With Docker Compose and `compose.jira.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jira_token` |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token. With Docker Compose and `deploy/compose/jira.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jira_token` |
 | `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
 | `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
 
@@ -3096,8 +3096,8 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Both | Private workspace ID that owns the Linear connector |
 | `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Both | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
 | `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` | Mode A: OAuth 2.0 `client_credentials` app | Client ID of a read-only Linear OAuth application with `client_credentials` enabled |
-| `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` | Mode A: OAuth 2.0 `client_credentials` app | Path to an operator-managed regular file (at most 64 KiB) holding the Linear OAuth app client secret; exchanged per run at `POST https://api.linear.app/oauth/token` for an in-memory `read`-scope app token. With Docker Compose and `compose.linear.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_client_secret` |
-| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused). With Docker Compose and `compose.linear-token.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_token` |
+| `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` | Mode A: OAuth 2.0 `client_credentials` app | Path to an operator-managed regular file (at most 64 KiB) holding the Linear OAuth app client secret; exchanged per run at `POST https://api.linear.app/oauth/token` for an in-memory `read`-scope app token. With Docker Compose and `deploy/compose/linear.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_client_secret` |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused). With Docker Compose and `deploy/compose/linear-token.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_token` |
 
 ### Required scope, workflow model, and plan notes
 
@@ -3170,7 +3170,7 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 | `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Snyk Enterprise Service Account API token (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
 | `OPEN_COMPLIANCE_SNYK_ORG_ID` | Optional | Canonical Snyk organization UUID to pin one organization; omit to discover all accessible organizations |
 
-With Docker Compose, `compose.yaml` forwards all four variables and `compose.snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Open Compliance stores test settings independently per rule, so configure `scan_window_days` (and optional `in_scope_repositories`, if overriding automatic discovery) on **both** `snyk.repositories-monitored` and `snyk.critical-high-within-sla`, plus `critical_days` and `high_days` on `snyk.critical-high-within-sla`, under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Open Compliance stores test settings independently per rule, so configure `scan_window_days` (and optional `in_scope_repositories`, if overriding automatic discovery) on **both** `snyk.repositories-monitored` and `snyk.critical-high-within-sla`, plus `critical_days` and `high_days` on `snyk.critical-high-within-sla`, under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.
 
 ## Sophos Central setup
 
@@ -3225,7 +3225,7 @@ Sources: [Sophos Central Getting Started (Tenant)](https://developer.sophos.com/
 
 ## Snowflake setup
 
-The Snowflake connector authenticates via key-pair JWT (`KEYPAIR_JWT`) against Snowflake SQL API v2, checks `IS_DATABASE_ROLE_IN_SESSION(...)`, and reads only `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer tables. Each run evaluates **Every active Snowflake user has MFA or single sign-on** (`snowflake.users-mfa-or-sso@1`) and **Snowflake accounts of people who left are disabled** (`snowflake.leavers-disabled@1`). With Docker Compose, `compose.yaml` forwards all six `OPEN_COMPLIANCE_SNOWFLAKE_*` variables and `compose.snowflake.yaml` mounts the RSA private key PEM file read-only at `/run/secrets/snowflake_private_key`. See [Snowflake setup](snowflake-setup.md) for the narrowest read-only SQL grants (`SNOWFLAKE.SECURITY_VIEWER`, `SNOWFLAKE.GOVERNANCE_VIEWER`, `SNOWFLAKE.OBJECT_VIEWER`, and warehouse `USAGE`), edition notes, and Compose secret overlay (`compose.snowflake.yaml`).
+The Snowflake connector authenticates via key-pair JWT (`KEYPAIR_JWT`) against Snowflake SQL API v2, checks `IS_DATABASE_ROLE_IN_SESSION(...)`, and reads only `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer tables. Each run evaluates **Every active Snowflake user has MFA or single sign-on** (`snowflake.users-mfa-or-sso@1`) and **Snowflake accounts of people who left are disabled** (`snowflake.leavers-disabled@1`). With Docker Compose, `compose.yaml` forwards all six `OPEN_COMPLIANCE_SNOWFLAKE_*` variables and `deploy/compose/snowflake.yaml` mounts the RSA private key PEM file read-only at `/run/secrets/snowflake_private_key`. See [Snowflake setup](snowflake-setup.md) for the narrowest read-only SQL grants (`SNOWFLAKE.SECURITY_VIEWER`, `SNOWFLAKE.GOVERNANCE_VIEWER`, `SNOWFLAKE.OBJECT_VIEWER`, and warehouse `USAGE`), edition notes, and Compose secret overlay (`deploy/compose/snowflake.yaml`).
 
 ## People joins setup
 
@@ -3301,7 +3301,7 @@ The Tenable Vulnerability Management connector reads configured scan definitions
 | `OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Tenable VM secret key (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
 | `OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT` | Optional | Official cloud deployment: `cloud` (default, `https://cloud.tenable.com`) or `fedcloud` (`https://fedcloud.tenable.com`) |
 
-With Docker Compose, `compose.yaml` forwards all four variables and `compose.tenable-vm.yaml` mounts both key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`. Configure `scan_window_days` (and optional `in_scope_assets`) on **both** `tenable-vm.assets-scanned` and `tenable-vm.critical-high-within-sla`, plus `critical_days` and `high_days` on `tenable-vm.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/tenable-vm/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/tenable-vm/schedule`, read status via `GET /api/connectors/tenable-vm`, verify `tenable_vm_connection` and `tenable_vm_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/tenable-vm.yaml` mounts both key files read-only at `/run/secrets/tenable_vm_access_key` and `/run/secrets/tenable_vm_secret_key`. Configure `scan_window_days` (and optional `in_scope_assets`) on **both** `tenable-vm.assets-scanned` and `tenable-vm.critical-high-within-sla`, plus `critical_days` and `high_days` on `tenable-vm.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/tenable-vm/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/tenable-vm/schedule`, read status via `GET /api/connectors/tenable-vm`, verify `tenable_vm_connection` and `tenable_vm_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
 
 ## Qualys VMDR setup
 
@@ -3321,4 +3321,4 @@ The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?act
 | `OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Qualys `Reader` API username (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
 | `OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE` | Yes (when enabled) | Path to the regular server-side file holding the Qualys `Reader` API password (`<= 64 KiB`, read fresh per run, wiped on drop, never logged or returned to browsers) |
 
-With Docker Compose, `compose.yaml` forwards all four variables and `compose.qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/qualys-vmdr.yaml` mounts both credential files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`. Configure `scan_window_days` (and optional `in_scope_hosts`) on **both** `qualys-vmdr.hosts-scanned` and `qualys-vmdr.critical-high-within-sla`, plus `critical_days` and `high_days` on `qualys-vmdr.critical-high-within-sla`, under **Tests** > **Settings** (all start unset). Operators trigger runs via `POST /api/connectors/qualys-vmdr/runs`, configure schedules (`1`–`168` hours) via `POST /api/connectors/qualys-vmdr/schedule`, read status via `GET /api/connectors/qualys-vmdr`, verify `qualys_vmdr_connection` and `qualys_vmdr_workspace` in **Setup check**, and disconnect/reconnect via **Connectors**.

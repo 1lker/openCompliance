@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           OPEN_COMPLIANCE_PORT="$PORT" OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
-            docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml up --build --detach
+            docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml up --build --detach
           curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 2 \
             "http://127.0.0.1:$PORT/api/health" >/dev/null
       - name: Start OWASP ZAP (passive, no telemetry)
@@ -100,9 +100,9 @@ jobs:
           if-no-files-found: ignore
       - name: Show app logs
         if: failure()
-        run: docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml logs app --tail 200
+        run: docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml logs app --tail 200
       - name: Stop
         if: always()
         run: |
           docker rm --force oc-zap >/dev/null 2>&1 || true
-          docker compose -p oc-dast -f compose.yaml -f compose.approval-example.yaml down --volumes
+          docker compose -p oc-dast -f compose.yaml -f deploy/compose/approval-example.yaml down --volumes

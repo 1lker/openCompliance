@@ -428,37 +428,43 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let compose = fs::read_to_string(root.join("compose.yaml")).unwrap();
     let https = fs::read_to_string(root.join("compose.https.yaml")).unwrap();
-    let example = fs::read_to_string(root.join("compose.approval-example.yaml")).unwrap();
-    let external = fs::read_to_string(root.join("compose.external-postgres.yaml")).unwrap();
+    let example = fs::read_to_string(root.join("deploy/compose/approval-example.yaml")).unwrap();
+    let external = fs::read_to_string(root.join("deploy/compose/external-postgres.yaml")).unwrap();
     let readme = fs::read_to_string(root.join("docs/self-hosting.md")).unwrap();
     let checks_workflow = fs::read_to_string(root.join(".github/workflows/checks.yml")).unwrap();
     let legacy_creds = concat!("portable", ":", "portable");
 
-    // No fixed database password outside compose.approval-example.yaml.
+    // No fixed database password outside deploy/compose/approval-example.yaml.
     assert!(
         !compose.contains(legacy_creds) && !compose.contains("POSTGRES_PASSWORD: portable"),
         "compose.yaml must not ship a fixed database password"
     );
     assert!(
         example.contains("POSTGRES_PASSWORD: portable"),
-        "compose.approval-example.yaml keeps the synthetic example password"
+        "deploy/compose/approval-example.yaml keeps the synthetic example password"
     );
-    for entry in fs::read_dir(&root).unwrap() {
-        let path = entry.unwrap().path();
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if name.starts_with("compose.")
-            && name.ends_with(".yaml")
-            && name != "compose.approval-example.yaml"
-        {
-            let content = fs::read_to_string(&path).unwrap();
-            assert!(
-                !content.contains(legacy_creds) && !content.contains("POSTGRES_PASSWORD: portable"),
-                "{name} must not ship a fixed database password"
-            );
-        }
+    let overlays = root.join("deploy/compose");
+    let compose_files = fs::read_dir(&root)
+        .unwrap()
+        .chain(fs::read_dir(&overlays).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let in_root = path.parent() == Some(root.as_path());
+            name.ends_with(".yaml") && (!in_root || name.starts_with("compose."))
+        })
+        .filter(|path| *path != overlays.join("approval-example.yaml"));
+    let mut checked = 0;
+    for path in compose_files {
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            !content.contains(legacy_creds) && !content.contains("POSTGRES_PASSWORD: portable"),
+            "{} must not ship a fixed database password",
+            path.display()
+        );
+        checked += 1;
     }
+    assert!(checked > 50, "expected every Compose file to be checked, checked {checked}");
     for entry in fs::read_dir(root.join("scripts")).unwrap() {
         let path = entry.unwrap().path();
         if path.is_file() {
@@ -671,7 +677,7 @@ fn compose_hardens_runtime_networks_and_omits_default_database_password() {
     assert!(proxy_section.contains("- frontend") && !proxy_section.contains("- backend"));
     assert!(
         external.contains("networks: !override") && external.contains("- frontend"),
-        "compose.external-postgres.yaml must keep app on the non-internal frontend network"
+        "deploy/compose/external-postgres.yaml must keep app on the non-internal frontend network"
     );
 }
 
