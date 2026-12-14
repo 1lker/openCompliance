@@ -9,15 +9,16 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { ControlScopeError, isControlDate, listControlRevisions, type Control } from "../controls/transport";
 import { controlRegisterKeys } from "../controls/useControlRegister";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import type { ScopePage } from "../program-scope/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -27,11 +28,11 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import {
-  Actions,
   InlineFact,
   InlineFacts,
   ItemLines,
   PageFailure,
+  RecordPages,
   Region,
   RegisterTable,
   Rows,
@@ -331,29 +332,25 @@ export default function TreatmentItemsSection({
     };
   }, [scopeKey]);
 
-  const query = useInfiniteQuery({
-    queryKey: riskRegisterKeys.treatmentItems(access, risk.id),
-    queryFn: ({ pageParam, signal }) => listRiskTreatmentItems(access, risk.id, pageParam, withRequestTimeout(signal)),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextAfter,
-  });
-
-  useEffect(() => {
-    if (query.error && isScopeFailure(query.error)) {
-      onAccessError(query.error);
-    }
-  }, [onAccessError, query.error]);
+  const queryKey = riskRegisterKeys.treatmentItems(access, risk.id);
+  const read = useCallback(async (before: string | null, signal: AbortSignal): Promise<ScopePage<RiskTreatmentItem>> => {
+    const { items, nextAfter } = await listRiskTreatmentItems(access, risk.id, before, signal);
+    return { items, nextBefore: nextAfter };
+  }, [access, risk.id]);
+  // The API lists items by due date, so a page keeps the order the server sent.
+  const list = usePagedRecordsQuery(queryKey, read, onAccessError, { numbered: true, serverOrder: true });
 
   const createMutation = useCreateRiskTreatmentItem(access, risk.id);
   const updateMutation = useUpdateRiskTreatmentItem(access, risk.id);
   const cancelMutation = useCancelRiskTreatmentItem(access, risk.id);
 
-  const items = useMemo(
-    () => query.data?.pages.flatMap((page) => page.items) ?? [],
-    [query.data],
-  );
-  const activeItems = useMemo(() => items.filter((item) => !item.cancelledAt), [items]);
-  const cancelledItems = useMemo(() => items.filter((item) => Boolean(item.cancelledAt)), [items]);
+  const items = list.page?.items;
+  const activeItems = useMemo(() => (items ?? []).filter((item) => !item.cancelledAt), [items]);
+  const cancelledItems = useMemo(() => (items ?? []).filter((item) => Boolean(item.cancelledAt)), [items]);
+  const isPaged = list.pageNumber > 1 || list.hasNext;
+  // A page holds active and cancelled items together: with more than one page, the risk says how many are active.
+  const activeCount = isPaged ? risk.treatmentItemCounts?.total : activeItems.length;
+  const countOnPage = (count: number) => (isPaged ? `${count} on this page` : String(count));
 
   function openNew() {
     setFormError("");
@@ -399,12 +396,14 @@ export default function TreatmentItemsSection({
         setDrawerState({ open: false });
         toast.done("Treatment item updated.");
       } else {
-        await createMutation.mutateAsync({
+        const created = await createMutation.mutateAsync({
           input,
           requestId,
           signal: withRequestTimeout(controller.signal),
         });
         if (controller.signal.aborted) return;
+        // The pages are read again and the list shows the one that holds the new item, when the pages read tell.
+        list.remember(created.item);
         if (key) createRequests.current.delete(key);
         setDrawerState({ open: false });
         toast.done("Treatment item added.");
@@ -468,11 +467,11 @@ export default function TreatmentItemsSection({
       if (code === "item_already_cancelled") {
         cancelRequests.current.delete(requestKey);
         setCancelling(null);
-        void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
+        void queryClient.invalidateQueries({ queryKey, exact: true });
         toast.done("Treatment item was already cancelled.");
       } else if (code === "revision_changed") {
         cancelRequests.current.delete(requestKey);
-        void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.treatmentItems(access, risk.id), exact: true });
+        void queryClient.invalidateQueries({ queryKey, exact: true });
         setCancelError("This treatment item changed since you opened it. Close this dialog to review the latest state before cancelling.");
       } else if (code === "risk_closed") {
         setCancelError("This risk is closed. Reopen it before cancelling treatment items.");
@@ -494,8 +493,9 @@ export default function TreatmentItemsSection({
     setBusy(true);
     setFormError("");
     try {
-      const result = await query.refetch({ throwOnError: true });
-      const refreshed = result.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === targetId);
+      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
+      const refreshed = queryClient.getQueryData<InfiniteData<ScopePage<RiskTreatmentItem>>>(queryKey)
+        ?.pages.flatMap((page) => page.items).find((entry) => entry.id === targetId);
       setConflict(false);
       if (refreshed && !refreshed.cancelledAt) {
         setDrawerState({ open: true, editing: refreshed });
@@ -675,23 +675,26 @@ export default function TreatmentItemsSection({
   ) : undefined;
 
   return (
-    <>
-      <Region
-        title="Treatment plan items"
-        headingId="risk-treatment-items-heading"
-        isFocusTarget
-        meta={query.data ? String(activeItems.length) : undefined}
-        actions={addAction}
-      >
-        {query.isPending && !query.data ? (
+    <Region
+      title="Treatment plan items"
+      headingId="risk-treatment-items-heading"
+      isFocusTarget
+      meta={list.page ? (activeCount === undefined ? countOnPage(activeItems.length) : String(activeCount)) : undefined}
+      actions={addAction}
+    >
+      {!list.page ? (
+        list.status === "loading" ? (
           <RegionSkeleton label="Loading treatment plan items" rows={2} />
-        ) : query.isError && !query.data ? (
+        ) : list.status === "error" ? (
           <PageFailure
             kind="load"
             title="Could not load treatment plan items."
-            onRetry={() => void query.refetch()}
+            onRetry={() => list.load()}
+            isRetrying={list.busy}
           />
-        ) : activeItems.length === 0 ? (
+        ) : null
+      ) : activeItems.length === 0 ? (
+        activeCount === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -701,63 +704,25 @@ export default function TreatmentItemsSection({
               : "No treatment plan items have been recorded for this risk."}
           />
         ) : (
-          <RegisterTable<RiskTreatmentItem>
-            kind="records"
-            aria-labelledby="risk-treatment-items-heading"
-            data={activeItems}
-            idKey="id"
-            columns={columns}
-            narrowColumns={narrowColumns}
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No active treatment plan items on this page"
+            description="Use Previous or Next to find this risk's active treatment plan items."
           />
-        )}
-        {query.hasNextPage && (
-          <Actions stretchBelow="narrow">
-            <Button
-              label="Load more treatment items"
-              variant="secondary"
-              isLoading={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-            />
-          </Actions>
-        )}
-        <OverlayPresence value={drawerState.open ? drawerState : null}>
-          {(activeDrawer) => (
-            <TreatmentItemDrawer
-              key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
-              access={access}
-              editing={activeDrawer.editing}
-              busy={busy}
-              conflict={conflict}
-              error={formError}
-              returnFocusFallbackRef={headingFallbackRef}
-              onOwnerAccessError={(failure) => onAccessError(failure)}
-              onControlAccessError={onAccessError}
-              onSave={(input) => void saveItem(input)}
-              onReload={() => void reloadStale()}
-              onClose={closeDrawer}
-            />
-          )}
-        </OverlayPresence>
-        <OverlayPresence value={canManage ? cancelling : null}>
-          {(activeCancelling) => (
-            <ConfirmDialog
-              isOpen
-              onClose={() => { if (!busy) { setCancelling(null); setCancelError(""); } }}
-              title={`Cancel ${activeCancelling.title}?`}
-              description="This treatment item is removed from active tracking and overdue counts. The cancelled item stays recorded below."
-              error={cancelError || undefined}
-              actionLabel={cancelError ? "Retry cancellation" : "Cancel item"}
-              cancelLabel="Keep item"
-              isBusy={busy}
-              returnFocusFallbackRef={headingFallbackRef}
-              onConfirm={() => void confirmCancel(activeCancelling)}
-            />
-          )}
-        </OverlayPresence>
-      </Region>
-
+        )
+      ) : (
+        <RegisterTable<RiskTreatmentItem>
+          kind="records"
+          aria-labelledby="risk-treatment-items-heading"
+          data={activeItems}
+          idKey="id"
+          columns={columns}
+          narrowColumns={narrowColumns}
+        />
+      )}
       {cancelledItems.length > 0 && (
-        <Region title="Cancelled items" level={3} meta={String(cancelledItems.length)}>
+        <Region title="Cancelled items" level={3} meta={countOnPage(cancelledItems.length)}>
           <Rows aria-label="Cancelled treatment items">
             {cancelledItems.map((item) => (
               <ListItem
@@ -779,6 +744,45 @@ export default function TreatmentItemsSection({
           </Rows>
         </Region>
       )}
-    </>
+      <RecordPages label="Treatment item pages" page={list.pageNumber} hasMore={list.hasNext}
+        isDisabled={busy || drawerState.open || list.busy} onChange={list.goTo}
+        failure={list.pageFailed
+          ? { title: "Could not load more treatment plan items.", onRetry: list.retryPage, isRetrying: list.busy }
+          : undefined} />
+      <OverlayPresence value={drawerState.open ? drawerState : null}>
+        {(activeDrawer) => (
+          <TreatmentItemDrawer
+            key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
+            access={access}
+            editing={activeDrawer.editing}
+            busy={busy}
+            conflict={conflict}
+            error={formError}
+            returnFocusFallbackRef={headingFallbackRef}
+            onOwnerAccessError={(failure) => onAccessError(failure)}
+            onControlAccessError={onAccessError}
+            onSave={(input) => void saveItem(input)}
+            onReload={() => void reloadStale()}
+            onClose={closeDrawer}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canManage ? cancelling : null}>
+        {(activeCancelling) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => { if (!busy) { setCancelling(null); setCancelError(""); } }}
+            title={`Cancel ${activeCancelling.title}?`}
+            description="This treatment item is removed from active tracking and overdue counts. The cancelled item stays recorded below."
+            error={cancelError || undefined}
+            actionLabel={cancelError ? "Retry cancellation" : "Cancel item"}
+            cancelLabel="Keep item"
+            isBusy={busy}
+            returnFocusFallbackRef={headingFallbackRef}
+            onConfirm={() => void confirmCancel(activeCancelling)}
+          />
+        )}
+      </OverlayPresence>
+    </Region>
   );
 }

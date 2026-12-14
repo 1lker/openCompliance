@@ -159,19 +159,60 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
   await expect(details).toContainText(entry.controlTitle);
   await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await details.getByRole("button", { name: "Go to next page" }).click();
   await expect(details).toContainText(older.controlTitle);
+  await expect(details).not.toContainText(entry.controlTitle);
   await pinned.getByRole("button", { name: "Hide pinned statement" }).click();
   await pinned.getByRole("button", { name: "View pinned statement" }).click();
   await expect(details).toContainText(entry.controlTitle);
   revoked = true;
-  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await details.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(details).toHaveCount(0);
   await expect(page.getByText(entry.controlScope, { exact: true })).toHaveCount(0);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["2", "2"]);
   expect(catalogueReads).toBe(0);
   expect(feedbackReads).toBe(0);
+});
+
+test("a pinned statement's controls page by number, and a page that fails offers Retry where the pager is", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const reads: Array<string | null> = [];
+  let olderFailures = 1;
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagement, selections: [], applicabilityStatement: statement } }));
+  await page.route(pinnedPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    if (before && olderFailures-- > 0) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: {
+      access: reviewer, statement, entries: before ? [older] : currentEntries, nextBefore: before ? null : "2",
+    } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-statement-1&section=governance");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  const details = pinned.getByRole("region", { name: "Pinned statement details" });
+  const rows = details.getByRole("list", { name: "Statement controls" }).getByRole("listitem");
+  await expect(rows).toHaveCount(30);
+  await expect(details.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+
+  await details.getByRole("button", { name: "Go to next page" }).click();
+  const retry = details.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(rows).toHaveCount(30);
+  await retry.click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(older.controlTitle);
+  await expect(retry).toHaveCount(0);
+  await expect(details.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await details.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(rows).toHaveCount(30);
+  expect(reads).toEqual([null, "2", "2", null]);
 });
 
 test("rechecks a missing statement once and waits for an explicit retry", async ({ page }) => {
