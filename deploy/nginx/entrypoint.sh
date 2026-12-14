@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
-if ! LC_ALL=C awk 'BEGIN {
-    authority = ENVIRON["OPEN_COMPLIANCE_HTTPS_AUTHORITY"]
+valid_authority() {
+    AUTHORITY="$1" LC_ALL=C awk 'BEGIN {
+    authority = ENVIRON["AUTHORITY"]
     if (authority !~ /^[A-Za-z0-9.-]+(:[1-9][0-9]*)?$/) exit 1
 
     parts = split(authority, host_port, ":")
@@ -21,10 +22,49 @@ if ! LC_ALL=C awk 'BEGIN {
             if (labels[i] !~ /^(0|[1-9][0-9]*)$/ || length(labels[i]) > 3 || labels[i] + 0 > 255) exit 1
         }
     }
-}' </dev/null; then
+}' </dev/null
+}
+
+if ! valid_authority "${OPEN_COMPLIANCE_HTTPS_AUTHORITY:-}"; then
     printf '%s\n' 'Invalid HTTPS authority. Use a hostname or IPv4 address with an optional port.' >&2
     exit 1
 fi
+
+if [ -n "${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY:-}" ]; then
+    if ! valid_authority "$OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY"; then
+        printf '%s\n' 'Invalid Trust Center HTTPS authority. Use a hostname with an optional port.' >&2
+        exit 1
+    fi
+    export OPEN_COMPLIANCE_TRUST_HTTPS_HOST="${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY%%:*}"
+    if [ "$OPEN_COMPLIANCE_TRUST_HTTPS_HOST" = "${OPEN_COMPLIANCE_HTTPS_AUTHORITY%%:*}" ]; then
+        printf '%s\n' 'The Trust Center needs its own host name, not the workspace app'"'"'s.' >&2
+        exit 1
+    fi
+fi
+
+# OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: comma-separated addresses or CIDR ranges that may reach the
+# workspace app's host name. Unset lets every network reach it (for example external auditors).
+access_file=/tmp/open-compliance-app-access.conf
+: > "$access_file"
+if [ -n "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}" ]; then
+    allowed=0
+    set -f
+    for network in $(printf '%s' "$OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS" | tr ',' ' '); do
+        if ! printf '%s' "$network" | LC_ALL=C grep -Eq '^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$'; then
+            printf '%s\n' "Invalid network in OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: $network" >&2
+            exit 1
+        fi
+        printf 'allow %s;\n' "$network" >> "$access_file"
+        allowed=$((allowed + 1))
+    done
+    set +f
+    if [ "$allowed" -eq 0 ]; then
+        printf '%s\n' 'OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS names no network. Leave it unset to allow every network.' >&2
+        exit 1
+    fi
+    printf 'deny all;\n' >> "$access_file"
+fi
+mkdir -p /tmp/trust-center
 
 export OPEN_COMPLIANCE_HTTPS_AUTHORITY="${OPEN_COMPLIANCE_HTTPS_AUTHORITY%:443}"
 exec /docker-entrypoint.sh "$@"
