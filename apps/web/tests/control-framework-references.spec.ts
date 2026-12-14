@@ -376,3 +376,26 @@ test("keeps recorded citations when the requirements cannot be read, and retries
   await expect(externalList.getByRole("listitem")).toHaveCount(1);
   await expect(section.getByRole("alert")).toHaveCount(0);
 });
+
+test("a requirement row with no link and no Unmap action is as tall as the linked row with one beside it", async ({ page }) => {
+  await mockWorkspace(page);
+  const retired = mapping({ framework: "iso-iec-27001", packName: "ISO/IEC 27001", edition: "2013", packActive: false,
+    legacyFramework: "iso27001", requirementIdentifier: "A.9.4.2", requirementTitle: "Secure log-on procedures" });
+  await page.route(requirementsPath, (route) => route.fulfill({ json: { access: operator, requirements: [gdpr, retired], nextBefore: null } }));
+  await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
+
+  await page.goto("/controls/12?tab=mappings");
+  const mapped = page.getByRole("region", { name: "Framework requirements", exact: true })
+    .getByRole("group", { name: "Mapped framework requirements", exact: true });
+  await expect(mapped.getByRole("listitem")).toHaveCount(2);
+  const linked = mapped.getByRole("listitem").filter({ hasText: "ART-32" });
+  const plain = mapped.getByRole("listitem").filter({ hasText: "A.9.4.2" });
+  await expect(linked.getByRole("link")).toHaveCount(1);
+  await expect(linked.getByRole("button", { name: "Unmap ART-32" })).toHaveCount(1);
+  await expect(plain.getByRole("link")).toHaveCount(0);
+  await expect(plain.getByRole("button")).toHaveCount(0);
+
+  const linkedBox = (await linked.boundingBox())!;
+  const plainBox = (await plain.boundingBox())!;
+  expect(plainBox.height, "the row with nothing to open is as tall as the linked row").toBeCloseTo(linkedBox.height, 0);
+});
