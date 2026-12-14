@@ -2795,3 +2795,61 @@ test("a governance record opened from an engagement links back to it, and every 
   await expect(page).toHaveURL(/\/audits\/engagements\?(?=.*engagement=eng-pin)(?=.*section=records)/);
   await expect(page.getByRole("heading", { level: 1, name: engagement.title })).toBeVisible();
 });
+
+test("Add review action and Set review cadences open without a complaint and say what is wrong once the person acts", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  const review = sampleReviewDetail([], { id: "21", status: "draft", actions: [] });
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [toReviewSummary(review)], total: 1, nextBefore: null } }));
+  const actionPosts: unknown[] = [];
+  const cadencePuts: unknown[] = [];
+  await page.route(/\/api\/management-reviews\/21(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, review } }));
+  await page.route(/\/api\/management-reviews\/21\/actions/, (route) => {
+    actionPosts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route("**/api/governance/cadence", (route) => {
+    if (route.request().method() === "PUT") cadencePuts.push(route.request().postDataJSON());
+    return route.fulfill({ json: unsetCadence(operator) });
+  });
+  const reasons = (drawer: ReturnType<Page["getByRole"]>) => drawer.getByRole("status").filter({ hasText: /\S/ });
+
+  await page.goto("/internal-audits?review=21&tab=decisions");
+  await page.getByRole("button", { name: "Add action", exact: true }).click();
+  const actionDrawer = page.getByRole("dialog", { name: "Add review action" });
+  const addAction = actionDrawer.getByRole("button", { name: "Add action", exact: true });
+  await expect(addAction).toBeEnabled();
+  await expect(actionDrawer.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(reasons(actionDrawer)).toHaveCount(0);
+
+  await addAction.click();
+  await expect(actionDrawer.getByLabel("Action title")).toHaveAttribute("aria-invalid", "true");
+  expect(actionPosts).toHaveLength(0);
+  await actionDrawer.getByLabel("Action title").fill("Publish the access matrix");
+  await expect(actionDrawer.getByLabel("Action title")).not.toHaveAttribute("aria-invalid", "true");
+  await actionDrawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+
+  await page.goto("/internal-audits");
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const cadence = page.getByRole("dialog", { name: "Set review cadences" });
+  const months = cadence.getByLabel("Internal audit interval (months)");
+  await expect(cadence.getByRole("button", { name: "Save cadences", exact: true })).toBeEnabled();
+  await expect(cadence.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // A value is judged when the person leaves the field or saves, not while it is being typed.
+  await months.fill("0");
+  await expect(months).not.toHaveAttribute("aria-invalid", "true");
+  await months.press("Tab");
+  await expect(months).toHaveAttribute("aria-invalid", "true");
+  await months.fill("6");
+  await expect(months).not.toHaveAttribute("aria-invalid", "true");
+  await cadence.getByLabel("Effectiveness check target (days)").fill("abc");
+  await cadence.getByRole("button", { name: "Save cadences", exact: true }).click();
+  await expect(cadence.getByLabel("Effectiveness check target (days)")).toBeFocused();
+  expect(cadencePuts).toHaveLength(0);
+});
