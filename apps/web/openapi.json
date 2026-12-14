@@ -125797,6 +125797,7 @@
         "required": [
           "id",
           "submitted",
+          "covered",
           "overdue",
           "assignee",
           "assigneeActive",
@@ -125811,6 +125812,10 @@
             "type": "boolean",
             "description": "Whether the assignee may still answer the request: an active member whose role may be\nasked for evidence, as on every other list of requests."
           },
+          "covered": {
+            "type": "boolean",
+            "description": "Whether passing evidence covers the period, so the request no longer waits for a\nsubmission, whoever added that evidence. A failed or insufficient check that covers the\nperiod leaves the request waiting."
+          },
           "dueOn": {
             "type": "string",
             "format": "date"
@@ -125820,7 +125825,7 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "Still waiting for a submission, so evidence does not cover the period yet, and past its\ndue date, by the same rule as every other overdue list."
+            "description": "Still waiting for a submission, so no passing evidence covers the period yet, and past its\ndue date, by the same rule as every other overdue list."
           },
           "reassignedFrom": {
             "oneOf": [
@@ -134903,7 +134908,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or evidence covers the period it asks for before\nanyone answered it, and that evidence is fresh. Any other request, whether it still waits,\nwaits for review or was rejected, is due soon while its control is due soon and never provided\notherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon and never\nprovided otherwise.",
         "enum": [
           "collected",
           "due_soon",
@@ -137913,7 +137918,7 @@
         "properties": {
           "covered": {
             "type": "boolean",
-            "description": "Whether evidence on the control covers the period, by the rule the period list uses. The\nrequest then no longer waits for a submission, whoever added that evidence."
+            "description": "Whether passing evidence on the control covers the period. The request then no longer\nwaits for a submission, whoever added that evidence. A failed or insufficient check that\ncovers the period leaves the request waiting."
           },
           "end": {
             "type": "string",
