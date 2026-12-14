@@ -286,11 +286,13 @@ fn fill(template: &str, title: &str, head: &str, root: &str) -> String {
     page
 }
 
-/// Styles for the content the server writes, which the web app's stylesheet does not know. A
-/// browser that runs the web app hides it until the web app replaces it with the same page, so it
-/// never flashes; a reader without scripts gets the web app's 960 px column.
-const CONTENT_STYLE: &str = "<style>\
-    @media (scripting:enabled){.oc-prerender{visibility:hidden}}\
+/// Hides the content the server writes from a browser that runs the web app, until the web app
+/// replaces it with the same page, so it never flashes.
+const HIDE_UNTIL_REPLACED: &str = "@media (scripting:enabled){.oc-prerender{visibility:hidden}}";
+
+/// Styles for the content the server writes, which the web app's stylesheet does not know: a
+/// reader without scripts gets the web app's 960 px column.
+const CONTENT_STYLE: &str = "\
     .oc-prerender{box-sizing:border-box;max-inline-size:60rem;margin-inline:auto;\
     padding:var(--spacing-8,2rem) var(--spacing-6,1.5rem);\
     font-family:var(--font-family-body,system-ui,sans-serif);line-height:1.5;overflow-wrap:anywhere}\
@@ -299,8 +301,7 @@ const CONTENT_STYLE: &str = "<style>\
     .oc-prerender a{color:inherit;text-decoration:underline;font-weight:600}\
     .oc-prerender ul{padding-inline-start:0;list-style:none}\
     .oc-prerender li+li{margin-block-start:var(--spacing-4,1rem)}\
-    .oc-prerender p{margin-block:var(--spacing-1,0.25rem)}\
-    </style>";
+    .oc-prerender p{margin-block:var(--spacing-1,0.25rem)}";
 
 fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: bool) -> String {
     let payload = &found.payload;
@@ -343,7 +344,13 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         script_json(&structured_data(payload, canonical, &description)),
         script_json(&serde_json::to_value(payload).expect("the payload serializes")),
     );
+    head.push_str("<style>");
+    // Without the web app's build nothing replaces the content, so it stays readable.
+    if template != FALLBACK_TEMPLATE {
+        head.push_str(HIDE_UNTIL_REPLACED);
+    }
     head.push_str(CONTENT_STYLE);
+    head.push_str("</style>");
     fill(template, title, &head, &content(payload))
 }
 
@@ -576,6 +583,26 @@ mod tests {
             "<a href=\"/api/public/trust-center/acme/documents/soc2/download\">SOC 2 &lt;/script&gt; summary</a>"
         ));
         assert!(root.contains("<h2>Subprocessors</h2><ul><li>Northwind Mail</li></ul>"));
+    }
+
+    #[test]
+    fn the_content_is_hidden_only_where_the_web_app_replaces_it() {
+        const WEB_APP: &str = "<!doctype html><html><head><title>Open Compliance</title>\
+            <script type=\"module\" src=\"/assets/app.js\"></script></head>\
+            <body><div id=\"root\"></div></body></html>";
+        let found = PublicPage {
+            payload: payload(),
+            has_content: true,
+        };
+        let canonical = "https://trust.acme.test/";
+        let with_app = published_page(WEB_APP, &found, canonical, false);
+        assert!(with_app.contains(HIDE_UNTIL_REPLACED), "{with_app}");
+        let without_app = published_page(FALLBACK_TEMPLATE, &found, canonical, false);
+        assert!(!without_app.contains("visibility:hidden"), "{without_app}");
+        assert!(
+            without_app.contains(".oc-prerender{box-sizing"),
+            "it keeps its own styles"
+        );
     }
 
     #[test]
