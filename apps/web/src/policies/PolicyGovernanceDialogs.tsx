@@ -525,7 +525,7 @@ export function ChangeEffectiveDateDialog({
       formRef={formRef}
     >
       <DateField
-        label="Effective from"
+        label="Effective from" utcSuffix={false}
         description="Today or later. The earlier revision stays in force until this date."
         value={effectiveFrom}
         isDisabled={busy}

@@ -190,13 +190,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="Today or earlier."
+          <DateField label="Evidence date" utcSuffix={false} description="Today or earlier."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
-              <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
+              <DateField label="Covers from" utcSuffix={false} value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to"
+              <DateField label="Covers to" utcSuffix={false}
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

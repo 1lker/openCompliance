@@ -612,8 +612,8 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
     <ContentStack>
       <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
         <FilterBar>
-          <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} />
-          <DateField label="To" value={to} onChange={setTo} isDisabled={!complete}
+          <DateField label="From" utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
+          <DateField label="To" utcSuffix={false} value={to} onChange={setTo} isDisabled={!complete}
             status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined} />
           <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
             isLoading={shown && query.isFetching} />

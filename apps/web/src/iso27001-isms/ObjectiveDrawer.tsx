@@ -284,7 +284,7 @@ export default function ObjectiveDrawer({
       />
 
       <DateField
-        label="Target date"
+        label="Target date" utcSuffix={false}
         value={toDateValue(targetOn)}
         onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
