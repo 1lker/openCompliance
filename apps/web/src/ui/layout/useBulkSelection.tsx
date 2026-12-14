@@ -1,5 +1,7 @@
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { useTableSelection, type TablePlugin, type TableSelectionState } from "@astryxdesign/core/Table";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { SELECTION_COLUMN_KEY } from "./RegisterTable";
 
 export type BulkSelectionOptions<T> = {
   /** The rows the table shows now. Selected rows that leave it (another page, a filter) stay selected. */
@@ -29,6 +31,8 @@ export type BulkSelection<T extends Record<string, unknown>> = {
  * The selection of a register with a bulk action that takes at most `limit` rows:
  * - Select all, and a Shift-click range, select only as many rows as the limit leaves, and the rest of the rows
  *   stay unchecked; at the limit the unchecked rows' checkboxes are disabled.
+ * - The header checkbox follows the rows on screen: checked when every one is selected, mixed when some are, and
+ *   disabled when the limit is reached and a row on screen is still unselected, so a click could add nothing.
  * - A Shift-click on a row checkbox selects, or clears, every row between it and the row last clicked.
  * - The selection is kept by id, so it survives paging, searching and filtering; only `clear`, a changed
  *   `scopeKey` or the caller after its action empties it.
@@ -90,13 +94,23 @@ export function useBulkSelection<T extends Record<string, unknown>>({
 
   const full = selected.size >= limit;
   const visibleSelected = rows.filter((row) => selected.has(rowId(row))).length;
-  const allSelected = visibleSelected > 0 && rows.every((row) => selected.has(rowId(row)) || full);
+  const allSelected = rows.length > 0 && visibleSelected === rows.length;
+  const someSelected = visibleSelected > 0 && !allSelected;
+  // At the limit a click could only clear rows, so the header is enabled only while every row on screen is selected.
+  const headerDisabled = full && !allSelected;
 
-  const plugin = useTableSelection<T>({
+  function selectVisible(on: boolean) {
+    change(rowsRef.current.map(rowId), on);
+    anchor.current = null;
+  }
+  const selectVisibleRef = useRef(selectVisible);
+  selectVisibleRef.current = selectVisible;
+
+  const selection = useTableSelection<T>({
     getIsItemSelected: (row) => selected.has(rowId(row)),
     getIsItemEnabled: (row) => !full || selected.has(rowId(row)),
     getIsAllSelected: () => allSelected,
-    getIsIndeterminate: () => visibleSelected > 0 && !allSelected,
+    getIsIndeterminate: () => someSelected,
     getRowLabel: getLabel,
     hasRowHighlight: false,
     onSelectItem: ({ item, isSelected }) => {
@@ -106,11 +120,29 @@ export function useBulkSelection<T extends Record<string, unknown>>({
       change(range ?? [id], isSelected);
       anchor.current = id;
     },
-    onSelectAll: ({ isAllSelected }) => {
-      change(rowsRef.current.map(rowId), isAllSelected);
-      anchor.current = null;
-    },
+    onSelectAll: ({ isAllSelected }) => selectVisible(isAllSelected),
   });
+
+  // Astryx's select-all checkbox cannot be disabled, so a column header takes the place of its checkbox.
+  const plugin = useMemo<TablePlugin<T>>(() => ({
+    ...selection,
+    transformColumns(columns) {
+      return (selection.transformColumns?.(columns) ?? columns).map((column) => {
+        if (column.key !== SELECTION_COLUMN_KEY || !isValidElement<{ children?: ReactNode }>(column.header)) return column;
+        const checkbox = (
+          <CheckboxInput
+            label="Select all rows"
+            isLabelHidden
+            value={allSelected ? true : someSelected ? "indeterminate" : false}
+            isDisabled={headerDisabled}
+            onChange={() => selectVisibleRef.current(!allSelected)}
+            size="sm"
+          />
+        );
+        return { ...column, header: cloneElement(column.header, undefined, checkbox) };
+      });
+    },
+  }), [selection, allSelected, someSelected, headerDisabled]);
 
   const state = useMemo<TableSelectionState>(() => ({
     selectedKeys: new Set(selected.keys()),
