@@ -982,36 +982,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: break-word;
 }
 
-.oc-native-datetime-input {
-  box-sizing: border-box;
-  min-inline-size: 0;
-  inline-size: min(100%, calc(var(--spacing-12) * 6 + var(--spacing-8)));
-  min-block-size: var(--spacing-11);
-  padding-inline: var(--spacing-2);
-  border: 1px solid var(--color-border-emphasized);
-  border-radius: var(--radius-element);
-  background: var(--color-background-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-}
-
-@media (hover: hover) {
-  .oc-native-datetime-input:hover:not(:disabled) {
-    border-color: var(--color-text-secondary);
-  }
-}
-
-.oc-native-datetime-input:is(:focus, :focus-visible) {
-  border-color: var(--color-accent);
-  outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
-  outline-offset: var(--focus-outline-offset, var(--spacing-0-5));
-}
-
-.oc-native-datetime-input:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 /* A date (and each day/time part of a date with its time) stays whole across lines wherever DateText is rendered, including inside WrittenText. A date with its time may still break between the day and the time so a narrow cell or container wraps it without cutting either. */
 .oc-date-part,
 time:not(:has(.oc-date-part)) {

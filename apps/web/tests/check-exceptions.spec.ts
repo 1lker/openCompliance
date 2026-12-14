@@ -109,7 +109,8 @@ async function enterProposal(page: Page) {
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons[proposal.reasonCode!].shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
-  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  await form.getByLabel("Expiry date (UTC)").fill("2037-12-04");
+  await form.getByLabel("Expiry time (UTC)").fill("13:15");
   return form;
 }
 
@@ -202,17 +203,23 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
 
   await page.goto(route);
   const form = await enterProposal(page);
-  const expiry = form.getByLabel("Expires at (UTC)");
+  const expiryDate = form.getByLabel("Expiry date (UTC)");
+  const expiryTime = form.getByLabel("Expiry time (UTC)");
   const submit = form.getByRole("button", { name: "Propose exception" });
-  await expiry.fill("");
+  await expiryDate.fill("");
+  await expiryTime.fill("");
   await submit.click();
-  await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
+  await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
-  await expiry.fill("2037-12-02T13:15");
+  await expiryDate.fill("2037-12-02");
+  await expiryTime.fill("13:15");
   await submit.click();
   await expect.poll(() => writes).toEqual(["2037-12-02T13:15:00.000Z"]);
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a future UTC expiry." })).toBeVisible();
-  await expiry.fill("2037-12-04T13:15");
+  // The server's refusal of the expiry belongs to the expiry field: it shows there and the field takes focus.
+  await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+  await expect(expiryDate).toBeFocused();
+  await expiryDate.fill("2037-12-04");
+  await expect(expiryDate).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
   await expect(governance(page).getByText(/^Waiting since /)).toBeVisible();
   await expect(notifications(page).getByText("Exception proposal recorded")).toBeVisible();
@@ -236,7 +243,7 @@ test("one submit of an empty proposal flags every missing field", async ({ page 
   await expect(fieldError(form, "Choose an active operator as the exception owner.")).toBeVisible();
   await expect(fieldError(form, "Choose why the exception is proposed.")).toBeVisible();
   await expect(fieldError(form, "Enter a rationale of up to 2,000 characters.")).toBeVisible();
-  await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
+  await expect(form.getByLabel("Expiry date (UTC)")).toHaveAttribute("aria-invalid", "true");
   await expect(form.getByRole("region", { name: /need attention/i })).toBeFocused();
   expect(writes).toHaveLength(0);
 
@@ -938,7 +945,8 @@ test("requires a deliberate live evidence reload after a stale proposal", async 
   await section.getByRole("button", { name: "Reload latest revision" }).click();
   await section.getByRole("button", { name: "Propose exception" }).click();
   await expect(form.getByRole("textbox", { name: /^Proposal rationale/ })).toHaveValue("");
-  await expect(form.getByLabel("Expires at (UTC)")).toHaveValue("");
+  await expect(form.getByLabel("Expiry date (UTC)")).toHaveValue("");
+  await expect(form.getByLabel("Expiry time (UTC)")).toHaveValue("");
   expect(readRevisions.at(-1)).toBe(nextDigest);
   expect(writes).toBe(1);
   await expect(currentResult(page)).toBeVisible();
@@ -1121,7 +1129,8 @@ test("an operator renews an expired exception from the Needs attention link, nam
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
-  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  await form.getByLabel("Expiry date (UTC)").fill("2037-12-04");
+  await form.getByLabel("Expiry time (UTC)").fill("13:15");
   await form.getByRole("combobox", { name: /^Accepted risk/ }).click();
   await page.getByRole("option", { name: acceptedRisk.title, exact: true }).click();
   await form.getByRole("button", { name: "Renew exception" }).click();
@@ -1175,7 +1184,8 @@ test("requires a structured reason code alongside the rationale, submits both an
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: new RegExp(`^${ownerName}`) }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(note);
-  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  await form.getByLabel("Expiry date (UTC)").fill("2037-12-04");
+  await form.getByLabel("Expiry time (UTC)").fill("13:15");
   const reasonGroup = form.getByRole("radiogroup", { name: /^Reason/ });
   const submit = form.getByRole("button", { name: "Propose exception", exact: true });
 

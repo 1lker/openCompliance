@@ -35,9 +35,9 @@ import {
   nowUtcDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "./UtcDateTimeField";
+} from "../../ui/DateTimeField";
 
 export interface CloseIncidentDrawerProps {
   access: WorkspaceAccess;
@@ -382,7 +382,7 @@ export function CloseIncidentDrawer({
             status={fieldStatus(problem, "lessonsLearned")}
           />
 
-          <UtcDateTimeField
+          <DateTimeField
             label="Resolved"
             description="When service impact ended (UTC)."
             value={resolvedAt}
