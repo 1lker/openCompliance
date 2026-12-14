@@ -32973,6 +32973,96 @@
           }
         },
         "x-required-capability": "program_management:workspace | tester"
+      },
+      "put": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "updateExternalFinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Finding as edited, or as it stands for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, no field to change, or one member as both tester and remediation owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, request origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding or members unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Title or scope changed after the original report, or request ID already used for different inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/external-findings/{id}/report-files": {
@@ -146625,6 +146715,45 @@
           "objective",
           "scope"
         ]
+      },
+      "UpdateFinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "remediationOwnerMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "An operator who owns the finding's remediation."
+              },
+              "scope": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "testerMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A member with the tester role. The finding leaves the previous tester's assignments."
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The fields of a finding that change; a field left out keeps its value. Title and scope change only until the\nfirst report is recorded, because that report was written against them. The tester and the remediation owner\nchange at any time. A recorded report revision never changes."
       },
       "UpdateGovernanceCadence": {
         "type": "object",
