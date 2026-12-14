@@ -41,7 +41,7 @@ pub enum TokenState {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiTokenRow {
-    id: String,
+    pub(crate) id: String,
     name: String,
     /// What the token may do, least first.
     scopes: Vec<Scope>,
@@ -98,7 +98,7 @@ fn current_control_owner(control: &str) -> String {
 }
 
 #[derive(sqlx::FromRow)]
-struct StoredRow {
+pub(crate) struct StoredRow {
     id: String,
     name: String,
     scopes: Vec<String>,
@@ -152,9 +152,9 @@ pub struct ExpiryChoice {
     /// The expiry the form starts with.
     default_expires_on: NaiveDate,
     /// The earliest expiry a new token may have: tomorrow, UTC.
-    earliest_expires_on: NaiveDate,
+    pub(crate) earliest_expires_on: NaiveDate,
     /// The latest expiry a new token may have.
-    latest_expires_on: NaiveDate,
+    pub(crate) latest_expires_on: NaiveDate,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -220,7 +220,7 @@ pub struct RevokedApiToken {
     token: ApiTokenRow,
 }
 
-fn row_statement(filter: &str) -> String {
+pub(crate) fn row_statement(filter: &str) -> String {
     format!(
         "SELECT t.id::text AS id, t.name, t.scopes, t.public_id,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rule.id, 'title', rule.title)
@@ -264,7 +264,7 @@ fn row_statement(filter: &str) -> String {
     )
 }
 
-async fn row(
+pub(crate) async fn row(
     connection: &mut PgConnection,
     workspace: &str,
     id: i64,
@@ -281,10 +281,10 @@ async fn row(
 
 /// The expiry dates allowed at one instant of the database's clock, with that instant.
 #[derive(sqlx::FromRow)]
-struct ExpiryAt {
-    at: DateTime<Utc>,
+pub(crate) struct ExpiryAt {
+    pub(crate) at: DateTime<Utc>,
     #[sqlx(flatten)]
-    choice: ExpiryChoice,
+    pub(crate) choice: ExpiryChoice,
 }
 
 /// The expiry dates allowed now, and the instant they were read at: a token created with them
@@ -292,7 +292,7 @@ struct ExpiryAt {
 /// created on. The settings were checked at startup against the server's date; the dates here come
 /// from the database's, later, so neither the default nor the latest passes `LAST_EXPIRY`, the last
 /// date the API can write.
-async fn expiry_choice(
+pub(crate) async fn expiry_choice(
     connection: &mut PgConnection,
     settings: Settings,
 ) -> Result<ExpiryAt, sqlx::Error> {
@@ -311,14 +311,14 @@ async fn expiry_choice(
     .await
 }
 
-fn settings(extension: Option<Extension<Settings>>) -> Settings {
+pub(crate) fn settings(extension: Option<Extension<Settings>>) -> Settings {
     extension
         .map(|Extension(settings)| settings)
         .unwrap_or_default()
 }
 
 /// A token ID from the path; anything else reads as a token that does not exist.
-fn token_id(value: &str) -> Result<i64, AppError> {
+pub(crate) fn token_id(value: &str) -> Result<i64, AppError> {
     validation::parse_positive_id(value).ok_or_else(errors::not_found)
 }
 
@@ -414,7 +414,9 @@ impl CreateApiToken {
         let mut scopes = self.scopes;
         scopes.sort();
         scopes.dedup();
-        if scopes.is_empty() {
+        // An AI assistant token reads as its creator: each member creates their own, alone, in
+        // AI assistants (`ai_assistant::create_token`), never here.
+        if scopes.is_empty() || scopes.contains(&Scope::AiAssistant) {
             return Err(errors::invalid());
         }
         let mut custom_rules = self.custom_rules;
@@ -676,7 +678,7 @@ pub async fn create(
 }
 
 /// Records an administrator's action on a token in Activity.
-async fn record(
+pub(crate) async fn record(
     connection: &mut PgConnection,
     actor: &Member,
     token: i64,

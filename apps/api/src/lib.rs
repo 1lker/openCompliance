@@ -22,6 +22,7 @@ mod single_hr_parity_tests;
 mod test_support;
 
 mod access_reviews;
+mod ai_assistant;
 mod api_tokens;
 mod assignment_members;
 mod audit_engagement;

@@ -5,6 +5,7 @@
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
+    "ai_assistant_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -48,6 +49,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
+    ("ai_assistant_read", "Read by an AI assistant"),
+    (
+        "ai_assistant_access_changed",
+        "AI assistant access turned on or off",
+    ),
     (
         "api_token_result_pushed",
         "Self-reported result pushed with an API token",
