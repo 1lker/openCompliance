@@ -198,6 +198,16 @@ export function usePagedScopeRecords<T extends { id: string }>(
       }
     },
     /**
+     * Shows records the server already held, which it answered with 200 and which can be of any age: no row moved, so
+     * the page on screen changes in place for the ones it holds and otherwise stays exactly as it is, with its page
+     * number and cursors, and nothing is read.
+     */
+    replace: (items: T[]) => {
+      const current = pageRef.current;
+      const held = current ? items.filter((item) => current.items.some(({ id }) => id === item.id)) : [];
+      if (current && held.length > 0) setPage({ ...current, items: merge(current.items, held) });
+    },
+    /**
      * Takes a record off the page on screen after a delete the server accepted. When that leaves a page past the first
      * with no rows, the page before it is read again, so no empty page sits above the pager while earlier pages hold rows.
      */

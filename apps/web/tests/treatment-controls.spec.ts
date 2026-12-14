@@ -213,7 +213,8 @@ test("previews matching titles, pins an exact older revision and accepts the can
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: 2,
     controlId: current.id, controlRevision: 1,
   })));
-  expect([...new Set(linkCursors)]).toEqual([null, "33"]);
+  // First page, second page, then both pages again for the answer to the write: the link it returns is on the first.
+  expect(linkCursors).toEqual([null, "33", null, "33"]);
   expect(revisionCursors).toEqual(["3", "2"]);
 });
 
