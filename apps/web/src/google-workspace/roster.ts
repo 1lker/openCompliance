@@ -32,9 +32,6 @@ export function differenceDescription(difference: Pick<GoogleRosterDifferenceVie
     : DIFFERENCE_DESCRIPTIONS[difference.kind];
 }
 
-/** Shown with a difference whose account was excluded for fewer roles than it holds now. */
-/** Shown with a difference whose account left the administrators and came back after an exclusion. */
-
 export const RECORDED_DECISION_LABELS: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
   removed: "Removed from the roster",
