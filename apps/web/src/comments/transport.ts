@@ -233,6 +233,25 @@ export function draftToComment(draft: string, people: readonly CommentPerson[]):
   return { body, mentionMemberIds: mentioned };
 }
 
+/**
+ * A draft in parts, to put it back into a composer: its text, and each mention token of a member in `people` as that
+ * member. A token of anyone else stays in the text, as `draftToComment` leaves it.
+ */
+export function draftParts(draft: string, people: readonly CommentPerson[]): ({ text: string } | { mention: CommentPerson })[] {
+  const byId = new Map(people.map((person) => [person.id, person]));
+  const parts: ({ text: string } | { mention: CommentPerson })[] = [];
+  let end = 0;
+  for (const match of draft.matchAll(MENTION_TOKEN)) {
+    const person = byId.get(match[1] ?? "");
+    if (!person) continue;
+    if (match.index > end) parts.push({ text: draft.slice(end, match.index) });
+    parts.push({ mention: person });
+    end = match.index + match[0].length;
+  }
+  if (end < draft.length) parts.push({ text: draft.slice(end) });
+  return parts;
+}
+
 /** A comment's text in parts, with each `@Name` of a member it mentions marked, for display. */
 export function commentParts(comment: Pick<RecordComment, "body" | "mentions">): { text: string; mention?: CommentPerson }[] {
   const named = comment.mentions
