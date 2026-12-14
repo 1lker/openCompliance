@@ -180,9 +180,9 @@ export function isRoleRestricted(
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
   if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
-  // Every internal member connects their own assistant. The server serves external roles too; their rails keep no
-  // Settings (DESIGN.md Navigation map), so the page waits for a place of theirs.
-  if (view === "ai-assistants") return access.workspaceId === "demo" || access.role !== "operator";
+  // Every member connects their own assistant, external roles too: it reads with their own narrow access, and Settings
+  // holds only this section for them (DESIGN.md Navigation map).
+  if (view === "ai-assistants") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";

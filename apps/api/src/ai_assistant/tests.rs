@@ -483,3 +483,5 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
     .await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
 }
+
+mod oauth;

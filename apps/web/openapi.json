@@ -44648,6 +44648,399 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/oauth/authorization-server": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthAuthorizationServer",
+        "responses": {
+          "200": {
+            "description": "The authorization server metadata (RFC 8414), also served at /.well-known/oauth-authorization-server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationServer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/authorize": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthAuthorization",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client asking to read the workspace as the signed-in member, where the browser returns, and whether the request can be allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client is not registered (oauth_client_unknown), or the return address is not one it registered (oauth_redirect_unregistered): the browser must not return to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "decideOauthAuthorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Allowed: the return address carries a one-time code for the client, minutes long. Refused, or a request the client got wrong: it carries the error. Nothing is recorded until the client trades the code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace's MCP server is off (ai_assistant_access_off)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/oauth/protected-resource": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthProtectedResource",
+        "responses": {
+          "200": {
+            "description": "The MCP server's protected resource metadata (RFC 9728), also served at /.well-known/oauth-protected-resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/register": {
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "registerOauthClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The client is registered as a public client: it proves each code with PKCE. Any other metadata it sent is ignored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_redirect_uri or invalid_client_metadata, as RFC 7591 names them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The deployment took as many new clients as it takes in an hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/token": {
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "issueOauthToken",
+        "requestBody": {
+          "description": "application/x-www-form-urlencoded: grant_type authorization_code (code, code_verifier, client_id, redirect_uri) or refresh_token (refresh_token, client_id); resource, when sent, names the MCP server",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "An access token of the member who allowed the client, which reads the workspace through the MCP server for an hour, and the refresh token that draws the next one. The first is recorded in Activity as a token the member created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request, invalid_grant, invalid_target or unsupported_grant_type, as RFC 6749 names them. A code traded twice also revokes the token it was traded for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/oidc/callback": {
       "get": {
         "tags": [
@@ -73901,6 +74294,186 @@
           }
         }
       },
+      "AuthorizationAnswer": {
+        "type": "object",
+        "required": [
+          "access",
+          "redirectTo"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "redirectTo": {
+            "type": "string",
+            "description": "Where the browser goes next: the client's return address with a one-time code, or with\nthe error."
+          }
+        }
+      },
+      "AuthorizationDecision": {
+        "type": "object",
+        "required": [
+          "request",
+          "allow"
+        ],
+        "properties": {
+          "allow": {
+            "type": "boolean",
+            "description": "The member allows the client (true) or refuses it (false)."
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizationRequest",
+            "description": "The authorization request as the browser's address carried it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthorizationPrompt": {
+        "type": "object",
+        "description": "What the member is asked to allow.",
+        "required": [
+          "access",
+          "clientName",
+          "returnsTo",
+          "enabled",
+          "problem"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientName": {
+            "type": "string",
+            "description": "The name the client registered with, as the member's tokens list will show it."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the workspace's MCP server is on. While it is off, the client cannot be allowed."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong with the request, as the error the client is sent back with; null when the\nmember may allow it."
+          },
+          "returnsTo": {
+            "type": "string",
+            "description": "Where the browser returns: the redirect URI's scheme and host."
+          }
+        }
+      },
+      "AuthorizationRequest": {
+        "type": "object",
+        "description": "The authorization request as the client sent it in the browser's address. A connection holds\none scope whatever `scope` asks, so it is not read.",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuthorizationServer": {
+        "type": "object",
+        "description": "The deployment's authorization server metadata (RFC 8414).",
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "registration_endpoint",
+          "scopes_supported",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "token_endpoint_auth_methods_supported",
+          "authorization_response_iss_parameter_supported"
+        ],
+        "properties": {
+          "authorization_endpoint": {
+            "type": "string"
+          },
+          "authorization_response_iss_parameter_supported": {
+            "type": "boolean"
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "registration_endpoint": {
+            "type": "string"
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint": {
+            "type": "string"
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AwsConnection": {
         "type": "object",
         "required": [
@@ -80015,6 +80588,26 @@
           },
           "view": {
             "type": "string"
+          }
+        }
+      },
+      "ClientRegistration": {
+        "type": "object",
+        "required": [
+          "redirect_uris"
+        ],
+        "properties": {
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -96213,6 +96806,8 @@
           "notification_delivery_not_failed",
           "notification_destination_not_webhook",
           "notifications_not_configured",
+          "oauth_client_unknown",
+          "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
           "offboarding_removal_date_invalid",
@@ -132151,6 +132746,43 @@
         },
         "additionalProperties": false
       },
+      "ProtectedResource": {
+        "type": "object",
+        "description": "The protected resource metadata of the MCP server (RFC 9728).",
+        "required": [
+          "resource",
+          "authorization_servers",
+          "scopes_supported",
+          "bearer_methods_supported",
+          "resource_name"
+        ],
+        "properties": {
+          "authorization_servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bearer_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource": {
+            "type": "string"
+          },
+          "resource_name": {
+            "type": "string"
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProwlerAccountSource": {
         "type": "string",
         "description": "Where the workspace's expected AWS account for Prowler imports comes from.",
@@ -136671,6 +137303,52 @@
           "stale",
           "never_provided"
         ]
+      },
+      "RegisteredClient": {
+        "type": "object",
+        "description": "A registered client (RFC 7591).",
+        "required": [
+          "client_id",
+          "client_id_issued_at",
+          "client_name",
+          "redirect_uris",
+          "grant_types",
+          "response_types",
+          "token_endpoint_auth_method"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "client_id_issued_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "grant_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "response_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint_auth_method": {
+            "type": "string"
+          }
+        }
       },
       "RejectChangeRequest": {
         "type": "object",
@@ -143882,7 +144560,7 @@
       },
       "RosterMember": {
         "type": "object",
-        "description": "A synthetic member that the example role switch may enter.",
+        "description": "A member that the example role switch may enter.",
         "required": [
           "memberId",
           "displayName",
@@ -152784,6 +153462,35 @@
           "closure",
           "note"
         ]
+      },
+      "TokenAnswer": {
+        "type": "object",
+        "description": "A token response (RFC 6749 section 5.1).",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "scope"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          }
+        }
       },
       "TraceAnnexACode": {
         "type": "object",

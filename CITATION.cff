@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Open Compliance in research or a publication, please cite it as below."
+title: "Open Compliance"
+abstract: "Open-source, self-hosted compliance automation for SOC 2, ISO/IEC 27001, GDPR, HIPAA, the EU AI Act and more: framework packs, read-only evidence connectors, controls, policies, risks, audits and a Trust Center."
+type: software
+authors:
+  - name: "Open Compliance contributors"
+repository-code: "https://github.com/1lker/openCompliance"
+url: "https://secoa.ai"
+license: Apache-2.0
+keywords:
+  - compliance
+  - compliance-automation
+  - grc
+  - soc2
+  - iso27001
+  - gdpr
+  - hipaa
+  - eu-ai-act
+  - self-hosted

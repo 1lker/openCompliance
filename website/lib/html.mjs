@@ -1,0 +1,94 @@
+// Small helpers for building the pages as HTML strings.
+
+export function esc(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+// Joins template parts, dropping false, null and undefined so conditionals read cleanly.
+export function html(strings, ...values) {
+  let out = "";
+  strings.forEach((part, index) => {
+    out += part;
+    if (index < values.length) {
+      const value = values[index];
+      if (Array.isArray(value)) out += value.filter((v) => v !== false && v != null).join("");
+      else if (value !== false && value != null) out += value;
+    }
+  });
+  return out;
+}
+
+const paths = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  shield: '<path d="M12 3l7 3v5.5c0 4.4-3 8.2-7 9.5-4-1.3-7-5.1-7-9.5V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  plug: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0V8zM12 16v5"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+  file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  alert: '<path d="M12 4l9 16H3l9-16z"/><path d="M12 10v4M12 17.5v.01"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/>',
+  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+  inbox: '<path d="M4 13l2.5-8h11L20 13v6H4v-6z"/><path d="M4 13h5l1 2h4l1-2h5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',
+  code: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>',
+  server: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5v.01M8 16.5v.01"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>',
+  eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="3"/>',
+  scale: '<path d="M12 4v16M7 20h10M5 8h14M5 8l-3 6a3 3 0 006 0L5 8zM19 8l-3 6a3 3 0 006 0l-3-6z"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  github:
+    '<path fill="currentColor" stroke="none" d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1.1 1.5 1.1.9 1.6 2.4 1.1 2.9.8.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.4 9.4 0 015 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5a10.2 10.2 0 006.8-9.7C22 6.6 17.5 2 12 2z"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9L12 3.5z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+};
+
+export function icon(name, { size = 20, label } = {}) {
+  const body = paths[name];
+  if (!body) throw new Error(`Unknown icon: ${name}`);
+  const a11y = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
+  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${body}</svg>`;
+}
+
+export const logo = `<svg class="logo-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="var(--logo-check)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// Crops of the screenshots without the sidebar (see scripts/images.py), as [width, height].
+const details = { home: [940, 605], evidence: [940, 600], controls: [940, 530], frameworks: [940, 585] };
+
+// A screenshot of the app inside a light browser frame. `name` is a file stem in assets/images.
+export function screenshot(name, alt, { eager = false, caption, sizes = "(min-width: 1200px) 1120px, 94vw" } = {}) {
+  const load = eager ? 'fetchpriority="high"' : 'loading="lazy"';
+  let img = `<img src="/assets/images/${name}-1440.webp" srcset="/assets/images/${name}-1440.webp 1440w, /assets/images/${name}-2880.webp 2880w" sizes="${sizes}" width="1440" height="900" alt="${esc(alt)}" ${load} decoding="async">`;
+  if (details[name]) {
+    // On a phone the full screen is too small to read, so show the crop without the sidebar.
+    const [w, h] = details[name];
+    img = `<picture><source media="(max-width: 760px)" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="94vw" width="${w}" height="${h}">${img}</picture>`;
+  }
+  return frame(img, caption);
+}
+
+// A crop of a screenshot without the sidebar (see scripts/images.py), for half-width sections.
+export function detail(name, alt) {
+  const [w, h] = details[name];
+  const img = `<img src="/assets/images/${name}-detail-${w}.webp" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="(min-width: 960px) 660px, 94vw" width="${w}" height="${h}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+  return frame(img);
+}
+
+function frame(img, caption) {
+  return html`<figure class="shot">
+    <div class="shot-frame">${img}</div>
+    ${caption ? `<figcaption>${caption}</figcaption>` : ""}
+  </figure>`;
+}
+
+export function faq(items) {
+  return html`<div class="faq">${items.map(
+    ([q, a]) => html`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${a}</div></details>`,
+  )}</div>`;
+}
