@@ -698,7 +698,7 @@ mod tests {
                      VALUES ($1, 'Bad events', 'slack', 'hooks.slack.com/.../x9a2', $2, NULL,
                              {bad_events_sql}, 'admin-1', 'admin-1')"
                 );
-                let err = sqlx::query(&query)
+                let err = sqlx::query(sqlx::AssertSqlSafe(&query[..]))
                     .bind(workspace)
                     .bind(b"synthetic-sealed-url".as_slice())
                     .execute(&pool)

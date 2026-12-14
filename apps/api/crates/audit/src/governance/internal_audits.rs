@@ -616,7 +616,7 @@ async fn validate_references_and_conflicts(
     if input.audited_control_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let controls = sqlx::query_as::<_, ControlOwnerRow>(&format!(
+    let controls = sqlx::query_as::<_, ControlOwnerRow>(sqlx::AssertSqlSafe(format!(
         "SELECT c.id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id,
@@ -629,7 +629,7 @@ async fn validate_references_and_conflicts(
             "c.workspace_id",
             "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)"
         ),
-    ))
+    )))
     .bind(workspace_id)
     .bind(&input.audited_control_ids)
     .fetch_all(&mut *connection)
@@ -788,7 +788,7 @@ async fn load_findings(
          ORDER BY f.id",
         recorded_by = person_json("f.workspace_id", "f.recorded_by_member_id"),
     );
-    let mut query = sqlx::query_as::<_, InternalAuditFinding>(&sql)
+    let mut query = sqlx::query_as::<_, InternalAuditFinding>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace_id)
         .bind(audit_id)
         .bind(max_revision);
@@ -818,7 +818,7 @@ async fn load_detail(
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
 ) -> Result<Option<InternalAuditDetail>, AppError> {
-    let summary = sqlx::query_as::<_, InternalAuditSummary>(&format!(
+    let summary = sqlx::query_as::<_, InternalAuditSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM internal_audits a
          JOIN internal_audit_revisions r
@@ -828,7 +828,7 @@ async fn load_detail(
          ORDER BY r.revision DESC
          LIMIT 1",
         fields = summary_select("AND f.audit_revision <= r.revision"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(audit_id)
     .bind(target_revision)
@@ -850,7 +850,7 @@ async fn load_detail(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let control_rows = sqlx::query_as::<_, AuditedControlRow>(&format!(
+    let control_rows = sqlx::query_as::<_, AuditedControlRow>(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
                 COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id) AS owner_member_id,
@@ -865,7 +865,7 @@ async fn load_detail(
             "c.workspace_id",
             "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)"
         ),
-    ))
+    )))
     .bind(workspace_id)
     .bind(audit_id)
     .bind(summary.revision)
@@ -1067,7 +1067,7 @@ pub async fn selected_for_engagement(
     workspace_id: &str,
     engagement_id: &str,
 ) -> Result<Vec<SelectedInternalAudit>, AppError> {
-    let summaries = sqlx::query_as::<_, InternalAuditSummary>(&format!(
+    let summaries = sqlx::query_as::<_, InternalAuditSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM audit_engagement_internal_audits selected
          JOIN internal_audits a
@@ -1078,7 +1078,7 @@ pub async fn selected_for_engagement(
          WHERE selected.workspace_id = $1 AND selected.engagement_id = $2
          ORDER BY a.id",
         fields = summary_select("AND f.audit_revision <= selected.audit_revision"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(engagement_id)
     .fetch_all(&mut *connection)
@@ -1172,14 +1172,14 @@ pub async fn list(
                  GROUP BY selected.workspace_id, selected.audit_id
              )"
         );
-        let total = sqlx::query_scalar::<_, i64>(&format!(
+        let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT count(*)
              FROM visible v
              JOIN internal_audit_revisions r
                ON (r.workspace_id, r.audit_id, r.revision) = (v.workspace_id, v.audit_id, v.pinned_revision)
              WHERE ($4::text IS NULL OR r.status = $4)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(engagement_id)
@@ -1188,7 +1188,7 @@ pub async fn list(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let rows = sqlx::query_as::<_, InternalAuditSummary>(&format!(
+        let rows = sqlx::query_as::<_, InternalAuditSummary>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT {fields}
              FROM visible v
@@ -1201,7 +1201,7 @@ pub async fn list(
              ORDER BY a.id DESC
              LIMIT $6",
             fields = summary_select("AND f.audit_revision <= v.pinned_revision"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(engagement_id)
@@ -1226,14 +1226,14 @@ pub async fn list(
                          AND sel.audit_id = a.id
                    ))
              )";
-        let total = sqlx::query_scalar::<_, i64>(&format!(
+        let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT count(*)
              FROM current_audits c
              JOIN internal_audit_revisions r
                ON (r.workspace_id, r.audit_id, r.revision) = (c.workspace_id, c.audit_id, c.revision)
              WHERE ($3::text IS NULL OR r.status = $3)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(status_filter)
@@ -1241,7 +1241,7 @@ pub async fn list(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let rows = sqlx::query_as::<_, InternalAuditSummary>(&format!(
+        let rows = sqlx::query_as::<_, InternalAuditSummary>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT {fields}
              FROM current_audits c
@@ -1254,7 +1254,7 @@ pub async fn list(
              ORDER BY a.id DESC
              LIMIT $5",
             fields = summary_select(""),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(status_filter)
@@ -1527,7 +1527,7 @@ pub async fn list_revisions(
         }
     }
 
-    let mut revisions = sqlx::query_as::<_, InternalAuditSummary>(&format!(
+    let mut revisions = sqlx::query_as::<_, InternalAuditSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM internal_audits a
          JOIN internal_audit_revisions r
@@ -1538,7 +1538,7 @@ pub async fn list_revisions(
          ORDER BY r.revision DESC
          LIMIT $5",
         fields = summary_select("AND f.audit_revision <= r.revision"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(audit_id)
     .bind(max_rev)

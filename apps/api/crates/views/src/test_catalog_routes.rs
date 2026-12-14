@@ -296,9 +296,9 @@ async fn inventory_connector_health_and_schedule(
         HealthState::NotConfigured
     };
     let interval = if state != HealthState::NotConfigured {
-        sqlx::query_scalar::<_, i32>(&format!(
+        sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
             "SELECT interval_hours FROM {schedule_table} WHERE workspace_id = $1 AND enabled"
-        ))
+        )))
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await

@@ -272,7 +272,7 @@ impl Workspace {
 
     async fn sql(&self, statements: &[&str]) {
         for statement in statements {
-            if let Err(error) = sqlx::query(statement)
+            if let Err(error) = sqlx::query(sqlx::AssertSqlSafe(*statement))
                 .bind(&self.id)
                 .execute(&self.pool)
                 .await

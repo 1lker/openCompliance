@@ -93,7 +93,7 @@ pub(super) async fn load_control_evidence(
     let mut maps = ControlEvidenceMaps::default();
 
     // 1. Annex A references with edition = '2022' from pack mappings + legacy control citations.
-    let ref_rows: Vec<AnnexARefRow> = sqlx::query_as(&format!(
+    let ref_rows: Vec<AnnexARefRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT m.control_id, lower(p.edition) AS edition, upper(r.identifier) AS code,
                 'pack'::text AS source
          FROM framework_requirement_mappings m
@@ -122,7 +122,7 @@ pub(super) async fn load_control_evidence(
            AND ref.framework = 'iso27001'
            AND lower(ref.edition) = '2022'
            AND upper(ref.reference_code) ~ '^A\\.[5-8]\\.[1-9][0-9]?$'"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_ids)
     .fetch_all(&mut *connection)
@@ -207,7 +207,7 @@ pub(super) async fn load_control_evidence(
     let current_rev = current_control_revision_join_sql("i", None);
     let latest_on =
         latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
-    let item_rows: Vec<ControlItemRow> = sqlx::query_as(&format!(
+    let item_rows: Vec<ControlItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.control_id,
                 i.id,
                 latest.definition->>'name' AS name,
@@ -225,7 +225,7 @@ pub(super) async fn load_control_evidence(
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
          ORDER BY i.control_id ASC, i.id ASC",
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_ids)
     .fetch_all(&mut *connection)
@@ -250,7 +250,7 @@ pub(super) async fn load_control_evidence(
     }
 
     // 4. Pinned checks on latest control revision.
-    let check_rows: Vec<ControlCheckRow> = sqlx::query_as(&format!(
+    let check_rows: Vec<ControlCheckRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (link.control_id, link.check_id)
                 link.control_id,
                 link.check_id,
@@ -272,7 +272,7 @@ pub(super) async fn load_control_evidence(
                       ELSE 3
                   END,
                   link.checked_at DESC, link.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_ids)
     .fetch_all(&mut *connection)
@@ -291,7 +291,7 @@ pub(super) async fn load_control_evidence(
     }
 
     // 5. Pinned documents on latest control revision.
-    let doc_rows: Vec<ControlDocumentRow> = sqlx::query_as(&format!(
+    let doc_rows: Vec<ControlDocumentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.control_id,
                 p.document_id,
                 p.document_version AS version,
@@ -307,7 +307,7 @@ pub(super) async fn load_control_evidence(
            AND p.control_id = ANY($2)
            AND p.control_revision = COALESCE(latest.revision, 1)
          ORDER BY p.control_id ASC, p.evidence_on DESC, p.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_ids)
     .fetch_all(&mut *connection)
@@ -326,7 +326,7 @@ pub(super) async fn load_control_evidence(
     }
 
     // 6. Manual evidence on latest control revision.
-    let manual_rows: Vec<ControlManualRow> = sqlx::query_as(&format!(
+    let manual_rows: Vec<ControlManualRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT me.control_id,
                 me.id,
                 me.title,
@@ -339,7 +339,7 @@ pub(super) async fn load_control_evidence(
            AND me.control_id = ANY($2)
            AND me.control_revision = COALESCE(latest.revision, 1)
          ORDER BY me.control_id ASC, me.evidence_on DESC, me.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_ids)
     .fetch_all(&mut *connection)

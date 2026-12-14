@@ -118,7 +118,7 @@ pub async fn connection(
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
         if lock { "FOR UPDATE" } else { "" }
     );
-    sqlx::query_as::<_, StoredConnection>(&query)
+    sqlx::query_as::<_, StoredConnection>(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .fetch_optional(conn)
         .await
@@ -216,7 +216,7 @@ pub async fn purge_org_data(conn: &mut PgConnection, workspace: &str) -> Result<
         "azure_devops_pr_checkpoints",
     ] {
         let sql = format!("DELETE FROM {table} WHERE workspace_id = $1");
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(&sql[..]))
             .bind(workspace)
             .execute(&mut *conn)
             .await?;
@@ -259,7 +259,7 @@ pub async fn purge_org_data(conn: &mut PgConnection, workspace: &str) -> Result<
         "azure_devops_projects",
     ] {
         let sql = format!("DELETE FROM {table} WHERE workspace_id = $1");
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(&sql[..]))
             .bind(workspace)
             .execute(&mut *conn)
             .await?;

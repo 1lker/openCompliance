@@ -160,7 +160,7 @@ pub async fn covering_selected(
     workspace: &str,
     check_id: &str,
 ) -> Result<Option<CoveringException>, sqlx::Error> {
-    sqlx::query_as(&covering_sql())
+    sqlx::query_as(sqlx::AssertSqlSafe(&(covering_sql())[..]))
         .bind(workspace)
         .bind(check_id)
         .bind(None::<&str>)
@@ -232,7 +232,7 @@ pub(crate) async fn covering(
             None => return Ok(None),
         }
     };
-    sqlx::query_as(&covering_sql())
+    sqlx::query_as(sqlx::AssertSqlSafe(&(covering_sql())[..]))
         .bind(&member.workspace_id)
         .bind(check_id)
         .bind(reviewer)

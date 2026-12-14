@@ -89,9 +89,9 @@ fn shipped() -> &'static library::Library {
 }
 
 async fn count(pool: &PgPool, table: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-    ))
+    )))
     .bind(workspace)
     .fetch_one(pool)
     .await

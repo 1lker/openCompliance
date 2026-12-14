@@ -199,10 +199,10 @@ async fn disconnected(
     provider: Provider,
     locking: &str,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(&format!(
+    Ok(sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT disconnected_at IS NOT NULL FROM connector_inventory
          WHERE workspace_id = $1 AND provider = $2 {locking}"
-    ))
+    )))
     .bind(workspace)
     .bind(provider.as_str())
     .fetch_optional(connection)

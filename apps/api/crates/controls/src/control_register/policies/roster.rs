@@ -511,7 +511,7 @@ pub async fn resolve_governing_round_in_tx(
     )";
 
     if let Some(round_id) = explicit_round_id {
-        let found = sqlx::query_as::<_, GoverningRound>(&format!(
+        let found = sqlx::query_as::<_, GoverningRound>(sqlx::AssertSqlSafe(format!(
             "SELECT rd.id, rd.revision, rd.round_number, rd.revision_digest, rd.issued_at,
                     rd.closed_at
              FROM policy_distribution_rounds rd
@@ -519,7 +519,7 @@ pub async fn resolve_governing_round_in_tx(
                AND rd.policy_id = $2
                AND rd.id = $5
                AND {GOVERNING_PREDICATE}"
-        ))
+        )))
         .bind(workspace_id)
         .bind(policy_id)
         .bind(revision)
@@ -534,7 +534,7 @@ pub async fn resolve_governing_round_in_tx(
         }
         Ok(Some(found))
     } else {
-        sqlx::query_as::<_, GoverningRound>(&format!(
+        sqlx::query_as::<_, GoverningRound>(sqlx::AssertSqlSafe(format!(
             "SELECT rd.id, rd.revision, rd.round_number, rd.revision_digest, rd.issued_at,
                     rd.closed_at
              FROM policy_distribution_rounds rd
@@ -544,7 +544,7 @@ pub async fn resolve_governing_round_in_tx(
                AND {GOVERNING_PREDICATE}
              ORDER BY rd.round_number DESC
              LIMIT 1"
-        ))
+        )))
         .bind(workspace_id)
         .bind(policy_id)
         .bind(revision)

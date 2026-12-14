@@ -121,10 +121,10 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scra
     // Trigger a non-idempotency 23505 conflict on evidence_documents for a fresh idempotency key.
     let tag = &workspace[..12];
     let index = format!("fixture_unique_ev_docs_{tag}");
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "CREATE UNIQUE INDEX {index} ON evidence_documents (workspace_id)
          WHERE workspace_id = '{workspace}'"
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
@@ -140,7 +140,7 @@ async fn evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scra
         ),
     )
     .await;
-    sqlx::query(&format!("DROP INDEX IF EXISTS {index}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX IF EXISTS {index}")))
         .execute(pool)
         .await
         .unwrap();

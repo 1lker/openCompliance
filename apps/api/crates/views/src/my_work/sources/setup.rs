@@ -414,7 +414,7 @@ async fn workspace_has_setup_policy(
     entries: &[String],
     unconditional: &[bool],
 ) -> Result<bool, AppError> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1
              FROM unnest($2::text[], $3::boolean[]) AS req(entry_id, unconditional)
@@ -438,7 +438,7 @@ async fn workspace_has_setup_policy(
                )
          )",
         controls = current_control_definitions(),
-    ))
+    )))
     .bind(workspace)
     .bind(entries)
     .bind(unconditional)

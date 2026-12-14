@@ -88,7 +88,7 @@ pub async fn list_check_redactions(
         }
     }
 
-    let mut rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+    let mut rows: Vec<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REDACTION_COLUMNS}
          FROM evidence_redactions r
          WHERE r.workspace_id = $1
@@ -99,7 +99,7 @@ pub async fn list_check_redactions(
            AND ($4::bigint IS NULL OR r.id < $4)
          ORDER BY r.id DESC
          LIMIT $5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&digest)
@@ -259,7 +259,7 @@ pub async fn create_check_redaction(
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
 
-    let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
+    let inserted: Option<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, check_id, evidence_revision_digest,
              original_digest, redacted_digest, redacted_payload,
@@ -276,7 +276,7 @@ pub async fn create_check_redaction(
             "evidence_redactions.workspace_id",
             "evidence_redactions.created_by_member_id"
         ),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&digest)

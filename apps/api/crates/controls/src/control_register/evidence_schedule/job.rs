@@ -88,7 +88,7 @@ pub async fn run_for(
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
     }
-    let due: Vec<(String, i64)> = sqlx::query_as(&due_controls())
+    let due: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&(due_controls())[..]))
         .bind(day)
         .bind(workspace)
         .bind(None::<i64>)
@@ -132,12 +132,15 @@ async fn request_for(
     if locked.is_none() {
         return Ok(false);
     }
-    let still_due: bool = sqlx::query_scalar(&format!("SELECT EXISTS ({})", due_controls()))
-        .bind(day)
-        .bind(workspace)
-        .bind(control)
-        .fetch_one(&mut *tx)
-        .await?;
+    let still_due: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS ({})",
+        due_controls()
+    )))
+    .bind(day)
+    .bind(workspace)
+    .bind(control)
+    .fetch_one(&mut *tx)
+    .await?;
     if !still_due {
         return Ok(false);
     }

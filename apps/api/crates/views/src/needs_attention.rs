@@ -612,7 +612,7 @@ pub async fn list(
     let organization_rules = github_inventory::organization_rule_ids();
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id)
         .map(|installation| installation.to_string());
-    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+    let snapshot = sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(format!(
         "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
                     {review_due_on} AS next_review_on,
@@ -655,7 +655,7 @@ pub async fn list(
         vendor_reviews_due_soon = vendor_group("review_due_soon"),
         vendor_certificates_expiring = vendor_group("certificate_expiring"),
         vendor_certificates_expired = vendor_group("certificate_expired"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE as i64)
     .bind(window.map(|Extension(window)| i32::from(window.days())))

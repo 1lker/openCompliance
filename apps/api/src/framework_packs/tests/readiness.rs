@@ -1366,10 +1366,10 @@ impl Fixture {
 
     /// Moves a column of this workspace's rows to `days` days ago, where `filter` holds.
     async fn backdate(&self, table: &str, column: &str, days: i32, filter: &str) {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => $2)
              WHERE workspace_id = $1 AND ({filter})"
-        ))
+        )))
         .bind(&self.workspace)
         .bind(days)
         .execute(&self.pool)

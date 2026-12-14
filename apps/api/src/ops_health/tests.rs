@@ -168,7 +168,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
     let admin_pool = crate::test_support::connect_test_pool(&url).await;
     let token = access::random_token().unwrap();
     let schema = format!("ops_health_{}", &token[..16]);
-    sqlx::query(&format!(r#"CREATE SCHEMA "{schema}""#))
+    sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE SCHEMA "{schema}""#)))
         .execute(&admin_pool)
         .await
         .unwrap();
@@ -223,8 +223,8 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
                 .next()
                 .expect("at least one embedded migration");
             let mut conn = schema_pool.acquire().await.unwrap();
-            conn.ensure_migrations_table().await.unwrap();
-            conn.apply(first).await.unwrap();
+            conn.ensure_migrations_table(&open_compliance_migrations::MIGRATOR.table_name).await.unwrap();
+            conn.apply(&open_compliance_migrations::MIGRATOR.table_name, first).await.unwrap();
         }
         let (status, _, body) = get_health(&app_with_store, "/api/health/ready").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -412,10 +412,12 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
     .await;
 
     schema_pool.close().await;
-    sqlx::query(&format!(r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#))
-        .execute(&admin_pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#
+    )))
+    .execute(&admin_pool)
+    .await
+    .unwrap();
     if let Err(payload) = outcome {
         std::panic::resume_unwind(payload);
     }

@@ -653,7 +653,7 @@ pub async fn change_role(
         Role::Operator => &[],
     };
     for statement in lost_grants {
-        sqlx::query(statement)
+        sqlx::query(*statement)
             .bind(workspace)
             .bind(member)
             .execute(&mut *connection)

@@ -112,7 +112,7 @@ pub async fn read(
     };
 
     let due_soon = window.map(|Extension(window)| window);
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?;
@@ -158,7 +158,7 @@ pub async fn read(
     let counts = read_clause_register_counts(&mut tx, &member.workspace_id).await?;
 
     // Live risk status & acceptance checks (strictly using `acceptance_sql!()` for accepted risks).
-    let live_risks: Vec<LiveRiskStatusRow> = sqlx::query_as(&format!(
+    let live_risks: Vec<LiveRiskStatusRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT risk.id AS risk_id,
                 snapshot.revision AS risk_revision,
                 snapshot.title,
@@ -177,20 +177,21 @@ pub async fn read(
          ) snapshot ON TRUE
          WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
          ORDER BY risk.id ASC"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
 
-    let treatment_item_rows: Vec<TreatmentItemSummaryRow> = sqlx::query_as(&format!(
-        concat!(
-            "SELECT item.id,
+    let treatment_item_rows: Vec<TreatmentItemSummaryRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            concat!(
+                "SELECT item.id,
                     item.risk_id,
                     snapshot.title AS risk_title,
                     item.title, ",
-            person_sql!("item.workspace_id", "item.owner_member_id"),
-            " AS owner,
+                person_sql!("item.workspace_id", "item.owner_member_id"),
+                " AS owner,
                     item.due_on,
                     item.status,
                     (item.status <> 'completed' AND item.due_on < {today}) AS overdue
@@ -206,13 +207,13 @@ pub async fn read(
                AND item.cancelled_at IS NULL
                AND risk.closed_at IS NULL
              ORDER BY item.due_on ASC, item.id ASC"
-        ),
-        today = TODAY_UTC
-    ))
-    .bind(&member.workspace_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_unavailable)?;
+            ),
+            today = TODAY_UTC
+        )))
+        .bind(&member.workspace_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
 
     let mut total_risks = 0_i64;
     let mut untreated_count = 0_i64;

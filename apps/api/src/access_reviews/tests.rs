@@ -662,10 +662,10 @@ async fn the_database_keeps_the_list_a_review_started_with() {
     .await;
     assert_eq!(sqlstate(removed), "55000");
     for change in ["account = 'renamed-bot'", "member_id = 'omar'"] {
-        let changed = sqlx::query(&format!(
+        let changed = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE access_review_accounts SET {change}
              WHERE workspace_id = $1 AND review_id = $2 AND id = $3"
-        ))
+        )))
         .bind(workspace)
         .bind(review)
         .bind(bot)

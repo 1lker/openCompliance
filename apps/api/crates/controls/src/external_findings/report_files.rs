@@ -125,7 +125,7 @@ pub async fn upload(
         }
     };
     let outcome = async {
-        let file = sqlx::query_as::<_, ReportFile>(&format!(
+        let file = sqlx::query_as::<_, ReportFile>(sqlx::AssertSqlSafe(format!(
             "WITH f AS (
                  INSERT INTO external_finding_report_files
                      (workspace_id, finding_id, content_digest, size_bytes, content_type, file_name,
@@ -135,7 +135,7 @@ pub async fn upload(
                  RETURNING *
              )
              SELECT {FILE_FIELDS} FROM f"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(&received.digest)
@@ -202,10 +202,10 @@ async fn by_request(
     finding_id: &str,
     request_id: &str,
 ) -> Result<Option<ReportFile>, AppError> {
-    let found = sqlx::query_as::<_, RequestedFile>(&format!(
+    let found = sqlx::query_as::<_, RequestedFile>(sqlx::AssertSqlSafe(format!(
         "SELECT f.finding_id, {FILE_FIELDS} FROM external_finding_report_files f
          WHERE f.workspace_id = $1 AND f.uploaded_by_member_id = $2 AND f.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)

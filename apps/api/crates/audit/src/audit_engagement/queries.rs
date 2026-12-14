@@ -287,7 +287,7 @@ pub async fn next_milestone(
          ORDER BY date ASC, priority ASC, engagement_id ASC
          LIMIT 1"
     );
-    sqlx::query_as::<_, NextAuditMilestone>(&query)
+    sqlx::query_as::<_, NextAuditMilestone>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(manages_program)
         .bind(reviewer)
@@ -407,7 +407,7 @@ pub async fn list(
          AND ($8::text IS NULL OR ({engagement_list}) = $8)
          ORDER BY e.id LIMIT $7 FOR SHARE OF e"
     );
-    let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
+    let mut engagements = sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
@@ -429,7 +429,7 @@ pub async fn list(
         None
     };
     // A status belongs to one list, so it narrows that list's count and leaves the other one whole.
-    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(&format!(
+    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT
              count(*) FILTER (WHERE listed.list = 'open' AND ($5::text IS NULL OR $6::text <> 'open' OR listed.state = $5)),
              count(*) FILTER (WHERE listed.list = 'closed' AND ($5::text IS NULL OR $6::text <> 'closed' OR listed.state = $5))
@@ -438,7 +438,7 @@ pub async fn list(
              FROM audit_engagements e WHERE {SCOPE}
              AND ($4::text IS NULL OR e.title ILIKE $4 ESCAPE '\\' OR COALESCE(e.auditor_firm, '') ILIKE $4 ESCAPE '\\')
          ) listed"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(member.is_operator())
     .bind(&member.member_id)

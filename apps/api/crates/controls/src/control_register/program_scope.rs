@@ -315,7 +315,7 @@ pub async fn list(
         ScopeFilter::Retired => Some(true),
         ScopeFilter::All => None,
     };
-    let mut entries = sqlx::query_as::<_, ScopeRegisterEntry>(&format!(
+    let mut entries = sqlx::query_as::<_, ScopeRegisterEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
          WHERE entry.workspace_id=$1 AND ($2::bigint IS NULL OR entry.id < $2)
            AND CASE WHEN $5::date IS NOT NULL
@@ -328,7 +328,7 @@ pub async fn list(
                 OR strpos(lower(entry.description), lower($7)) > 0)
            AND ($8::text[] IS NULL OR entry.kind::text = ANY($8))
          ORDER BY entry.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -434,18 +434,18 @@ pub async fn detail(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let entry = register_entry(&mut tx, &member, id).await?;
-    let periods = sqlx::query_as::<_, ScopePeriod>(&format!(
+    let periods = sqlx::query_as::<_, ScopePeriod>(sqlx::AssertSqlSafe(format!(
         "{SCOPE_PERIOD_SELECT} ORDER BY period.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(PAGE_SIZE as i64)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let first_period = sqlx::query_as::<_, ScopePeriod>(&format!(
+    let first_period = sqlx::query_as::<_, ScopePeriod>(sqlx::AssertSqlSafe(format!(
         "{SCOPE_PERIOD_SELECT} ORDER BY period.id ASC LIMIT 1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut *tx)
@@ -503,11 +503,11 @@ pub async fn create(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize(&member)?;
-    let created = sqlx::query_as::<_, ScopeEntry>(&format!(
+    let created = sqlx::query_as::<_, ScopeEntry>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO program_scope_entries (workspace_id,kind,name,description,created_by_member_id,request_id)
          VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING {FIELDS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(input.kind)
     .bind(&input.name)
@@ -533,7 +533,7 @@ pub async fn create(
         }
         (StatusCode::CREATED, id)
     } else {
-        let ReplayedEntry { entry, first_day } = sqlx::query_as::<_, ReplayedEntry>(&format!(
+        let ReplayedEntry { entry, first_day } = sqlx::query_as::<_, ReplayedEntry>(sqlx::AssertSqlSafe(format!(
             "SELECT {FIELDS}, COALESCE(
                  (SELECT correction.previous_in_scope_from
                   FROM program_scope_first_day_corrections correction
@@ -545,7 +545,7 @@ pub async fn create(
              ) AS first_day
              FROM program_scope_entries entry
              WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(&input.request_id)
@@ -577,10 +577,10 @@ pub(super) async fn register_entry(
     member: &Member,
     id: i64,
 ) -> Result<ScopeRegisterEntry, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTER_FIELDS} FROM program_scope_current_entries entry {LATEST_PERIOD}
          WHERE entry.workspace_id=$1 AND entry.id=$2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)

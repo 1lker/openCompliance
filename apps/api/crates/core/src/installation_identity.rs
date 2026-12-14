@@ -498,9 +498,10 @@ pub async fn reconcile_on_startup(
         return Ok(row.into_identity());
     }
 
-    let existing = sqlx::query_as::<_, IdentityRow>(&format!("{SELECT_ROW} FOR UPDATE"))
-        .fetch_optional(&mut *tx)
-        .await?;
+    let existing =
+        sqlx::query_as::<_, IdentityRow>(sqlx::AssertSqlSafe(format!("{SELECT_ROW} FOR UPDATE")))
+            .fetch_optional(&mut *tx)
+            .await?;
 
     let row = match existing {
         None => {
@@ -525,9 +526,11 @@ pub async fn reconcile_on_startup(
             match inserted {
                 Some(row) => row,
                 None => {
-                    sqlx::query_as::<_, IdentityRow>(&format!("{SELECT_ROW} FOR UPDATE"))
-                        .fetch_one(&mut *tx)
-                        .await?
+                    sqlx::query_as::<_, IdentityRow>(sqlx::AssertSqlSafe(format!(
+                        "{SELECT_ROW} FOR UPDATE"
+                    )))
+                    .fetch_one(&mut *tx)
+                    .await?
                 }
             }
         }
@@ -722,10 +725,11 @@ pub async fn confirm(
     app_origin: Option<&str>,
 ) -> Result<InstallationIdentity, ConfirmError> {
     lock_reconcile(conn).await.map_err(ConfirmError::Database)?;
-    let existing = sqlx::query_as::<_, IdentityRow>(&format!("{SELECT_ROW} FOR UPDATE"))
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(ConfirmError::Database)?;
+    let existing =
+        sqlx::query_as::<_, IdentityRow>(sqlx::AssertSqlSafe(format!("{SELECT_ROW} FOR UPDATE")))
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(ConfirmError::Database)?;
     if let Some(row) = &existing
         && InstallationMode::parse(&row.mode) == Some(InstallationMode::Drill)
         && mode == ConfirmableInstallationMode::Production

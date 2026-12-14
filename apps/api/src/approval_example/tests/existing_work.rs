@@ -157,7 +157,7 @@ impl Example {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(WORKSPACE)
             .fetch_one(&self.pool)
             .await

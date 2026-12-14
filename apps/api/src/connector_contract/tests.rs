@@ -590,9 +590,9 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
         let pool = pool.clone();
         let workspace = workspace.clone();
         async move {
-            sqlx::query_scalar::<_, i64>(&format!(
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                 "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-            ))
+            )))
             .bind(&workspace)
             .fetch_one(&pool)
             .await

@@ -382,10 +382,10 @@ pub(super) async fn bare_summary(
     member: &Member,
     path: &PackPath,
 ) -> Result<PackSummary, AppError> {
-    let row = sqlx::query_as::<_, SummaryRow>(&format!(
+    let row = sqlx::query_as::<_, SummaryRow>(sqlx::AssertSqlSafe(format!(
         "{} WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4",
         summary_select()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(path.origin)
     .bind(&path.framework)
@@ -434,10 +434,10 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut packs = Vec::new();
     if before.is_none() {
-        let shipped = sqlx::query_as::<_, SummaryRow>(&format!(
+        let shipped = sqlx::query_as::<_, SummaryRow>(sqlx::AssertSqlSafe(format!(
             "{} WHERE p.workspace_id = $1 AND p.origin = 'shipped'",
             summary_select()
-        ))
+        )))
         .bind(&member.workspace_id)
         .fetch_all(&mut *tx)
         .await
@@ -455,11 +455,11 @@ pub async fn list(
             });
         }
     }
-    let mut custom = sqlx::query_as::<_, SummaryRow>(&format!(
+    let mut custom = sqlx::query_as::<_, SummaryRow>(sqlx::AssertSqlSafe(format!(
         "{} WHERE p.workspace_id = $1 AND p.origin = 'custom' AND ($2::bigint IS NULL OR p.id < $2)
          ORDER BY p.id DESC LIMIT $3",
         summary_select()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)

@@ -344,12 +344,12 @@ pub async fn read_header(
     workspace_id: &str,
     id: i64,
 ) -> Result<Iso27001SoaHeader, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM iso27001_soa_versions v
          {HEADER_COUNTS_JOIN}
          WHERE v.workspace_id = $1 AND v.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -363,12 +363,12 @@ pub(crate) async fn read_entries_raw(
     workspace_id: &str,
     version_id: i64,
 ) -> Result<Vec<Iso27001SoaEntry>, AppError> {
-    let mut entries: Vec<Iso27001SoaEntry> = sqlx::query_as(&format!(
+    let mut entries: Vec<Iso27001SoaEntry> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ENTRY_SELECT}
          FROM iso27001_soa_entries
          WHERE workspace_id = $1 AND soa_version_id = $2
          ORDER BY position ASC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(version_id)
     .fetch_all(connection)
@@ -403,7 +403,7 @@ pub(crate) async fn enrich_draft_entries(
     if control_ids.is_empty() {
         return Ok(());
     }
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
@@ -420,7 +420,7 @@ pub(crate) async fn enrich_draft_entries(
         "statement_timestamp()",
         None,
     );
-    let rows: Vec<LiveControlState> = sqlx::query_as(&format!(
+    let rows: Vec<LiveControlState> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id,
                 COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
                 freshness.freshness AS freshness_state,
@@ -462,7 +462,7 @@ pub(crate) async fn enrich_draft_entries(
          ) snapshot
          {freshness}
          WHERE c.workspace_id = $1 AND c.id = ANY($2)"
-    ))
+    )))
     .bind(workspace_id)
     .bind(&ids)
     .fetch_all(&mut *connection)
@@ -472,7 +472,7 @@ pub(crate) async fn enrich_draft_entries(
     let current_rev = current_control_revision_join_sql("i", None);
     let latest_on =
         latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
-    let required_items: Vec<RequiredItemRow> = sqlx::query_as(&format!(
+    let required_items: Vec<RequiredItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.control_id, latest.definition,
                 {latest_on} AS latest_on
          FROM control_evidence_items i
@@ -484,7 +484,7 @@ pub(crate) async fn enrich_draft_entries(
          ) latest
          WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
            AND latest.status = 'active' AND latest.definition->>'need' = 'required'",
-    ))
+    )))
     .bind(workspace_id)
     .bind(&ids)
     .fetch_all(&mut *connection)
@@ -608,26 +608,26 @@ pub async fn read_summary(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<Iso27001SoaSummary, AppError> {
-    let latest_approved = sqlx::query_as::<_, Iso27001SoaHeader>(&format!(
+    let latest_approved = sqlx::query_as::<_, Iso27001SoaHeader>(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM iso27001_soa_versions v
          {HEADER_COUNTS_JOIN}
          WHERE v.workspace_id = $1 AND v.status = 'approved'
          ORDER BY v.version_number DESC
          LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
 
-    let active_draft = sqlx::query_as::<_, Iso27001SoaHeader>(&format!(
+    let active_draft = sqlx::query_as::<_, Iso27001SoaHeader>(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM iso27001_soa_versions v
          {HEADER_COUNTS_JOIN}
          WHERE v.workspace_id = $1 AND v.status = 'draft'
          LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
@@ -658,7 +658,7 @@ async fn read_adopted_starters(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<Vec<AdoptedStarterRow>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (entry.library_entry_id)
                 entry.library_entry_id,
                 entry.control_id,
@@ -670,7 +670,7 @@ async fn read_adopted_starters(
          {LATEST_CONTROL_REVISION}
          WHERE entry.workspace_id = $1 AND entry.library_entry_id IS NOT NULL
          ORDER BY entry.library_entry_id, entry.control_id IS NULL, entry.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_all(connection)
     .await
@@ -681,7 +681,7 @@ pub(crate) async fn read_iso_pack_mapped_controls(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<HashMap<String, Vec<SoaLinkedControl>>, AppError> {
-    let rows: Vec<MappedPackControl> = sqlx::query_as(&format!(
+    let rows: Vec<MappedPackControl> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (r.identifier, c.id)
                 r.identifier AS annex_a_code,
                 c.id AS control_id,
@@ -708,7 +708,7 @@ pub(crate) async fn read_iso_pack_mapped_controls(
            )
            AND r.identifier ~ '^A\\.[5-8]\\.[1-9][0-9]?$'
          ORDER BY r.identifier, c.id"
-    ))
+    )))
     .bind(workspace_id)
     .bind(ISO27001_FRAMEWORK)
     .bind(ISO27001_EDITION)
@@ -884,7 +884,7 @@ pub(crate) async fn resolve_controls(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<ControlBrief> = sqlx::query_as(&format!(
+    let rows: Vec<ControlBrief> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id,
                 COALESCE(latest.revision, 1) AS revision,
                 COALESCE(latest.definition->>'title', c.title) AS title
@@ -892,7 +892,7 @@ pub(crate) async fn resolve_controls(
          {LATEST_CONTROL_REVISION}
          WHERE c.workspace_id = $1 AND c.id = ANY($2)
          ORDER BY c.id"
-    ))
+    )))
     .bind(workspace_id)
     .bind(ids)
     .fetch_all(connection)

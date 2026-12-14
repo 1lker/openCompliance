@@ -527,12 +527,13 @@ async fn sitemap_entries(
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
     );
-    let mut candidates =
-        sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(&statement)
-            .bind(access::DEMO_WORKSPACE)
-            .bind(site_workspace.as_deref())
-            .bind(surface == Surface::TrustCenter)
-            .fetch(&state.pool);
+    let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
+        sqlx::AssertSqlSafe(&statement[..]),
+    )
+    .bind(access::DEMO_WORKSPACE)
+    .bind(site_workspace.as_deref())
+    .bind(surface == Surface::TrustCenter)
+    .fetch(&state.pool);
     let mut entries = Vec::new();
     while entries.len() < SITEMAP_MAX_URLS
         && let Some((workspace, has_document, has_subprocessor, modified)) = candidates

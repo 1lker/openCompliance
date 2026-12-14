@@ -116,7 +116,7 @@ pub async fn list_holds(
         released_by = person_sql!("h.workspace_id", "h.released_by_member_id"),
     );
 
-    let mut rows: Vec<LegalHoldRow> = sqlx::query_as(&sql)
+    let mut rows: Vec<LegalHoldRow> = sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
         .bind(&member.workspace_id)
         .bind(query.evidence_class)
         .bind(before)

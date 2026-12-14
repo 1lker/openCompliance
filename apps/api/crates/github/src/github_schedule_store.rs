@@ -384,7 +384,7 @@ async fn emit_scheduled_run_check_alerts(
            )
          ORDER BY c.checked_at, c.id"
     );
-    let rows: Vec<ScheduledRunCheckRow> = sqlx::query_as(&query)
+    let rows: Vec<ScheduledRunCheckRow> = sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(&job.workspace)
         .bind(&unique_ids)
         .bind(&dedupe_keys)

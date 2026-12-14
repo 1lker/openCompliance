@@ -607,12 +607,12 @@ async fn read_trainings(
     member: &Member,
     only: Option<i64>,
 ) -> Result<Vec<Training>, AppError> {
-    let rows = sqlx::query_as::<_, TrainingRow>(&format!(
+    let rows = sqlx::query_as::<_, TrainingRow>(sqlx::AssertSqlSafe(format!(
         "{TRAINING_SELECT}
            AND ($2::bigint IS NULL OR training.id = $2)
          ORDER BY training.id DESC
          LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(only)
     .bind(MAX_ACTIVE_TRAININGS)
@@ -747,17 +747,18 @@ async fn read_people(
     member: &Member,
     training: i64,
 ) -> Result<Vec<TrainingPersonStatus>, AppError> {
-    let mut people =
-        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT}{STATUS_ORDER} LIMIT $3"))
-            .bind(&member.workspace_id)
-            .bind(training)
-            .bind(MAX_TRAINING_PEOPLE)
-            .fetch_all(connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .into_iter()
-            .map(TrainingPersonStatus::from)
-            .collect::<Vec<_>>();
+    let mut people = sqlx::query_as::<_, StatusRow>(sqlx::AssertSqlSafe(format!(
+        "{STATUS_SELECT}{STATUS_ORDER} LIMIT $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(MAX_TRAINING_PEOPLE)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(TrainingPersonStatus::from)
+    .collect::<Vec<_>>();
     people::as_seen_by(member.role, &mut people);
     Ok(people)
 }
@@ -768,15 +769,16 @@ async fn read_person(
     training: i64,
     person: i64,
 ) -> Result<Option<TrainingPersonStatus>, AppError> {
-    let mut row =
-        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT} AND status.person_id = $3"))
-            .bind(&member.workspace_id)
-            .bind(training)
-            .bind(person)
-            .fetch_optional(connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .map(TrainingPersonStatus::from);
+    let mut row = sqlx::query_as::<_, StatusRow>(sqlx::AssertSqlSafe(format!(
+        "{STATUS_SELECT} AND status.person_id = $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(person)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(TrainingPersonStatus::from);
     people::as_seen_by(member.role, row.iter_mut());
     Ok(row)
 }
@@ -1418,13 +1420,13 @@ pub async fn list_mine(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let trainings = match own_person(&mut tx, &member).await? {
         None => Vec::new(),
-        Some(person) => sqlx::query_as::<_, MyTrainingRow>(&format!(
+        Some(person) => sqlx::query_as::<_, MyTrainingRow>(sqlx::AssertSqlSafe(format!(
             "{MY_TRAINING_SELECT}
              ORDER BY CASE status.state WHEN 'overdue' THEN 0 WHEN 'due' THEN 1
                                         WHEN 'excluded' THEN 3 ELSE 2 END,
                       status.due_on NULLS LAST, lower(training.title), training.id
              LIMIT $3"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(person)
         .bind(MAX_ACTIVE_TRAININGS)
@@ -1490,9 +1492,9 @@ pub async fn complete_mine(
         return Err(errors::not_found());
     }
     insert_completion(&mut tx, &member, id, person, completed_on, None, true).await?;
-    let training = sqlx::query_as::<_, MyTrainingRow>(&format!(
+    let training = sqlx::query_as::<_, MyTrainingRow>(sqlx::AssertSqlSafe(format!(
         "{MY_TRAINING_SELECT} AND status.training_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(person)
     .bind(id)
@@ -1539,12 +1541,12 @@ async fn material_by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<StoredMaterial>, AppError> {
-    sqlx::query_as::<_, StoredMaterial>(&format!(
+    sqlx::query_as::<_, StoredMaterial>(sqlx::AssertSqlSafe(format!(
         "SELECT {MATERIAL_FILE_FIELDS}, material.content_digest
          FROM training_material_files material
          WHERE material.workspace_id = $1 AND material.uploaded_by_member_id = $2
            AND material.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -1621,7 +1623,7 @@ pub async fn upload_material(
     }
     let outcome = async {
         let size = received.size()?;
-        let file = sqlx::query_as::<_, TrainingMaterialFile>(&format!(
+        let file = sqlx::query_as::<_, TrainingMaterialFile>(sqlx::AssertSqlSafe(format!(
             "WITH material AS (
                  INSERT INTO training_material_files
                      (workspace_id, content_digest, size_bytes, content_type, file_name,
@@ -1631,7 +1633,7 @@ pub async fn upload_material(
                  RETURNING *
              )
              SELECT {MATERIAL_FILE_FIELDS} FROM material"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&received.digest)
         .bind(size)

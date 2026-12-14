@@ -118,16 +118,17 @@ pub async fn read(
         return Ok(Vec::new());
     };
     let current = test_settings::resolve(&mut *connection, workspace, &rule).await?;
-    let people =
-        sqlx::query_as::<_, (String, sqlx::types::Json<PersonRef>, DateTime<Utc>)>(&format!(
+    let people = sqlx::query_as::<_, (String, sqlx::types::Json<PersonRef>, DateTime<Utc>)>(
+        sqlx::AssertSqlSafe(format!(
             "SELECT parameter, {} AS set_by, set_at FROM test_settings
              WHERE workspace_id = $1 AND rule_id = $2",
             person_json("$1", "set_by_member_id")
-        ))
-        .bind(workspace)
-        .bind(rule_id)
-        .fetch_all(&mut *connection)
-        .await?;
+        )),
+    )
+    .bind(workspace)
+    .bind(rule_id)
+    .fetch_all(&mut *connection)
+    .await?;
     let mut settings: Vec<SettingView> = rule
         .parameters
         .iter()

@@ -2074,10 +2074,10 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
         let mut hold = pool.begin().await.unwrap();
         let hold_pid = backend(&mut hold).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "LOCK TABLE {} IN ACCESS EXCLUSIVE MODE",
             writer.table
-        ))
+        )))
         .execute(&mut *hold)
         .await
         .unwrap();

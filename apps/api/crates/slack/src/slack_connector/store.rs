@@ -58,7 +58,7 @@ pub(crate) async fn connection(
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
         if lock { "FOR UPDATE" } else { "" }
     );
-    sqlx::query_as::<_, Stored>(&query)
+    sqlx::query_as::<_, Stored>(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .fetch_optional(connection)
         .await

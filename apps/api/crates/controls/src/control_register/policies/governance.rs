@@ -554,18 +554,19 @@ pub async fn list_revisions(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
-    let mut revisions = sqlx::query_as::<_, PolicyGovernanceRevision>(&format!(
-        "{GOVERNANCE_REVISION_SELECT}
+    let mut revisions =
+        sqlx::query_as::<_, PolicyGovernanceRevision>(sqlx::AssertSqlSafe(format!(
+            "{GOVERNANCE_REVISION_SELECT}
          AND ($3::integer IS NULL OR rev.revision < $3)
          ORDER BY rev.revision DESC LIMIT $4"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(before)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions.last().map(|item| item.revision.to_string())

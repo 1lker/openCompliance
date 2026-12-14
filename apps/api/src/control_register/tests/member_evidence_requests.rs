@@ -51,7 +51,7 @@ impl Fixture {
     }
 
     async fn today(&self) -> NaiveDate {
-        sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
             .fetch_one(&self.pool)
             .await
             .unwrap()

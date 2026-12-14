@@ -170,7 +170,7 @@ impl<'a> RaceWorkspace<'a> {
     async fn count(&self, table: &str, filter: Option<(&str, &str)>) -> i64 {
         let extra = filter.map_or(String::new(), |(col, _)| format!(" AND {col} = $2"));
         let sql = format!("SELECT count(*) FROM {table} WHERE workspace_id = $1{extra}");
-        let mut q = sqlx::query_scalar(&sql).bind(&self.ws);
+        let mut q = sqlx::query_scalar(sqlx::AssertSqlSafe(&sql[..])).bind(&self.ws);
         if let Some((_, val)) = filter {
             q = q.bind(val);
         }
@@ -220,7 +220,7 @@ impl<'a> RaceWorkspace<'a> {
              WHERE workspace_id = $1",
             self.slug
         );
-        let q = sqlx::query(&sql).bind(&self.ws);
+        let q = sqlx::query(sqlx::AssertSqlSafe(&sql[..])).bind(&self.ws);
         q.execute(self.pool).await.unwrap();
     }
 
@@ -230,7 +230,7 @@ impl<'a> RaceWorkspace<'a> {
              FROM {}_check_schedules WHERE workspace_id = $1",
             self.slug
         );
-        let q = sqlx::query_as(&sql).bind(&self.ws);
+        let q = sqlx::query_as(sqlx::AssertSqlSafe(&sql[..])).bind(&self.ws);
         q.fetch_one(self.pool).await.unwrap()
     }
 
@@ -295,7 +295,7 @@ pub(crate) async fn assert_mdm_disconnect_serializes_and_fences_runs<F, Fut>(
     let hold_sql = format!(
         "SELECT pg_backend_pid() FROM {slug}_check_schedules WHERE workspace_id = $1 FOR UPDATE"
     );
-    let q = sqlx::query_scalar(&hold_sql).bind(&r.ws);
+    let q = sqlx::query_scalar(sqlx::AssertSqlSafe(&hold_sql[..])).bind(&r.ws);
     let hold_pid: i32 = q.fetch_one(&mut *hold).await.unwrap();
     let commit_task = r.spawn_run(claim, true);
     r.wait_lock(&commit_task, Some(hold_pid)).await;

@@ -1800,9 +1800,9 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         assert_eq!(disc["connector"]["health"], "disconnected");
         assert_eq!(disc["connector"]["nextRunAt"], Value::Null);
 
-        let conn_count: i64 = sqlx::query_scalar(&format!(
+        let conn_count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {conn_table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -1811,9 +1811,9 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
             conn_count, 0,
             "{provider}: inventory disconnect must delete sealed credential row"
         );
-        let sched_enabled: bool = sqlx::query_scalar(&format!(
+        let sched_enabled: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT enabled FROM {sched_table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -1895,17 +1895,17 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         .await;
         assert_eq!(status, StatusCode::OK, "own disconnect {provider}");
 
-        let conn_count: i64 = sqlx::query_scalar(&format!(
+        let conn_count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {conn_table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
         .unwrap();
         assert_eq!(conn_count, 0);
-        let sched_enabled: bool = sqlx::query_scalar(&format!(
+        let sched_enabled: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT enabled FROM {sched_table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await

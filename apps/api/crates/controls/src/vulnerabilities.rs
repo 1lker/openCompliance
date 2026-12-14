@@ -88,7 +88,7 @@ pub async fn list(
     let timeliness = timeliness_sql("$14");
     let visible = reviewer_visible_sql("$3");
 
-    let rows = sqlx::query_as::<_, VulnerabilityRow>(&format!(
+    let rows = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
@@ -112,7 +112,7 @@ pub async fn list(
          ORDER BY {order}
          LIMIT $15 OFFSET $16",
         order = filters.sort.order_sql(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reader == Reader::Operator)
     .bind(&member.member_id)
@@ -147,7 +147,7 @@ pub async fn list(
 
     // Summary reflects the reader's visible register within the active period filter.
     let summary_timeliness = timeliness_sql("$6");
-    let summary = sqlx::query_as::<_, VulnerabilitySummary>(&format!(
+    let summary = sqlx::query_as::<_, VulnerabilitySummary>(sqlx::AssertSqlSafe(format!(
         "SELECT
             COUNT(*)::bigint AS total,
             COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'open')::bigint AS open,
@@ -162,7 +162,7 @@ pub async fn list(
            AND ($2 OR {visible})
            AND ($4::date IS NULL OR v.found_at >= $4)
            AND ($5::date IS NULL OR v.found_at <= $5)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reader == Reader::Operator)
     .bind(&member.member_id)

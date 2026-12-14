@@ -155,7 +155,7 @@ pub(super) async fn seed(
 
     // Evidence requests may not be due before today, so this one is due on the day the program
     // is completed, normally its first day, and is overdue from the next.
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&state.pool)
         .await?;
     seed_dsrs(app, state, operator, &service, today).await?;

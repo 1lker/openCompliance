@@ -136,11 +136,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_readable_risk(&mut tx, &member, id).await?;
-    let mut links = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+    let mut links = sqlx::query_as::<_, TreatmentControlLink>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
          WHERE link.workspace_id=$1 AND link.risk_id=$2 AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -206,12 +206,12 @@ pub async fn attach(
         return Err(errors::conflict(ErrorCode::ControlRetired));
     }
     require_risk(&mut tx, &member, id, true).await?;
-    let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+    let existing = sqlx::query_as::<_, TreatmentControlLink>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
          WHERE link.workspace_id=$1 AND link.risk_id=$2 AND link.risk_revision=$3
            AND link.control_id=$4 AND link.control_revision=$5
            AND link.unlinked_at IS NULL"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_risk_revision)
@@ -228,12 +228,12 @@ pub async fn attach(
         if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
-        let link = sqlx::query_as(&format!(
+        let link = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH added AS (
                 INSERT INTO risk_treatment_controls (workspace_id,risk_id,risk_revision,control_id,control_revision,linked_by_member_id)
                 VALUES ($1,$2,$3,$4,$5,$6) RETURNING *
              ) SELECT {FIELDS} FROM added link {CONTROL_JOIN}"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.expected_risk_revision)
@@ -349,10 +349,10 @@ pub async fn unlink(
             })?;
         }
     }
-    let link = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+    let link = sqlx::query_as::<_, TreatmentControlLink>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
          WHERE link.workspace_id = $1 AND link.risk_id = $2 AND link.id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(link_id)

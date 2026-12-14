@@ -42,7 +42,7 @@ pub(crate) async fn digest_candidates(
     digest_hour_utc: u8,
     limit: i64,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT m.workspace_id, m.member_id, m.role, m.presets,
                 (ws.workspace_id IS NOT NULL) AS has_workspace_settings,
                 ws.due_soon_days AS workspace_due_soon_days
@@ -58,7 +58,7 @@ pub(crate) async fn digest_candidates(
                  AND d.digest_on = {TODAY_UTC})
          ORDER BY m.workspace_id, m.member_id
          LIMIT $3"
-    ))
+    )))
     .bind(DEMO_WORKSPACE)
     .bind(i16::from(digest_hour_utc))
     .bind(limit)
@@ -73,12 +73,12 @@ pub(crate) async fn claim_digest(
     workspace: &str,
     member: &str,
 ) -> Result<Option<NaiveDate>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO notification_digests (workspace_id, member_id, digest_on)
          VALUES ($1, $2, {TODAY_UTC})
          ON CONFLICT DO NOTHING
          RETURNING digest_on"
-    ))
+    )))
     .bind(workspace)
     .bind(member)
     .fetch_optional(connection)
@@ -153,14 +153,14 @@ pub(crate) async fn administrators(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT m.member_id
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id = $1 AND {} AND p.deactivated_at IS NULL
          ORDER BY m.member_id",
         ADMINISTER.member_sql("m")
-    ))
+    )))
     .bind(workspace)
     .fetch_all(connection)
     .await

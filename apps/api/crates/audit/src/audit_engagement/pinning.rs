@@ -258,7 +258,7 @@ pub(super) async fn engagement_in_scope(
          FROM audit_engagements e
          WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
-    sqlx::query_as::<_, AuditEngagement>(&query)
+    sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)

@@ -69,7 +69,7 @@ pub async fn connection(
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
         if lock { "FOR UPDATE" } else { "" }
     );
-    sqlx::query_as::<_, StoredConnection>(&query)
+    sqlx::query_as::<_, StoredConnection>(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .fetch_optional(conn)
         .await
@@ -175,7 +175,7 @@ pub async fn purge_target_data(
         "bitbucket_pr_authors",
     ] {
         let query = format!("DELETE FROM {table} WHERE workspace_id = $1");
-        sqlx::query(&query)
+        sqlx::query(sqlx::AssertSqlSafe(&query[..]))
             .bind(workspace)
             .execute(&mut *conn)
             .await?;
@@ -201,7 +201,7 @@ pub async fn purge_target_data(
         "bitbucket_repositories",
     ] {
         let query = format!("DELETE FROM {table} WHERE workspace_id = $1");
-        sqlx::query(&query)
+        sqlx::query(sqlx::AssertSqlSafe(&query[..]))
             .bind(workspace)
             .execute(&mut *conn)
             .await?;
@@ -468,7 +468,7 @@ pub async fn list_repositories(
          ORDER BY (r.decision IS DISTINCT FROM 'selected'), r.full_name, r.repository_uuid",
         person_sql!("r.workspace_id", "r.decided_by_member_id")
     );
-    let rows = sqlx::query_as::<_, RepositoryRow>(&query)
+    let rows = sqlx::query_as::<_, RepositoryRow>(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .fetch_all(conn)
         .await?;

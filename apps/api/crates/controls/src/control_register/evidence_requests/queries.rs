@@ -305,10 +305,10 @@ pub(super) async fn issued_request(
     id: i64,
     request_id: &str,
 ) -> Result<Option<EvidenceRequest>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} AND request.requested_by_member_id=$3 AND request.request_id=$4",
         request_select()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -323,10 +323,10 @@ pub(super) async fn issued_requests_by_request_id(
     member: &Member,
     request_id: &str,
 ) -> Result<Vec<EvidenceRequest>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} AND request.requested_by_member_id=$2 AND request.request_id=$3",
         request_select_workspace()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -341,12 +341,15 @@ pub(super) async fn by_id(
     id: i64,
     request_id: i64,
 ) -> Result<EvidenceRequest, AppError> {
-    sqlx::query_as(&format!("{} AND request.id=$3", request_select()))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(request_id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} AND request.id=$3",
+        request_select()
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }

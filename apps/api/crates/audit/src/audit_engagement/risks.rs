@@ -108,7 +108,7 @@ pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<SelectedRisk>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.revision,
                 snapshot.owner_member_id, {owner} AS owner, snapshot.likelihood, snapshot.impact,
                 CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
@@ -125,7 +125,7 @@ pub(super) async fn selected(
          WHERE selected.workspace_id=$1 AND selected.engagement_id=$2
          ORDER BY risk.id",
         owner = person_json("risk.workspace_id", "snapshot.owner_member_id"),
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .fetch_all(connection)

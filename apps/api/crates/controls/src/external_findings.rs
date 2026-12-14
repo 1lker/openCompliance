@@ -428,10 +428,10 @@ pub async fn list(
         }
     };
     let statuses = parse_status_filter(page.status.as_deref())?;
-    let total = sqlx::query_scalar::<_, i64>(&format!(
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM external_findings f {FINDING_LATEST_OUTCOME_JOIN}
          WHERE {FINDING_SCOPE} AND {FINDING_FILTER}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(member.is_operator())
     .bind(&member.member_id)
@@ -447,7 +447,7 @@ pub async fn list(
            AND ($6::text IS NULL OR f.id > $6)
          ORDER BY f.id LIMIT $7"
     );
-    let mut findings = sqlx::query_as::<_, Finding>(&query)
+    let mut findings = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
@@ -500,10 +500,10 @@ pub async fn create(
     if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
         return Err(invalid());
     }
-    let finding = sqlx::query_as::<_, Finding>(&format!(
+    let finding = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(format!(
         "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.binding.request_id)
@@ -540,10 +540,10 @@ pub async fn create(
     .await
     .map_err(database_input)?;
     let Some(finding) = finding else {
-        let committed = sqlx::query_as::<_, Finding>(&format!(
+        let committed = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(format!(
             "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
              WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(&input.binding.request_id)
@@ -611,12 +611,12 @@ pub async fn read(
     if page.before_revision.is_some_and(|revision| revision <= 0) {
         return Err(invalid());
     }
-    let mut reports = sqlx::query_as::<_, Report>(&format!(
+    let mut reports = sqlx::query_as::<_, Report>(sqlx::AssertSqlSafe(format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM external_finding_reports r
          WHERE r.workspace_id = $1 AND r.finding_id = $2
            AND ($3::integer IS NULL OR r.revision_number < $3)
          ORDER BY r.revision_number DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(page.before_revision)
@@ -767,12 +767,12 @@ pub async fn update(
         access::require_workspace_role(&mut tx, &member.workspace_id, &owner, Role::Operator)
             .await?;
     }
-    let mut edited = sqlx::query_as::<_, Finding>(&format!(
+    let mut edited = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(format!(
         "UPDATE external_findings AS f
          SET title = $3, scope = $4, tester_member_id = $5, remediation_owner_member_id = $6
          WHERE f.workspace_id = $1 AND f.id = $2
          RETURNING f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&title)
@@ -842,11 +842,11 @@ pub async fn record_report(
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
     scoped_finding(&mut tx, &member, &id, true).await?;
-    let replay = sqlx::query_as::<_, Report>(&format!(
+    let replay = sqlx::query_as::<_, Report>(sqlx::AssertSqlSafe(format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM external_finding_reports r
          WHERE r.workspace_id = $1 AND r.finding_id = $2 AND r.recorded_by_member_id = $3
            AND r.request_id = $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -890,7 +890,7 @@ pub async fn record_report(
         ReportDocument::Custodian { reference, digest } => (Some(reference), Some(digest), None),
     };
     // A stored file's digest comes from the row the upload recorded, never from the request.
-    let mut report = sqlx::query_as::<_, Report>(&format!(
+    let mut report = sqlx::query_as::<_, Report>(sqlx::AssertSqlSafe(format!(
         "WITH r AS (
              INSERT INTO external_finding_reports
                  (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id,
@@ -903,7 +903,7 @@ pub async fn record_report(
              RETURNING *
          )
          SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM r"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(revision)
@@ -937,7 +937,7 @@ async fn move_open_task(
     previous_owner: &str,
     owner: &str,
 ) -> Result<(), AppError> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "WITH moved AS (
              UPDATE remediation_tasks task
              SET owner_member_id = $5, assigned_by = $3, assigned_at = statement_timestamp()
@@ -952,7 +952,7 @@ async fn move_open_task(
          INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
          SELECT workspace_id, id, 'assigned', $3, $5 FROM moved",
         admitted = ASSIGNED_WORK.member_sql("new_owner"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(finding)
     .bind(&member.member_id)
@@ -974,7 +974,7 @@ async fn scoped_finding(
     let query = format!(
         "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}"
     );
-    sqlx::query_as(&query)
+    sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)

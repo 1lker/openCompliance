@@ -447,15 +447,16 @@ async fn read_detail(
     member: &Member,
     id: i64,
 ) -> Result<AccessReviewDetail, AppError> {
-    let mut review =
-        sqlx::query_as::<_, AccessReview>(&format!("{REVIEW_SELECT} AND review.id = $3"))
-            .bind(&member.workspace_id)
-            .bind(reviewer_scope(member))
-            .bind(id)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(errors::not_found)?;
+    let mut review = sqlx::query_as::<_, AccessReview>(sqlx::AssertSqlSafe(format!(
+        "{REVIEW_SELECT} AND review.id = $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(reviewer_scope(member))
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
     let mut accounts = sqlx::query_as::<_, AccessReviewAccount>(ACCOUNT_SELECT)
         .bind(&member.workspace_id)
         .bind(id)
@@ -567,13 +568,13 @@ pub async fn list(
         .as_deref()
         .map(validation::positive_id)
         .transpose()?;
-    let mut reviews = sqlx::query_as::<_, AccessReview>(&format!(
+    let mut reviews = sqlx::query_as::<_, AccessReview>(sqlx::AssertSqlSafe(format!(
         "{REVIEW_SELECT}
            AND ($3::bigint IS NULL OR review.id < $3)
            AND ($4::text IS NULL OR (review.signed_off_at IS NULL) = ($4 = 'in_review'))
          ORDER BY review.id DESC
          LIMIT $5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reviewer_scope(&member))
     .bind(before)
@@ -703,11 +704,11 @@ pub async fn start(
         return Ok((StatusCode::OK, Json(detail)));
     }
 
-    let eligible: bool = sqlx::query_scalar(&format!(
+    let eligible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM workspace_members member
                         WHERE member.workspace_id = $1 AND member.member_id = $2 AND {})",
         ANY_INTERNAL_MEMBER.member_sql("member")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&valid.reviewer_member_id)
     .fetch_one(&mut *tx)

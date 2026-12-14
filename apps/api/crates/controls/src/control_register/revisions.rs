@@ -381,7 +381,7 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let control_fields = control_fields("$5::int");
     let derived_joins = control_derived_joins();
-    let rows = sqlx::query_as::<_, Control>(&format!(
+    let rows = sqlx::query_as::<_, Control>(sqlx::AssertSqlSafe(format!(
         "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
@@ -398,7 +398,7 @@ pub async fn list(
          {derived_joins}
          WHERE c.workspace_id=$1 AND c.id=$2
          ORDER BY snapshot.revision DESC",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -553,7 +553,7 @@ pub(super) async fn current_head(
     id: i64,
 ) -> Result<CurrentRevision, AppError> {
     let (revision, DbJson(definition), review_interval_months, review_interval_recorded) =
-        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>, Option<i32>, bool)>(&format!(
+        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>, Option<i32>, bool)>(sqlx::AssertSqlSafe(format!(
             "SELECT COALESCE(latest.revision, 1),
                     COALESCE(latest.definition, {ORIGINAL_DEFINITION}),
                     CASE
@@ -565,7 +565,7 @@ pub(super) async fn current_head(
              FROM program_controls c
              {LATEST_CONTROL_REVISION}
              WHERE c.workspace_id = $1 AND c.id = $2"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(id)
         .fetch_optional(connection)
@@ -1032,9 +1032,9 @@ pub(crate) async fn require_control(
     lock: bool,
 ) -> Result<(), AppError> {
     let lock = if lock { "FOR UPDATE" } else { "" };
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true FROM program_controls WHERE workspace_id=$1 AND id=$2 {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -1056,10 +1056,10 @@ pub(crate) async fn require_own_control(
     let Some(own) = member.contribution_scope() else {
         return Ok(());
     };
-    let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
+    let owner = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(format!(
         "SELECT current.definition->>'ownerMemberId' FROM ({}) current WHERE current.id=$2",
         super::current_control_definitions_including_retired()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -1082,7 +1082,7 @@ async fn by_revision_request(
 ) -> Result<Option<Control>, AppError> {
     let control_fields = control_fields("$5::int");
     let derived_joins = control_derived_joins();
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{control_fields}
          FROM program_controls c
          JOIN program_control_revisions snapshot
@@ -1090,7 +1090,7 @@ async fn by_revision_request(
          {derived_joins}
          WHERE c.workspace_id=$1 AND c.id=$2 AND snapshot.revised_by_member_id=$3
            AND snapshot.request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)

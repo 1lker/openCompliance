@@ -351,7 +351,7 @@ async fn load_request(
         "{} WHERE r.workspace_id = $1 AND r.id = $2",
         request_select_sql()
     );
-    let row = sqlx::query_as::<_, StoredRequest>(&statement)
+    let row = sqlx::query_as::<_, StoredRequest>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .bind(id)
         .fetch_optional(connection)
@@ -449,15 +449,16 @@ pub async fn list(
                              WHERE workspace_id = $1 AND status = 'pending'))",
         request_select_sql()
     );
-    let requests: Vec<TrustCenterAccessRequest> = sqlx::query_as::<_, StoredRequest>(&statement)
-        .bind(&member.workspace_id)
-        .bind(LIST_LIMIT)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .map(TrustCenterAccessRequest::from)
-        .collect();
+    let requests: Vec<TrustCenterAccessRequest> =
+        sqlx::query_as::<_, StoredRequest>(sqlx::AssertSqlSafe(&statement[..]))
+            .bind(&member.workspace_id)
+            .bind(LIST_LIMIT)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(TrustCenterAccessRequest::from)
+            .collect();
     let pending_count = requests
         .iter()
         .filter(|r| r.status == AccessRequestStatus::Pending)
@@ -935,7 +936,7 @@ async fn open_grant(
          {lock}",
         lock = if lock { "FOR UPDATE OF r" } else { "" }
     );
-    let grant: StoredGrant = sqlx::query_as(&statement)
+    let grant: StoredGrant = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
         .bind(slug)
         .bind(digest.as_slice())
         .bind(super::DEFAULT_TITLE)

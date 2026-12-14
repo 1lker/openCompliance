@@ -1129,9 +1129,9 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
         "training_completion_snapshots",
         "people_joins_training_imports",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -1398,9 +1398,9 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
         "people_joins_screening_imports",
         "people_joins_training_imports",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await

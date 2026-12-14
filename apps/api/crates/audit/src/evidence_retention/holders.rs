@@ -277,7 +277,7 @@ pub async fn evaluate_blockers(
                     });
                 }
 
-                let open_tasks: Vec<IdLabelRow> = sqlx::query_as(&format!(
+                let open_tasks: Vec<IdLabelRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "SELECT task.id::text AS id,
                             COALESCE(
                                 'Remediation: ' || NULLIF(btrim(c.title), ''),
@@ -298,7 +298,7 @@ pub async fn evaluate_blockers(
                        )
                      ORDER BY task.id ASC",
                     task_open = crate::checks::TASK_OPEN,
-                ))
+                )))
                 .bind(workspace_id)
                 .bind(check_id)
                 .fetch_all(&mut *connection)
@@ -696,7 +696,7 @@ async fn lookup_record_inner(
                              FROM azure_devops_identities
                              WHERE workspace_id = $1 AND identity_key = $2{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(identity_key)
                             .fetch_optional(connection)
@@ -716,7 +716,7 @@ async fn lookup_record_inner(
                                     OR identity_key LIKE 'sha256:%')
                              ORDER BY identity_key COLLATE \"C\" ASC{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(hex)
                             .fetch_optional(connection)
@@ -751,7 +751,7 @@ async fn lookup_record_inner(
                              FROM azure_devops_pr_authors
                              WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(repo_id)
                             .bind(pull_request_id)
@@ -773,7 +773,7 @@ async fn lookup_record_inner(
                                     OR repository_id LIKE 'sha256:%')
                              ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(hex)
                             .bind(pull_request_id)
@@ -806,7 +806,7 @@ async fn lookup_record_inner(
                              FROM bitbucket_workspace_identities
                              WHERE workspace_id = $1 AND user_uuid = $2{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(user_uuid)
                             .fetch_optional(connection)
@@ -826,7 +826,7 @@ async fn lookup_record_inner(
                                     OR user_uuid LIKE 'sha256:%')
                              ORDER BY user_uuid COLLATE \"C\" ASC{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(hex)
                             .fetch_optional(connection)
@@ -861,7 +861,7 @@ async fn lookup_record_inner(
                              FROM gitlab_project_identities
                              WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(project_id)
                             .bind(username)
@@ -883,7 +883,7 @@ async fn lookup_record_inner(
                                     OR username_lower LIKE 'sha256:%')
                              ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC{lock}"
                         );
-                        sqlx::query_as(&sql)
+                        sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
                             .bind(workspace_id)
                             .bind(project_id)
                             .bind(hex)
@@ -916,7 +916,7 @@ async fn lookup_record_inner(
                      FROM gitlab_observed_mrs
                      WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
                 );
-                sqlx::query_as::<_, LookupRow>(&sql)
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(workspace_id)
                     .bind(project_id)
                     .bind(merge_request_iid)
@@ -942,7 +942,7 @@ async fn lookup_record_inner(
                      FROM gitlab_retrospective_approvals
                      WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
                 );
-                sqlx::query_as::<_, LookupRow>(&sql)
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(workspace_id)
                     .bind(project_id)
                     .bind(merge_request_iid)
@@ -968,7 +968,7 @@ async fn lookup_record_inner(
                      FROM training_completion_snapshots
                      WHERE workspace_id = $1 AND provider = $2{lock}"
                 );
-                sqlx::query_as::<_, LookupRow>(&sql)
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(workspace_id)
                     .bind(provider)
                     .fetch_optional(connection)
@@ -985,7 +985,7 @@ async fn lookup_record_inner(
                      FROM people_joins_screening_imports
                      WHERE workspace_id = $1 AND id = $2{lock}"
                 );
-                sqlx::query_as::<_, LookupRow>(&sql)
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(workspace_id)
                     .bind(import_id)
                     .fetch_optional(connection)
@@ -1002,7 +1002,7 @@ async fn lookup_record_inner(
                      FROM people_joins_training_imports
                      WHERE workspace_id = $1 AND id = $2{lock}"
                 );
-                sqlx::query_as::<_, LookupRow>(&sql)
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(workspace_id)
                     .bind(import_id)
                     .fetch_optional(connection)

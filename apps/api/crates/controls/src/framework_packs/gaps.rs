@@ -201,12 +201,12 @@ pub async fn requirements(
     let pack = match target {
         packs::PackTargetBase::Active(pack) => pack,
         packs::PackTargetBase::InactiveRecorded { id, summary } => {
-            let rows = sqlx::query_as::<_, RequirementRow>(&format!(
+            let rows = sqlx::query_as::<_, RequirementRow>(sqlx::AssertSqlSafe(format!(
                 "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
                         {REQUIREMENT_IS_SECTION} AS section
                  FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
                  ORDER BY r.position"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(id)
             .fetch_all(&mut *tx)
@@ -236,18 +236,18 @@ pub async fn requirements(
             return preview_response(member, packs::unrecorded(valid), rows, &query);
         }
     };
-    let rows = sqlx::query_as::<_, RequirementRow>(&format!(
+    let rows = sqlx::query_as::<_, RequirementRow>(sqlx::AssertSqlSafe(format!(
         "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
                 {REQUIREMENT_IS_SECTION} AS section
          FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
          ORDER BY r.position"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let all_mappings = sqlx::query_as::<_, MappedControl>(&format!(
+    let all_mappings = sqlx::query_as::<_, MappedControl>(sqlx::AssertSqlSafe(format!(
         "SELECT m.requirement_id, m.control_id AS control_row_id,
                 (c.retired_at IS NOT NULL) AS retired, c.id::text AS control_id,
                 COALESCE(latest.definition->>'title', c.title) AS title,
@@ -261,7 +261,7 @@ pub async fn requirements(
          WHERE m.workspace_id = $1 AND r.pack_id = $2
            AND m.unmapped_at IS NULL
          ORDER BY m.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .fetch_all(&mut *tx)
@@ -284,7 +284,7 @@ pub async fn requirements(
         .map(|(req_id, ids)| (req_id, ids.len() as i64))
         .collect();
     let unmapped_citations = if pack.has_legacy_framework {
-        sqlx::query_as::<_, UnmappedCitation>(&format!(
+        sqlx::query_as::<_, UnmappedCitation>(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT c.id::text AS control_id,
                     COALESCE(latest.definition->>'title', c.title) AS control_title,
                     f.edition, f.reference_code, r.identifier AS requirement_identifier
@@ -303,7 +303,7 @@ pub async fn requirements(
                      AND m.unmapped_at IS NULL
                )
              ORDER BY f.reference_code, control_id"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(pack.id)
         .fetch_all(&mut *tx)
@@ -645,12 +645,12 @@ pub async fn map(
     let control_id = positive_id(&input.control_id)?;
     let pack = active_pack(&mut tx, &member, &path, true).await?;
 
-    let replay = sqlx::query_as::<_, ReplayMapping>(&format!(
+    let replay = sqlx::query_as::<_, ReplayMapping>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          WHERE m.workspace_id = $1 AND m.mapped_by_member_id = $2 AND m.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.binding.request_id)
@@ -675,10 +675,10 @@ pub async fn map(
         ));
     }
 
-    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+    let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&input.requirement_identifier)
@@ -724,12 +724,12 @@ pub async fn map(
         )
         .await?;
     }
-    let mapping = sqlx::query_as::<_, Mapping>(&format!(
+    let mapping = sqlx::query_as::<_, Mapping>(sqlx::AssertSqlSafe(format!(
         "SELECT {MAPPING_FIELDS} FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          WHERE m.workspace_id = $1 AND m.requirement_id = $2 AND m.control_id = $3
            AND m.unmapped_at IS NULL"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(requirement_id)
     .bind(control_id)
@@ -795,10 +795,10 @@ pub async fn unmap(
         edition: path.edition,
     };
     let pack = active_pack(&mut tx, &member, &pack_path, true).await?;
-    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+    let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&path.requirement_identifier)
@@ -813,7 +813,7 @@ pub async fn unmap(
     }
     require_control(&mut tx, &member, control_id, true).await?;
     require_not_retired(&mut tx, &member, control_id).await?;
-    let mapping = sqlx::query_as::<_, Mapping>(&format!(
+    let mapping = sqlx::query_as::<_, Mapping>(sqlx::AssertSqlSafe(format!(
         "UPDATE framework_requirement_mappings m
          SET unmapped_at = statement_timestamp(), unmapped_by_member_id = $4
          FROM framework_pack_requirements r
@@ -821,7 +821,7 @@ pub async fn unmap(
            AND m.unmapped_at IS NULL
            AND (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          RETURNING {MAPPING_FIELDS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(requirement_id)
     .bind(control_id)

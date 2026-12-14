@@ -276,12 +276,14 @@ pub(crate) async fn fetch_change(
     change_id: i64,
 ) -> Result<Option<ChangeRecord>, AppError> {
     let select = change_select_sql(ViewerScope::Workspace, "$0");
-    sqlx::query_as::<_, ChangeRecord>(&format!("{select} WHERE c.workspace_id = $1 AND c.id = $2"))
-        .bind(workspace_id)
-        .bind(change_id)
-        .fetch_optional(connection)
-        .await
-        .map_err(database_unavailable)
+    sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
+        "{select} WHERE c.workspace_id = $1 AND c.id = $2"
+    )))
+    .bind(workspace_id)
+    .bind(change_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)
 }
 
 pub(crate) async fn fetch_change_for_member(
@@ -296,10 +298,10 @@ pub(crate) async fn fetch_change_for_member(
             .ok_or_else(not_found)?,
         ViewerScope::Participant(participant_id) => {
             let select = change_select_sql(scope, "$3");
-            sqlx::query_as::<_, ChangeRecord>(&format!(
+            sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
                 "{select}
                  WHERE c.workspace_id = $1 AND c.id = $2 AND c.requester_member_id = $3"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(change_id)
             .bind(participant_id)
@@ -310,11 +312,11 @@ pub(crate) async fn fetch_change_for_member(
         }
         ViewerScope::Reviewer(reviewer_id) => {
             let select = change_select_sql(scope, "$3");
-            sqlx::query_as::<_, ChangeRecord>(&format!(
+            sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
                 "{select}
                  WHERE c.workspace_id = $1 AND c.id = $2 AND {}",
                 reviewer_sampled_sql("$3")
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(change_id)
             .bind(reviewer_id)
@@ -390,24 +392,26 @@ pub(crate) async fn lock_change_for_edit(
         change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
         linked_ticket_ref";
     let row = match viewer_scope(member) {
-        ViewerScope::Workspace => sqlx::query_as::<_, LockedChangeForEdit>(&format!(
-            "SELECT {EDIT_COLUMNS}
+        ViewerScope::Workspace => {
+            sqlx::query_as::<_, LockedChangeForEdit>(sqlx::AssertSqlSafe(format!(
+                "SELECT {EDIT_COLUMNS}
              FROM change_records
              WHERE workspace_id = $1 AND id = $2
              FOR UPDATE"
-        ))
-        .bind(&member.workspace_id)
-        .bind(change_id)
-        .fetch_optional(connection)
-        .await
-        .map_err(database_unavailable)?,
+            )))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(database_unavailable)?
+        }
         ViewerScope::Participant(participant_id) => {
-            sqlx::query_as::<_, LockedChangeForEdit>(&format!(
+            sqlx::query_as::<_, LockedChangeForEdit>(sqlx::AssertSqlSafe(format!(
                 "SELECT {EDIT_COLUMNS}
                  FROM change_records
                  WHERE workspace_id = $1 AND id = $2 AND requester_member_id = $3
                  FOR UPDATE"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(change_id)
             .bind(participant_id)
@@ -427,18 +431,18 @@ pub(crate) async fn fetch_evidence_documents(
 ) -> Result<Vec<ChangeEvidenceDocument>, AppError> {
     let mut docs = match viewer_scope(member) {
         ViewerScope::Participant(_) => return Ok(Vec::new()),
-        ViewerScope::Workspace => sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
+        ViewerScope::Workspace => sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
             "{EVIDENCE_DOCUMENT_SELECT}
              WHERE l.workspace_id = $1 AND l.change_id = $2
              ORDER BY l.document_id ASC"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(change_id)
         .fetch_all(connection)
         .await
         .map_err(database_unavailable)?,
         ViewerScope::Reviewer(reviewer_id) => {
-            sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
+            sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
                 concat!(
                     "SELECT
                         l.document_id::text AS document_id,
@@ -498,7 +502,7 @@ pub(crate) async fn fetch_evidence_documents(
                      ORDER BY l.document_id ASC"
                 ),
                 visible = reviewer_document_visible_sql("l", "$3"),
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(change_id)
             .bind(reviewer_id)
@@ -785,14 +789,14 @@ pub(crate) async fn has_other_active_approver(
     requester_member_id: &str,
 ) -> Result<bool, AppError> {
     let eligible = crate::route_guard::APPROVE.member_sql("m");
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members m
              WHERE m.workspace_id = $1
                AND m.member_id <> $2
                AND {eligible}
          )"
-    ))
+    )))
     .bind(workspace_id)
     .bind(requester_member_id)
     .fetch_one(connection)

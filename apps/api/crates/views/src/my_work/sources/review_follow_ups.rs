@@ -81,12 +81,12 @@ pub(in crate::my_work) async fn superseded_ids(
     }
     let workspace = &member.workspace_id;
     let organization_rules = github_inventory::organization_rule_ids();
-    let candidates = sqlx::query_as::<_, (i64, String, String)>(&format!(
+    let candidates = sqlx::query_as::<_, (i64, String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT fu.id, fu.check_id, fu.evidence_revision_digest
          {open}
          ORDER BY fu.id",
         open = open_follow_ups("$2", "$3"),
-    ))
+    )))
     .bind(workspace)
     .bind(&organization_rules)
     .bind(github_installation.map(|installation| installation.to_string()))

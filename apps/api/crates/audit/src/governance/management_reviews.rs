@@ -712,7 +712,7 @@ async fn load_actions(
     max_revision: Option<i32>,
 ) -> Result<Vec<ManagementReviewAction>, AppError> {
     let completed_then = "(a.completed_in_revision IS NOT NULL AND ($3::integer IS NULL OR a.completed_in_revision <= $3))";
-    sqlx::query_as::<_, ManagementReviewAction>(&format!(
+    sqlx::query_as::<_, ManagementReviewAction>(sqlx::AssertSqlSafe(format!(
         "SELECT a.id::text AS id,
                 a.review_id::text AS review_id,
                 a.title,
@@ -735,7 +735,7 @@ async fn load_actions(
         overdue = date_overdue("a.due_on"),
         completed_by = person_json("a.workspace_id", "a.completed_by_member_id"),
         created_by = person_json("a.workspace_id", "a.created_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(review_id)
     .bind(max_revision)
@@ -776,8 +776,9 @@ async fn load_linked_audits(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable),
-        ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedAuditRef>(&format!(
-            "SELECT a.id::text AS id,
+        ReadScope::Reviewer(member) => {
+            sqlx::query_as::<_, LinkedAuditRef>(sqlx::AssertSqlSafe(format!(
+                "SELECT a.id::text AS id,
                     r.title,
                     r.status,
                     r.planned_date,
@@ -797,15 +798,16 @@ async fn load_linked_audits(
                 = (vis.workspace_id, vis.audit_id, vis.pinned_revision)
              WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
              ORDER BY a.id",
-            reviewed = reviewed_by("selected", "$4"),
-        ))
-        .bind(workspace_id)
-        .bind(review_id)
-        .bind(revision)
-        .bind(&member.member_id)
-        .fetch_all(connection)
-        .await
-        .map_err(errors::database_unavailable),
+                reviewed = reviewed_by("selected", "$4"),
+            )))
+            .bind(workspace_id)
+            .bind(review_id)
+            .bind(revision)
+            .bind(&member.member_id)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)
+        }
         ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedAuditRef>(
             "SELECT a.id::text AS id,
                     r.title,
@@ -866,8 +868,9 @@ async fn load_linked_nonconformities(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable),
-        ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedNonconformityRef>(&format!(
-            "SELECT nc.id::text AS id,
+        ReadScope::Reviewer(member) => {
+            sqlx::query_as::<_, LinkedNonconformityRef>(sqlx::AssertSqlSafe(format!(
+                "SELECT nc.id::text AS id,
                     r.title,
                     r.status,
                     r.severity,
@@ -888,15 +891,16 @@ async fn load_linked_nonconformities(
                 = (vis.workspace_id, vis.nonconformity_id, vis.pinned_revision)
              WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
              ORDER BY nc.id",
-            reviewed = reviewed_by("selected", "$4"),
-        ))
-        .bind(workspace_id)
-        .bind(review_id)
-        .bind(revision)
-        .bind(&member.member_id)
-        .fetch_all(connection)
-        .await
-        .map_err(errors::database_unavailable),
+                reviewed = reviewed_by("selected", "$4"),
+            )))
+            .bind(workspace_id)
+            .bind(review_id)
+            .bind(revision)
+            .bind(&member.member_id)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)
+        }
         ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedNonconformityRef>(
             "SELECT nc.id::text AS id,
                     r.title,
@@ -933,7 +937,7 @@ async fn load_detail(
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
 ) -> Result<Option<ManagementReviewDetail>, AppError> {
-    let summary = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
+    let summary = sqlx::query_as::<_, ManagementReviewSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM management_reviews m
          JOIN management_review_revisions r
@@ -943,7 +947,7 @@ async fn load_detail(
          ORDER BY r.revision DESC
          LIMIT 1",
         fields = summary_select("", ""),
-    ))
+    )))
     .bind(workspace_id)
     .bind(review_id)
     .bind(target_revision)
@@ -1162,7 +1166,7 @@ pub async fn selected_for_engagement(
     workspace_id: &str,
     engagement_id: &str,
 ) -> Result<Vec<SelectedManagementReview>, AppError> {
-    let summaries = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
+    let summaries = sqlx::query_as::<_, ManagementReviewSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM audit_engagement_management_reviews selected
          JOIN management_reviews m
@@ -1173,7 +1177,7 @@ pub async fn selected_for_engagement(
          WHERE selected.workspace_id = $1 AND selected.engagement_id = $2
          ORDER BY m.id",
         fields = summary_select("", ""),
-    ))
+    )))
     .bind(workspace_id)
     .bind(engagement_id)
     .fetch_all(&mut *connection)
@@ -1256,14 +1260,14 @@ pub async fn list(
                  GROUP BY selected.workspace_id, selected.review_id
              )"
         );
-        let total = sqlx::query_scalar::<_, i64>(&format!(
+        let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT count(*)
              FROM visible v
              JOIN management_review_revisions r
                ON (r.workspace_id, r.review_id, r.revision) = (v.workspace_id, v.review_id, v.pinned_revision)
              WHERE ($4::text IS NULL OR r.status = $4)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(engagement_id)
@@ -1291,7 +1295,7 @@ pub async fn list(
              )",
             reviewed = reviewed_by("sel", "$2"),
         );
-        let rows = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
+        let rows = sqlx::query_as::<_, ManagementReviewSummary>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT {fields}
              FROM visible v
@@ -1304,7 +1308,7 @@ pub async fn list(
              ORDER BY m.id DESC
              LIMIT $6",
             fields = summary_select(&audit_link_filter, &nc_link_filter),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(engagement_id)
@@ -1329,14 +1333,14 @@ pub async fn list(
                          AND sel.review_id = m.id
                    ))
              )";
-        let total = sqlx::query_scalar::<_, i64>(&format!(
+        let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT count(*)
              FROM current_reviews c
              JOIN management_review_revisions r
                ON (r.workspace_id, r.review_id, r.revision) = (c.workspace_id, c.review_id, c.revision)
              WHERE ($3::text IS NULL OR r.status = $3)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(status_filter)
@@ -1344,7 +1348,7 @@ pub async fn list(
         .await
         .map_err(errors::database_unavailable)?;
 
-        let rows = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
+        let rows = sqlx::query_as::<_, ManagementReviewSummary>(sqlx::AssertSqlSafe(format!(
             "{cte}
              SELECT {fields}
              FROM current_reviews c
@@ -1357,7 +1361,7 @@ pub async fn list(
              ORDER BY m.id DESC
              LIMIT $5",
             fields = summary_select("", ""),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(status_filter)
@@ -1658,12 +1662,13 @@ pub async fn list_revisions(
          LIMIT $5",
         fields = summary_select(&audit_link_filter, &nc_link_filter),
     );
-    let mut revisions_query = sqlx::query_as::<_, ManagementReviewSummary>(&sql)
-        .bind(&member.workspace_id)
-        .bind(review_id)
-        .bind(max_rev)
-        .bind(before)
-        .bind((PAGE_SIZE + 1) as i64);
+    let mut revisions_query =
+        sqlx::query_as::<_, ManagementReviewSummary>(sqlx::AssertSqlSafe(&sql[..]))
+            .bind(&member.workspace_id)
+            .bind(review_id)
+            .bind(max_rev)
+            .bind(before)
+            .bind((PAGE_SIZE + 1) as i64);
     if let Some(param) = scope_param {
         revisions_query = revisions_query.bind(param);
     }

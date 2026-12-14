@@ -75,10 +75,10 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut requests = sqlx::query_as::<_, EvidenceRequest>(&format!(
+    let mut requests = sqlx::query_as::<_, EvidenceRequest>(sqlx::AssertSqlSafe(format!(
         "{} AND ($3::bigint IS NULL OR request.id<$3) ORDER BY request.id DESC LIMIT $4",
         request_select(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)

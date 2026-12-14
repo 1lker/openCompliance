@@ -165,7 +165,7 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let scope_entry_id = positive_id(&query.scope_entry_id)?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+    let snapshot = sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(format!(
         "WITH scope AS (
             SELECT workspace_id,id,kind,name FROM program_scope_current_entries
             WHERE workspace_id=$1 AND id=$2 AND program_scope_entry_active(workspace_id,id)
@@ -311,7 +311,7 @@ pub async fn list(
             "earlier.control_id",
             "earlier.control_revision"
         ),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(scope_entry_id)
     .bind(before)
