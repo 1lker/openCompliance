@@ -63,6 +63,7 @@ export const viewPaths = {
   jira: "/jira",
   linear: "/linear",
   snyk: "/snyk",
+  "people-joins": "/people-joins",
   "setup-check": "/settings/workspace",
   migrations: "/settings/import",
   connectors: "/connectors",

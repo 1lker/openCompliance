@@ -297,7 +297,7 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     label: "People joins",
     resources: "HR roster, screening and training imports",
     category: "people",
-    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
+    setup: connectorSetup("people-joins", "Open People joins", "people-joins-setup"),
     disabledTestReason: "Needs HR roster and imports",
     connectControlPrompt: "Connect an HR system and import records to run this test.",
   },

@@ -786,13 +786,12 @@ test("withdraws the register when the list can no longer be read after a save be
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
 });
 
-test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance", async ({ page }) => {
+test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance and opens its screen", async ({ page }) => {
   const SOPHOS_RULE = "sophos-central-sensor-coverage@1";
   const SNOWFLAKE_RULE = "snowflake.users-mfa-or-sso@1";
   const PEOPLE_JOINS_RULE = "people-joins-background-check-before-start@1";
   const sophosGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#sophos-central-setup";
   const snowflakeGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#snowflake-setup";
-  const peopleJoinsGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#people-joins-setup";
 
   const sophosEntry: Entry = {
     ruleId: "sophos-central-sensor-coverage",
@@ -977,13 +976,14 @@ test("a control linked to a screenless connector shows standard connection guida
   await expect(sophosHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
   await expect(sophosHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", sophosGuideHref);
 
-  // 3. People joins retains its HR roster and imports prompt + People joins setup guide link.
+  // 3. People joins retains its HR roster and imports prompt, and opens its own screen like any connector that has one.
   await page.goto("/controls/10?tab=details");
   const peopleRegion = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(peopleRegion).toContainText("People joins");
   await expect(peopleRegion).toContainText("Not connected");
   await expect(peopleRegion).toContainText("Connect an HR system and import records to run this test.");
-  await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(peopleRegion.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
 
   // 4. Snowflake with no linked checks shows standard connection guidance + Snowflake setup guide link.
   await page.goto("/controls/11?tab=details");

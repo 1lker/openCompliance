@@ -80,6 +80,7 @@ export type WorkspaceView =
   | "jira"
   | "linear"
   | "snyk"
+  | "people-joins"
   | "setup-check"
   | "migrations"
   | "connectors"
