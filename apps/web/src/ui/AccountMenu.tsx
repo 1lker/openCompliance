@@ -124,17 +124,16 @@ export function AccountMenu({
     : { id: "", displayName: "" };
   const workspaceLabel = workspace?.trim() || undefined;
   const supporting = [role, workspaceLabel].filter(Boolean);
-  const triggerLabel = [
-    primaryName,
-    supporting.join(" · "),
-    isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null,
-  ].filter(Boolean).join(" · ");
+  const exampleTag = isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null;
+  // A visible label is part of the accessible name (WCAG 2.5.3): the name and the facts, as they read on the row.
+  const triggerLabel = [primaryName, ...supporting, exampleTag].filter(Boolean).join(" ");
+  const collapsedLabel = [primaryName, supporting.join(" · "), exampleTag].filter(Boolean).join(" · ");
 
   const { placement, alignment } = menuPlacements[layout];
   const button: DropdownMenuButtonProps = layout === "collapsed"
     ? {
-        label: triggerLabel,
-        tooltip: triggerLabel,
+        label: collapsedLabel,
+        tooltip: collapsedLabel,
         variant: "ghost",
         size: "md",
         className: "oc-account-trigger-collapsed",
