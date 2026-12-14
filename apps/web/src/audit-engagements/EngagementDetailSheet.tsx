@@ -399,7 +399,9 @@ export function EngagementDetailSheet({
   useEffect(() => {
     if (exporting) clearToasts();
   }, [exporting]);
-  const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
+  const [issuedCode, setIssuedCode] = useState<{
+    name: string; memberId: string; contactEmail: string | null; code: OneTimeCode;
+  }>();
   const issuedCodeRef = useRef(issuedCode);
   issuedCodeRef.current = issuedCode;
   const inviteButton = useRef<HTMLButtonElement>(null);
@@ -1366,7 +1368,12 @@ export function EngagementDetailSheet({
               if (!invited) return;
               setInviting(false);
               if (invited.accessCode) {
-                setIssuedCode({ name, memberId: invited.reviewer.memberId, code: invited.accessCode });
+                setIssuedCode({
+                  name,
+                  memberId: invited.reviewer.memberId,
+                  contactEmail: input.person.kind === "new" ? input.person.contactEmail ?? null : null,
+                  code: invited.accessCode,
+                });
               } else {
                 toast.done(invited.reviewer.signedIn
                   ? `${name} is on the audit team.`
@@ -1535,8 +1542,9 @@ export function EngagementDetailSheet({
       <OverlayPresence value={issuedCode ?? null}>
         {(activeCode) => (
           <OneTimeCodeDialog
+            access={access}
             member={{
-              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: null, role: "reviewer",
+              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: activeCode.contactEmail, role: "reviewer",
               deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, lastSignedInAt: null,
               exampleRoster: false,
             }}

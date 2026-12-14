@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { isNotFoundError } from "../../shared/apiError";
 import { isTransientFailure } from "../../data/queryClient";
+import { embeddedPublicTrustCenter } from "./embedded";
 import { loadPublicTrustCenter } from "./transport";
 import type { PublicTrustCenterState } from "./types";
 
@@ -25,6 +26,8 @@ export function usePublicTrustCenter(slug: string): PublicTrustCenterState {
   const query = useQuery({
     ...publicTrustCenterQuery(trimmed),
     enabled: trimmed.length > 0,
+    initialData: () => embeddedPublicTrustCenter(trimmed)?.data,
+    initialDataUpdatedAt: () => embeddedPublicTrustCenter(trimmed)?.readAt,
   });
   const { refetch } = query;
   const retry = useCallback(() => {

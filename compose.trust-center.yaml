@@ -1,0 +1,34 @@
+# The public Trust Center site on its own host name and certificate, next to the workspace app.
+# Use with compose.https.yaml:
+#   docker compose -f compose.yaml -f compose.https.yaml -f compose.trust-center.yaml up -d
+# The app serves the site on its own listener (port 3001 inside the network), which answers only the
+# published Trust Center page, its document downloads, the web app's assets, robots.txt and
+# sitemap.xml. Set OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS to keep the workspace app on internal networks.
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN: "https://${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY:?Set the Trust Center site's HTTPS host and any non-default port}"
+      OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE: "${OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE:-default}"
+      OPEN_COMPLIANCE_TRUST_CENTER_BIND: "0.0.0.0:3001"
+
+  proxy:
+    environment:
+      OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY: "${OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY:?Set the Trust Center site's HTTPS host and any non-default port}"
+      OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}"
+      NGINX_ENVSUBST_FILTER: "^OPEN_COMPLIANCE_(HTTPS_AUTHORITY|TRUST_HTTPS_HOST)$"
+    volumes:
+      - type: bind
+        source: ./deploy/nginx/trust-center.conf.template
+        target: /etc/nginx/templates/trust-center/site.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - open_compliance_trust_tls_certificate
+      - open_compliance_trust_tls_key
+
+secrets:
+  open_compliance_trust_tls_certificate:
+    file: "${OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE:?Set the path to the Trust Center site's TLS certificate chain PEM file}"
+  open_compliance_trust_tls_key:
+    file: "${OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE:?Set the path to the Trust Center site's TLS private key PEM file}"

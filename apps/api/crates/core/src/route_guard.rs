@@ -30,6 +30,7 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
+    trust_center_site::{PageRenderer, PageRequest, Surface, TrustCenterSite, is_public_page},
 };
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
@@ -814,10 +815,86 @@ impl ApiRoutes {
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
     pub fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+        self.into_app_with_pages(state, web_dist, None)
+    }
+
+    /// The application, with the pages `pages` renders (the public Trust Center page,
+    /// `robots.txt`, `sitemap.xml`) in place of the web app's `index.html` on the paths it owns.
+    /// Every other page of the app tells crawlers not to index it: it is behind sign-in.
+    pub fn into_app_with_pages(
+        self,
+        state: AppState,
+        web_dist: &Path,
+        pages: Option<PageRenderer>,
+    ) -> Router {
         let security_headers = crate::security_headers::Policy::for_state(&state);
+        let page = page_service(state.clone(), web_dist, Surface::App, pages);
+        let api = self.api_router(state);
+
+        Router::new()
+            .nest("/api", api)
+            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .fallback_service(ServeDir::new(web_dist).fallback(page))
+            .layer(middleware::from_fn(app_robots))
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let security_headers = security_headers.clone();
+                async move { security_headers.apply(next.run(request).await) }
+            }))
+            .layer(middleware::from_fn(crate::request_id::middleware))
+    }
+
+    /// The public Trust Center site: only `site`'s workspace's public Trust Center routes under
+    /// `/api`, the web app's assets, and the pages `pages` renders. Every other path answers 404,
+    /// so sign-in, sessions and the workspace app do not exist on this listener. `self` holds
+    /// public routes only.
+    pub fn into_trust_center_site(
+        self,
+        state: AppState,
+        web_dist: &Path,
+        pages: PageRenderer,
+        site: &TrustCenterSite,
+    ) -> Router {
+        assert!(
+            self.declared
+                .iter()
+                .all(|route| matches!(route.requirement, Requirement::Public(_))),
+            "the public Trust Center site serves public routes only"
+        );
+        let security_headers = crate::security_headers::Policy::for_state(&state);
+        let allowed = format!("/api/public/trust-center/{}", site.workspace());
+        let page = page_service(state.clone(), web_dist, Surface::TrustCenter, Some(pages));
+        let api = self.api_router(state);
+
+        Router::new()
+            .nest("/api", api)
+            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .fallback_service(page)
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let allowed = allowed.clone();
+                async move {
+                    let path = request.uri().path();
+                    let api = path == "/api" || path.starts_with("/api/");
+                    let own = path == allowed
+                        || path
+                            .strip_prefix(allowed.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'));
+                    if api && !own {
+                        return api_not_found().await.into_response();
+                    }
+                    next.run(request).await
+                }
+            }))
+            .layer(middleware::from_fn(site_robots))
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let security_headers = security_headers.clone();
+                async move { security_headers.apply(next.run(request).await) }
+            }))
+            .layer(middleware::from_fn(crate::request_id::middleware))
+    }
+
+    fn api_router(self, state: AppState) -> Router {
         let default_throttle = crate::signin_throttle::SignInThrottle::default();
-        let api = self
-            .router
+        self.router
             .layer(middleware::from_fn(
                 move |mut request: Request, next: Next| {
                     let default_throttle = default_throttle.clone();
@@ -840,20 +917,100 @@ impl ApiRoutes {
                 HeaderValue::from_static("no-store"),
             ))
             .layer(CompressionLayer::new().compress_when(compressible()))
-            .with_state(state);
-
-        Router::new()
-            .nest("/api", api)
-            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
-            .fallback_service(
-                ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
-            )
-            .layer(middleware::from_fn(move |request: Request, next: Next| {
-                let security_headers = security_headers.clone();
-                async move { security_headers.apply(next.run(request).await) }
-            }))
-            .layer(middleware::from_fn(crate::request_id::middleware))
+            .with_state(state)
     }
+}
+
+/// What the app tells crawlers: index only the public Trust Center pages and the files that
+/// describe them; everything else is the workspace app behind sign-in.
+pub const NOINDEX: &str = "noindex, nofollow";
+
+fn indexable_app_path(path: &str) -> bool {
+    path.starts_with("/trust/") || path == "/robots.txt" || path == "/sitemap.xml"
+}
+
+async fn app_robots(request: Request, next: Next) -> Response {
+    let indexable = indexable_app_path(request.uri().path());
+    let mut response = next.run(request).await;
+    if !indexable && !response.headers().contains_key(X_ROBOTS_TAG) {
+        response
+            .headers_mut()
+            .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    }
+    response
+}
+
+/// On the Trust Center site only the page itself is for search: its API answers, downloads and
+/// 404s are not.
+async fn site_robots(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let indexable = matches!(path, "/" | "/index.html" | "/robots.txt" | "/sitemap.xml")
+        || path.starts_with("/assets/");
+    let mut response = next.run(request).await;
+    if (!indexable || response.status() == StatusCode::NOT_FOUND)
+        && !response.headers().contains_key(X_ROBOTS_TAG)
+    {
+        response
+            .headers_mut()
+            .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    }
+    response
+}
+
+/// The response header crawlers read for files they cannot carry a meta tag in.
+pub const X_ROBOTS_TAG: header::HeaderName = header::HeaderName::from_static("x-robots-tag");
+
+/// The service behind every path that is neither the API nor a file of the web app: the page
+/// renderer's page when it owns the path, otherwise the web app (on the app) or 404 (on the site).
+fn page_service(
+    state: AppState,
+    web_dist: &Path,
+    surface: Surface,
+    pages: Option<PageRenderer>,
+) -> impl tower::Service<
+    Request,
+    Response = Response,
+    Error = std::convert::Infallible,
+    Future = impl Send + 'static,
+> + Clone
++ Send
++ Sync
++ 'static {
+    let web_dist = web_dist.to_path_buf();
+    tower::service_fn(move |request: Request| {
+        let state = state.clone();
+        let web_dist = web_dist.clone();
+        let pages = pages.clone();
+        async move {
+            let readable = request.method() == Method::GET || request.method() == Method::HEAD;
+            if readable
+                && is_public_page(surface, request.uri().path())
+                && let Some(pages) = pages
+            {
+                let page = PageRequest {
+                    surface,
+                    path: request.uri().path().to_owned(),
+                    web_dist: web_dist.clone(),
+                };
+                if let Some(response) = pages(state, page).await {
+                    return Ok(response);
+                }
+            }
+            Ok(match surface {
+                Surface::App => {
+                    use tower::ServiceExt as _;
+                    match ServeFile::new(web_dist.join("index.html"))
+                        .oneshot(request)
+                        .await
+                    {
+                        Ok(response) => response.map(axum::body::Body::new),
+                        Err(never) => match never {},
+                    }
+                }
+                Surface::TrustCenter => StatusCode::NOT_FOUND.into_response(),
+            })
+        }
+    })
 }
 
 /// The responses the API compresses for a client that accepts it.

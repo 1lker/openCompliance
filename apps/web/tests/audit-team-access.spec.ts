@@ -383,3 +383,34 @@ test("a reviewer already on the team is a disabled option that neither a press n
   await expect(onTeam).toBeVisible();
   await expect(invite.getByRole("button", { name: /^Reviewer\b/ })).toHaveCount(0);
 });
+
+test("with single sign-on a new reviewer is invited by name alone, and the invitation link can be emailed", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "oidc", nextAfter: null,
+      members: [memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example")],
+    },
+  }));
+  const sent: unknown[] = [];
+  await page.route("**/api/invitations/email", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { available: true } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
+  await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  await invite.getByRole("radio", { name: "New person" }).check();
+  await invite.getByLabel("Name").fill("Daniel Okafor");
+  await invite.getByLabel(/Email/).fill("daniel.okafor@halden.example");
+  await invite.getByRole("button", { name: "Invite reviewer" }).click();
+  const inviteBody = world.writes.find(({ path }) => path.endsWith("/reviewers"))!.body;
+  expect((inviteBody.person as Record<string, unknown>).oidcSubject ?? null).toBeNull();
+
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Daniel Okafor" });
+  await codeDialog.getByRole("button", { name: "Email it to daniel.okafor@halden.example" }).click();
+  await expect(codeDialog.getByRole("button", { name: "Done" })).toBeEnabled();
+  expect(sent).toEqual([{ code: "ab".repeat(32) }]);
+});

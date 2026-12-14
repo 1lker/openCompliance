@@ -424,11 +424,6 @@ export function isUnknownWorkspaceLocation(pathname: string, search: string): bo
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
 export const publicTrustCenterPath = "/trust/$slug";
 
-/** Link to a workspace's anonymous public Trust Center page. */
-export function publicTrustCenterHref(slug: string): string {
-  return `/trust/${encodeURIComponent(slug)}`;
-}
-
 /** True when a pathname addresses the anonymous public Trust Center route (`/trust/<slug>`). */
 export function isPublicTrustCenterPath(pathname: string): boolean {
   const path = trimTrailingSlash(pathname);
