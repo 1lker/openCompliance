@@ -99,6 +99,48 @@ fn robots_header(headers: &HeaderMap) -> Option<&str> {
         .and_then(|value| value.to_str().ok())
 }
 
+const INDEXED: &str = "<meta name=\"robots\" content=\"index, follow\" />";
+const NOT_INDEXED: &str = "<meta name=\"robots\" content=\"noindex, nofollow\" />";
+
+async fn save_settings(app: &Router, workspace: &str, cookie: &str, subprocessors_enabled: bool) {
+    let (status, saved) = call_json(
+        app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "subprocessorsEnabled": subprocessors_enabled,
+            "title": "Contoso Trust Center",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+}
+
+/// The page at `path` and the sitemap of `router` agree: the page asks to be indexed and the
+/// sitemap lists `location` when `indexed`, and neither does when not.
+async fn assert_indexing(router: &Router, path: &str, location: &str, indexed: bool, case: &str) {
+    let (status, _, body) = send_raw(router, Method::GET, path, None, None).await;
+    let page = text(&body);
+    assert_eq!(status, StatusCode::OK, "{case}: {page}");
+    let (asked, not_asked) = if indexed {
+        (INDEXED, NOT_INDEXED)
+    } else {
+        (NOT_INDEXED, INDEXED)
+    };
+    assert!(page.contains(asked), "{case}: {page}");
+    assert!(!page.contains(not_asked), "{case}: {page}");
+    let (_, _, body) = send_raw(router, Method::GET, "/sitemap.xml", None, None).await;
+    let sitemap = text(&body);
+    assert_eq!(
+        sitemap.contains(&format!("<loc>{location}</loc>")),
+        indexed,
+        "{case}: {sitemap}"
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_site_answers_only_its_workspaces_public_trust_center() {
@@ -293,44 +335,6 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     );
     assert!(!sitemap.contains(&untouched), "{sitemap}");
 
-    // Saving settings does not publish a Trust Center: only a published document lists it.
-    let other = access::random_token().unwrap();
-    let other_operator = sign_in_as(&fx.pool, &fx.app, &other, "priya", Role::Operator, &[]).await;
-    let (status, _) = call_json(
-        &fx.app,
-        Method::PUT,
-        "/api/trust-center/settings",
-        Some(&other_operator),
-        Some(json!({
-            "workspaceId": other,
-            "memberId": "priya",
-            "subprocessorsEnabled": false,
-            "title": "Contoso Trust Center",
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
-    assert!(!text(&body).contains(&other), "{}", text(&body));
-    let id = publish_document(&fx.app, &other, &other_operator, "SOC 2").await;
-    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
-    assert!(
-        text(&body).contains(&format!("<loc>{ORIGIN}/trust/{other}</loc>")),
-        "{}",
-        text(&body)
-    );
-    let (status, withdrawn) = call_json(
-        &fx.app,
-        Method::POST,
-        &format!("/api/trust-center/documents/{id}/withdraw"),
-        Some(&other_operator),
-        Some(json!({ "workspaceId": other, "memberId": "priya" })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{withdrawn}");
-    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
-    assert!(!text(&body).contains(&other), "{}", text(&body));
-
     // Operators see where the page is published.
     let (status, overview) = call_json(
         &fx.app,
@@ -345,6 +349,59 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
         overview["settings"]["publicUrl"],
         "https://trust.example.test/"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_app_indexes_and_lists_a_trust_center_exactly_when_it_has_public_content() {
+    let fx = site_fixture().await;
+    let other = access::random_token().unwrap();
+    let operator = sign_in_as(&fx.pool, &fx.app, &other, "priya", Role::Operator, &[]).await;
+    let (path, location) = (format!("/trust/{other}"), format!("{ORIGIN}/trust/{other}"));
+    let check = |indexed: bool, case: &'static str| {
+        assert_indexing(&fx.app, &path, &location, indexed, case)
+    };
+
+    check(false, "nothing saved").await;
+    save_settings(&fx.app, &other, &operator, false).await;
+    check(false, "saved settings alone").await;
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(true, "only the subprocessor list is public").await;
+    save_settings(&fx.app, &other, &operator, false).await;
+    check(false, "the subprocessor list switched off again").await;
+    let id = publish_document(&fx.app, &other, &operator, "SOC 2").await;
+    check(true, "a published document").await;
+    let (status, withdrawn) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/trust-center/documents/{id}/withdraw"),
+        Some(&operator),
+        Some(json!({ "workspaceId": other, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    check(false, "the only document withdrawn").await;
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(true, "the list switched on after the withdrawal").await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_site_indexes_and_lists_its_page_exactly_when_it_has_public_content() {
+    let fx = site_fixture().await;
+    let check = |indexed: bool, case: &'static str| {
+        assert_indexing(&fx.site, "/", "https://trust.example.test/", indexed, case)
+    };
+
+    check(false, "nothing saved").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
+    check(false, "saved settings alone").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, true).await;
+    check(true, "only the subprocessor list is public").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
+    check(false, "the subprocessor list switched off again").await;
+    publish(&fx, "SOC 2 attestation").await;
+    check(true, "a published document").await;
 }
 
 #[tokio::test]

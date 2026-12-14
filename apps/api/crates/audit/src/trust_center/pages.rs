@@ -14,9 +14,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, SecondsFormat, Utc};
+use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 
-use super::{PublicPage, PublicTrustCenter, load_public, public_url};
+use super::{PublicPage, PublicTrustCenter, has_public_content, load_public, public_url};
 use crate::{
     AppState, access,
     route_guard::{NOINDEX, X_ROBOTS_TAG},
@@ -31,7 +32,7 @@ const PAYLOAD_ID: &str = "oc-public-trust-center";
 /// What the page says when the operator wrote no summary.
 const DEFAULT_DESCRIPTION: &str = "Security and compliance documents this organization publishes.";
 /// The protocol's own limit on URLs in one sitemap file.
-const SITEMAP_MAX_URLS: i64 = 50_000;
+const SITEMAP_MAX_URLS: usize = 50_000;
 /// Used when the web app's build is missing, so the page still carries its content.
 const FALLBACK_TEMPLATE: &str = "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Open Compliance</title>\n  </head>\n  <body>\n    <div id=\"root\"></div>\n  </body>\n</html>\n";
 
@@ -431,9 +432,10 @@ async fn sitemap(state: &AppState, surface: Surface) -> Response {
     response
 }
 
-/// The Trust Center pages worth offering to crawlers: those of workspaces with a document
-/// published now. The site lists its own page; the app lists every other workspace's page, since
-/// the site's page has the site as its canonical address.
+/// The Trust Center pages worth offering to crawlers: those the page itself asks crawlers to
+/// index, which have public content ([`has_public_content`]). The site lists its own page; the
+/// app lists every other workspace's page, since the site's page has the site as its canonical
+/// address.
 async fn sitemap_entries(
     state: &AppState,
     surface: Surface,
@@ -449,32 +451,40 @@ async fn sitemap_entries(
     if surface == Surface::TrustCenter && site_workspace.is_none() {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT w.id, GREATEST(s.updated_at, d.published_at) AS modified
+    // Every workspace that has settings or a published document; a workspace with neither has
+    // nothing public. `has_public_content` then decides, as it does for the page.
+    let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
+        "SELECT w.id, d.workspace_id IS NOT NULL, COALESCE(s.subprocessors_enabled, false),
+                GREATEST(s.updated_at, d.published_at)
          FROM workspaces w
-         JOIN (
+         LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
+         LEFT JOIN (
              SELECT workspace_id, max(published_at) AS published_at
              FROM trust_center_documents
              WHERE withdrawn_at IS NULL
              GROUP BY workspace_id
          ) d ON d.workspace_id = w.id
-         LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
          WHERE w.id <> $1
+           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
-         ORDER BY w.id
-         LIMIT $4",
+         ORDER BY w.id",
     )
     .bind(access::DEMO_WORKSPACE)
     .bind(site_workspace.as_deref())
     .bind(surface == Surface::TrustCenter)
-    .bind(SITEMAP_MAX_URLS)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(crate::errors::database_unavailable)?;
-    Ok(rows
-        .into_iter()
-        .map(|(workspace, modified)| (public_url(&state.access, &workspace), modified))
-        .collect())
+    .fetch(&state.pool);
+    let mut entries = Vec::new();
+    while entries.len() < SITEMAP_MAX_URLS
+        && let Some((workspace, has_document, subprocessors_enabled, modified)) = candidates
+            .try_next()
+            .await
+            .map_err(crate::errors::database_unavailable)?
+    {
+        if has_public_content(has_document, subprocessors_enabled) {
+            entries.push((public_url(&state.access, &workspace), modified));
+        }
+    }
+    Ok(entries)
 }
 
 #[cfg(test)]

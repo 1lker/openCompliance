@@ -1218,10 +1218,20 @@ pub async fn public_view(
 /// A workspace's public Trust Center as anonymous visitors see it.
 pub(crate) struct PublicPage {
     payload: PublicTrustCenter,
-    /// Whether the operator has written settings or published a document. An untouched Trust
-    /// Center still answers, with the default title and nothing published, but is not offered
-    /// to crawlers.
+    /// Whether anything is public ([`has_public_content`]). A Trust Center with nothing public
+    /// still answers, with its title and nothing published, but is not offered to crawlers.
     has_content: bool,
+}
+
+/// Whether a Trust Center has public content: a document that is published now (not withdrawn)
+/// or a public section that is switched on (today the subprocessor list). Saved settings alone
+/// are not content. The page asks crawlers to index itself, and the sitemaps list it, exactly
+/// when this holds.
+pub(crate) fn has_public_content(
+    has_published_document: bool,
+    subprocessors_enabled: bool,
+) -> bool {
+    has_published_document || subprocessors_enabled
 }
 
 /// The public Trust Center of `slug`, or `None` when no workspace of that ID serves one.
@@ -1256,7 +1266,6 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .await
     .map_err(errors::database_unavailable)?;
 
-    let has_settings = settings_row.is_some();
     let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
         Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
         None => (DEFAULT_TITLE.to_owned(), None, false, None),
@@ -1307,7 +1316,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let has_content = has_settings || !documents.is_empty();
+    let has_content = has_public_content(!documents.is_empty(), subprocessors_enabled);
     Ok(Some(PublicPage {
         payload: PublicTrustCenter {
             slug,
