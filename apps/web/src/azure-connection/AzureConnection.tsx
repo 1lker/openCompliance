@@ -248,7 +248,7 @@ function NotConfigured({ connection, access, headingId }: {
       />
       <Region title="Tests that run once Azure is connected" meta={`${connection.tests.length} tests`}>
         <Rows aria-label="Azure tests">
-          {connection.tests.map((test) => <ListItem key={test.ruleId} label={test.title} />)}
+          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
       </Region>
     </Page>

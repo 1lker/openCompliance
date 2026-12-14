@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
+import { clippedText, doubleTextSize, horizontalOverflow } from "./support/textZoom";
 
 type Connection = components["schemas"]["AzureConnection"];
 type Verification = components["schemas"]["AzureVerification"];
@@ -176,6 +177,15 @@ test("an unconfigured connection says it is not set up and lists the tests it wo
   await expect(tests.getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("button", { name: /Run|Verify/ })).toHaveCount(0);
   await expectAccessible(page);
+});
+
+test("with text at 200%, the tests an unconfigured connection would run show their whole names", { tag: "@narrow" }, async ({ page }) => {
+  await openConnection(page, notConfigured);
+  const tests = page.getByRole("list", { name: "Azure tests" });
+  await expect(tests.getByRole("listitem")).toHaveCount(3);
+  await doubleTextSize(page);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect.poll(() => clippedText(tests)).toEqual([]);
 });
 
 test("shows each subscription by name with its own results, coverage kept apart from the result", { tag: "@narrow" }, async ({ page }) => {

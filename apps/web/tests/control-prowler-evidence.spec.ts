@@ -905,7 +905,7 @@ test("maps 413 payload errors as non-transient rejections and flags stale revisi
   await expect(section.getByRole("button", { name: "Reload control revision" })).toBeFocused();
 });
 
-test("reads full-scan control findings from PR #330 endpoint, supports superseded toggle, paging retry, offline verification peek, and passes WCAG 2.2 AA", async ({ page }) => {
+test("reads full-scan control findings from PR #330 endpoint, supports superseded toggle, paging retry, and offline verification peek", async ({ page }) => {
   await mockWorkspace(page);
   const findingsRequests: string[] = [];
   const verificationRequests: string[] = [];

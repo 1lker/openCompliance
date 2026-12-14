@@ -7,6 +7,7 @@ import { packAttributions } from "../src/framework-packs/packAttributions";
 import type { components } from "../src/generated/schema";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { mockReadiness } from "./support/readiness";
+import { clippedButtons, doubleTextSize, horizontalOverflow } from "./support/textZoom";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -130,6 +131,25 @@ test("framework register identifies official vs Open Compliance identifiers and 
   for (const file of files) {
     await expect(page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) })).toHaveCount(wanted.includes(file) ? 1 : 0);
   }
+});
+
+test("with text at 200%, the framework register keeps its header, search and count inside the screen", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
+  const files = shippedFiles();
+  await mockSession(page);
+  await mockShipped(page, files, []);
+  await page.goto("/frameworks");
+  const count = page.getByRole("status").filter({ hasText: `${files.length} frameworks` });
+  await expect(count).toBeVisible();
+  await doubleTextSize(page);
+
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  // Under the taller header the search can start below the first screen; scrolled to, it is whole across the screen.
+  const search = page.getByRole("textbox", { name: "Search frameworks" });
+  await search.scrollIntoViewIfNeeded();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await count.scrollIntoViewIfNeeded();
+  await expect(count).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => clippedButtons(page.locator("header", { has: page.getByRole("heading", { level: 1 }) }))).toEqual([]);
 });
 
 test("activates shipped packs with mappable parents and assigned identifiers and verifies attribution metadata across all six packs", async ({ page }) => {
