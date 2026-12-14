@@ -602,3 +602,10 @@ button.oc-list-row-trigger {
 .oc-status-text[data-status-form="plain"] > .oc-status-mark {
   display: none;
 }
+
+/* The counts above a list (`CountLinks`): a plain list, its items on the line the stack lays out. */
+.oc-count-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

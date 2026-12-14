@@ -11,7 +11,7 @@ test("switches and persists light, dark, and system appearance modes on sign-in"
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 

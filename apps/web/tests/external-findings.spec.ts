@@ -448,7 +448,7 @@ test("tester records original report then retest with validation, requestId stab
   await originalDrawer.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(originalDrawer.getByText(/Use up to 160 letters, digits/).first()).toBeVisible();
-  await expect(originalDrawer.getByText(/Enter sha256: and 64 lowercase hex characters/).first()).toBeVisible();
+  await expect(originalDrawer.getByLabel(/Revision fingerprint/i)).toHaveAttribute("aria-invalid", "true");
   expect(reportSubmissions).toHaveLength(0);
 
   // Fix inputs and verify 502 retry reuses requestId, then 201 retires form immediately before GET refresh.

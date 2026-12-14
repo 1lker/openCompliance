@@ -21,6 +21,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  DetailRegion,
   Facts,
   InlineFact,
   InlineFacts,
@@ -28,10 +29,12 @@ import {
   MachineText,
   Page,
   PageFailure,
+  ProseMeasure,
   Region,
   RegisterTable,
   Rows,
   TabPanel,
+  TechnicalDetails,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -137,10 +140,8 @@ function renderApprovalDetail(
         ) : (
           <Text color="secondary">{sourceApprovalLabel}</Text>
         )}
-        <Text>
-          Approved <DateText value={record.approvedAt} withTime />
-          {record.approvalNote ? ` · ${record.approvalNote}` : ""}
-        </Text>
+        <Text>Approved <DateText value={record.approvedAt} withTime /></Text>
+        {record.approvalNote && <WrittenText>{record.approvalNote}</WrittenText>}
       </ItemLines>
     );
   }
@@ -728,6 +729,8 @@ export default function ChangeRecordPage({
     >
       {tab === "overview" && (
         <TabPanel id="change-tab-overview" aria-label="Overview">
+          {/* Read the way an approver reads a change: what changes, its risk, how it was tested, how to undo it, then
+              who approved it. The source is in the facts strip. */}
           <Region
             title="Change details"
             actions={canEdit ? (
@@ -735,6 +738,13 @@ export default function ChangeRecordPage({
             ) : undefined}
           >
             <ContentStack>
+              <ProseMeasure>
+                {record.description.trim() ? (
+                  <WrittenText>{record.description}</WrittenText>
+                ) : (
+                  <Text color="secondary">Not recorded</Text>
+                )}
+              </ProseMeasure>
               <Facts placement="page">
                 <MetadataListItem label="Category">
                   <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
@@ -756,54 +766,44 @@ export default function ChangeRecordPage({
                 )}
                 {record.importedAt && (
                   <MetadataListItem label="Imported">
-                    <Text>
-                      <DateText value={record.importedAt} withTime />
-                      {record.sourceName ? ` · ${record.sourceName}` : ""}
-                      {record.externalRef ? ` · ${record.externalRef}` : ""}
-                    </Text>
+                    <Text><DateText value={record.importedAt} withTime /></Text>
                   </MetadataListItem>
                 )}
               </Facts>
-              <Facts placement="stack">
-                <MetadataListItem label="Description">
-                  {record.description.trim() ? (
-                    <WrittenText>{record.description}</WrittenText>
-                  ) : (
-                    <Text color="secondary">Not recorded</Text>
-                  )}
-                </MetadataListItem>
-                <MetadataListItem label="Risk and impact">
-                  {record.riskImpactNote?.trim()
-                    ? <WrittenText>{record.riskImpactNote}</WrittenText>
-                    : <Text color="secondary">Not recorded</Text>}
-                </MetadataListItem>
-                <MetadataListItem label="Testing note">
-                  {record.testingNote?.trim()
-                    ? <WrittenText>{record.testingNote}</WrittenText>
-                    : <Text color="secondary">Not recorded</Text>}
-                </MetadataListItem>
-                <MetadataListItem label="Rollback plan">
-                  {record.rollbackPlan?.trim()
-                    ? <WrittenText>{record.rollbackPlan}</WrittenText>
-                    : <Text color="secondary">Not recorded</Text>}
-                </MetadataListItem>
-                <MetadataListItem label="Approval">
-                  {renderApprovalDetail(record, blockedSelfApproval, soloEmergencyClose)}
-                </MetadataListItem>
-                {record.closedAt && (
-                  <MetadataListItem label="Closure">
-                    <ItemLines>
-                      {record.closedBy && <Person person={record.closedBy} secondary="Closed by" inline />}
-                      <Text>
-                        Closed <DateText value={record.closedAt} withTime />
-                        {record.closureNote ? ` · ${record.closureNote}` : ""}
-                      </Text>
-                    </ItemLines>
-                  </MetadataListItem>
-                )}
-              </Facts>
+              <TechnicalDetails
+                facts={[{ label: "External reference", value: record.externalRef ? <MachineText>{record.externalRef}</MachineText> : null }]}
+              />
             </ContentStack>
           </Region>
+
+          <DetailRegion title="Risk and impact">
+            {record.riskImpactNote?.trim()
+              ? <WrittenText>{record.riskImpactNote}</WrittenText>
+              : <Text color="secondary">Not recorded</Text>}
+          </DetailRegion>
+
+          <DetailRegion title="Testing">
+            {record.testingNote?.trim()
+              ? <WrittenText>{record.testingNote}</WrittenText>
+              : <Text color="secondary">Not recorded</Text>}
+          </DetailRegion>
+
+          <DetailRegion title="Rollback plan">
+            {record.rollbackPlan?.trim()
+              ? <WrittenText>{record.rollbackPlan}</WrittenText>
+              : <Text color="secondary">Not recorded</Text>}
+          </DetailRegion>
+
+          <DetailRegion title={record.closedAt ? "Approval and closure" : "Approval"}>
+            {renderApprovalDetail(record, blockedSelfApproval, soloEmergencyClose)}
+            {record.closedAt && (
+              <ItemLines>
+                {record.closedBy && <Person person={record.closedBy} secondary="Closed by" inline />}
+                <Text>Closed <DateText value={record.closedAt} withTime /></Text>
+                {record.closureNote && <WrittenText>{record.closureNote}</WrittenText>}
+              </ItemLines>
+            )}
+          </DetailRegion>
 
           <Region
             title="Approval and rollback checklist"
@@ -836,40 +836,31 @@ export default function ChangeRecordPage({
         <TabPanel id="change-tab-implementation" aria-label="Implementation">
           <Region title="Implementation record">
             {record.implementedAt ? (
-              <ContentStack>
-                <Facts placement="page">
-                  <MetadataListItem label="Outcome">
-                    {record.outcome
-                      ? <ChangeOutcomeText outcome={record.outcome} />
-                      : <Text color="secondary">Not recorded</Text>}
+              <Facts placement="page">
+                <MetadataListItem label="Outcome">
+                  {record.outcome
+                    ? <ChangeOutcomeText outcome={record.outcome} />
+                    : <Text color="secondary">Not recorded</Text>}
+                </MetadataListItem>
+                <MetadataListItem label="Approval">
+                  {renderImplementationApproval(record)}
+                </MetadataListItem>
+                {record.implementedBy?.id !== record.requester?.id && (
+                  <MetadataListItem label="Implemented by">
+                    <Person person={record.implementedBy} emptyLabel="Unknown member" />
                   </MetadataListItem>
-                  <MetadataListItem label="Approval">
-                    {renderImplementationApproval(record)}
+                )}
+                {record.actualAt && (
+                  <MetadataListItem label="Actual time">
+                    <Text><DateText value={record.actualAt} withTime /></Text>
                   </MetadataListItem>
-                  {record.implementedBy?.id !== record.requester?.id && (
-                    <MetadataListItem label="Implemented by">
-                      <Person person={record.implementedBy} emptyLabel="Unknown member" />
-                    </MetadataListItem>
-                  )}
-                  {record.actualAt && (
-                    <MetadataListItem label="Actual time">
-                      <Text><DateText value={record.actualAt} withTime /></Text>
-                    </MetadataListItem>
-                  )}
-                  {record.implementedAt !== record.actualAt && (
-                    <MetadataListItem label="Recorded at">
-                      <Text><DateText value={record.implementedAt} withTime /></Text>
-                    </MetadataListItem>
-                  )}
-                </Facts>
-                <Facts placement="stack">
-                  <MetadataListItem label="Notes">
-                    {record.implementationNotes?.trim()
-                      ? <WrittenText>{record.implementationNotes}</WrittenText>
-                      : <Text color="secondary">Not recorded</Text>}
+                )}
+                {record.implementedAt !== record.actualAt && (
+                  <MetadataListItem label="Recorded at">
+                    <Text><DateText value={record.implementedAt} withTime /></Text>
                   </MetadataListItem>
-                </Facts>
-              </ContentStack>
+                )}
+              </Facts>
             ) : (
               <Text color="secondary">
                 {canImplement
@@ -878,6 +869,14 @@ export default function ChangeRecordPage({
               </Text>
             )}
           </Region>
+
+          {record.implementedAt && (
+            <DetailRegion title="Implementation notes">
+              {record.implementationNotes?.trim()
+                ? <WrittenText>{record.implementationNotes}</WrittenText>
+                : <Text color="secondary">Not recorded</Text>}
+            </DetailRegion>
+          )}
 
           {evidenceCount > 0 && (
             <Region

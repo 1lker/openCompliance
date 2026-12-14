@@ -55,7 +55,7 @@ test.describe("every protected route signs in the same way", () => {
     });
 
     await page.goto("/github");
-    await expect(page.getByLabel("Access code")).toBeVisible();
+    await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
     await expect(page.getByRole("region", { name: "Example workspace" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
     const signInHeading = await page.getByRole("heading", { level: 1 }).innerText();
@@ -170,10 +170,10 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
         await workspaceNavigation(page).getByRole("button", { name: /Priya Shah/ }).click();
         await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
       }
-      await expect(page.getByLabel("Access code")).toBeVisible();
+      await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
       refusing = false;
-      await page.getByLabel("Access code").fill("one-time-code-for-priya");
+      await page.getByLabel("Sign-in link or code").fill("one-time-code-for-priya");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page.getByRole("group", { name: "GitHub" })).toBeVisible();
       await expect(refusal(page)).toHaveCount(0);
@@ -352,8 +352,8 @@ test.describe("throttled sign-in", () => {
       await page.goto(screen.path);
       await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
 
-      const codeSection = page.getByRole("region", { name: "Sign in with a code" });
-      const codeInput = codeSection.getByLabel("Access code");
+      const codeSection = page.getByRole("region", { name: "Sign in with a link" });
+      const codeInput = codeSection.getByLabel("Sign-in link or code");
       const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
       await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
       const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
@@ -435,8 +435,8 @@ test.describe("throttled sign-in", () => {
     });
 
     await page.goto("/");
-    const codeSection = page.getByRole("region", { name: "Sign in with a code" });
-    const codeInput = codeSection.getByLabel("Access code");
+    const codeSection = page.getByRole("region", { name: "Sign in with a link" });
+    const codeInput = codeSection.getByLabel("Sign-in link or code");
     const signInButton = codeSection.getByRole("button", { name: "Sign in", exact: true });
     await expect(signInButton).toHaveAttribute("aria-describedby", /.+/);
     const rawBlockedId = (await signInButton.getAttribute("aria-describedby"))?.split(/\s+/)[0];
@@ -534,4 +534,43 @@ test.describe("throttled sign-in", () => {
     expect(formatRetryWait(-10)).toBeNull();
     expect(formatRetryWait(Number.NaN)).toBeNull();
   });
+});
+
+test("an invitation link fills in its code, leaves the address bar at once and signs in on one press", async ({ page }) => {
+  const code = "0f".repeat(32);
+  const session = await routeWorkspace(page);
+  const posted: unknown[] = [];
+  await page.route("**/api/session", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted.push(route.request().postDataJSON());
+    session.access = operator;
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto(`/#code=${code}`);
+  const codeSection = page.getByRole("region", { name: "Sign in with a link" });
+  await expect(codeSection.getByLabel("Sign-in link or code")).toHaveValue(code);
+  await expect.poll(() => new URL(page.url()).hash).toBe("");
+  expect(posted).toEqual([]);
+
+  await codeSection.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => posted).toEqual([{ code }]);
+});
+
+test("a pasted sign-in link signs in with the code it carries", async ({ page }) => {
+  const code = "a1".repeat(32);
+  const session = await routeWorkspace(page);
+  const posted: unknown[] = [];
+  await page.route("**/api/session", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted.push(route.request().postDataJSON());
+    session.access = operator;
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto("/");
+  const codeSection = page.getByRole("region", { name: "Sign in with a link" });
+  await codeSection.getByLabel("Sign-in link or code").fill(`https://compliance.example.test/#code=${code}`);
+  await codeSection.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.poll(() => posted).toEqual([{ code }]);
 });

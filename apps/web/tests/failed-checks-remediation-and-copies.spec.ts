@@ -589,7 +589,8 @@ test("withdrawing a renewal proposal restores the earlier approved exception and
   await page.getByRole("option", { name: /Priya Shah/ }).click();
   await form.getByRole("radio", { name: /Within risk appetite/ }).check();
   await form.getByLabel("Proposal rationale").fill("Corrected renewal rationale.");
-  await form.getByLabel("Expires at (UTC)").fill("2027-02-15T00:00");
+  await form.getByLabel("Expiry date (UTC)").fill("2027-02-15");
+  await form.getByLabel("Expiry time (UTC)").fill("00:00");
   await form.getByRole("button", { name: "Renew exception", exact: true }).click();
   await expect(form).toBeHidden();
 

@@ -6,6 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -211,7 +212,7 @@ export default function AssignTaskDrawer({
             isDisabled={busy || !severity} />
           {differs && (
             <TextArea label="Reason for a different date" value={reason} onChange={setReason} rows={2}
-              isRequired isDisabled={busy}
+              maxLength={TEXT_MAX} isRequired isDisabled={busy}
               description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
           )}
         </>

@@ -281,8 +281,6 @@ export default function PolicyHistory({
                         headingLevel={3}
                         headingText={revision.title}
                         showHeading={revision.title !== policy.title}
-                        showStatus={false}
-                        showDraftLine={false}
                       />
                       {revision.publication && onOpenRoster && (
                         <InlineRow>

@@ -708,10 +708,9 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-9");
   // Reopened incident keeps closing prose; redacted fields remain explicitly indicated for reviewers.
-  const closingRegion = detailsPanel.getByRole("region", { name: "Closing review and learning" });
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Corrective actions$/ })).toBeVisible();
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Root cause$/ })).toBeVisible();
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Lessons learned$/ })).toBeVisible();
+  await expect(detailsPanel.getByRole("region", { name: "Corrective actions" })).toBeVisible();
+  await expect(detailsPanel.getByRole("region", { name: "Root cause" })).toContainText("Redacted for audit review.");
+  await expect(detailsPanel.getByRole("region", { name: "Lessons learned" })).toContainText("Redacted for audit review.");
 
   // Reviewer viewing redacted processor breach sees breach types while phasedUpdateRefs stay redacted.
   await page.goto("/incidents/104?tab=breach");

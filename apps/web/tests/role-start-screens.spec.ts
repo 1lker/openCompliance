@@ -126,7 +126,7 @@ test.describe("each role starts on its own work", () => {
     test(`a ${access.role} signing in with a code lands on My work without reading Overview`, async ({ page }) => {
       const reads = await routeWorkspace(page, access, { signedIn: false });
       await page.goto("/");
-      await page.getByLabel("Access code").fill("a".repeat(64));
+      await page.getByLabel("Sign-in link or code").fill("a".repeat(64));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
@@ -472,7 +472,7 @@ test.describe("sign-in explains how access is obtained", () => {
       await routeWorkspace(page, reviewer, { signedIn: false, oidc });
       await page.goto("/");
       const form = page.locator("form");
-      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Access code");
+      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Sign-in link or code");
       const submit = form.getByRole("button", { name: oidc ? "Continue with SSO" : "Sign in", exact: true });
       await expect(field).toBeVisible();
       // The form opens with how to get access, before its field.

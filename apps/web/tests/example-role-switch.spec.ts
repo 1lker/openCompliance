@@ -55,7 +55,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await page.goto("/");
   const chooser = page.getByRole("region", { name: "Example workspace" });
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
   for (const role of ["Operator", "Reviewer", "Tester", "Participant"]) {
     await expect(chooser.getByRole("button", { name: new RegExp(`·\\s*${role}`) })).toHaveCount(0);
@@ -87,7 +87,7 @@ test("keeps the current session and reports a refused switch", async ({ page }) 
 test("shows no role switch or example marker outside the example mode", async ({ page }) => {
   await mockWorkspace(page, { rosterStatus: 404 });
   await page.goto("/");
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
   await expect(page.getByRole("region", { name: "Example workspace" })).toHaveCount(0);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });

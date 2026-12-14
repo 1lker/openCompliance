@@ -270,7 +270,14 @@ test("Assign drawer cannot be submitted with neither groups nor people, and subm
   );
 
   await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
-  await expect(page.getByRole("region", { name: "Acknowledgements", exact: true })).toContainText("Marco Alvarez");
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
+  await expect(ackRegion).toContainText("Marco Alvarez");
+  // The direct assignments are named and counted once, by the selector that chooses them.
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toHaveText(
+    /Direct assignments \(1\)/,
+  );
+  await expect(ackRegion.getByText("1 direct assignment", { exact: true })).toHaveCount(0);
+  await expect(ackRegion.getByLabel("Direct acknowledgement summary")).not.toContainText("Direct assignments");
 
   // Open drawer with empty audience and valid due window: neither audience field is marked optional and submit is disabled.
   await page.getByRole("button", { name: "Assign policy", exact: true }).click();

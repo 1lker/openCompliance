@@ -44,7 +44,7 @@ import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 
 const accessGuidance =
-  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+  "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
 const demoAccessGuidance =
   "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 

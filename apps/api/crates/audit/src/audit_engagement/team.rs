@@ -661,7 +661,8 @@ pub async fn invite(
                     issuer: &policy.issuer,
                     subject,
                 },
-                _ => return Err(invalid()),
+                (Some(_), None) => SignInSetup::IdentityInvitation,
+                (None, Some(_)) => return Err(invalid()),
             };
             let request = Request::Add {
                 member_id: &person.member_id,

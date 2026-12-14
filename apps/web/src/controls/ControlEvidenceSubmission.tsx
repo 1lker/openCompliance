@@ -114,7 +114,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = trimProgramText(title);
-    if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
+    if (!isValidText(name, TITLE_MAX)) next.title = `Enter a title of up to ${TITLE_MAX} characters.`;
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
@@ -144,7 +144,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   return (
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} (Revision ${request.controlRevision})`} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
-      isSubmitDisabled={method === "existing" && !existing} isDirty={dirty}
+      disabledReason={method === "existing" && !existing ? "Choose the evidence to submit." : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>

@@ -468,7 +468,8 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await form.getByLabel("Objective").fill("Updated objective for unavailable owner check.");
   const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
+  // The refusal names the owner, so it shows under the owner field.
+  await expect(fieldError(form, "The selected owner is unavailable. Choose an active operator.")).toBeVisible();
   expect(scopeReads).toBe(1);
   await expect(form.getByRole("combobox", { name: "Control owner" })).toBeEnabled();
 

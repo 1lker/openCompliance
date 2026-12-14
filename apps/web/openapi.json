@@ -39517,7 +39517,7 @@
         },
         "responses": {
           "200": {
-            "description": "Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.",
+            "description": "Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39619,7 +39619,7 @@
         },
         "responses": {
           "200": {
-            "description": "Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.",
+            "description": "Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39669,7 +39669,7 @@
             }
           },
           "409": {
-            "description": "The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request",
+            "description": "The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -43163,7 +43163,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -43207,7 +43207,7 @@
         },
         "responses": {
           "303": {
-            "description": "Redirect to the identity provider"
+            "description": "Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced"
           },
           "400": {
             "description": "Invalid request",
@@ -67384,7 +67384,7 @@
               "string",
               "null"
             ],
-            "description": "Required when the workspace signs in with OIDC; refused in access-code mode.",
+            "description": "The member's subject at the identity provider, when the workspace signs in with OIDC and it\nis known; refused in access-code mode. Left out in OIDC mode, the member gets an\ninvitation link instead, and their first identity sign-in links their identity.",
             "maxLength": 255,
             "minLength": 1
           },
@@ -68515,7 +68515,8 @@
               "string",
               "null"
             ],
-            "description": "Why the due date differs from the severity's default; required when it does."
+            "description": "Why the due date differs from the severity's default; required when it does.",
+            "maxLength": 2000
           },
           "memberId": {
             "type": "string"
@@ -70237,11 +70238,19 @@
       "AuthOptions": {
         "type": "object",
         "required": [
-          "oidc"
+          "oidc",
+          "workspaceId"
         ],
         "properties": {
           "oidc": {
             "type": "boolean"
+          },
+          "workspaceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With identity sign-in, the workspace's ID when the deployment holds exactly one, so the\nsign-in screen need not ask for it."
           }
         }
       },
@@ -76495,7 +76504,8 @@
           },
           "note": {
             "type": "string",
-            "description": "Why the task can close, up to 2,000 characters."
+            "description": "Why the task can close, up to 2,000 characters.",
+            "maxLength": 2000
           },
           "workspaceId": {
             "type": "string"
@@ -78132,23 +78142,27 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "maxLength": 2000
               },
               "nextReviewOn": {
                 "type": "string",
                 "format": "date"
               },
               "objective": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               },
               "ownerMemberId": {
                 "type": "string"
               },
               "scope": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               },
               "title": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 160
               }
             }
           }
@@ -79973,7 +79987,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Statement title, up to 160 characters after trimming."
+            "description": "Statement title, up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -80198,7 +80213,8 @@
                 "description": "Selected check revisions and external reports."
               },
               "title": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 160
               },
               "vendorIds": {
                 "type": "array",
@@ -81301,7 +81317,8 @@
         "properties": {
           "content": {
             "type": "string",
-            "description": "Plain text, up to 16,000 Unicode characters."
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
           },
           "memberId": {
             "type": "string"
@@ -81310,7 +81327,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -81777,7 +81795,8 @@
           },
           "riskStatement": {
             "type": "string",
-            "description": "Up to 2,000 characters after trimming."
+            "description": "Up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "scopeEntryIds": {
             "type": "array",
@@ -81789,7 +81808,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Up to 160 characters after trimming."
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "treatment": {
             "oneOf": [
@@ -84526,7 +84546,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2000
           },
           "requestId": {
             "type": "string"
@@ -127008,7 +127029,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2000
           },
           "reasonCode": {
             "$ref": "#/components/schemas/RiskAcceptanceReason"
@@ -136018,11 +136040,13 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 2000
           },
           "content": {
             "type": "string",
-            "description": "Plain text, up to 16,000 Unicode characters."
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
           },
           "expectedRevision": {
             "type": "integer",
@@ -136039,7 +136063,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -136272,7 +136297,8 @@
           },
           "riskStatement": {
             "type": "string",
-            "description": "Up to 2,000 characters after trimming."
+            "description": "Up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "scopeEntryIds": {
             "type": "array",
@@ -136284,7 +136310,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Up to 160 characters after trimming."
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "treatment": {
             "oneOf": [
@@ -137403,7 +137430,8 @@
         "properties": {
           "rationale": {
             "type": "string",
-            "description": "Explanation of the planned treatment, up to 2,000 characters after trimming."
+            "description": "Explanation of the planned treatment, up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "strategy": {
             "$ref": "#/components/schemas/RiskTreatmentStrategy"
@@ -140023,7 +140051,8 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the recorded fix is sent back to the assignee, up to 2,000 characters."
+            "description": "Why the recorded fix is sent back to the assignee, up to 2,000 characters.",
+            "maxLength": 2000
           },
           "workspaceId": {
             "type": "string"
@@ -143173,10 +143202,14 @@
       },
       "StartLogin": {
         "type": "object",
-        "required": [
-          "workspaceId"
-        ],
         "properties": {
+          "invitation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code of the invitation link the person opened. Their first identity sign-in links\ntheir identity to the invited member."
+          },
           "returnTo": {
             "type": [
               "string",
@@ -143185,7 +143218,11 @@
             "description": "Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen."
           },
           "workspaceId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace to sign in to. Left out when `invitation` is given: the invitation names it."
           }
         }
       },
