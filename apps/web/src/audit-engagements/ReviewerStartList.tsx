@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { CalendarDate } from "../WorkspaceOverview";
 import { useIsNarrow } from "../ui/breakpoints";
 import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
-import { AccessEndText } from "./EngagementList";
+import { accessEndFacts } from "./EngagementList";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
@@ -77,7 +77,7 @@ export function ReviewerStartList({
                   engagement.asOfOn
                     ? <>As of <CalendarDate value={engagement.asOfOn} /></>
                     : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
-                  <AccessEndText engagement={engagement} />,
+                  ...accessEndFacts(engagement),
                   engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
                 ]}
               />

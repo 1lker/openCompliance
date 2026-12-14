@@ -30,8 +30,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL } from "../ui/Person";
-import { personName } from "../ui/personName";
+import { PersonFact } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -118,7 +117,7 @@ function activityCountText(count: number, summary: ProcessingActivitySummary | n
 function activityMeta(activity: ProcessingActivity): ReactNode[] {
   return [
     processingRoleLabels[activity.role],
-    activity.ownerActive ? personName(activity.owner) : NO_OWNER_LABEL,
+    <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} open={activity.status === "active"} />,
     activity.legalBasis
       ? legalBasisLabels[activity.legalBasis]
       : activity.role === "controller"

@@ -19,6 +19,7 @@ import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
+  MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -218,7 +219,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     <Region
       level={3}
       title={subscription.subscriptionName}
-      description={<Identifier value={subscription.subscriptionId} label="subscription ID" />}
+      meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
       <RegisterTable
         kind="log"

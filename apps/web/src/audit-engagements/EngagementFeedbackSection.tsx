@@ -2,12 +2,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
 import { formatDateTime } from "../ui/format";
 import { Actions, ContentStack, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
-import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { Person, personName, UNKNOWN_MEMBER_LABEL, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -117,15 +116,11 @@ export function EngagementFeedbackSection({
                       memberId={entry.authorMemberId}
                       person={entry.author}
                       displayName={entry.authorDisplayName}
-                      secondary={
-                        <>
-                          {roleLabel(entry.authorRole)}
-                          {" · "}
-                          <CheckTimestamp value={entry.recordedAt} />
-                          {" · "}
-                          {selectionLabel}
-                        </>
-                      }
+                      secondary={[
+                        roleLabel(entry.authorRole),
+                        <CheckTimestamp key="recorded" value={entry.recordedAt} />,
+                        selectionLabel,
+                      ]}
                     />
                   )}
                   metaTitle={metaTitle}
@@ -171,15 +166,10 @@ export function FeedbackAuthor({ memberId, person, displayName, secondary }: {
   memberId: string;
   person?: PersonRecord | null;
   displayName?: string | null;
-  secondary?: ReactNode;
+  secondary?: PersonSecondary;
 }) {
   if (person) return <Person person={person} secondary={secondary} inline />;
   const name = displayName?.trim();
   if (name) return <Person person={{ id: memberId, displayName: name, active: true }} secondary={secondary} inline />;
-  return (
-    <Text>
-      {UNKNOWN_MEMBER_LABEL}
-      {secondary && <Text type="supporting" color="secondary">{" · "}{secondary}</Text>}
-    </Text>
-  );
+  return <UnknownPerson secondary={secondary} inline />;
 }

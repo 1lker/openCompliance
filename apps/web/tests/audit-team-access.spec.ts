@@ -15,7 +15,10 @@ test("operator creates an engagement in a drawer with an access window and a lea
 
   const list = page.getByRole("table", { name: "Engagements" });
   await expect(list.getByText("2 reviewers")).toBeVisible();
-  await expect(list.getByText("1 reviewer · 1 removed")).toBeVisible();
+  // The removals are a fact of their own, so the line copies and reads without a separator.
+  const removedRow = list.getByRole("row").filter({ hasText: "1 removed" });
+  await expect(removedRow.getByText("1 reviewer", { exact: true })).toBeVisible();
+  await expect(removedRow.getByText("1 removed", { exact: true })).toBeVisible();
 
   const create = page.getByRole("button", { name: "New engagement" });
   await create.click();
