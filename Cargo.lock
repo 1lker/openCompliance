@@ -2928,7 +2928,7 @@ name = "open-compliance-api"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "flate2",
  "futures-util",
@@ -3012,7 +3012,7 @@ name = "open-compliance-audit"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "flate2",
@@ -3092,7 +3092,7 @@ name = "open-compliance-azure"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3114,7 +3114,7 @@ name = "open-compliance-azure-devops"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
@@ -3138,7 +3138,7 @@ name = "open-compliance-bitbucket"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3180,7 +3180,7 @@ name = "open-compliance-connectors"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-core",
@@ -3357,7 +3357,7 @@ name = "open-compliance-email-domain"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "hickory-resolver",
@@ -3416,7 +3416,7 @@ name = "open-compliance-github-client"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-core",
@@ -3481,7 +3481,7 @@ name = "open-compliance-google-cloud"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
@@ -3616,7 +3616,7 @@ name = "open-compliance-jira"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3723,7 +3723,7 @@ name = "open-compliance-microsoft-defender-endpoint"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
@@ -3755,7 +3755,7 @@ name = "open-compliance-mongodb-atlas"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3797,7 +3797,7 @@ name = "open-compliance-okta"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
@@ -3822,7 +3822,7 @@ name = "open-compliance-onepassword"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "open-compliance-connectors",
  "open-compliance-core",
@@ -3941,7 +3941,7 @@ name = "open-compliance-snowflake"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "jsonwebtoken",
  "open-compliance-connectors",
