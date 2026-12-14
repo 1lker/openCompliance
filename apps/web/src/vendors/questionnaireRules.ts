@@ -223,6 +223,14 @@ function suggestedFindingTitle(question: ReviewQuestion): string {
   return clampCodePoints(question.text, TITLE_MAX);
 }
 
+/** Whether a question's date answer is compared with today in UTC by its finding rule, which its field then says. */
+export function dateAnswerIsComparedToToday(
+  question: ReviewQuestion,
+  tier: VendorReviewQuestionsResponse["tier"] | null,
+): boolean {
+  return question.answerType === "date" && question.id === "VRQ-GOV-04" && tier === "high";
+}
+
 function answerTriggersRule(
   question: ReviewQuestion,
   value: QuestionnaireAnswerValue | undefined,
@@ -252,8 +260,7 @@ function answerTriggersRule(
     }
     case "date": {
       if (typeof value !== "string" || !ISO_DATE.test(value)) return false;
-      if (question.id === "VRQ-GOV-04") return tier === "high" && value < todayUtc;
-      return false;
+      return dateAnswerIsComparedToToday(question, tier) && value < todayUtc;
     }
     case "short_text":
     case "document_or_url":

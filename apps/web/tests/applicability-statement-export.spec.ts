@@ -95,6 +95,25 @@ test("hands off the original complete statement bytes after the exact scoped req
   expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
 });
 
+test("on a phone, a failed export puts Retry under its message", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockWorkspace(page);
+  await page.route(exportPath, (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.goto("/?view=applicability-statements");
+  await openStatementRecord(page);
+  await page.getByRole("button", { name: "Export statement", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export statement" });
+  await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
+
+  const failure = dialog.getByRole("alert");
+  const retry = failure.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  // The message keeps the width of the notice and its one action starts under it, not squeezed in beside it.
+  const failureBox = (await failure.boundingBox())!;
+  const retryBox = (await retry.boundingBox())!;
+  expect(retryBox.x + retryBox.width / 2).toBeLessThan(failureBox.x + failureBox.width / 2);
+});
+
 test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", async ({ page }) => {
   await mockWorkspace(page);
   let downloads = 0;

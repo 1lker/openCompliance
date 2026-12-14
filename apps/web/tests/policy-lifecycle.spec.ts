@@ -860,7 +860,7 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await page.getByRole("menuitem", { name: "Change effective date", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Change effective date" });
   await expect(dialog).toBeVisible();
-  const effectiveInput = dialog.getByLabel("Effective from");
+  const effectiveInput = dialog.getByLabel("Effective from", { exact: true });
   await effectiveInput.fill("2027-01-20");
   await effectiveInput.press("Tab");
   await expect(effectiveInput).toHaveValue("20 Jan 2027");

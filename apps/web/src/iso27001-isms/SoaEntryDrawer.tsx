@@ -38,6 +38,7 @@ import {
   type Iso27001SoaEntry,
   type Iso27001SoaHeader,
 } from "./transport";
+import { Notice } from "../ui/states";
 
 const APPLICABILITY_OPTIONS = [
   { value: "applicable", label: "Applicable" },
@@ -338,12 +339,11 @@ function DraftEntryFormDrawer({
       }
     >
       {revisionConflict && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title="Draft changed since you opened it"
           description={error}
-          endContent={(
+          action={(
             <Button
               label="Reload draft"
               variant="secondary"

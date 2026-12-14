@@ -137,7 +137,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateField label="Effective from" description="Today or later. Any earlier revision stays in force until then."
+            <DateField label="Effective from" utcSuffix={false} description="Today or later. Any earlier revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}

@@ -180,6 +180,7 @@ export function ControlPinFields({
       {(showDateWhenEmpty || selectedIds.length > 0) && (
         <DateField
           label="Evidence date"
+          utcSuffix={false}
           description="The date or period end this document is evidence for."
           value={evidenceOn}
           onChange={onEvidenceOnChange}
