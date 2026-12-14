@@ -27207,7 +27207,7 @@ export interface components {
          * @description SLA standing for one open critical or high Qualys VMDR finding.
          * @enum {string}
          */
-        QualysVmdrFindingStatus: "within_deadline" | "past_deadline" | "accepted" | "false_positive" | "deadline_unset";
+        QualysVmdrFindingStatus: "past_deadline" | "missing_first_found" | "deadline_unset" | "within_deadline" | "accepted" | "false_positive";
         /** @description One open critical or high Qualys VMDR finding recorded on the assessment and connection view. */
         QualysVmdrFindingSummary: {
             /** Format: int32 */

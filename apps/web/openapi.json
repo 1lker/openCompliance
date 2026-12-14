@@ -129217,11 +129217,12 @@
         "type": "string",
         "description": "SLA standing for one open critical or high Qualys VMDR finding.",
         "enum": [
-          "within_deadline",
           "past_deadline",
+          "missing_first_found",
+          "deadline_unset",
+          "within_deadline",
           "accepted",
-          "false_positive",
-          "deadline_unset"
+          "false_positive"
         ]
       },
       "QualysVmdrFindingSummary": {
