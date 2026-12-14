@@ -62,6 +62,13 @@ function footer() {
         <li><a href="/nist-csf">NIST CSF 2.0</a></li>
         <li><a href="/kvkk">KVKK</a></li>
       </ul>
+      <h2 class="footer-sub">Compare</h2>
+      <ul>
+        <li><a href="/vanta-alternative">Vanta alternative</a></li>
+        <li><a href="/drata-alternative">Drata alternative</a></li>
+        <li><a href="/secureframe-alternative">Secureframe alternative</a></li>
+        <li><a href="/dsalta-alternative">DSALTA alternative</a></li>
+      </ul>
     </div>
     <div>
       <h2>Project</h2>
