@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { SCROLL_EPSILON_PX } from "../scrollRestore";
+import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import "../ui.css";
 
 export type FactItem = {
@@ -129,26 +130,51 @@ function factValueWraps(root: Element): boolean {
   return false;
 }
 
+/** True when `element` is a box a reader does not see, or sits inside one below `cell`: visually hidden text is a one-pixel box. */
+function isHidden(element: Element | null, cell: Element): boolean {
+  for (let box = element; box && box !== cell; box = box.parentElement) {
+    const rect = box.getBoundingClientRect();
+    if (rect.width <= SCROLL_EPSILON_PX || rect.height <= SCROLL_EPSILON_PX) return true;
+  }
+  return false;
+}
+
+/** The boxes of the visible text under `root`, line by line. */
+function textRects(root: Element, cell: Element, range: Range): DOMRect[] {
+  const rects: DOMRect[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim() || isHidden(node.parentElement, cell)) continue;
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX) rects.push(rect);
+    }
+  }
+  return rects;
+}
+
 /**
  * True when a label or value beside its label does not fit its column: a word (a run of letters or digits) breaks
- * over two lines, content is cut off (a status, a name), or content reaches past the value's edge. Large text on a
- * narrow screen does this; the labels then go over their values (`Facts`).
+ * over two lines, a status badge's label takes two lines, content is cut off (a name), or content reaches past the
+ * value's edge. Large text on a narrow screen does this; the labels then go over their values (`Facts`).
  */
 function pairWordDoesNotFit(root: Element): boolean {
   const range = document.createRange();
   for (const cell of root.querySelectorAll("dt, dd")) {
     const edge = cell.getBoundingClientRect().right + SCROLL_EPSILON_PX;
     for (const box of cell.querySelectorAll("*")) {
-      const rect = box.getBoundingClientRect();
-      if (rect.width <= SCROLL_EPSILON_PX || rect.height <= SCROLL_EPSILON_PX) continue;
-      if (rect.right > edge) return true;
+      if (isHidden(box, cell)) continue;
+      if (box.getBoundingClientRect().right > edge) return true;
       const { overflowX } = getComputedStyle(box);
       if ((overflowX === "hidden" || overflowX === "clip") && box.scrollWidth > box.clientWidth + SCROLL_EPSILON_PX) return true;
     }
+    for (const badge of cell.querySelectorAll(`.${STATUS_BADGE_CLASS}`)) {
+      if (onSeveralLines(textRects(badge, cell, range))) return true;
+    }
     const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node.textContent ?? "";
-      for (const word of text.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+      if (isHidden(node.parentElement, cell)) continue;
+      for (const word of (node.textContent ?? "").matchAll(/[\p{L}\p{N}]{2,}/gu)) {
         range.setStart(node, word.index);
         range.setEnd(node, word.index + word[0].length);
         const rects = [...range.getClientRects()].filter(
