@@ -547,6 +547,48 @@ test("documents page by number: Next and Previous move one page, a reload keeps 
   await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
 });
 
+test("a classification chosen on a later page starts the list again on page 1, and a reload keeps it and the page", async ({ page }) => {
+  await sessions(page, operator);
+  const reads: Array<{ classification: string | null; before: string | null }> = [];
+  await page.route(documentsPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const params = new URL(route.request().url()).searchParams;
+    const classification = params.get("classification");
+    const before = params.get("before");
+    reads.push({ classification, before });
+    const [newest, oldest] = classification === "restricted"
+      ? [{ ...pagedDocument("40", "Key custody record"), classification: "restricted" as const },
+        { ...pagedDocument("12", "Payroll export"), classification: "restricted" as const }]
+      : [pagedDocument("30", "Backup policy"), pagedDocument("20", "Access review")];
+    const documents = before ? [oldest] : [newest];
+    return route.fulfill({ json: { access: operator, limits, documents, total: 2, nextBefore: before ? null : newest.id } });
+  });
+
+  await page.goto("/?view=evidence&section=documents&page=2");
+  const table = page.getByRole("table", { name: "Documents" });
+  const pager = page.getByRole("navigation", { name: "Document pages" });
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Classification" }).click();
+  await page.getByRole("option", { name: "Restricted", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]classification=restricted(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table.getByRole("link", { name: "Key custody record", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toHaveCount(0);
+
+  await pager.getByRole("button", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: "Payroll export", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]classification=restricted(?:&|$)/);
+
+  reads.length = 0;
+  await page.reload();
+  await expect(table.getByRole("link", { name: "Payroll export", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Key custody record", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Classification" })).toContainText("Restricted");
+  expect(reads).toEqual([{ classification: "restricted", before: null }, { classification: "restricted", before: "40" }]);
+});
+
 test("a later page read for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
   await sessions(page, operator);
   // Reads in this test never time out, so only the page itself can end the older read it no longer needs.
