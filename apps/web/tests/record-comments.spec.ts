@@ -191,14 +191,14 @@ test("a reply goes into its thread, and a resolved thread stays readable, names 
   await expect(hotfixes.getByText("same approval")).toBeHidden();
   await hotfixes.getByRole("button", { name: "1 reply" }).click();
   await expect(hotfixes.getByText("same approval")).toBeVisible();
-  await expect(hotfixes.getByRole("button", { name: "Reply" })).toHaveCount(0);
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   await expect(hotfixes.getByRole("button", { name: "Resolve" })).toHaveCount(0);
   const other = region.getByRole("listitem").filter({ hasText: "release log" });
   await expect(other.getByRole("button", { name: "Resolve" })).toBeVisible();
 
   await hotfixes.getByRole("button", { name: "Reopen" }).click();
   await expect.poll(() => changes).toEqual(["resolve:7", "reopen:7"]);
-  await expect(hotfixes.getByRole("button", { name: "Reply" })).toBeVisible();
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
 });
 
 test("a reply to a thread resolved meanwhile says so where it stays readable, and the draft comes back on Reopen", async ({ page }) => {
@@ -220,7 +220,7 @@ test("a reply to a thread resolved meanwhile says so where it stays readable, an
 
   await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
   await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
-  await expect(page.getByText("This thread was resolved. Reopen it to reply; your text is kept.")).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply; your text is kept.")).toBeVisible();
 
   await hotfixes.getByRole("button", { name: "Reopen" }).click();
   await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toContainText("They follow the same approval.");
