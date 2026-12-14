@@ -1748,3 +1748,28 @@ a:has(.oc-break-at-separators) {
   block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
   flex-shrink: 0;
 }
+
+/* The public Trust Center as the server writes it for crawlers and for the moment before the web
+   app starts; the web app replaces it with the same page. Same 960 px column as PublicTrustCenterFrame. */
+.oc-prerender {
+  box-sizing: border-box;
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding: var(--spacing-8, 2rem) var(--spacing-6, 1.5rem);
+  font-family: var(--font-family-body, system-ui, sans-serif);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.oc-prerender ul {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.oc-prerender li + li {
+  margin-block-start: var(--spacing-4, 1rem);
+}
+
+.oc-prerender p {
+  margin-block: var(--spacing-1, 0.25rem);
+}

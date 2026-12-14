@@ -106,6 +106,37 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.external-pos
   -f compose.https.yaml up --build -d
 ```
 
+### Publish the Trust Center on its own address
+
+A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt` and `sitemap.xml`. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
+
+Point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
+
+```sh
+export OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=trust.example.com
+export OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=/secure/open-compliance/trust-fullchain.pem
+export OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE=/secure/open-compliance/trust-privkey.pem
+export OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE=default
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.trust-center.yaml up --build -d
+```
+
+Both host names share the proxy's address and port; the proxy picks the certificate by name. The site's proxy sends HSTS for its own name only, without `includeSubDomains`.
+
+**Who reaches the app.** The app stays reachable from every network by default, which external auditors need to read the evidence shared with them. To keep it on internal networks while the Trust Center stays public, set `OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS` to the comma-separated addresses or CIDR ranges that may reach the app's host name (for example your office or VPN, `10.0.0.0/8,203.0.113.7`); the proxy refuses everyone else with `403`. Behind another load balancer, the proxy sees that load balancer's address, so filter there instead.
+
+**Search engines and link previews.** The page arrives with its title, description, canonical address, Open Graph and Twitter tags, schema.org data and its content as plain HTML, so it reads the same without JavaScript. The site's `robots.txt` allows it and names its `sitemap.xml`. The app's own pages ask not to be indexed, except `/trust/<workspace>`, whose canonical address is the site when the site serves that workspace. A Trust Center with no settings and nothing published asks not to be indexed. Document downloads ask not to be indexed: search results lead to the page.
+
+**Without the bundled proxy.** Set these on the app and route the site's host name to the app's site listener yourself (a cloud load balancer with its managed certificate works the same way):
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` | The site's origin, for example `https://trust.example.com`. HTTPS, or HTTP on a loopback host; it must differ from the app's origin. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` | The workspace whose Trust Center the site serves. Default `default`. |
+| `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
+
+A listener or workspace without an origin, an invalid origin and a site with the public demo stop the server at startup. When you take the site down, also remove its DNS record, so the name does not point at an address someone else may get.
+
 ### Optional container resource limits
 
 Compose runs `app`, `db`, and `proxy` without container memory or process limits by default. Leaving a variable unset or empty keeps that limit off (unlimited). Set any of the deployment variables below to apply a Docker `mem_limit` or `pids_limit` to that service; `app` mounts `/tmp` on a disk-backed Compose volume (`app-tmp`) rather than RAM `tmpfs` so staged migration uploads use disk space instead of container memory.

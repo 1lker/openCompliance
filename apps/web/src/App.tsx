@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
@@ -31,6 +31,9 @@ import { isPublicTrustCenterPath } from "./routes/paths";
 import { isSettingsDialogView } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
+import { trustCenterSiteSlug } from "./trust-center/public/embedded";
+import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
+import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -415,13 +418,44 @@ function WorkspaceRoot() {
   );
 }
 
+const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
+  .then((module) => ({ default: module.PublicTrustCenterView })));
+
+/**
+ * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
+ * at `/`, with no router, workspace session or sign-in.
+ */
+function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <LayerProvider>
+        <PublicAppearanceProvider menu={appearanceMenu}>
+          <Suspense fallback={(
+            <PublicTrustCenterShell>
+              <PublicTrustCenterSkeleton />
+            </PublicTrustCenterShell>
+          )}
+          >
+            <PublicTrustCenterView slug={slug} />
+          </Suspense>
+        </PublicAppearanceProvider>
+      </LayerProvider>
+    </Theme>
+  );
+}
+
 const queryClient = createWorkspaceQueryClient();
-const router = createWorkspaceRouter(WorkspaceRoot);
+const siteSlug = trustCenterSiteSlug();
+const router = siteSlug === null ? createWorkspaceRouter(WorkspaceRoot) : null;
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {siteSlug !== null
+        ? <TrustCenterSiteRoot slug={siteSlug} />
+        : router && <RouterProvider router={router} />}
     </QueryClientProvider>
   );
 }

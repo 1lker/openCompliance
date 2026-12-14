@@ -20,6 +20,8 @@ use crate::{
     route_guard::CAPABILITY_EXTENSION,
 };
 
+mod site;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
