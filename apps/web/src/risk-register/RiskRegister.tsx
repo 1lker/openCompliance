@@ -615,9 +615,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
   const countText = !records.page
     ? undefined
-    : hasMore || records.pageNumber > 1
-      ? `Showing ${items.length} ${items.length === 1 ? "risk" : "risks"}`
-      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+    : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
   const secondaryFilterControls = (
     <>
