@@ -169,8 +169,8 @@ test("gives the selected requests a new due date and names the ones left as they
   await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
     const body = route.request().postDataJSON() as Schemas["BulkDueDate"];
     writes.push(body);
-    return route.fulfill({ status: 201, json: { access: operator, updated: [body.requests[0]],
-      skipped: [{ ...body.requests[1]!, reason: "not_open" }] } });
+    return route.fulfill({ status: 201, json: { access: operator, updated: [body.requests![0]],
+      skipped: [{ ...body.requests![1]!, reason: "not_open" }] } });
   });
   await page.goto("/evidence?section=requests");
   const list = table(page);
@@ -237,8 +237,8 @@ test("one owner can take over requests that others and they themselves hold", as
   await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
     const body = route.request().postDataJSON() as Schemas["BulkReassign"];
     writes.push(body);
-    return route.fulfill({ status: 201, json: { access: operator, updated: [body.requests[0]],
-      skipped: [{ ...body.requests[1]!, reason: "unchanged" }] } });
+    return route.fulfill({ status: 201, json: { access: operator, updated: [body.requests![0]],
+      skipped: [{ ...body.requests![1]!, reason: "unchanged" }] } });
   });
   await page.goto("/evidence?section=requests");
   for (const id of ["4", "6"]) await table(page).getByRole("checkbox", { name: `Provide access review export ${id}` }).check();
@@ -260,7 +260,7 @@ test("a request left as it was keeps its name after the register is read again w
     const body = route.request().postDataJSON() as Schemas["BulkDueDate"];
     answered = true;
     return route.fulfill({ status: 201, json: { access: operator, updated: [],
-      skipped: body.requests.map((key) => ({ ...key, reason: "not_open" })) } });
+      skipped: body.requests!.map((key) => ({ ...key, reason: "not_open" })) } });
   });
   await page.goto("/evidence?section=requests");
   await table(page).getByRole("checkbox", { name: rows[3]!.prompt }).check();
