@@ -44,7 +44,11 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
   });
   const decide = useMutation({
     mutationFn: (allow: boolean) => decideAuthorization(access, authorization, allow, withRequestTimeout()),
-    onSuccess: (redirectTo) => window.location.assign(redirectTo),
+    onSuccess: (redirectTo) => {
+      window.location.assign(redirectTo);
+      // A desktop app's own scheme opens the app and leaves this page where it is: close the request.
+      if (!/^https?:/i.test(redirectTo)) onDone();
+    },
   });
   const leaving = decide.isPending || decide.isSuccess;
 

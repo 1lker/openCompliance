@@ -49,7 +49,9 @@ const SCOPE: &str = "read";
 const ACCESS_SECONDS: i64 = 60 * 60;
 /// How long a one-time code may wait to be traded.
 const CODE_SECONDS: i64 = 5 * 60;
-/// Registration needs no session: the deployment takes at most this many new clients an hour.
+/// Registration needs no session: the deployment takes at most this many new clients an hour. A
+/// client that registers again with the same metadata gets its earlier registration and is not
+/// counted, so a flood of new names cannot keep ChatGPT or claude.ai from reconnecting.
 const CLIENTS_PER_HOUR: i64 = 100;
 const REDIRECT_URIS_MAX: usize = 5;
 const REDIRECT_URI_MAX: usize = 2000;
@@ -247,6 +249,31 @@ pub async fn register(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+    // A client registering again with the same name and addresses gets the client it has: it holds
+    // no secret, and PKCE proves each code. Repeats cost nothing against the limit.
+    let earlier = sqlx::query_as::<_, (String, i64)>(
+        "SELECT id, extract(epoch FROM created_at)::bigint FROM oauth_clients
+         WHERE name = $1 AND redirect_uris = $2 ORDER BY created_at LIMIT 1",
+    )
+    .bind(&name)
+    .bind(&input.redirect_uris)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((id, issued_at)) = earlier {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(registered(id, issued_at, name, input.redirect_uris));
+    }
+    // A client no member allowed within a day is dropped, so registrations nobody used do not pile up.
+    sqlx::query(
+        "DELETE FROM oauth_clients k
+         WHERE k.created_at < statement_timestamp() - interval '1 day'
+           AND NOT EXISTS (SELECT 1 FROM oauth_authorization_codes c WHERE c.client_id = k.id)
+           AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = k.id)",
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let recent = sqlx::query_scalar::<_, i64>(
         "SELECT count(*) FROM oauth_clients
          WHERE created_at > statement_timestamp() - interval '1 hour'",
@@ -272,19 +299,23 @@ pub async fn register(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
+    Ok(registered(id, issued_at, name, input.redirect_uris))
+}
+
+fn registered(id: String, issued_at: i64, name: String, redirect_uris: Vec<String>) -> Response {
+    (
         StatusCode::CREATED,
         Json(RegisteredClient {
             client_id: id,
             client_id_issued_at: issued_at,
             client_name: name,
-            redirect_uris: input.redirect_uris,
+            redirect_uris,
             grant_types: ["authorization_code", "refresh_token"],
             response_types: ["code"],
             token_endpoint_auth_method: "none",
         }),
     )
-        .into_response())
+        .into_response()
 }
 
 /// The authorization request as the client sent it in the browser's address. A connection holds
@@ -530,6 +561,10 @@ pub async fn decide_authorization(
     }))
 }
 
+/// Seconds until the access token stops: its hour, or the connection's end when that comes first.
+const EXPIRES_IN: &str = "GREATEST(0, floor(extract(epoch FROM
+    LEAST(secret_expires_at, expires_at) - statement_timestamp())))::bigint";
+
 /// A token response (RFC 6749 section 5.1).
 #[derive(Serialize, ToSchema)]
 pub struct TokenAnswer {
@@ -548,11 +583,11 @@ fn refresh_value(drawn: &api_tokens::Drawn) -> String {
     format!("{REFRESH_PREFIX}{}_{}", drawn.public_id, drawn.secret)
 }
 
-fn answer(access_token: String, refresh: &api_tokens::Drawn) -> Response {
+fn answer(access_token: String, expires_in: i64, refresh: &api_tokens::Drawn) -> Response {
     Json(TokenAnswer {
         access_token,
         token_type: "Bearer",
-        expires_in: ACCESS_SECONDS,
+        expires_in,
         refresh_token: refresh_value(refresh),
         scope: SCOPE,
     })
@@ -711,6 +746,16 @@ async fn trade_code(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
+            sqlx::query(
+                "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+                 VALUES ($1, $2, 'api_token_revoked', $3)",
+            )
+            .bind(&stored.workspace_id)
+            .bind(&stored.member_id)
+            .bind(token)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
             tracing::warn!(
                 workspace = %stored.workspace_id,
                 token,
@@ -725,6 +770,13 @@ async fn trade_code(
         || redirect_uri.is_some_and(|uri| uri != stored.redirect_uri)
         || !verifier_proves(verifier, &stored.code_challenge)
     {
+        // A code gets one attempt: whoever holds it cannot try other verifiers.
+        sqlx::query("DELETE FROM oauth_authorization_codes WHERE code_digest = $1")
+            .bind(api_tokens::digest(code))
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(invalid_grant(
             "The code, its client, its redirect URI or its verifier do not match.",
         ));
@@ -734,14 +786,14 @@ async fn trade_code(
     }
     let access = api_tokens::mint()?;
     let refresh = api_tokens::draw()?;
-    let token_id = sqlx::query_scalar::<_, i64>(
+    let (token_id, expires_in) = sqlx::query_as::<_, (i64, i64)>(&format!(
         "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
                                  created_by_member_id, expires_at, request_id, secret_expires_at)
          VALUES ($1, $2, $3, $4, $5::text[], $6,
                  statement_timestamp() + make_interval(days => $7), $8,
                  statement_timestamp() + make_interval(secs => $9))
-         RETURNING id",
-    )
+         RETURNING id, {EXPIRES_IN}"
+    ))
     .bind(&stored.workspace_id)
     .bind(&access.public_id)
     .bind(&access.secret_digest)
@@ -787,7 +839,7 @@ async fn trade_code(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(answer(access.value, &refresh))
+    Ok(answer(access.value, expires_in, &refresh))
 }
 
 #[derive(sqlx::FromRow)]
@@ -850,15 +902,16 @@ async fn refresh_connection(
     let refresh = api_tokens::draw()?;
     // A connection in use stays connected: each refresh moves its end to the deployment's default
     // token life from now, and never past the longest life a token may have.
-    sqlx::query(
+    let expires_in = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE api_tokens
          SET public_id = $3, secret_digest = $4,
              secret_expires_at = statement_timestamp() + make_interval(secs => $5),
              expires_at = GREATEST(expires_at, LEAST(
                  statement_timestamp() + make_interval(days => $6),
                  created_at + make_interval(days => $7)))
-         WHERE workspace_id = $1 AND id = $2",
-    )
+         WHERE workspace_id = $1 AND id = $2
+         RETURNING {EXPIRES_IN}"
+    ))
     .bind(&stored.workspace_id)
     .bind(stored.api_token_id)
     .bind(&access.public_id)
@@ -866,7 +919,7 @@ async fn refresh_connection(
     .bind(ACCESS_SECONDS as f64)
     .bind(settings.default_days)
     .bind(settings.max_days)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     sqlx::query(
@@ -881,7 +934,7 @@ async fn refresh_connection(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(answer(access.value, &refresh))
+    Ok(answer(access.value, expires_in, &refresh))
 }
 
 /// Tells a client the MCP server refused without a current token where to sign in: the

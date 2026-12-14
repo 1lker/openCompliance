@@ -480,7 +480,11 @@ async fn found(
             .await
             .map_err(token_unavailable)?;
         match locked {
-            Some(locked) if locked.id == stored.id && locked.proves(presented) => locked,
+            Some(locked)
+                if locked.id == stored.id && !locked.secret_lapsed && locked.proves(presented) =>
+            {
+                locked
+            }
             _ => return Err(invalid_token()),
         }
     } else {

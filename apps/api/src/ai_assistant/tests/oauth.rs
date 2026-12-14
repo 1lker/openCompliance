@@ -225,6 +225,17 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     );
     assert_eq!(registered.body["token_endpoint_auth_method"], "none");
     let client = registered.body["client_id"].as_str().unwrap().to_owned();
+    // The same client registering again gets the client it has.
+    let again = send(
+        &app,
+        Method::POST,
+        "/api/oauth/register",
+        Credentials::None,
+        Some(json!({"redirect_uris": [REDIRECT], "client_name": "ChatGPT"})),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::CREATED, "{}", again.text);
+    assert_eq!(again.body["client_id"], client.as_str());
 
     // The page that asks the member: an unknown client or return address keeps the browser here.
     let unknown = send(
@@ -300,14 +311,20 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     assert_eq!(turn(&app, &admin, true).await.status, StatusCode::OK);
     let code = allowed_code(&app, &participant, &client).await;
 
-    // A wrong verifier or client does not spend the code; the right one trades it once.
+    // A code gets one attempt: a wrong verifier spends it.
     let wrong = trade(&app, &client, &code, &VERIFIER.replace('d', "e")).await;
     assert_eq!(wrong.status, StatusCode::BAD_REQUEST);
     assert_eq!(wrong.error(), "invalid_grant");
+    assert_eq!(
+        trade(&app, &client, &code, VERIFIER).await.error(),
+        "invalid_grant"
+    );
+    let code = allowed_code(&app, &participant, &client).await;
     let traded = trade(&app, &client, &code, VERIFIER).await;
     assert_eq!(traded.status, StatusCode::OK, "{}", traded.text);
     assert_eq!(traded.body["token_type"], "Bearer");
-    assert_eq!(traded.body["expires_in"], 3600);
+    let expires_in = traded.body["expires_in"].as_i64().unwrap();
+    assert!((3590..=3600).contains(&expires_in), "{expires_in}");
     let access_token = traded.body["access_token"].as_str().unwrap().to_owned();
     let refresh_token = traded.body["refresh_token"].as_str().unwrap().to_owned();
 
@@ -443,4 +460,13 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
         rpc(&app, &bought_access, 8, "ping", json!({})).await.status,
         StatusCode::UNAUTHORIZED
     );
+    // Activity says so: the member's revoke and the replay's.
+    let revocations: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'api_token_revoked'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revocations, 2);
 }
