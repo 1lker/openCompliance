@@ -132,6 +132,11 @@ export function sectionLabel(id: AuditsSectionId): string {
   }
 }
 
+/** The title of the Audits page while its sections are tabs under it; one section or a record keeps its own. */
+export function auditsAreaTitle(view: AuditsView, access: WorkspaceAccess | undefined, search: string): string | undefined {
+  return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access).length > 1 ? "Audits" : undefined;
+}
+
 export function isAuditsDetailSearch(view: AuditsView, search: string): boolean {
   const params = new URLSearchParams(search);
   if (view === "engagements") {

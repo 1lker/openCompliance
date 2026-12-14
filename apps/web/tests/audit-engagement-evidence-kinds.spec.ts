@@ -1519,7 +1519,7 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   await page.goto("/?view=engagements&engagement=eng-completed");
   await expect(overview).toContainText("Engagement completed");
   exportsGate.release?.();
-  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view audits", exact: true })).toBeVisible();
 });
 
 test("Reviewer defaults to first inspectable pinned selection and keeps stepping reachable from withdrawn deep links", async ({ page }) => {

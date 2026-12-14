@@ -127,10 +127,10 @@ test.describe("Mocked shell & role-scoped navigation", () => {
 
     publicView = false;
     await page.goto("/?view=engagements");
-    await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to view audits", exact: true })).toBeVisible();
 
     await page.goto("/?view=findings");
-    await expect(page.getByRole("heading", { name: "Sign in to view external findings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to view audits", exact: true })).toBeVisible();
   });
 
   test("scopes SideNav links and badge for operator across Light and Dark modes", async ({ page }) => {
@@ -317,7 +317,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     active = "expired";
     await page.goBack();
     await expect(page).toHaveURL("/audits/engagements");
-    await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to view audits", exact: true })).toBeVisible();
   });
 });
 
@@ -370,11 +370,10 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       const audPage = await auditorContext.newPage();
       const audCode = issueCode("alpha", "alpha-auditor", "reviewer");
       await audPage.goto("/?view=engagements");
-      await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+      await expect(audPage.getByRole("heading", { name: "Sign in to view audits", exact: true })).toBeVisible();
       await audPage.getByLabel("Sign-in link or code").fill(audCode);
       await audPage.getByLabel("Sign-in link or code").press("Enter");
-      const audHeading = (audPage.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
-      await expect(audPage.getByRole("heading", { name: audHeading, exact: true, level: 1 })).toBeVisible();
+      await expect(audPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         audPage,
         "alpha",

@@ -468,7 +468,7 @@ test("an ended session asks for sign-in again", async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/connector-coverage(?:\?|$)/, (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.goto("/connector-coverage");
-  await expect(page.getByRole("heading", { name: "Sign in to see connector coverage" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to manage connectors" })).toBeVisible();
 });
 
 test("a reviewer or tester cannot open the view and it reads nothing", async ({ page }) => {

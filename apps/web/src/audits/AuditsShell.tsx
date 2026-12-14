@@ -4,6 +4,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import {
+  auditsAreaTitle,
   isAuditsDetailSearch,
   resolveActiveSectionId,
   sectionLabel,
@@ -13,6 +14,7 @@ import {
 } from "./sections";
 
 export {
+  auditsAreaTitle,
   firstAllowedAuditsHref,
   firstAllowedAuditsView,
   isAuditsDetailSearch,
@@ -67,7 +69,7 @@ export default function AuditsShell({
   view: AuditsView;
   children: ReactNode;
 }): ReactNode {
-  const { search } = useWorkspaceRoute();
+  const { access, search } = useWorkspaceRoute();
   const { tabs, currentId } = useAuditsTabs(view);
   const isDetail = useMemo(() => isAuditsDetailSearch(view, search), [search, view]);
   const isTabbedList = !isDetail && tabs.length > 1;
@@ -84,7 +86,7 @@ export default function AuditsShell({
 
   return (
     <PageHostProvider
-      title={isTabbedList ? "Audits" : undefined}
+      title={auditsAreaTitle(view, access, search)}
       areaTabs={isTabbedList ? <AreaNav label="Audits sections" currentId={currentId} items={tabs} /> : null}
       areaBreadcrumbs={areaBreadcrumbs}
     >

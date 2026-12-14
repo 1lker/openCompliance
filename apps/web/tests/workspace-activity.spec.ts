@@ -673,7 +673,7 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
   await page.route(activityPath, (route) => { activityReads += 1; return route.abort(); });
 
   await page.goto("/?view=activity");
-  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the activity log" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
 
   const restricted: WorkspaceAccess[] = [

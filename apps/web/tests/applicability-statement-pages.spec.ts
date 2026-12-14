@@ -242,7 +242,7 @@ test("names New statement in the empty list and blocks restricted roles from sta
 
   active = undefined;
   await page.goto("/applicability-statements?statement=48");
-  await expect(page.getByRole("heading", { name: "Sign in to view applicability statements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the Statement of Applicability" })).toBeVisible();
   for (const restricted of [
     { ...operator, role: "reviewer" },
     { ...operator, role: "tester" },
