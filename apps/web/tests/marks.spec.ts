@@ -32,6 +32,7 @@ const emptyPeopleJoins: components["schemas"]["PeopleJoinsStatus"] = {
   access: operator,
   health: "not_configured",
   hrRosterSources: null,
+  connectedHrProviders: [],
   latestScreeningImport: null,
   latestTrainingImport: null,
   apiTrainingSnapshots: [],

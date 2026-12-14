@@ -92,6 +92,7 @@ const peopleJoinsVerified: components["schemas"]["PeopleJoinsStatus"] = {
     peopleCount: 12,
     conflictCount: 0,
   },
+  connectedHrProviders: ["bamboohr", "deel"],
   latestScreeningImport: null,
   latestTrainingImport: null,
   apiTrainingSnapshots: [],

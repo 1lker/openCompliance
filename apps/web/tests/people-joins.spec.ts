@@ -22,6 +22,7 @@ const empty: PeopleJoinsStatus = {
   access: operator,
   health: "configured",
   hrRosterSources: roster,
+  connectedHrProviders: ["bamboohr"],
   latestScreeningImport: null,
   latestTrainingImport: null,
   apiTrainingSnapshots: [],
@@ -278,11 +279,12 @@ test("a run shows each check's result with a link to the check it recorded and w
   await expectAccessible(page);
 });
 
-test("the HR roster fact says when the roster was not read in full, when people's records conflict, and when none was collected", async ({ page }) => {
+test("the HR roster fact says when the roster was not read in full, when people's records conflict, when a connected HR system has not collected one, and when none is connected", async ({ page }) => {
   const hrRoster = fact(page, "HR roster");
   await open(page, {
     ...empty,
     hrRosterSources: { ...roster, providers: ["bamboohr", "deel"], sourceLabel: "BambooHR and Deel", complete: false, peopleCount: 0 },
+    connectedHrProviders: ["bamboohr", "deel"],
   });
   await expect(hrRoster).toContainText("BambooHR and Deel");
   await expect(hrRoster).toContainText("Partly collected");
@@ -295,10 +297,19 @@ test("the HR roster fact says when the roster was not read in full, when people'
   await expect(hrRoster).toContainText("Records conflict");
   await expect(hrRoster).toContainText("2 people");
 
+  // A connected HR system that has not recorded its first roster is named, and its roster is still to come.
+  const notConnected = hrRoster.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await page.unrouteAll({ behavior: "wait" });
-  await open(page, { ...empty, hrRosterSources: null });
-  await expect(hrRoster).toHaveText("No roster collected yet");
-  await expect(hrRoster).not.toContainText("Not connected");
+  await open(page, { ...empty, hrRosterSources: null, connectedHrProviders: ["rippling"] });
+  await expect(hrRoster).toContainText("Rippling");
+  await expect(hrRoster.locator('[data-status-form="attention"]')).toContainText("Not collected yet");
+  await expect(notConnected).toHaveCount(0);
+
+  // With no HR system connected, also once the last one is disconnected, the page does not wait for a roster.
+  await page.unrouteAll({ behavior: "wait" });
+  await open(page, { ...empty, hrRosterSources: null, connectedHrProviders: [] });
+  await expect(notConnected).toBeVisible();
+  await expect(hrRoster.locator('[data-status-form="attention"]')).toHaveCount(0);
 });
 
 test("a file imported after the latest run says the results do not include it until the checks run again", async ({ page }) => {

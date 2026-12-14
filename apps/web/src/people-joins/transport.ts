@@ -166,6 +166,8 @@ function decodeStatus(payload: Record<string, unknown>): PeopleJoinsStatus {
     !isRecord(payload.access)
     || !isOneOf(HEALTH_STATES, payload.health)
     || !(payload.hrRosterSources === null || isHrRosterSources(payload.hrRosterSources))
+    || !Array.isArray(payload.connectedHrProviders)
+    || !payload.connectedHrProviders.every(isConnectorProvider)
     || !(payload.latestScreeningImport === null || isScreeningImport(payload.latestScreeningImport))
     || !(payload.latestTrainingImport === null || isTrainingImport(payload.latestTrainingImport))
     || !Array.isArray(payload.apiTrainingSnapshots)

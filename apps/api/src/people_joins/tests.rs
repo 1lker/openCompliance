@@ -683,6 +683,7 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
     );
     let (_, status_after) = get(&deployment, "/api/people-joins", &operator).await;
     assert_eq!(status_after["health"], "verified");
+    assert_eq!(status_after["connectedHrProviders"], json!(["bamboohr"]));
 
     // 3. Valid manual training import + incomplete/anonymized KnowBe4 API snapshot:
     //    on-hire passes (manual CSV only), annual fails closed (incomplete KnowBe4 snapshot)!
@@ -759,6 +760,32 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
     let (_, status_disconnected) = get(&deployment, "/api/people-joins", &operator).await;
     assert_eq!(status_disconnected["health"], "verified");
     assert!(status_disconnected["hrRosterSources"].is_null());
+    // A disconnected HR system is not connected: nothing more will be collected from it.
+    assert_eq!(status_disconnected["connectedHrProviders"], json!([]));
+
+    // 5. An HR system connected, or configured on the server, before its first roster is named
+    //    as connected while there is still no roster.
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, 'rippling', ARRAY['northwind'], 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, status_uncollected) = get(&deployment, "/api/people-joins", &operator).await;
+    assert!(status_uncollected["hrRosterSources"].is_null());
+    assert_eq!(
+        status_uncollected["connectedHrProviders"],
+        json!(["rippling"])
+    );
+    let _configured = hr_roster::scope_configured_for_workspace(&workspace, [Provider::Deel]);
+    let (_, status_configured) = get(&deployment, "/api/people-joins", &operator).await;
+    assert!(status_configured["hrRosterSources"].is_null());
+    assert_eq!(
+        status_configured["connectedHrProviders"],
+        json!(["deel", "rippling"])
+    );
 }
 
 #[tokio::test]
@@ -849,6 +876,43 @@ async fn a_file_imported_after_the_latest_run_is_named_until_a_run_reads_it() {
     let (_, after_rerun) = read_status().await;
     assert_eq!(after_rerun["latestRun"]["id"], rerun["run"]["id"]);
     assert_eq!(after_rerun["importsAfterLatestRun"], json!([]));
+
+    // An older file outlives the one a run read only under a legal hold. It predates the run once
+    // the newer file is purged, so it is not named.
+    let held_id = partial["import"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO evidence_legal_holds
+             (workspace_id, evidence_class, record_id, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', $2, 'Screening hold', 'Litigation freeze', 'priya', 'ian-910-hold')",
+    )
+    .bind(&workspace)
+    .bind(format!("people_joins_screening_import:{held_id}"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, newer) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr newer", true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{newer}");
+    let (status, read_newer) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{read_newer}");
+    // Stands in for the retention purge of the newer file; the held one is kept.
+    let newer_id: i64 = newer["import"]["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query("DELETE FROM people_joins_screening_imports WHERE workspace_id = $1 AND id = $2")
+        .bind(&workspace)
+        .bind(newer_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, after_purge) = read_status().await;
+    assert_eq!(after_purge["latestScreeningImport"]["id"], held_id.as_str());
+    assert_eq!(after_purge["latestRun"]["id"], read_newer["run"]["id"]);
+    assert_eq!(after_purge["importsAfterLatestRun"], json!([]));
 }
 
 #[tokio::test]

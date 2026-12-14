@@ -25925,6 +25925,11 @@ export interface components {
         PeopleJoinsStatus: {
             access: components["schemas"]["Member"];
             apiTrainingSnapshots: components["schemas"]["PeopleJoinsApiTrainingSnapshotSummary"][];
+            /**
+             * @description Each HR system connected or configured for the workspace, whether or not it has recorded a
+             *     roster yet, in provider order; empty when none is, also once the last one is disconnected.
+             */
+            connectedHrProviders: components["schemas"]["ConnectorProvider"][];
             health: components["schemas"]["ConnectorHealth"];
             hrRosterSources: components["schemas"]["PeopleJoinsHrRosterSourcesSummary"] | null;
             /**

@@ -125216,6 +125216,7 @@
           "access",
           "health",
           "hrRosterSources",
+          "connectedHrProviders",
           "latestScreeningImport",
           "latestTrainingImport",
           "apiTrainingSnapshots",
@@ -125232,6 +125233,13 @@
             "items": {
               "$ref": "#/components/schemas/PeopleJoinsApiTrainingSnapshotSummary"
             }
+          },
+          "connectedHrProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Each HR system connected or configured for the workspace, whether or not it has recorded a\nroster yet, in provider order; empty when none is, also once the last one is disconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"

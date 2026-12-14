@@ -53,6 +53,8 @@ import { usePeopleJoins } from "./usePeopleJoins";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
+const providerNames = new Intl.ListFormat("en", { type: "conjunction" });
+
 const COVERAGES: Record<"complete" | "partial" | "unknown", Coverage> = {
   complete: "covered",
   partial: "partial",
@@ -199,12 +201,20 @@ function RecordsRows({ label, sources }: { label: string; sources: readonly Reco
 
 /**
  * The roster the checks join: its HR sources and people, and what keeps the checks from reading all of it. With no
- * roster the server cannot tell an HR system that is not connected from one that has not collected yet, so neither is
- * claimed.
+ * roster, a connected HR system has not collected one yet; with none connected, also after a disconnect, none will be.
  */
 function rosterFact(status: PeopleJoinsStatus): ReactNode {
   const roster = status.hrRosterSources;
-  if (!roster) return "No roster collected yet";
+  if (!roster) {
+    const connected = status.connectedHrProviders;
+    if (connected.length === 0) return <ConnectorHealthText state="not_configured" />;
+    return (
+      <TightStack>
+        <Text>{providerNames.format(connected.map((provider) => providerDisplay[provider].label))}</Text>
+        <CoverageText coverage="not_started" />
+      </TightStack>
+    );
+  }
   // A roster not read in full lists nobody, so its count would read as an empty roster.
   if (!roster.complete) {
     return (

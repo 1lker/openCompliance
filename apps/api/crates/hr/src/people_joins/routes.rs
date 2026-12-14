@@ -13,7 +13,7 @@ use axum::{
     extract::{Path, Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode, header},
 };
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -38,7 +38,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome,
+        CheckResult, CoverageReason, CoverageState, Outcome, Provider,
         health::{self, HealthChange, HealthState},
         store::{self as contract_store, StoreError},
     },
@@ -89,6 +89,9 @@ pub struct StatusResponse {
     pub health: HealthState,
     #[schema(required = true)]
     pub hr_roster_sources: Option<HrRosterSourcesSummary>,
+    /// Each HR system connected or configured for the workspace, whether or not it has recorded a
+    /// roster yet, in provider order; empty when none is, also once the last one is disconnected.
+    pub connected_hr_providers: Vec<Provider>,
     #[schema(required = true)]
     pub latest_screening_import: Option<ScreeningImportSummary>,
     #[schema(required = true)]
@@ -102,21 +105,24 @@ pub struct StatusResponse {
     pub setup_note: &'static str,
 }
 
-/// Each kind whose latest import differs from the one `receipt` records the run reading.
+/// Each kind whose latest import came after what `receipt` records the run reading: the run read
+/// none of that kind, or one imported earlier. An older import still kept after the one the run
+/// read was purged (it stays only under a legal hold) predates the run, so its kind is not named.
 fn imports_after_run(
     receipt: &Receipt,
     screening: Option<&ScreeningImportSummary>,
     training: Option<&TrainingImportSummary>,
 ) -> Vec<ImportKind> {
+    let after = |read: Option<DateTime<Utc>>, latest: Option<DateTime<Utc>>| {
+        latest.is_some_and(|latest| read.is_none_or(|read| latest > read))
+    };
+    let screening = screening.map(|latest| latest.imported_at);
+    let training = training.map(|latest| latest.imported_at);
     let mut kinds = Vec::new();
-    if screening.is_some_and(|latest| {
-        receipt.inputs.screening_import.imported_at() != Some(latest.imported_at)
-    }) {
+    if after(receipt.inputs.screening_import.imported_at(), screening) {
         kinds.push(ImportKind::Screening);
     }
-    if training.is_some_and(|latest| {
-        receipt.inputs.training_import.imported_at() != Some(latest.imported_at)
-    }) {
+    if after(receipt.inputs.training_import.imported_at(), training) {
         kinds.push(ImportKind::Training);
     }
     kinds
@@ -407,13 +413,19 @@ pub async fn status(
     let health = store::health_state(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
-    let hr_roster_sources = match hr_roster::latest(&mut tx, &member.workspace_id)
-        .await
-        .map_err(errors::database_unavailable)?
-    {
+    let (roster, connected_hr_providers) =
+        hr_roster::latest_with_active_providers(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+    let hr_roster_sources = match roster {
         Latest::One(recorded) => Some(HrRosterSourcesSummary::from_recorded(&recorded)),
         Latest::None | Latest::Multiple(_) => None,
     };
+    // The run is read before the imports: an import and a run that read it can both commit
+    // between two statements, and only this order never names a file the run shown did read.
+    let latest_run = store::latest_run(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let latest_screening_import =
         store::latest_screening_import_summary(&mut tx, &member.workspace_id)
             .await
@@ -428,9 +440,6 @@ pub async fn status(
         .into_iter()
         .map(|(provider, snapshot)| ApiTrainingSnapshotSummary::from_snapshot(provider, &snapshot))
         .collect();
-    let latest_run = store::latest_run(&mut tx, &member.workspace_id)
-        .await
-        .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let imports_after_latest_run = latest_run
         .as_ref()
@@ -447,6 +456,7 @@ pub async fn status(
         access: member,
         health,
         hr_roster_sources,
+        connected_hr_providers,
         latest_screening_import,
         latest_training_import,
         api_training_snapshots,
