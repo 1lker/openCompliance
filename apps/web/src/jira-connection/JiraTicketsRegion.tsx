@@ -20,6 +20,7 @@ import {
   type JiraLinkedPullRequest,
   type JiraTicketResult,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** Human-readable ticket approval summary shared by Tests rows and ticket regions. */
 export function approvalSummary(
@@ -378,7 +379,7 @@ export default function JiraTicketsRegion({
       title="Change tickets"
       meta={meta}
       description="Implemented change tickets from configured Jira projects."
-      actions={<Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(JIRA_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Change approval check parameters">
         <MetadataListItem label="Projects">
@@ -441,7 +442,7 @@ export function JiraAccessRequestsRegion({
       title="Access requests"
       meta={meta}
       description="Granted access requests from configured Jira projects."
-      actions={<Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Access request approval check parameters">
         <MetadataListItem label="Projects">

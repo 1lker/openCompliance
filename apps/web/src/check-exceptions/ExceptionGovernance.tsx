@@ -198,7 +198,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
           <Text as="p">{exceptionReasons[pending.reasonCode].label}</Text>
         </TightStack>
       )}
-      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit">Open the exception</Link>}
+      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit" hasUnderline>Open the exception</Link>}
     </ContentStack>
   );
 }

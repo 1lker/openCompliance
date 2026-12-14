@@ -1723,3 +1723,9 @@ a:has(.oc-break-at-separators) {
   block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
   flex-shrink: 0;
 }
+
+/* ActionLink (DESIGN.md §4.4): keeps its own width in an action row at every width. */
+.oc-action-link {
+  display: inline-flex;
+  min-inline-size: 0;
+}

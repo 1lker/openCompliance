@@ -822,17 +822,17 @@ export default function VulnerabilitiesView({
               <InlineFacts tone="body">
                 <InlineFact>
                   <Mark kind="connector" id="snyk" inline>
-                    <Link href={workspaceHref("snyk")} color="inherit">Snyk</Link>
+                    <Link href={workspaceHref("snyk")} color="inherit" hasUnderline>Snyk</Link>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="crowdstrike_falcon" inline>
-                    <Link href={workspaceHref("crowdstrike-falcon")} color="inherit">CrowdStrike Falcon</Link>
+                    <Link href={workspaceHref("crowdstrike-falcon")} color="inherit" hasUnderline>CrowdStrike Falcon</Link>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="microsoft_defender_endpoint" inline>
-                    <Link href={workspaceHref("microsoft-defender-endpoint")} color="inherit">Defender for Endpoint</Link>
+                    <Link href={workspaceHref("microsoft-defender-endpoint")} color="inherit" hasUnderline>Defender for Endpoint</Link>
                   </Mark>
                 </InlineFact>
               </InlineFacts>

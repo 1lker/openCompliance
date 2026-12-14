@@ -695,7 +695,7 @@ export default function RemediationTaskDrawer({
           {verified && task.closedBy === "run" && task.proofCheckId && (
             <MetadataListItem label="Verified by">
               <TightStack>
-                <Link href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</Link>
+                <Link href={evidenceHref(task.proofCheckId)} color="inherit" hasUnderline>Later complete run passed</Link>
                 {task.proofCheckedAt && (
                   <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>
                 )}
