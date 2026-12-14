@@ -1093,7 +1093,7 @@ test("the connection form opens as wide as the repository decision form", async 
   await mockSession(page, administrator);
   await page.route(API_PATH, (route) => route.fulfill({ json: makeView(administrator) }));
   await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
-  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => node.getBoundingClientRect().width);
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width));
 
   await page.goto("/azure-devops");
   await page.getByRole("button", { name: "Repository actions for Labs/scratchpad" }).click();

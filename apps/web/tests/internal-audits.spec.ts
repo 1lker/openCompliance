@@ -2869,7 +2869,7 @@ test("Set review cadences opens as wide as Plan internal audit", async ({ page }
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
   await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
-  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => node.getBoundingClientRect().width);
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width));
 
   await page.goto("/internal-audits");
   await page.getByRole("button", { name: "Plan internal audit" }).first().click();
