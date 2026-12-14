@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import type {
   AccessRequestDecisionResult,
@@ -43,10 +43,6 @@ function isDocumentAccess(value: unknown): boolean {
 
 const REQUEST_STATUSES: ReadonlySet<string> = new Set(["pending", "approved", "expired", "declined", "revoked"]);
 
-function isOptionalTimestamp(value: unknown): boolean {
-  return value === null || value === undefined || isTimestamp(value);
-}
-
 function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
   return isRecord(value)
     && typeof value.id === "string" && value.id.length > 0
@@ -56,11 +52,11 @@ function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
     && (value.purpose === null || typeof value.purpose === "string")
     && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
     && isTimestamp(value.requestedAt)
-    && isOptionalTimestamp(value.decidedAt)
+    && isNullableTimestamp(value.decidedAt)
     && (value.decidedBy === null || isPerson(value.decidedBy))
-    && isOptionalTimestamp(value.expiresAt)
-    && isOptionalTimestamp(value.ndaAcceptedAt)
-    && isOptionalTimestamp(value.revokedAt)
+    && isNullableTimestamp(value.expiresAt)
+    && isNullableTimestamp(value.ndaAcceptedAt)
+    && isNullableTimestamp(value.revokedAt)
     && isNonNegativeSafeInteger(value.downloadCount)
     && Array.isArray(value.documents)
     && value.documents.every((doc) => isRecord(doc)
