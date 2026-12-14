@@ -1846,8 +1846,10 @@ async fn a_bulk_action_over_the_filters_changes_every_matching_request_on_every_
     let second_page = fixture
         .register(&format!("?control={approvals}&page=2"))
         .await;
-    assert_eq!(assigned_to(&second_page, "operator"), 1);
-    assert_eq!(assigned_to(&second_page, "priya"), 6);
+    // The answered request is due first, so it is on page 1: page 2 holds seven open requests,
+    // every one of them moved.
+    assert_eq!(second_page["requests"].as_array().unwrap().len(), 7);
+    assert_eq!(assigned_to(&second_page, "priya"), 7);
     let (status, again) = call(
         &app,
         REASSIGN,
