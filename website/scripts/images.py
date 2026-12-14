@@ -28,7 +28,10 @@ def save(image, name):
     print(out, image.size, out.stat().st_size)
 
 
-for png in sorted(SOURCE.glob("*.png")):
+# Only the screenshots the website shows; docs/images holds other README art too.
+SCREENS = ("home", "evidence", "controls", "frameworks")
+
+for png in (SOURCE / f"{name}.png" for name in SCREENS):
     image = Image.open(png).convert("RGB")
     scale = image.width / 1440
     for width in FULL_WIDTHS:
