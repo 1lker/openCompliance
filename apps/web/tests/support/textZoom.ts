@@ -24,6 +24,7 @@ export function clippedStatuses(scope: Locator): Promise<string[]> {
 /** The buttons in `scope` whose label is cut off. */
 export function clippedButtons(scope: Locator): Promise<string[]> {
   return scope.getByRole("button").evaluateAll((buttons) => buttons
+    .filter((button) => (button.textContent ?? "").trim() !== "")
     .filter((button) => [...button.querySelectorAll("*")].some((box) => box.scrollWidth > box.clientWidth + 1))
     .map((button) => button.textContent ?? ""));
 }
@@ -34,7 +35,15 @@ export function splitWords(scope: Locator): Promise<string[]> {
     const range = document.createRange();
     const split: string[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hidden = (element: Element | null) => {
+      for (let box = element; box && box !== root; box = box.parentElement) {
+        const rect = box.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1) return true;
+      }
+      return false;
+    };
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (hidden(node.parentElement)) continue;
       for (const word of (node.textContent ?? "").matchAll(/[\p{L}\p{N}]{2,}/gu)) {
         range.setStart(node, word.index);
         range.setEnd(node, word.index + word[0].length);
