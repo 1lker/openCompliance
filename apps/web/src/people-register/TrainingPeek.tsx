@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -23,13 +22,14 @@ import { personFact } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { materialHost, materialLabels, renewalText } from "./MyTrainingPeek";
+import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
 import { refreshTraining, rememberTraining, trainingQuery } from "./queries";
 import TrainingDrawer from "./TrainingDrawer";
 import { audienceText, progressText } from "./TrainingList";
 import {
   archiveTraining,
   recordTrainingCompletion,
+  trainingMaterialHref,
   withdrawTrainingCompletion,
   type TrainingPersonStatus,
 } from "./transport";
@@ -173,7 +173,8 @@ export default function TrainingPeek({
             <ContentStack>
               <Facts placement="peek">
                 <MetadataListItem label="Material">
-                  <Link href={training.materialUrl} isExternalLink hasUnderline>{materialHost(training.materialUrl)}</Link>
+                  <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
+                    fileHref={trainingMaterialHref(training.id)} />
                 </MetadataListItem>
                 <MetadataListItem label="Assigned to">
                   <Text>{audienceText(training)}</Text>

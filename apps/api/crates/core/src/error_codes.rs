@@ -673,6 +673,7 @@ define_error_codes! {
     TrainingAudienceEmpty => "training_audience_empty",
     TrainingAudienceUnknown => "training_audience_unknown",
     TrainingCompletionDateInvalid => "training_completion_date_invalid",
+    TrainingMaterialFileUnknown => "training_material_file_unknown",
     TrainingMaterialUrlInvalid => "training_material_url_invalid",
     TrainingTitleTaken => "training_title_taken",
     TransferSafeguardRequiresTransfers => "transfer_safeguard_requires_transfers",

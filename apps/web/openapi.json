@@ -57523,6 +57523,181 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/training-files": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "uploadTrainingMaterial",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingMaterialFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "File stored; name it as materialFileId when creating or editing a training",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingMaterialFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, a file name with control or bidirectional characters, or an empty file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not one training material may be, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "File could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/trainings": {
       "get": {
         "tags": [
@@ -58114,6 +58289,103 @@
           },
           "500": {
             "description": "Completion could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}/material": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "downloadTrainingMaterial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded material as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training, or its material file, unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -63376,6 +63648,103 @@
           },
           "500": {
             "description": "Completion could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/trainings/{id}/material": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "downloadMyTrainingMaterial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded material of a training assigned to the signed-in member, as an attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such training with a material file is assigned to the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -87453,7 +87822,6 @@
           "requestId",
           "title",
           "materialKind",
-          "materialUrl",
           "dueDays",
           "audience"
         ],
@@ -87472,12 +87840,22 @@
             "format": "int32",
             "description": "1 to 365."
           },
+          "materialFileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A file stored with `uploadTrainingMaterial`, for the `file` kind only."
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string",
-            "description": "An `https://` (or `http://`) address of the material."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` (or `http://`) address of the material; leave out for a file."
           },
           "memberId": {
             "type": "string"
@@ -98001,6 +98379,7 @@
           "training_audience_empty",
           "training_audience_unknown",
           "training_completion_date_invalid",
+          "training_material_file_unknown",
           "training_material_url_invalid",
           "training_title_taken",
           "transfer_safeguard_requires_transfers",
@@ -122125,6 +122504,7 @@
           "description",
           "materialKind",
           "materialUrl",
+          "materialFile",
           "renewalMonths",
           "state",
           "dueOn",
@@ -122154,11 +122534,25 @@
           "id": {
             "type": "string"
           },
+          "materialFile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMaterialFile",
+                "description": "The uploaded material, downloaded from `/api/trainings/{id}/material`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "renewalMonths": {
             "type": [
@@ -155004,6 +155398,7 @@
           "description",
           "materialKind",
           "materialUrl",
+          "materialFile",
           "dueDays",
           "renewalMonths",
           "createdBy",
@@ -155040,11 +155435,26 @@
           "id": {
             "type": "string"
           },
+          "materialFile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMaterialFile",
+                "description": "The uploaded material; null when the material is a link or a video address."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The material's address; null when the material is an uploaded file."
           },
           "renewalMonths": {
             "type": [
@@ -155261,11 +155671,23 @@
         "description": "The trainings of the workspace, newest first.",
         "required": [
           "access",
-          "trainings"
+          "trainings",
+          "fileLimits"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "fileLimits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentLimits",
+                "description": "What a material file may be; null when private document storage is not set up, so only\nlinks and video addresses can be used."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trainings": {
             "type": "array",
@@ -155275,12 +155697,43 @@
           }
         }
       },
+      "TrainingMaterialFile": {
+        "type": "object",
+        "description": "A training material file stored in private document storage.",
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "contentType",
+          "uploadedAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "TrainingMaterialKind": {
         "type": "string",
         "description": "Where a training's material is.",
         "enum": [
           "link",
-          "video"
+          "video",
+          "file"
         ]
       },
       "TrainingPersonStatus": {
@@ -157064,7 +157517,6 @@
           "memberId",
           "title",
           "materialKind",
-          "materialUrl",
           "dueDays",
           "audience"
         ],
@@ -157082,11 +157534,20 @@
             "type": "integer",
             "format": "int32"
           },
+          "materialFileId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "memberId": {
             "type": "string"

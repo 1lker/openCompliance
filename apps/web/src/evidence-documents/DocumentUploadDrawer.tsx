@@ -33,6 +33,9 @@ const typeNames: Record<string, string> = {
   "image/jpeg": "JPEG",
   "text/plain": "plain text",
   "text/csv": "CSV",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+  "video/mp4": "MP4 video",
 };
 
 const STORAGE_UNAVAILABLE = "document_storage_unavailable";
