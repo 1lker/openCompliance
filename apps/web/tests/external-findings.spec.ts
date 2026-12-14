@@ -521,6 +521,7 @@ test("tester records original report then retest with validation, requestId stab
   expect(finalRequestId).toBeTruthy();
   expect(finalRequestId).not.toBe(reusedRequestId);
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+  await expect(retestDrawer).toHaveCount(0);
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByLabel(/Report summary/i)).toHaveValue("");
 
