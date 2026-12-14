@@ -892,7 +892,7 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
         .unwrap();
     assert!(due(review) < first_day);
 
-    let request = ["overdue", "dueSoon", "upcoming"]
+    let request = ["overdue", "dueToday", "dueSoon", "upcoming"]
         .iter()
         .flat_map(|group| items(&work["groups"][*group], "items"))
         .find(|item| item["kind"] == "evidence_request")

@@ -197,7 +197,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
     // 1. Fresh workspace visibility by capability.
     let (status, manager_work) = call(&app, MY_WORK, Some(&manager), None).await;
     assert_eq!(status, StatusCode::OK, "{manager_work}");
-    for group in ["overdue", "dueSoon", "upcoming", "waiting"] {
+    for group in ["overdue", "dueToday", "dueSoon", "upcoming", "waiting"] {
         assert_eq!(manager_work["groups"][group]["total"], 0, "{group}");
     }
     let manager_steps = setup_step_items(&app, &manager).await;

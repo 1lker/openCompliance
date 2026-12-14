@@ -12,7 +12,7 @@ const emptyMyWork: MyWork = {
   asOf: "2026-12-03T09:30:00Z",
   dueSoonDays: 7,
   asked: ["control_review", "evidence_request", "failed_check", "insufficient_evidence"],
-  groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
 };
 
 function makeSource(

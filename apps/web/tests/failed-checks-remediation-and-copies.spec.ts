@@ -208,6 +208,7 @@ test("failed GitHub check gets an owner on the shared path, opens in My work sid
       groups: {
         overdue: emptyGroup,
         waiting: emptyGroup,
+        dueToday: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: {
           total: currentTask ? 1 : 0,
@@ -1017,6 +1018,7 @@ test("RemediationTaskDrawer shows accurate nonconformity closure", async ({ page
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: {
         total: 1,
         nextCursor: null,
@@ -1097,6 +1099,7 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
     asked: ["failed_check"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: emptyGroup,
       waiting: emptyGroup,

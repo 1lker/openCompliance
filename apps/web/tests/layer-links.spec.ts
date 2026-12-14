@@ -586,6 +586,7 @@ test("remediation task drawer omits Open request on that request's detail page a
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: { total: 1, items: [dsrWorkItem], nextCursor: null },
       waiting: emptyGroup,

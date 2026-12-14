@@ -410,6 +410,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
       asked: ["policy_acknowledgement"],
       groups: {
         overdue: emptyWorkGroup,
+        dueToday: emptyWorkGroup,
         dueSoon: { total: items.length, items, nextCursor: null },
         upcoming: emptyWorkGroup,
         waiting: emptyWorkGroup,

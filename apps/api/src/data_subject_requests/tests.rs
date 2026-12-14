@@ -2623,18 +2623,20 @@ async fn my_work_remediation_items(
 ) -> Vec<(String, Value)> {
     let (status, work) = send_json(app, Method::GET, "/api/my-work", Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
-                .map(|item| (group.to_owned(), item.clone()))
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
+            .map(|item| (group.to_owned(), item.clone()))
+            .collect::<Vec<_>>()
+    })
+    .collect()
 }
 
 fn assert_no_identifying_requester_pii(value: &Value, context: &str) {

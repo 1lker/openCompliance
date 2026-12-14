@@ -23304,9 +23304,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters and reports it.",
+              "description": "The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.",
               "enum": [
                 "overdue",
+                "due_today",
                 "due_soon",
                 "upcoming"
               ]
@@ -40816,7 +40817,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
             "content": {
               "application/json": {
                 "schema": {
@@ -63995,6 +63996,15 @@
             "name": "kind",
             "in": "query",
             "description": "Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeKind",
+            "in": "query",
+            "description": "Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events.",
             "required": false,
             "schema": {
               "type": "string"
@@ -149608,6 +149618,7 @@
         "type": "object",
         "required": [
           "overdue",
+          "dueToday",
           "dueSoon",
           "upcoming",
           "waiting",
@@ -149616,7 +149627,11 @@
         "properties": {
           "dueSoon": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+            "description": "Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+          },
+          "dueToday": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first."
           },
           "noDate": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -149844,6 +149859,7 @@
         "description": "The groups of the queue, by the time state of their work.",
         "enum": [
           "overdue",
+          "due_today",
           "due_soon",
           "upcoming",
           "waiting",

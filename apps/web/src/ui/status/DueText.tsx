@@ -9,6 +9,7 @@ import "../ui.css";
 /** The server computes the state against its clock; the web only renders it. */
 export type TimeState =
   | "none"
+  | "due_today"
   | "due_soon"
   | "waiting"
   | "overdue"
@@ -49,8 +50,8 @@ function DueParts({ parts }: { parts: readonly ReactNode[] }) {
 /**
  * A governing date with its time state: missed states render the state word as a warning badge
  * beside the date (`Overdue · due 28 Nov 2026`); plain dates and upcoming schedules stay plain
- * text with a clock rather than badges. `asOf` is the server's clock; with it an overdue item
- * also says how far behind.
+ * text with a clock rather than badges. A date that is today reads "Due today" and keeps the date in its
+ * `<time>`. `asOf` is the server's clock; with it an overdue item also says how far behind.
  */
 export function DueText({
   date,
@@ -76,6 +77,17 @@ export function DueText({
         appearance="plain"
         icon="clock"
         label={<>{lead(prefix)}{dateNode}</>}
+        size={size}
+      />
+    );
+  }
+  if (state === "due_today") {
+    return (
+      <StatusMark
+        form="plain"
+        appearance="plain"
+        icon="clock"
+        label={<time dateTime={date}>Due today</time>}
         size={size}
       />
     );

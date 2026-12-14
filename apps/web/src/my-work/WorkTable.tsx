@@ -196,6 +196,8 @@ export function Why({ item, asOf, showOwner = false }: {
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
+    case "dueToday":
+      return <DueText date={item.dueOn} state="due_today" />;
     case "dueSoon":
       return <DueText date={item.dueOn} state="due_soon" />;
     case "upcoming":
@@ -260,6 +262,8 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
         date: <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, lateness]} />,
       };
     }
+    case "dueToday":
+      return { date: <DueText date={item.dueOn} state="due_today" /> };
     case "dueSoon":
     case "upcoming":
       return { date: item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined };

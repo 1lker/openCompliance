@@ -33080,8 +33080,10 @@ export interface components {
             total: number;
         };
         WorkGroups: {
-            /** @description Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
+            /** @description Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
             dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first. */
+            dueToday: components["schemas"]["WorkGroup"];
             /** @description Work with no date. */
             noDate: components["schemas"]["WorkGroup"];
             /** @description Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first. */
@@ -33169,7 +33171,7 @@ export interface components {
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
          */
-        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
          *     retry policy).
@@ -52605,7 +52607,7 @@ export interface operations {
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
-                review?: "overdue" | "due_soon" | "upcoming";
+                review?: "overdue" | "due_today" | "due_soon" | "upcoming";
                 /** @description Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc */
                 sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
                 /** @description 1-based page number; cannot be combined with before */
@@ -66142,7 +66144,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -84225,6 +84227,8 @@ export interface operations {
                 recordId?: string;
                 /** @description Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`). */
                 kind?: string;
+                /** @description Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events. */
+                excludeKind?: string;
                 /** @description Inclusive UTC start date (`YYYY-MM-DD`). */
                 from?: string;
                 /** @description Inclusive UTC end date (`YYYY-MM-DD`). */
