@@ -152,12 +152,13 @@
 }
 
 /*
- * An end slot that moved under the tabs (ViewTabs sets data-end-wrapped) starts at the left edge, as the filter row of a
- * list with no tabs does: its search and filters first, its count and sort at the right end. Beside the tabs it stays
- * at the right end, as above.
+ * A filter bar in an end slot that moved under the tabs (ViewTabs sets data-end-wrapped) starts at the left edge, as the
+ * filter row of a list with no tabs does: its search and filters first, its count and sort at the right end. Beside the
+ * tabs it stays at the right end, as above. A count or other plain content is not a filter: it stays at the right end
+ * wherever the slot sits.
  */
 @media (width >= 40rem) {
-  .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end {
+  .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end:has(.oc-filter-bar) {
     justify-content: flex-start;
   }
 

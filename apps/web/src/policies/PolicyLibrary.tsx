@@ -460,9 +460,7 @@ export default function PolicyLibrary({
     && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
   const countText = !records.page
     ? undefined
-    : records.pageNumber > 1 || records.hasNext
-      ? `Showing ${policies.length} policies`
-      : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+    : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
   const counts = requiredCounts(requiredState);
   const viewEnd = tab === "all" ? (showFilters ? (
     <PolicyFilterBar

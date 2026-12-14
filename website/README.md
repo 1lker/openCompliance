@@ -1,0 +1,50 @@
+# Website
+
+The public website for Open Compliance, served at [secoa.ai](https://secoa.ai): a landing page and plain-language guides to SOC 2, ISO 27001, GDPR, HIPAA, AI compliance, NIS2, DORA, NIST CSF and KVKK.
+
+It is static HTML built by a small Node script with no dependencies.
+
+```sh
+node website/build.mjs   # writes website/dist
+node website/check.mjs   # titles, descriptions, headings, links, images, sitemap
+```
+
+Preview `website/dist` with any static server that maps `/soc-2` to `soc-2.html`, for example `npx serve website/dist`.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `site.config.mjs` | Site address, repository, demo link, privacy contact and analytics keys |
+| `pages/*.mjs` | One page each. Framework guides use `lib/article.mjs` |
+| `lib/` | Page layout, shared pieces, and the framework list shown on the site |
+| `assets/` | Stylesheet, script, Inter font (SIL Open Font License) and screenshots |
+| `public/` | Files copied as they are: icons, social card, web manifest |
+| `scripts/images.py` | Turns the four app screenshots in `docs/images` into WebP files and crops |
+| `scripts/images.mjs` | Renders the social card, GitHub social preview and icons with Playwright |
+| `vercel.json` | Build command, clean URLs, redirects, security headers and caching |
+
+The build also writes `sitemap.xml`, `robots.txt` and `.well-known/security.txt`.
+
+## Writing a guide
+
+Keep guides accurate, plain and useful on their own: a reader who never installs Open Compliance should still learn what the framework asks for. Link the official source, say when something is general information and not legal advice, and update `updated` when you review a page. Do not reproduce copyrighted standard text. `check.mjs` fails the build on a missing or duplicate title or description, more than one `h1`, a broken internal link, an image without alt text or size, or an inline `style` (the content security policy blocks it).
+
+## Analytics and consent
+
+Analytics stay off unless the operator's name and privacy contact and at least one analytics key are set, in `site.config.mjs` or as environment variables in the Vercel project:
+
+| Variable | Value |
+| --- | --- |
+| `OC_SITE_OPERATOR_NAME` | Who runs the site, shown in the privacy notice |
+| `OC_SITE_OPERATOR_EMAIL` | Privacy contact |
+| `OC_SITE_GA_ID` | Google Analytics 4 measurement ID (`G-…`) |
+| `OC_SITE_POSTHOG_KEY` | PostHog project API key (`phc_…`), EU Cloud |
+| `OC_SITE_DEMO_URL` | Public demo address, shown as a button when set |
+| `OC_SITE_VERCEL_INSIGHTS` | `0` turns off Vercel Web Analytics and Speed Insights (cookieless, on by default in Vercel production builds; enable both in the Vercel project) |
+
+With GA4 or PostHog on, the site shows a consent banner and loads neither until the visitor accepts (the cookieless Vercel scripts need no consent). Declining removes analytics cookies. The privacy notice at `/privacy` describes exactly what is loaded. The self-hosted app never contains analytics.
+
+## Deploying on Vercel
+
+Create a Vercel project from this repository with **Root Directory** `website` and framework preset **Other**; `vercel.json` sets the rest. Add `secoa.ai` and `www.secoa.ai` as domains (www redirects to the apex). Vercel builds every push to `main` and a preview for each pull request.

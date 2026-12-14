@@ -7,8 +7,9 @@ use super::{Probe, ProbeId, Threshold};
 const BYTES_PER_MEBIBYTE: u64 = 1024 * 1024;
 const PROBE_FILE_PREFIX: &str = ".preflight-";
 
-const NOT_CONFIGURED: &str =
-    "Evidence is stored inside the database, so there is no directory to check.";
+/// Without the directory, uploaded documents, Trust Center files and imported reports have nowhere
+/// to go, so the hint says what stops working and the one step that turns storage on.
+const NOT_CONFIGURED: &str = "Evidence documents, Trust Center files and imported reports cannot be stored. To turn it on, add compose.evidence-store.yaml to your Docker Compose command, which sets OPEN_COMPLIANCE_EVIDENCE_DIRECTORY, and restart.";
 const INVALID_DIRECTORY: &str = "The evidence directory must exist, be owned by the service user and allow access to that user only (mode 0700).";
 const NOT_WRITABLE: &str = "The service user cannot write to the evidence directory. Mount it writable and owned by the user the container runs as.";
 

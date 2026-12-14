@@ -409,8 +409,10 @@ test("opens every workspace view at its own path", async () => {
         expect(route.options.errorComponent, `${label} errorComponent`).toBe(WorkspaceRouteError);
         expect((await runBeforeLoad(route, { pathname: path })).ok, `${label} stays on path when signed out`).toBe(true);
 
-        const denied = await runBeforeLoad(route, { access: participant, pathname: path });
-        expect(denied.ok, `${label} must deny participant`).toBe(false);
+        // Every member outside the demo workspace reaches Settings (its AI assistants section).
+        const deniedAccess = view === "settings" ? demoParticipant : participant;
+        const denied = await runBeforeLoad(route, { access: deniedAccess, pathname: path });
+        expect(denied.ok, `${label} must deny ${deniedAccess.workspaceId} ${deniedAccess.role}`).toBe(false);
         const thrown = denied.ok ? undefined : denied.thrown;
         expect(thrown, `${label} must throw ViewRestrictedError`).toBeInstanceOf(ViewRestrictedError);
         if (thrown instanceof ViewRestrictedError) expect(thrown.view, `${label} ViewRestrictedError view`).toBe(view);

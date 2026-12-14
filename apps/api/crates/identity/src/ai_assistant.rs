@@ -5,6 +5,7 @@
 //! tool call is recorded in Activity under the token's name.
 
 pub mod mcp;
+pub mod oauth;
 mod tools;
 
 use axum::{

@@ -6,8 +6,8 @@ const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
 const repoRoot = new URL("../../../", import.meta.url);
 const workspace = "approval-example";
-const repository = "example/approval-demo";
-const checkTitle = "Synthetic change approval #101";
+const repository = "1lker/opencompliance";
+const checkTitle = "Change approval #720";
 const signInTitle = "Sign in to Open Compliance";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -101,7 +101,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await checks.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
   const detail = page.getByRole("article", { name: checkTitle, exact: true });
   await expect(detail.getByText("Passed", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();
+  await expect(detail.getByText("Bundled example snapshot", { exact: true }).first()).toBeVisible();
 
   await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
   await expect(heading("Audits")).toBeVisible();

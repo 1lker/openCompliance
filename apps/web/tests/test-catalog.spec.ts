@@ -1248,10 +1248,12 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
     access,
     health: "not_configured",
     hrRosterSources: null,
+    connectedHrProviders: [],
     latestScreeningImport: null,
     latestTrainingImport: null,
     apiTrainingSnapshots: [],
     latestRun: null,
+    importsAfterLatestRun: [],
     setupNote,
   });
 
@@ -1293,17 +1295,25 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByText(setupNote, { exact: true })).toHaveCount(1);
   expect(adminReads).toBeGreaterThan(0);
 
-  // 2. Admin operator: never_run state also renders API setupNote and #people-joins-setup link on Runs and Details tabs.
+  // 2. Admin operator: never_run state renders API setupNote on Runs and Details tabs, and the Runs tab and the peek link
+  //    People joins, where the checks run, since nothing else on them does.
   await page.unrouteAll({ behavior: "wait" });
   await mockCatalog(page, operator, [github, peopleJoinsNeverRun]);
   await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: statusFor(operator) }));
   await page.goto("/tests?rule=people-joins-background-check-before-start");
   await expect(main.getByRole("heading", { name: "No runs yet", level: 2 })).toBeVisible();
   await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(main.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd")).toHaveText(setupNote);
+  await page.goto("/tests");
+  await page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: peopleJoinsNeverRun.title }).click();
+  const neverRunPeek = page.getByRole("dialog", { name: peopleJoinsNeverRun.title });
+  await expect(neverRunPeek.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(neverRunPeek.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(neverRunPeek.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
 
   // 3. Reviewer and non-admin operator: test opens cleanly with fallback guidance and makes ZERO /api/people-joins requests.
   const controlOwner = {

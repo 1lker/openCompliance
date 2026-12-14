@@ -449,6 +449,11 @@ export default function AzureConnection({ access }: {
               <Identifier value={connection.clientId} label="application client ID" />
             </MetadataListItem>
           )}
+          {verification.kind === "ready" && verification.result.identity && (
+            <MetadataListItem label="Identity used">
+              <Identifier value={verification.result.identity} label="identity" isWhole />
+            </MetadataListItem>
+          )}
         </Facts>
         {(verification.kind === "ready" || verification.kind === "error") && (
           <VerificationPanel verification={verification} />

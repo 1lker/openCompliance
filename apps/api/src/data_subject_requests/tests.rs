@@ -1378,6 +1378,22 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     assert_eq!(ref_search["total"], 1);
     assert_eq!(ref_search["requests"][0]["requesterRef"], "DSR-SEARCH-42");
 
+    // The summary is searched too, in any case, and the row carries it so the register can show the match
+    let (st, summary_search) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}?search=REQUEST%20UNDER%20gdpr"),
+        Some(&admin_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(summary_search["total"], 1);
+    assert_eq!(
+        summary_search["requests"][0]["summary"],
+        "Account access request under GDPR Art. 15"
+    );
+
     // Explicit pause + resume and single-fact owner change
     let (st, _) = send_json(
         &app,

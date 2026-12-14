@@ -1,0 +1,661 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    capabilities::Preset,
+    control_register::tests::{ORIGIN, sign_in},
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const OFFBOARDING: &str = "/api/program/offboarding";
+const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
+
+struct Fixture {
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    /// Priya: compliance manager, who reads leavers and confirms removals.
+    priya: String,
+    /// Sam: a participant.
+    sam: String,
+    /// Rita: an outside reviewer.
+    rita: String,
+}
+
+fn router(pool: &PgPool) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+}
+
+async fn member(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    id: &str,
+    name: &str,
+    role: Role,
+    presets: &[Preset],
+) -> String {
+    let cookie = sign_in(pool, app, workspace, id, role).await;
+    if role == Role::Operator {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(presets)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id, member_id)
+         DO UPDATE SET display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(name)
+    .bind(format!("{id}@example.com"))
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
+
+async fn fixture() -> Fixture {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let priya = member(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        "Priya Shah",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let sam = member(
+        &pool,
+        &app,
+        &workspace,
+        "sam",
+        "Sam Ito",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let rita = member(
+        &pool,
+        &app,
+        &workspace,
+        "rita",
+        "Rita Auditor",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
+    Fixture {
+        pool,
+        app,
+        workspace,
+        priya,
+        sam,
+        rita,
+    }
+}
+
+async fn send(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> (StatusCode, Vec<u8>) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::ORIGIN, ORIGIN);
+    if body.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/json");
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            request
+                .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, bytes.to_vec())
+}
+
+fn json_of(bytes: &[u8]) -> Value {
+    if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(bytes).unwrap()
+    }
+}
+
+fn today() -> NaiveDate {
+    Utc::now().date_naive()
+}
+
+fn at(day: NaiveDate, hours: i64) -> DateTime<Utc> {
+    day.and_time(NaiveTime::MIN).and_utc() + Duration::hours(hours)
+}
+
+impl Fixture {
+    async fn get(&self, path: &str, cookie: &str) -> (StatusCode, Value) {
+        let (status, bytes) = send(&self.app, Method::GET, path, cookie, None).await;
+        (status, json_of(&bytes))
+    }
+
+    async fn write(
+        &self,
+        method: Method,
+        path: &str,
+        cookie: &str,
+        member: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let mut payload = json!({ "workspaceId": self.workspace, "memberId": member });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(body.as_object().unwrap().clone());
+        let (status, bytes) = send(&self.app, method, path, cookie, Some(payload)).await;
+        (status, json_of(&bytes))
+    }
+
+    async fn post(
+        &self,
+        path: &str,
+        cookie: &str,
+        member: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        self.write(Method::POST, path, cookie, member, body).await
+    }
+
+    /// A person of the HR roster who left on `left_on`, with their departure. Returns the
+    /// departure ID.
+    async fn leaver(&self, name: &str, hr_id: &str, email: &str, left_on: NaiveDate) -> i64 {
+        let person: i64 = sqlx::query_scalar(
+            "INSERT INTO policy_directory_people
+                 (workspace_id, external_ref, display_name, email, active, joined_on, left_on, left_at)
+             VALUES ($1, $2, $3, $4, false, $5, $6, $7)
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(format!("rippling:{hr_id}"))
+        .bind(name)
+        .bind(email)
+        .bind(left_on - Days::new(400))
+        .bind(left_on)
+        .bind(at(left_on, 12))
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query_scalar(
+            "INSERT INTO policy_directory_person_departures
+                 (workspace_id, person_id, left_on, left_at, reason)
+             VALUES ($1, $2, $3, $4, 'Left in the HR roster')
+             RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(person)
+        .bind(left_on)
+        .bind(at(left_on, 12))
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// A recorded run of the Google Workspace leaver rule that finished at `finished`, listing the
+    /// HR person `hr_id` with standing `order`.
+    async fn run(&self, finished: DateTime<Utc>, complete: bool, listed: &[(u8, &str)]) -> String {
+        let check = format!(
+            "google-leavers-suspended-{}",
+            access::random_token().unwrap()
+        );
+        sqlx::query(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, $2, 'Accounts of people who left are suspended', 'Leavers', 'example.com', $3,
+                     'passed', 'statement')",
+        )
+        .bind(&self.workspace)
+        .bind(&check)
+        .bind(finished)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO connector_check_records
+                 (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
+                  coverage, coverage_reasons, record)
+             VALUES ($1, $2, 'google_workspace', $3, $3 || '@2', 'C0example', 'example.com', $4, $5,
+                     '{}'::jsonb)",
+        )
+        .bind(&self.workspace)
+        .bind(&check)
+        .bind(GOOGLE_RULE)
+        .bind(if complete { "complete" } else { "partial" })
+        .bind(if complete {
+            Vec::<String>::new()
+        } else {
+            vec!["pagination_gap".to_owned()]
+        })
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        for (order, hr_id) in listed {
+            sqlx::query(
+                "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+                 VALUES ($1, $2, $3, 'Leaver', 'Leaver', $4, 'Rippling')",
+            )
+            .bind(&self.workspace)
+            .bind(format!("{check}:who-left-{order}-{hr_id}"))
+            .bind(&check)
+            .bind(finished)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        check
+    }
+
+    async fn record(&self, departure: i64) -> Value {
+        let (status, body) = self
+            .get(&format!("{OFFBOARDING}/{departure}"), &self.priya)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["record"].clone()
+    }
+}
+
+fn google_item(record: &Value) -> &Value {
+    record["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "connector")
+        .expect("a connected system")
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn an_account_suspended_two_hours_after_the_end_date_is_removed_on_time() {
+    let fixture = fixture().await;
+    let left_on = today() - Days::new(10);
+    let departure = fixture
+        .leaver("Lena Ortiz", "1001", "lena@example.com", left_on)
+        .await;
+    let check = fixture.run(at(left_on, 2), true, &[(3, "1001")]).await;
+
+    let record = fixture.record(departure).await;
+    assert_eq!(record["leftOn"], left_on.to_string());
+    assert_eq!(record["deadlineOn"], (left_on + Days::new(1)).to_string());
+    assert_eq!(record["state"], "on_time");
+    let item = google_item(&record);
+    assert_eq!(item["state"], "on_time");
+    assert_eq!(item["evidence"], "observed");
+    assert_eq!(item["name"], "Google Workspace");
+    assert_eq!(item["targetName"], "example.com");
+    assert_eq!(item["observedCheckId"], check);
+    assert_eq!(
+        item["observedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        at(left_on, 2)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn an_account_still_active_after_the_deadline_is_overdue_and_stays_late_once_suspended() {
+    let fixture = fixture().await;
+    let left_on = today() - Days::new(10);
+    let departure = fixture
+        .leaver("Omar Haddad", "1002", "omar@example.com", left_on)
+        .await;
+    // Before the end date the account is gone: that run does not count.
+    fixture.run(at(left_on, -30), true, &[(3, "1002")]).await;
+    fixture.run(at(left_on, 72), true, &[(0, "1002")]).await;
+
+    let record = fixture.record(departure).await;
+    assert_eq!(record["state"], "overdue");
+    let item = google_item(&record);
+    assert_eq!(item["evidence"], "still_active");
+    assert_eq!(
+        item["lastActiveAt"]
+            .as_str()
+            .unwrap()
+            .parse::<DateTime<Utc>>()
+            .unwrap(),
+        at(left_on, 72)
+    );
+
+    fixture.run(at(left_on, 120), true, &[(3, "1002")]).await;
+    let record = fixture.record(departure).await;
+    assert_eq!(record["state"], "late");
+    let item = google_item(&record);
+    assert_eq!(item["state"], "late");
+    assert_eq!(item["evidence"], "observed");
+    assert_eq!(item["removedOn"], (left_on + Days::new(5)).to_string());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn an_incomplete_run_proves_nothing() {
+    let fixture = fixture().await;
+    let left_on = today();
+    let departure = fixture
+        .leaver("Ines Duarte", "1003", "ines@example.com", left_on)
+        .await;
+    fixture.run(at(left_on, 1), false, &[(3, "1003")]).await;
+
+    let record = fixture.record(departure).await;
+    let item = google_item(&record);
+    assert_eq!(item["evidence"], "not_verified");
+    assert_eq!(item["state"], "open");
+    assert_eq!(item["removedOn"], Value::Null);
+    assert_eq!(record["state"], "open");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_manual_system_needs_a_confirmer_other_than_the_leaver_and_a_reference() {
+    let fixture = fixture().await;
+    let left_on = today() - Days::new(3);
+    // Lena left, and still signs in with the same contact email.
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Ortiz",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let departure = fixture
+        .leaver("Lena Ortiz", "1004", "lena@example.com", left_on)
+        .await;
+    let (status, created) = fixture
+        .post(
+            &format!("{OFFBOARDING}/systems"),
+            &fixture.priya,
+            "priya",
+            json!({ "name": "Payroll portal", "kind": "system" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let system = created["system"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = fixture
+        .post(
+            &format!("{OFFBOARDING}/systems"),
+            &fixture.priya,
+            "priya",
+            json!({ "name": "payroll PORTAL", "kind": "shared_account" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let record = fixture.record(departure).await;
+    let item = record["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["key"] == format!("system:{system}"))
+        .unwrap();
+    assert_eq!(item["state"], "overdue");
+    assert_eq!(item["evidence"], "not_verified");
+
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let confirm = |reference: &str, day: NaiveDate| {
+        json!({
+            "itemKey": format!("system:{system}"),
+            "removedOn": day.to_string(),
+            "reference": reference,
+        })
+    };
+    let (status, body) = fixture
+        .post(&path, &fixture.priya, "priya", confirm("   ", left_on))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = fixture
+        .post(&path, &lena, "lena", confirm("IT-881", left_on))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "offboarding_self_confirmation");
+    let (status, body) = fixture
+        .post(
+            &path,
+            &fixture.priya,
+            "priya",
+            confirm("IT-881", today() + Days::new(1)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "offboarding_removal_date_invalid");
+
+    let (status, body) = fixture
+        .post(&path, &fixture.priya, "priya", confirm("IT-881", left_on))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let item = body["record"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["key"] == format!("system:{system}"))
+        .unwrap()
+        .clone();
+    assert_eq!(item["state"], "on_time");
+    assert_eq!(item["evidence"], "confirmed");
+    assert_eq!(item["confirmation"]["reference"], "IT-881");
+    assert_eq!(item["confirmation"]["confirmedBy"]["id"], "priya");
+    assert_eq!(
+        item["confirmation"]["confirmedBy"]["displayName"],
+        "Priya Shah"
+    );
+    let (status, body) = fixture
+        .post(&path, &fixture.priya, "priya", confirm("IT-882", left_on))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "offboarding_already_confirmed");
+
+    let confirmation = item["confirmation"]["id"].as_str().unwrap();
+    let (status, body) = fixture
+        .post(
+            &format!("{path}/{confirmation}/withdraw"),
+            &fixture.priya,
+            "priya",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["record"]["state"], "overdue");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_population_of_a_period_lists_every_leaver_and_exports_it() {
+    let fixture = fixture().await;
+    let base = today() - Days::new(40);
+    let early = fixture
+        .leaver("Ada Early", "2001", "ada@example.com", base)
+        .await;
+    let inside = fixture
+        .leaver("Bo Inside", "2002", "bo@example.com", base + Days::new(10))
+        .await;
+    let open = fixture
+        .leaver("Cy Open", "2003", "cy@example.com", base + Days::new(20))
+        .await;
+    fixture
+        .run(at(base + Days::new(10), 3), true, &[(3, "2002")])
+        .await;
+
+    let from = base + Days::new(5);
+    let to = base + Days::new(25);
+    let (status, page) = fixture
+        .get(
+            &format!("{OFFBOARDING}?from={from}&to={to}"),
+            &fixture.priya,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let ids: Vec<&str> = page["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [open.to_string(), inside.to_string()]);
+    assert!(!ids.contains(&early.to_string().as_str()));
+    assert_eq!(page["summary"]["leavers"], 2);
+    assert_eq!(page["summary"]["onTime"], 1);
+    assert_eq!(page["summary"]["overdue"], 1);
+    assert_eq!(page["settings"]["removalDays"], 1);
+    assert_eq!(page["settings"]["isDefault"], true);
+    assert_eq!(page["connectors"][0]["provider"], "google_workspace");
+
+    let (status, page) = fixture
+        .get(
+            &format!("{OFFBOARDING}?from={from}&to={to}&state=unresolved"),
+            &fixture.priya,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["records"][0]["id"], open.to_string());
+
+    let (status, body) = fixture
+        .get(
+            &format!("{OFFBOARDING}?from={to}&to={from}"),
+            &fixture.priya,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "offboarding_period_invalid");
+
+    let (status, bytes) = send(
+        &fixture.app,
+        Method::GET,
+        &format!("{OFFBOARDING}/export?from={from}&to={to}"),
+        &fixture.priya,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let text = String::from_utf8(bytes).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("Leaver,Email,Department,End date,Deadline"));
+    assert_eq!(lines.len(), 3, "{text}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("Bo Inside,") && line.contains("Removed on time"))
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("Cy Open,") && line.contains("Overdue"))
+    );
+
+    // The removal days follow the setting.
+    let (status, body) = fixture
+        .write(
+            Method::PUT,
+            &format!("{OFFBOARDING}/settings"),
+            &fixture.priya,
+            "priya",
+            json!({ "removalDays": 31 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "offboarding_removal_days_invalid");
+    let (status, _) = fixture
+        .write(
+            Method::PUT,
+            &format!("{OFFBOARDING}/settings"),
+            &fixture.priya,
+            "priya",
+            json!({ "removalDays": 30 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let record = fixture.record(open).await;
+    assert_eq!(record["deadlineOn"], (base + Days::new(50)).to_string());
+    assert_eq!(record["state"], "open");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing() {
+    let fixture = fixture().await;
+    let departure = fixture
+        .leaver("Dee Private", "3001", "dee@example.com", today())
+        .await;
+    for cookie in [&fixture.sam, &fixture.rita] {
+        let (status, body) = fixture.get(OFFBOARDING, cookie).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+        let (status, _) = fixture
+            .get(&format!("{OFFBOARDING}/{departure}"), cookie)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    let other = self::fixture().await;
+    let (status, missing) = other
+        .get(&format!("{OFFBOARDING}/999999999999"), &other.priya)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, foreign) = other
+        .get(&format!("{OFFBOARDING}/{departure}"), &other.priya)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign, missing);
+    let (status, _) = other
+        .post(
+            &format!("{OFFBOARDING}/{departure}/confirmations"),
+            &other.priya,
+            "priya",
+            json!({ "itemKey": "system:1", "removedOn": today().to_string(), "reference": "x" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, page) = other.get(OFFBOARDING, &other.priya).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 0);
+}

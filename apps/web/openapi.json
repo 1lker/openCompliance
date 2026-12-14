@@ -44392,6 +44392,399 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/oauth/authorization-server": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthAuthorizationServer",
+        "responses": {
+          "200": {
+            "description": "The authorization server metadata (RFC 8414), also served at /.well-known/oauth-authorization-server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationServer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/authorize": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthAuthorization",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client asking to read the workspace as the signed-in member, where the browser returns, and whether the request can be allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client is not registered (oauth_client_unknown), or the return address is not one it registered (oauth_redirect_unregistered): the browser must not return to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "decideOauthAuthorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Allowed: the return address carries a one-time code for the client, minutes long. Refused, or a request the client got wrong: it carries the error. Nothing is recorded until the client trades the code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace's MCP server is off (ai_assistant_access_off)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/oauth/protected-resource": {
+      "get": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "readOauthProtectedResource",
+        "responses": {
+          "200": {
+            "description": "The MCP server's protected resource metadata (RFC 9728), also served at /.well-known/oauth-protected-resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/register": {
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "registerOauthClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientRegistration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The client is registered as a public client: it proves each code with PKCE. Any other metadata it sent is ignored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_redirect_uri or invalid_client_metadata, as RFC 7591 names them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The deployment took as many new clients as it takes in an hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/oauth/token": {
+      "post": {
+        "tags": [
+          "ai_assistant::oauth"
+        ],
+        "operationId": "issueOauthToken",
+        "requestBody": {
+          "description": "application/x-www-form-urlencoded: grant_type authorization_code (code, code_verifier, client_id, redirect_uri) or refresh_token (refresh_token, client_id); resource, when sent, names the MCP server",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "An access token of the member who allowed the client, which reads the workspace through the MCP server for an hour, and the refresh token that draws the next one. The first is recorded in Activity as a token the member created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request, invalid_grant, invalid_target or unsupported_grant_type, as RFC 6749 names them. A code traded twice also revokes the token it was traded for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sign-in for AI assistants is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/oidc/callback": {
       "get": {
         "tags": [
@@ -47457,6 +47850,747 @@
           },
           "500": {
             "description": "Statement or export activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding": {
+      "get": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "listOffboarding",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Leavers whose end date is on or after this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Leavers whose end date is on or before this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only leavers in this state.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which leavers a list shows.",
+              "enum": [
+                "unresolved",
+                "overdue",
+                "late",
+                "open",
+                "on_time"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 leavers by end date, newest first, each with every system that applies to them and how its access removal is proven",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter, page or period (offboarding_period_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Leavers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/export": {
+      "get": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "exportOffboarding",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Leavers whose end date is on or after this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Leavers whose end date is on or before this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every leaver of the period with each system, its state and its evidence, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period (offboarding_period_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Leavers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/settings": {
+      "put": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "updateOffboardingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOffboardingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Removal days saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Removal days outside 0 to 30 (offboarding_removal_days_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Setting could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/systems": {
+      "post": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "createOffboardingSystem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOffboardingSystem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "System added; it applies to everyone who left on or after today and to earlier leavers until it is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingSystemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or kind, or too many active systems (offboarding_system_limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An active system has this name (offboarding_system_name_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "System could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/systems/{id}/archive": {
+      "post": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "archiveOffboardingSystem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "System ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "System archived; it no longer applies to people who leave from today, and its confirmations stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingSystemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active system unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "System could not be archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/{id}": {
+      "get": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "getOffboardingRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One leaver with every system that applies to them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Leaver could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/{id}/confirmations": {
+      "post": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "confirmOffboardingRemoval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmOffboardingRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Removal confirmed; the leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, or the leaver confirming their own removal (offboarding_self_confirmation); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver or system unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item already has a standing confirmation (offboarding_already_confirmed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Removal could not be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/offboarding/{id}/confirmations/{confirmation_id}/withdraw": {
+      "post": {
+        "tags": [
+          "offboarding"
+        ],
+        "operationId": "withdrawOffboardingConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Departure ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmation_id",
+            "in": "path",
+            "description": "Confirmation ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmation withdrawn and kept with who withdrew it and when; the leaver's record as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardingRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Leaver or standing confirmation unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Confirmation could not be withdrawn",
             "content": {
               "application/json": {
                 "schema": {
@@ -72855,6 +73989,186 @@
           }
         }
       },
+      "AuthorizationAnswer": {
+        "type": "object",
+        "required": [
+          "access",
+          "redirectTo"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "redirectTo": {
+            "type": "string",
+            "description": "Where the browser goes next: the client's return address with a one-time code, or with\nthe error."
+          }
+        }
+      },
+      "AuthorizationDecision": {
+        "type": "object",
+        "required": [
+          "request",
+          "allow"
+        ],
+        "properties": {
+          "allow": {
+            "type": "boolean",
+            "description": "The member allows the client (true) or refuses it (false)."
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizationRequest",
+            "description": "The authorization request as the browser's address carried it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthorizationPrompt": {
+        "type": "object",
+        "description": "What the member is asked to allow.",
+        "required": [
+          "access",
+          "clientName",
+          "returnsTo",
+          "enabled",
+          "problem"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientName": {
+            "type": "string",
+            "description": "The name the client registered with, as the member's tokens list will show it."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the workspace's MCP server is on. While it is off, the client cannot be allowed."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong with the request, as the error the client is sent back with; null when the\nmember may allow it."
+          },
+          "returnsTo": {
+            "type": "string",
+            "description": "Where the browser returns: the redirect URI's scheme and host."
+          }
+        }
+      },
+      "AuthorizationRequest": {
+        "type": "object",
+        "description": "The authorization request as the client sent it in the browser's address. A connection holds\none scope whatever `scope` asks, so it is not read.",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuthorizationServer": {
+        "type": "object",
+        "description": "The deployment's authorization server metadata (RFC 8414).",
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "registration_endpoint",
+          "scopes_supported",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "token_endpoint_auth_methods_supported",
+          "authorization_response_iss_parameter_supported"
+        ],
+        "properties": {
+          "authorization_endpoint": {
+            "type": "string"
+          },
+          "authorization_response_iss_parameter_supported": {
+            "type": "boolean"
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "registration_endpoint": {
+            "type": "string"
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint": {
+            "type": "string"
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AwsConnection": {
         "type": "object",
         "required": [
@@ -78972,6 +80286,26 @@
           }
         }
       },
+      "ClientRegistration": {
+        "type": "object",
+        "required": [
+          "redirect_uris"
+        ],
+        "properties": {
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CloseChangeRequest": {
         "type": "object",
         "required": [
@@ -79789,6 +81123,38 @@
           },
           "mode": {
             "$ref": "#/components/schemas/ConfirmableInstallationMode"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmOffboardingRemoval": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "itemKey",
+          "removedOn",
+          "reference"
+        ],
+        "properties": {
+          "itemKey": {
+            "type": "string",
+            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "A ticket number, a link or another reference, up to 300 characters."
+          },
+          "removedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day access was removed (UTC), not in the future."
           },
           "workspaceId": {
             "type": "string"
@@ -84071,6 +85437,32 @@
             "type": "string"
           },
           "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateOffboardingSystem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OffboardingSystemKind",
+            "description": "`system` or `shared_account`."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Up to 160 characters, unique among the active systems."
+          },
+          "workspaceId": {
             "type": "string"
           }
         },
@@ -95114,6 +96506,15 @@
           "notification_delivery_not_failed",
           "notification_destination_not_webhook",
           "notifications_not_configured",
+          "oauth_client_unknown",
+          "oauth_redirect_unregistered",
+          "offboarding_already_confirmed",
+          "offboarding_period_invalid",
+          "offboarding_removal_date_invalid",
+          "offboarding_removal_days_invalid",
+          "offboarding_self_confirmation",
+          "offboarding_system_limit",
+          "offboarding_system_name_taken",
           "okta_run_in_progress",
           "onepassword_run_in_progress",
           "operator_required",
@@ -120703,6 +122104,524 @@
           }
         ]
       },
+      "OffboardingActor": {
+        "type": "object",
+        "description": "The session a change is made in.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OffboardingConfirmation": {
+        "type": "object",
+        "description": "A removal a member confirmed by hand.",
+        "required": [
+          "id",
+          "removedOn",
+          "reference",
+          "confirmedBy",
+          "confirmedAt"
+        ],
+        "properties": {
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "removedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "OffboardingConnector": {
+        "type": "object",
+        "description": "A connected system whose leaver rule has run in the workspace.",
+        "required": [
+          "key",
+          "provider",
+          "name",
+          "targetName",
+          "lastRunAt"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`provider/rule/target`, which a confirmation names."
+          },
+          "lastRunAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its leaver rule last recorded a run."
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetName": {
+            "type": "string",
+            "description": "The account, organisation or workspace the rule reads."
+          }
+        }
+      },
+      "OffboardingCounts": {
+        "type": "object",
+        "description": "How many of a leaver's systems stand where.",
+        "required": [
+          "systems",
+          "onTime",
+          "late",
+          "open",
+          "overdue"
+        ],
+        "properties": {
+          "late": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "systems": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OffboardingEvidence": {
+        "type": "string",
+        "description": "What proves, or fails to prove, one item.",
+        "enum": [
+          "observed",
+          "confirmed",
+          "still_active",
+          "not_verified"
+        ]
+      },
+      "OffboardingItem": {
+        "type": "object",
+        "description": "One system of one leaver.",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "targetName",
+          "provider",
+          "systemId",
+          "state",
+          "evidence",
+          "removedOn",
+          "observedAt",
+          "observedCheckId",
+          "lastActiveAt",
+          "confirmation"
+        ],
+        "properties": {
+          "confirmation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffboardingConfirmation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/OffboardingEvidence"
+          },
+          "key": {
+            "type": "string",
+            "description": "`connector:<provider/rule/target>` or `system:<id>`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OffboardingSystemKind"
+          },
+          "lastActiveAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a complete connector run last found the account still active, on or after the end date."
+          },
+          "name": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the connector run that proves the removal finished."
+          },
+          "observedCheckId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check recorded for that run."
+          },
+          "provider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the removal counts on."
+          },
+          "state": {
+            "$ref": "#/components/schemas/OffboardingState"
+          },
+          "systemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a system tracked by hand: its ID."
+          },
+          "targetName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a connected system: the account, organisation or workspace its rule reads."
+          }
+        }
+      },
+      "OffboardingPage": {
+        "type": "object",
+        "description": "A page of leavers, newest end date first.",
+        "required": [
+          "access",
+          "settings",
+          "systems",
+          "connectors",
+          "records",
+          "total",
+          "page",
+          "pageSize",
+          "summary"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingConnector"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingRecord"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OffboardingSettings"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/OffboardingSummary"
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingSystem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers matching the filters."
+          }
+        }
+      },
+      "OffboardingPerson": {
+        "type": "object",
+        "description": "The person who left.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The directory person's ID."
+          }
+        }
+      },
+      "OffboardingRecord": {
+        "type": "object",
+        "description": "One person who left, with each system that applies to them.",
+        "required": [
+          "id",
+          "person",
+          "leftOn",
+          "recordedAt",
+          "reason",
+          "deadlineOn",
+          "state",
+          "counts",
+          "items"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/OffboardingCounts"
+          },
+          "deadlineOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day access may still be in place (UTC)."
+          },
+          "id": {
+            "type": "string",
+            "description": "The departure's ID."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingItem"
+            }
+          },
+          "leftOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The end date."
+          },
+          "person": {
+            "$ref": "#/components/schemas/OffboardingPerson"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the person left the directory, as recorded."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the departure was recorded."
+          },
+          "state": {
+            "$ref": "#/components/schemas/OffboardingState",
+            "description": "The worst state of its systems; on time when no system applies."
+          }
+        }
+      },
+      "OffboardingRecordResponse": {
+        "type": "object",
+        "description": "One leaver's record after a change.",
+        "required": [
+          "access",
+          "record"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "record": {
+            "$ref": "#/components/schemas/OffboardingRecord"
+          }
+        }
+      },
+      "OffboardingSettings": {
+        "type": "object",
+        "description": "The workspace's offboarding setting.",
+        "required": [
+          "removalDays",
+          "isDefault"
+        ],
+        "properties": {
+          "isDefault": {
+            "type": "boolean",
+            "description": "Whether the workspace has not set its own value and the default applies."
+          },
+          "removalDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after the end date by which access is removed (UTC), from 0 to 30."
+          }
+        }
+      },
+      "OffboardingSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OffboardingSettings"
+          }
+        }
+      },
+      "OffboardingState": {
+        "type": "string",
+        "description": "Where the removal of one leaver's access to one system stands, or the worst of them for the\nwhole record.",
+        "enum": [
+          "overdue",
+          "late",
+          "open",
+          "on_time"
+        ]
+      },
+      "OffboardingSummary": {
+        "type": "object",
+        "description": "Leavers by state, over the whole period whatever the state filter.",
+        "required": [
+          "leavers",
+          "overdue",
+          "late",
+          "open",
+          "onTime"
+        ],
+        "properties": {
+          "late": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leavers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onTime": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OffboardingSystem": {
+        "type": "object",
+        "description": "A system the workspace tracks by hand.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "createdAt",
+          "archivedAt"
+        ],
+        "properties": {
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OffboardingSystemKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "OffboardingSystemKind": {
+        "type": "string",
+        "description": "What kind of system an item is.",
+        "enum": [
+          "connector",
+          "system",
+          "shared_account"
+        ]
+      },
+      "OffboardingSystemResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "system"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "system": {
+            "$ref": "#/components/schemas/OffboardingSystem"
+          }
+        }
+      },
       "OfferedEntry": {
         "allOf": [
           {
@@ -124908,6 +126827,14 @@
         ],
         "description": "Structural parse failure. Carries only a machine-readable reason code and 1-based row number —\nnever raw cell values or CSV fragments."
       },
+      "PeopleJoinsImportKind": {
+        "type": "string",
+        "description": "The two kinds of file an operator imports for the people-joins checks.",
+        "enum": [
+          "screening",
+          "training"
+        ]
+      },
       "PeopleJoinsRawScreeningRecord": {
         "type": "object",
         "description": "Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`.",
@@ -125245,10 +127172,12 @@
           "access",
           "health",
           "hrRosterSources",
+          "connectedHrProviders",
           "latestScreeningImport",
           "latestTrainingImport",
           "apiTrainingSnapshots",
           "latestRun",
+          "importsAfterLatestRun",
           "setupNote"
         ],
         "properties": {
@@ -125260,6 +127189,13 @@
             "items": {
               "$ref": "#/components/schemas/PeopleJoinsApiTrainingSnapshotSummary"
             }
+          },
+          "connectedHrProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Each HR system connected or configured for the workspace, whether or not it has recorded a\nroster yet, in provider order; empty when none is, also once the last one is disconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -125273,6 +127209,13 @@
                 "type": "null"
               }
             ]
+          },
+          "importsAfterLatestRun": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsImportKind"
+            },
+            "description": "Each kind whose latest import the latest run did not read, because it was imported after\nthe run; empty before the first run and once a run has read the latest import of each kind."
           },
           "latestRun": {
             "oneOf": [
@@ -125797,6 +127740,7 @@
         "required": [
           "id",
           "submitted",
+          "covered",
           "overdue",
           "assignee",
           "assigneeActive",
@@ -125811,6 +127755,10 @@
             "type": "boolean",
             "description": "Whether the assignee may still answer the request: an active member whose role may be\nasked for evidence, as on every other list of requests."
           },
+          "covered": {
+            "type": "boolean",
+            "description": "Whether passing evidence covers the period, so the request no longer waits for a\nsubmission, whoever added that evidence. A failed or insufficient check that covers the\nperiod leaves the request waiting."
+          },
           "dueOn": {
             "type": "string",
             "format": "date"
@@ -125820,7 +127768,7 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "Still waiting for a submission, so evidence does not cover the period yet, and past its\ndue date, by the same rule as every other overdue list."
+            "description": "Still waiting for a submission, so no passing evidence covers the period yet, and past its\ndue date, by the same rule as every other overdue list."
           },
           "reassignedFrom": {
             "oneOf": [
@@ -130449,6 +132397,43 @@
         },
         "additionalProperties": false
       },
+      "ProtectedResource": {
+        "type": "object",
+        "description": "The protected resource metadata of the MCP server (RFC 9728).",
+        "required": [
+          "resource",
+          "authorization_servers",
+          "scopes_supported",
+          "bearer_methods_supported",
+          "resource_name"
+        ],
+        "properties": {
+          "authorization_servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bearer_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource": {
+            "type": "string"
+          },
+          "resource_name": {
+            "type": "string"
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProwlerAccountSource": {
         "type": "string",
         "description": "Where the workspace's expected AWS account for Prowler imports comes from.",
@@ -134903,7 +136888,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or evidence covers the period it asks for before\nanyone answered it, and that evidence is fresh. Any other request, whether it still waits,\nwaits for review or was rejected, is due soon while its control is due soon and never provided\notherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon and never\nprovided otherwise.",
         "enum": [
           "collected",
           "due_soon",
@@ -134911,6 +136896,52 @@
           "stale",
           "never_provided"
         ]
+      },
+      "RegisteredClient": {
+        "type": "object",
+        "description": "A registered client (RFC 7591).",
+        "required": [
+          "client_id",
+          "client_id_issued_at",
+          "client_name",
+          "redirect_uris",
+          "grant_types",
+          "response_types",
+          "token_endpoint_auth_method"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "client_id_issued_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "grant_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "response_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint_auth_method": {
+            "type": "string"
+          }
+        }
       },
       "RejectChangeRequest": {
         "type": "object",
@@ -137913,7 +139944,7 @@
         "properties": {
           "covered": {
             "type": "boolean",
-            "description": "Whether evidence on the control covers the period, by the rule the period list uses. The\nrequest then no longer waits for a submission, whoever added that evidence."
+            "description": "Whether passing evidence on the control covers the period. The request then no longer\nwaits for a submission, whoever added that evidence. A failed or insufficient check that\ncovers the period leaves the request waiting."
           },
           "end": {
             "type": "string",
@@ -142105,7 +144136,7 @@
       },
       "RosterMember": {
         "type": "object",
-        "description": "A synthetic member that the example role switch may enter.",
+        "description": "A member that the example role switch may enter.",
         "required": [
           "memberId",
           "displayName",
@@ -150991,6 +153022,35 @@
           "note"
         ]
       },
+      "TokenAnswer": {
+        "type": "object",
+        "description": "A token response (RFC 6749 section 5.1).",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "scope"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string"
+          }
+        }
+      },
       "TraceAnnexACode": {
         "type": "object",
         "required": [
@@ -152903,6 +154963,28 @@
               "null"
             ],
             "description": "Optional replacement URL. Omitting or passing null preserves the existing sealed URL."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateOffboardingSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "removalDays"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "removalDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after the end date by which access is removed, from 0 to 30."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false

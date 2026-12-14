@@ -620,9 +620,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     ? undefined
     : listCounts
       ? `${listCounts[list]} ${listCounts[list] === 1 ? "risk" : "risks"}`
-      : hasMore || records.pageNumber > 1
-        ? `Showing ${items.length} ${items.length === 1 ? "risk" : "risks"}`
-        : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
   const secondaryFilterControls = (
     <>

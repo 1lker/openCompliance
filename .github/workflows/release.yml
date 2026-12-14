@@ -18,7 +18,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Require a signed, annotated tag on main
+      - name: Require an annotated tag on a verified commit of main
+        # Only repository admins can create v* tags (release-tags ruleset). The tagged
+        # commit must be on main and carry a signature GitHub verified (squash merges on
+        # github.com are signed by GitHub). A signed tag is welcome but not required.
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -27,15 +30,15 @@ jobs:
           set -euo pipefail
           ref="$(gh api "repos/$REPO/git/ref/tags/$TAG")"
           if [ "$(jq -r '.object.type' <<<"$ref")" != "tag" ]; then
-            echo "::error::$TAG is a lightweight tag. Create it with 'git tag -s $TAG -m \"$TAG\"'."
+            echo "::error::$TAG is a lightweight tag. Create it with 'git tag -a $TAG -m \"$TAG\"'."
             exit 1
           fi
           tag="$(gh api "repos/$REPO/git/tags/$(jq -r '.object.sha' <<<"$ref")")"
-          if [ "$(jq -r '.verification.verified' <<<"$tag")" != "true" ]; then
-            echo "::error::GitHub could not verify the signature on $TAG ($(jq -r '.verification.reason' <<<"$tag"))."
+          commit="$(jq -r '.object.sha' <<<"$tag")"
+          if [ "$(gh api "repos/$REPO/commits/$commit" --jq '.commit.verification.verified')" != "true" ]; then
+            echo "::error::$TAG points at $commit, whose signature GitHub could not verify."
             exit 1
           fi
-          commit="$(jq -r '.object.sha' <<<"$tag")"
           status="$(gh api "repos/$REPO/compare/main...$commit" --jq '.status')"
           if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
             echo "::error::$TAG points at $commit, which is not on main."
