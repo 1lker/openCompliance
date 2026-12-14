@@ -108,7 +108,7 @@ function emptyWork(access: WorkspaceAccess): MyWork {
     asOf: new Date().toISOString(),
     dueSoonDays: 7,
     asked: ["control_review", "evidence_request"],
-    groups: { overdue: group, dueSoon: group, upcoming: group, waiting: group, noDate: group },
+    groups: { overdue: group, dueToday: group, dueSoon: group, upcoming: group, waiting: group, noDate: group },
   } as MyWork;
 }
 

@@ -99,7 +99,7 @@ function emptyWork(access: WorkspaceAccess): MyWork {
     asOf: "2026-12-06T09:00:00Z",
     dueSoonDays: 7,
     asked: ["control_review", "control_owner"],
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+    groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
   };
 }
 

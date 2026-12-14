@@ -1680,7 +1680,9 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
     assert_eq!(st, StatusCode::OK, "{my_work}");
     let mut my_work_rem_ids = Vec::new();
     let mut my_work_failed_check_ids = Vec::new();
-    for bucket in ["overdue", "dueSoon", "upcoming", "waiting", "noDate"] {
+    for bucket in [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ] {
         if let Some(items) = my_work["groups"][bucket]["items"].as_array() {
             for item in items {
                 if item["kind"] == "remediation_task"

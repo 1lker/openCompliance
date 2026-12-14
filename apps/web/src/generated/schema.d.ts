@@ -33012,8 +33012,10 @@ export interface components {
             total: number;
         };
         WorkGroups: {
-            /** @description Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
+            /** @description Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
             dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first. */
+            dueToday: components["schemas"]["WorkGroup"];
             /** @description Work with no date. */
             noDate: components["schemas"]["WorkGroup"];
             /** @description Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first. */
@@ -33101,7 +33103,7 @@ export interface components {
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
          */
-        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
          *     retry policy).
@@ -66074,7 +66076,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
             200: {
                 headers: {
                     [name: string]: unknown;

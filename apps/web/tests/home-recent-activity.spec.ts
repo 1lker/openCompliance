@@ -84,6 +84,7 @@ const myWork: MyWork = {
       waitingSince: "2026-12-03",
       count: 1,
     }]),
+    dueToday: emptyGroup,
     dueSoon: emptyGroup,
     upcoming: emptyGroup,
     noDate: emptyGroup,

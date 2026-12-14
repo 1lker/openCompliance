@@ -201,12 +201,14 @@ fn record(title: &str, evidence_on: &str) -> Value {
 }
 
 fn open_work(work: &Value) -> Vec<String> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-        .filter(|item| item["kind"] == "evidence_request")
-        .map(|item| item["id"].as_str().unwrap().to_owned())
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+    .filter(|item| item["kind"] == "evidence_request")
+    .map(|item| item["id"].as_str().unwrap().to_owned())
+    .collect()
 }
 
 #[tokio::test]

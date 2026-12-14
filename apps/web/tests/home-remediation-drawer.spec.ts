@@ -148,6 +148,7 @@ function workQueue(access: WorkspaceAccess, items: WorkItem[]): MyWork {
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: group(upcoming),
       waiting: group(waiting),

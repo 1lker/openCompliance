@@ -95,16 +95,17 @@ const workActions: readonly WorkAction[] = [
   "start_renewal",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
+const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
 
 /**
  * The groups in the order Home and My work list them: active work first, overdue and then waiting
  * on the member, then work by the date it comes due, then work with no date.
  */
-export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "waiting", "dueSoon", "upcoming", "noDate"];
+export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "waiting", "dueToday", "dueSoon", "upcoming", "noDate"];
 /** The path segment that names each group when the next page is requested. */
 const groupPaths: Record<WorkGroupKey, Schemas["WorkState"]> = {
   overdue: "overdue",
+  dueToday: "due_today",
   dueSoon: "due_soon",
   upcoming: "upcoming",
   waiting: "waiting",
@@ -290,7 +291,11 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
   const groups = payload.groups;
-  const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key, true)]));
+  // A server that predates the Due today group sends none, and its due-today work sits in the other groups.
+  const decoded = Object.fromEntries(workGroupKeys.map((key) => [
+    key,
+    key === "dueToday" && groups[key] === undefined ? { total: 0, items: [], nextCursor: null } : decodeGroup(groups[key], key, true),
+  ]));
   return {
     access: received,
     asOf: payload.asOf,

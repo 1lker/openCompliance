@@ -100,7 +100,9 @@ function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]> = {}, 
     asOf: "2026-12-03T09:15:00.123456Z",
     dueSoonDays,
     asked: askedOf[access.role],
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
+    groups: {
+      overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups,
+    },
   };
 }
 
@@ -725,6 +727,31 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
     "href",
     "/risk-register?risk=29&tab=acceptance",
   );
+});
+
+test("work due today is listed in its own group, apart from work due later", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      dueToday: group([
+        item({ kind: "control_review", id: "710", revision: 1, title: "Access review due today", dueOn: "2026-12-03" }),
+      ]),
+      dueSoon: group([
+        item({ kind: "control_review", id: "711", revision: 1, title: "Access review due tomorrow", dueOn: "2026-12-04" }),
+      ]),
+      upcoming: group([
+        item({ kind: "control_review", id: "712", revision: 1, title: "Access review due next month", dueOn: "2026-12-30" }),
+      ]),
+    }),
+  }));
+  await page.goto("/my-work");
+  const today = page.getByRole("region", { name: "Due today" });
+  await expect(today.getByRole("listitem")).toHaveCount(1);
+  await expect(today.getByRole("link", { name: /Access review due today/ })).toBeVisible();
+  await expect(today.getByRole("listitem").getByText("Due today", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Due soon" }).getByRole("link", { name: /due tomorrow/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Upcoming" }).getByRole("link", { name: /due next month/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Upcoming" }).getByText(/due today/)).toHaveCount(0);
 });
 
 test("a risk whose owner cannot own it opens that risk, not the register", async ({ page }) => {

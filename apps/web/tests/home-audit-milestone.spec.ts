@@ -17,6 +17,7 @@ const emptyMyWork: MyWork = {
   asked: ["control_review", "evidence_request"],
   groups: {
     overdue: emptyGroup,
+    dueToday: emptyGroup,
     dueSoon: emptyGroup,
     upcoming: emptyGroup,
     waiting: emptyGroup,

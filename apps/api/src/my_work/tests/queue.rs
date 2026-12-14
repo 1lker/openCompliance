@@ -212,12 +212,18 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
         ids(&groups["overdue"], "evidence_request"),
         [late_request.to_string()]
     );
-    // Both reviews in the window are one row with their count; the register lists each of them.
+    // The review due today has a group of its own; the review in a week is due soon. The register's
+    // due soon filter still lists both, as it counts the window from today.
     assert_eq!(
-        ids(&groups["dueSoon"], "control_review"),
+        ids(&groups["dueToday"], "control_review"),
         [due_today.to_string()]
     );
-    assert_eq!(count(&groups["dueSoon"], "control_review"), 2);
+    assert_eq!(count(&groups["dueToday"], "control_review"), 1);
+    assert_eq!(
+        ids(&groups["dueSoon"], "control_review"),
+        [in_a_week.to_string()]
+    );
+    assert_eq!(count(&groups["dueSoon"], "control_review"), 1);
     let (_, register) = call(
         &app,
         "/api/controls?owner=priya-shah&review=due_soon",
@@ -272,6 +278,62 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
     assert_eq!(count(overdue, "control_review"), 31);
     let (_, attention) = call(&app, NEEDS_ATTENTION, Some(&priya), None).await;
     assert_eq!(attention["groups"]["overdueReviews"]["total"], 31);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn work_due_today_is_its_own_group_whether_or_not_a_due_soon_window_is_set() {
+    let pool = pool().await;
+    let today = today(&pool).await;
+    for window in [None, Some(7)] {
+        let workspace = access::random_token().unwrap();
+        let app = app(&pool, window);
+        let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+        let due_today =
+            seed::control(&pool, &workspace, "priya-shah", "Review due today", today).await;
+        let tomorrow = seed::control(
+            &pool,
+            &workspace,
+            "priya-shah",
+            "Review due tomorrow",
+            ahead(today, 1),
+        )
+        .await;
+
+        let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let groups = &body["groups"];
+        assert_eq!(
+            ids(&groups["dueToday"], "control_review"),
+            [due_today.to_string()],
+            "{window:?}"
+        );
+        assert_eq!(groups["dueToday"]["total"], 1, "{window:?}");
+        assert_eq!(
+            groups["dueToday"]["items"][0]["dueOn"],
+            json!(today),
+            "{window:?}"
+        );
+        let tomorrows = if window.is_some() {
+            "dueSoon"
+        } else {
+            "upcoming"
+        };
+        assert_eq!(
+            ids(&groups[tomorrows], "control_review"),
+            [tomorrow.to_string()],
+            "{window:?}"
+        );
+        assert!(
+            ids(&groups["overdue"], "control_review").is_empty(),
+            "{window:?}"
+        );
+
+        // The next page of the group is read by its own name.
+        let (status, page) = call(&app, &format!("{MY_WORK}/due_today"), Some(&priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["group"], groups["dueToday"], "{window:?}");
+    }
 }
 
 #[tokio::test]
@@ -941,7 +1003,7 @@ async fn pending_decisions_wait_since_their_proposal_oldest_first_and_are_never_
         waiting["items"][0]["waitingSince"],
         json!(behind(today, 20))
     );
-    for state in ["overdue", "dueSoon", "upcoming"] {
+    for state in ["overdue", "dueToday", "dueSoon", "upcoming"] {
         assert_eq!(body["groups"][state]["total"], 0, "{state}");
     }
     assert!(

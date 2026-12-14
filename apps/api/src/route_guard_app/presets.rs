@@ -1975,10 +1975,12 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     let missing_owner = || async {
         let (status, work) = call(&app, Method::GET, "/api/my-work", &manager, None).await;
         assert_eq!(status, StatusCode::OK, "{work}");
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .into_iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-            .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
     };
     assert_eq!(owner_active().await, json!(true));
     assert!(!missing_owner().await);

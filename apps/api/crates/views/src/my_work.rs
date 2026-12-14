@@ -19,7 +19,7 @@ use crate::{
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, invalid_setting, setting},
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
-    control_register::{PAGE_SIZE, date_state, policies::distribution},
+    control_register::{PAGE_SIZE, TODAY_UTC, date_state, policies::distribution},
     errors, github_inventory,
     people::{self, NamesPeople, PersonRef, person_json},
     route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
@@ -448,7 +448,9 @@ impl WorkGroup {
 pub struct WorkGroups {
     /// Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first.
     overdue: WorkGroup,
-    /// Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies.
+    /// Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first.
+    due_today: WorkGroup,
+    /// Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies.
     due_soon: WorkGroup,
     /// Other dated work, soonest first.
     upcoming: WorkGroup,
@@ -462,6 +464,7 @@ impl WorkGroups {
     fn paged(self) -> Self {
         Self {
             overdue: self.overdue.paged(),
+            due_today: self.due_today.paged(),
             due_soon: self.due_soon.paged(),
             upcoming: self.upcoming.paged(),
             waiting: self.waiting.paged(),
@@ -472,6 +475,7 @@ impl WorkGroups {
     fn finalize(self, member: &Member) -> Self {
         Self {
             overdue: self.overdue.finalize(member),
+            due_today: self.due_today.finalize(member),
             due_soon: self.due_soon.finalize(member),
             upcoming: self.upcoming.finalize(member),
             waiting: self.waiting.finalize(member),
@@ -482,6 +486,7 @@ impl WorkGroups {
     fn take(self, state: WorkState) -> WorkGroup {
         match state {
             WorkState::Overdue => self.overdue,
+            WorkState::DueToday => self.due_today,
             WorkState::DueSoon => self.due_soon,
             WorkState::Upcoming => self.upcoming,
             WorkState::Waiting => self.waiting,
@@ -495,6 +500,7 @@ impl WorkGroups {
 #[serde(rename_all = "snake_case")]
 pub enum WorkState {
     Overdue,
+    DueToday,
     DueSoon,
     Upcoming,
     Waiting,
@@ -505,6 +511,7 @@ impl WorkState {
     const fn as_str(self) -> &'static str {
         match self {
             Self::Overdue => "overdue",
+            Self::DueToday => "due_today",
             Self::DueSoon => "due_soon",
             Self::Upcoming => "upcoming",
             Self::Waiting => "waiting",
@@ -748,7 +755,11 @@ pub(crate) fn queue_sql_for(
                 },
             )
         });
-    let dated_state = date_state("due_on", "$4::int");
+    // Date-based work due today leaves the window's group, so a day's work reads as due today.
+    let dated_state = format!(
+        "CASE WHEN due_on = {TODAY_UTC} THEN 'due_today' ELSE {} END",
+        date_state("due_on", "$4::int")
+    );
     let item_json = item_json();
     let group = |state: WorkState| {
         let state = state.as_str();
@@ -787,10 +798,12 @@ pub(crate) fn queue_sql_for(
                    (COALESCE($6::date,'infinity'::date),$7::text COLLATE \"C\",$8::text COLLATE \"C\")))
          )
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
-             'overdue',{overdue_group},'dueSoon',{due_soon_group},'upcoming',{upcoming_group},
+             'overdue',{overdue_group},'dueToday',{due_today_group},'dueSoon',{due_soon_group},
+             'upcoming',{upcoming_group},
              'waiting',{waiting_group},'noDate',{no_date_group}
          ) AS groups",
         overdue_group = group(WorkState::Overdue),
+        due_today_group = group(WorkState::DueToday),
         due_soon_group = group(WorkState::DueSoon),
         upcoming_group = group(WorkState::Upcoming),
         waiting_group = group(WorkState::Waiting),
@@ -864,11 +877,18 @@ pub struct DueWork {
 }
 
 impl DueWork {
-    pub fn from_groups(groups: WorkGroups) -> Self {
+    /// `due_soon_days` is the deployment's due-soon window. Work due today is read as due soon
+    /// exactly when a window is set, as it was before it had a group of its own.
+    pub fn from_groups(groups: WorkGroups, due_soon_days: Option<u16>) -> Self {
         let groups = groups.paged();
         let mut more = 0;
         let mut items = Vec::new();
-        for (group, overdue) in [(groups.overdue, true), (groups.due_soon, false)] {
+        let mut listed = vec![(groups.overdue, true)];
+        if due_soon_days.is_some() {
+            listed.push((groups.due_today, false));
+        }
+        listed.push((groups.due_soon, false));
+        for (group, overdue) in listed {
             more += group.total - group.items.len() as i64;
             items.extend(group.items.into_iter().filter_map(|item| {
                 Some(DueItem {
@@ -904,7 +924,7 @@ pub async fn due_work(
         github_installation,
     )
     .await?;
-    Ok(DueWork::from_groups(snapshot.groups.0))
+    Ok(DueWork::from_groups(snapshot.groups.0, due_soon_days))
 }
 
 /// The exception proposals the member's queue reads that an approver can no longer decide. A
@@ -1008,7 +1028,7 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include")
     ),
     responses(
-        (status = 200, description = "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
+        (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
         (status = 400, description = "Unknown query parameter, scope, or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Team scopes require program management", body = ApiError),

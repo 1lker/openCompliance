@@ -40816,7 +40816,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
             "content": {
               "application/json": {
                 "schema": {
@@ -149287,6 +149287,7 @@
         "type": "object",
         "required": [
           "overdue",
+          "dueToday",
           "dueSoon",
           "upcoming",
           "waiting",
@@ -149295,7 +149296,11 @@
         "properties": {
           "dueSoon": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+            "description": "Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+          },
+          "dueToday": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first."
           },
           "noDate": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -149523,6 +149528,7 @@
         "description": "The groups of the queue, by the time state of their work.",
         "enum": [
           "overdue",
+          "due_today",
           "due_soon",
           "upcoming",
           "waiting",

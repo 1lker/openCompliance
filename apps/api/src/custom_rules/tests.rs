@@ -1931,20 +1931,22 @@ async fn a_push_that_meets_a_retirement_being_saved_waits_and_is_refused() {
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
     let work = get(app, cookie, "/api/my-work").await;
     assert_eq!(work.status, StatusCode::OK, "{}", work.text);
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work.body["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .clone()
-        })
-        .filter_map(|item| {
-            let check = item["checkId"].as_str()?.to_owned();
-            Some((check, item["selfReported"].clone()))
-        })
-        .filter(|(check, _)| checks.contains(&check.as_str()))
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work.body["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    })
+    .filter_map(|item| {
+        let check = item["checkId"].as_str()?.to_owned();
+        Some((check, item["selfReported"].clone()))
+    })
+    .filter(|(check, _)| checks.contains(&check.as_str()))
+    .collect()
 }
 
 #[tokio::test]

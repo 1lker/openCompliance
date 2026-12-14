@@ -57,7 +57,7 @@ async fn pending_person_becomes_overdue_day_after_due_date_and_appears_in_overvi
     let (status, work_today) = call(&f.app, MY_WORK, Some(&p1_cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work_today}");
     assert_eq!(work_today["groups"]["overdue"]["items"], json!([]));
-    let non_overdue_items: Vec<&Value> = ["dueSoon", "upcoming", "noDate"]
+    let non_overdue_items: Vec<&Value> = ["dueToday", "dueSoon", "upcoming", "noDate"]
         .into_iter()
         .flat_map(|bucket| work_today["groups"][bucket]["items"].as_array().unwrap())
         .collect();

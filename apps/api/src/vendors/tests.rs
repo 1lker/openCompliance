@@ -1075,7 +1075,7 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
     assert!(overdue.contains(&expected("vendor_review")), "{work}");
     assert!(overdue.contains(&expected("vendor_certificate")), "{work}");
     // Only the owner's vendors, and never an ended one.
-    for group in ["overdue", "dueSoon", "upcoming"] {
+    for group in ["overdue", "dueToday", "dueSoon", "upcoming"] {
         for item in work["groups"][group]["items"].as_array().unwrap() {
             if item["kind"] == "vendor_review" || item["kind"] == "vendor_certificate" {
                 assert_eq!(item["id"], hosting["id"], "{group}: {item}");

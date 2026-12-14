@@ -337,6 +337,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       asked: access.role === "operator" ? ["review_follow_up", "control_review"] : ["engagement"],
       groups: {
         overdue: emptyGroup,
+        dueToday: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: emptyGroup,
         waiting: { total: reviewItems.length, items: reviewItems, nextCursor: null },

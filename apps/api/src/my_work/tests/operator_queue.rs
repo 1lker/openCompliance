@@ -315,7 +315,7 @@ async fn a_group_reports_the_records_its_rows_stand_for_when_the_grouped_row_is_
     assert_eq!(first_page.len(), 30);
     assert!(first_page.iter().all(|(_, _, count)| *count == 1));
     let cursor = overdue["nextCursor"].as_str().expect("a second page");
-    for group in ["dueSoon", "upcoming", "waiting", "noDate"] {
+    for group in ["dueToday", "dueSoon", "upcoming", "waiting", "noDate"] {
         assert_eq!(
             body["groups"][group]["records"], body["groups"][group]["total"],
             "{group}"

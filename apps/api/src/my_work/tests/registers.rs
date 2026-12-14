@@ -26,14 +26,16 @@ fn titles_of_kind(body: &Value, group: &str, kind: &str) -> Vec<String> {
 }
 
 fn all_of_kind(body: &Value, kind: &str) -> Vec<(String, String)> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            titles_of_kind(body, group, kind)
-                .into_iter()
-                .map(move |title| (group.to_owned(), title))
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        titles_of_kind(body, group, kind)
+            .into_iter()
+            .map(move |title| (group.to_owned(), title))
+    })
+    .collect()
 }
 
 async fn db_now(pool: &PgPool) -> DateTime<Utc> {
