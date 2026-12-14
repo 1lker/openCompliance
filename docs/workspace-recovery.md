@@ -1,6 +1,6 @@
 # Backup, restore, and upgrade
 
-The PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, restore-drill records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
+The PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, restore-drill records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused sign-in codes, unused identity invitations, and pending OIDC exchanges. Restored users sign in again, and invited members who had not yet signed in need a new invitation link.
 
 Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration, provider credentials, and the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) in your secret manager alongside your backups. Without the same encryption secret on restore, sealed workspace handoff signing keys and stored connector credentials cannot be opened. Save any downloaded verification bundles separately if you use them outside the application.
 
