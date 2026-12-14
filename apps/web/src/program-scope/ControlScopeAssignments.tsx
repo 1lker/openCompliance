@@ -97,11 +97,16 @@ export default function ControlScopeAssignments({
     if (needsReload || !formOpen || !records.page || entries.length === 0) return;
     void act(async (signal) => {
       let created = 0;
-      for (const entry of entries) {
-        const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
-        if (signal.aborted) return;
-        records.remember(result.link);
-        if (result.status === 201) created += 1;
+      const assigned: ScopeAssignment[] = [];
+      try {
+        for (const entry of entries) {
+          const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
+          if (signal.aborted) return;
+          assigned.push(result.link);
+          if (result.status === 201) created += 1;
+        }
+      } finally {
+        if (!signal.aborted) records.add(assigned);
       }
       setFormOpen(false);
       if (entries.length === 1) {

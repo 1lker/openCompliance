@@ -18,7 +18,8 @@ type PagedData<T> = InfiniteData<RecordsPage<T>, string | null>;
  * With `numbered` the list shows one page at a time for `RecordPages`: `page` holds the page
  * on screen, `goTo` moves to the page before or after it, and a page read once is shown again
  * from the cache. While the next page loads, and after it fails, the page read last stays on
- * screen with `pageFailed` set, and `retryPage` reads the failed page again.
+ * screen with `pageFailed` set, and `retryPage` reads the failed page again. A record `remember` gets that no page
+ * read holds reads the pages again, so no page shows more rows than the server puts on it.
  */
 export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
@@ -131,10 +132,26 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => busy ? undefined : lifetime.current?.signal,
     remember: (item: T) => {
-      const listed = queryClient.getQueryData<PagedData<T>>(queryKey)?.pages
-        .some((entry) => entry.items.some(({ id }) => id === item.id)) ?? false;
-      // A new record of a numbered list is on the first page, so that page comes back on screen.
-      if (numbered && !listed) setWanted({ key: keyHash, index: 0 });
+      const cached = queryClient.getQueryData<PagedData<T>>(queryKey);
+      const listed = cached?.pages.some((entry) => entry.items.some(({ id }) => id === item.id)) ?? false;
+      if (numbered && !listed) {
+        // A new record moves rows between pages, so the pages read are read again instead of one taking an extra row.
+        // The list then shows the page that holds the record when the pages read tell: the first page of a list read
+        // newest first, or the last page of one read oldest first once every page was read. Otherwise it stays put.
+        const complete = cached !== undefined && (cached.pages.at(-1)?.nextBefore ?? null) === null;
+        void queryClient.invalidateQueries({ queryKey, exact: true }).then(() => {
+          const fresh = queryClient.getQueryData<PagedData<T>>(queryKey);
+          if (!fresh) return;
+          const holder = fresh.pages.findIndex((entry) => entry.items.some(({ id }) => id === item.id));
+          if (holder >= 0) {
+            setWanted({ key: keyHash, index: holder });
+          } else if (complete && (fresh.pages.at(-1)?.nextBefore ?? null) !== null) {
+            setWanted({ key: keyHash, index: fresh.pages.length });
+            readByHand(() => fetchNextPage());
+          }
+        });
+        return;
+      }
       queryClient.setQueryData<PagedData<T>>(queryKey, (current) => {
         if (!current) return current;
         // A sorted list, or one paged by number, keeps a record it already shows in its place.

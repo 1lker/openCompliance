@@ -50,7 +50,7 @@ export function useControlFrameworkReferences(
   );
   const list = useNumberedPages(read, nextBeforeOf, handleAccessError);
   clearList.current = list.clear;
-  const { data: page, update: setPage } = list;
+  const { data: page } = list;
   const reading = list.busy;
 
   useLayoutEffect(() => {
@@ -83,9 +83,10 @@ export function useControlFrameworkReferences(
     void act(async (signal) => {
       const result = await attachFrameworkReference(access, id, revision, citation, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setPage((previous) => ({
-        ...previous, references: mergeReferences(previous.references, [result.reference]),
-      }));
+      list.add(
+        (shown) => shown.references.some((reference) => reference.id === result.reference.id),
+        (shown) => ({ ...shown, references: mergeReferences(shown.references, [result.reference]) }),
+      );
       setFormOpen(false);
       toast.done(result.status === 201 ? "External reference saved." : "External reference already recorded.");
     }, (failure) => {
@@ -98,22 +99,23 @@ export function useControlFrameworkReferences(
     });
   }
 
+  function forget(reference: FrameworkReference) {
+    list.remove(
+      (shown) => ({ ...shown, references: shown.references.filter((item) => item.id !== reference.id) }),
+      (shown) => shown.references.length === 0,
+    );
+  }
+
   function remove(reference: FrameworkReference) {
     if (!page || needsReload) return;
     void act(async (signal) => {
       await removeFrameworkReference(access, id, reference.id, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setPage((previous) => ({
-        ...previous,
-        references: previous.references.filter((item) => item.id !== reference.id),
-      }));
+      forget(reference);
       toast.done(`Removed ${reference.referenceCode}.`);
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 404) {
-        setPage((previous) => ({
-          ...previous,
-          references: previous.references.filter((item) => item.id !== reference.id),
-        }));
+        forget(reference);
         toast.done(`${reference.referenceCode} was already removed.`);
       } else {
         toast.failed(`Could not remove ${reference.referenceCode}.`, { retry: () => remove(reference) });

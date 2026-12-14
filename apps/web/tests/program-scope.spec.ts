@@ -254,22 +254,25 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   });
   const writes: Attach[] = [];
   let assignmentReads = 0;
+  const assigned: Assignment[] = [];
   await page.route(assignmentPath, (route) => {
     if (route.request().method() === "GET") {
       assignmentReads += 1;
       const before = new URL(route.request().url()).searchParams.get("before");
       return route.fulfill({ json: {
-        access: operator, links: before ? [{ ...historical, id: "30", scopeEntry: entity }] : [historical],
+        access: operator, links: before ? [{ ...historical, id: "30", scopeEntry: entity }] : [...assigned, historical],
         nextBefore: before ? null : historical.id,
       } });
     }
     const request: Attach = route.request().postDataJSON();
     writes.push(request);
     if (request.expectedRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
-    return route.fulfill({ status: 201, json: { access: operator, link: {
+    const link = {
       ...historical, id: "40", controlRevision: 3, scopeEntry: system, linkedByMemberId: operator.memberId,
       linkedBy: person(operator.memberId, "Priya Shah"),
-    } } });
+    };
+    assigned.unshift(link);
+    return route.fulfill({ status: 201, json: { access: operator, link } });
   });
 
   const section = await openControl(page);
@@ -308,6 +311,32 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   expect(assignmentReads).toBeGreaterThanOrEqual(4);
   expect(reloads).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("unassigning the last row of a later page moves back to the page before it", async ({ page }) => {
+  await mockSession(page);
+  await mockControlRecord(page);
+  const listed: Assignment[] = [historical, { ...historical, id: "30", scopeEntry: entity }];
+  await page.route(assignmentPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const rest = listed.filter(({ id }) => before === null || BigInt(id) < BigInt(before));
+    return route.fulfill({ json: { access: operator, links: rest.slice(0, 1), nextBefore: rest.length > 1 ? rest[0]!.id : null } });
+  });
+  await page.route("**/api/controls/12/scope-links/30", (route) => {
+    listed.splice(listed.findIndex(({ id }) => id === "30"), 1);
+    return route.fulfill({ json: { access: operator } });
+  });
+
+  const section = await openControl(page);
+  const rows = section.getByRole("list", { name: "Control scope assignments" });
+  await expect(rows).toContainText(environment.name);
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows).toContainText(entity.name);
+  await rows.getByRole("button", { name: `Unassign ${entity.name}`, exact: true }).click();
+  await expect(rows).toContainText(environment.name);
+  await expect(rows).not.toContainText(entity.name);
+  await expect(section.getByRole("button", { name: "Go to previous page" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Go to next page" })).toHaveCount(0);
 });
 
 test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", async ({ page }) => {

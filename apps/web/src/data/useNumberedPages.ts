@@ -66,9 +66,22 @@ export function useNumberedPages<P>(
     else void reload();
   }, [failed, readPage, reload]);
 
-  const update = useCallback((change: (data: P) => P) => {
-    setShown((current) => current && { ...current, data: change(current.data) });
-  }, []);
+  const add = useCallback((holds: (data: P) => boolean, change: (data: P) => P) => {
+    const current = shownRef.current;
+    if (current && holds(current.data)) setShown({ ...current, data: change(current.data) });
+    else void reload();
+  }, [reload]);
+
+  const remove = useCallback((change: (data: P) => P, isEmpty: (data: P) => boolean) => {
+    const current = shownRef.current;
+    if (!current) return;
+    const data = change(current.data);
+    setShown({ ...current, data });
+    if (current.trail.length > 1 && isEmpty(data)) {
+      const trail = current.trail.slice(0, -1);
+      void readPage(trail.at(-1) ?? null, trail);
+    }
+  }, [readPage]);
 
   const clear = useCallback(() => {
     listing.current?.abort();
@@ -89,8 +102,17 @@ export function useNumberedPages<P>(
     goTo,
     retry,
     reload,
-    /** Changes the page on screen in place, as after a write the server answered with the changed record. */
-    update,
+    /**
+     * Shows a record the server created, in a list read newest first. The page on screen changes in place when it
+     * `holds` the record already; otherwise rows move between pages, so the first page, where the record is, is read
+     * again instead of the page on screen taking an extra row.
+     */
+    add,
+    /**
+     * Changes the page on screen after a delete the server accepted. A page past the first that is left with no rows
+     * reads the page before it again, so no empty page sits above the pager while earlier pages hold rows.
+     */
+    remove,
     /** Withdraws the page on screen and stops the read in flight, as when the list leaves the viewer's scope. */
     clear,
   };

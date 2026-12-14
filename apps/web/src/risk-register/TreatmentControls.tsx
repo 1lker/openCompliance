@@ -94,6 +94,9 @@ export default function TreatmentControls({
   const all = links.page?.items ?? [];
   const active = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
+  // One page holds every link, or the risk says how many of its links are active: the pages mix active and ended links.
+  const activeCount = isPaged ? risk.treatmentControlCount : active.length;
+  const countOnPage = (count: number) => (isPaged ? `${count} on this page` : String(count));
 
   const formVisible = canManage && !needsReload && formOpen;
   const needsReloadRef = useRef(needsReload);
@@ -188,7 +191,7 @@ export default function TreatmentControls({
     <>
       <Region
         title="Treatment controls"
-        meta={links.page ? String(isPaged ? (risk.treatmentControlCount ?? active.length) : active.length) : undefined}
+        meta={links.page ? (activeCount === undefined ? countOnPage(active.length) : String(activeCount)) : undefined}
         actions={canManage && !needsReload && links.page ? (
           <Button
             ref={addButton}
@@ -248,7 +251,7 @@ export default function TreatmentControls({
               />
             ))}
           </Rows>
-        ) : links.page && (
+        ) : links.page && (activeCount === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -257,6 +260,48 @@ export default function TreatmentControls({
               ? "Link a control that mitigates or monitors this risk."
               : "No controls are linked to treat or monitor this risk."}
           />
+        ) : (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No active links on this page"
+            description="Use Previous or Next to find this risk's active treatment controls."
+          />
+        ))}
+        {ended.length > 0 && (
+          <Region title="Earlier links" level={3} meta={countOnPage(ended.length)}>
+            <Rows aria-label="Unlinked treatment controls">
+              {ended.map((link) => (
+                <ListItem
+                  key={link.id}
+                  label={canOpenControls ? (
+                    <Link
+                      href={controlHref(link.controlId, link.controlRevision)}
+                      onClick={onPeekControl ? (event) => {
+                        if (!isPlainLinkClick(event)) return;
+                        event.preventDefault();
+                        onPeekControl(link.controlId, link.controlRevision);
+                      } : undefined}
+                    >
+                      {link.controlTitle}
+                    </Link>
+                  ) : link.controlTitle}
+                  description={(
+                    <InlineFacts>
+                      <InlineFact>
+                        Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                        <DateText value={link.linkedAt} withTime />
+                      </InlineFact>
+                      <InlineFact>
+                        Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
+                        {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
+                      </InlineFact>
+                    </InlineFacts>
+                  )}
+                />
+              ))}
+            </Rows>
+          </Region>
         )}
         {links.status === "loading" && <RegionSkeleton label="Loading treatment controls" rows={2} />}
         {links.status === "error" && (
@@ -295,42 +340,6 @@ export default function TreatmentControls({
           )}
         </OverlayPresence>
       </Region>
-
-      {ended.length > 0 && (
-        <Region title="Earlier links" level={3} meta={String(ended.length)}>
-          <Rows aria-label="Unlinked treatment controls">
-            {ended.map((link) => (
-              <ListItem
-                key={link.id}
-                label={canOpenControls ? (
-                  <Link
-                    href={controlHref(link.controlId, link.controlRevision)}
-                    onClick={onPeekControl ? (event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onPeekControl(link.controlId, link.controlRevision);
-                    } : undefined}
-                  >
-                    {link.controlTitle}
-                  </Link>
-                ) : link.controlTitle}
-                description={(
-                  <InlineFacts>
-                    <InlineFact>
-                      Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
-                      <DateText value={link.linkedAt} withTime />
-                    </InlineFact>
-                    <InlineFact>
-                      Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
-                      {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
-                    </InlineFact>
-                  </InlineFacts>
-                )}
-              />
-            ))}
-          </Rows>
-        </Region>
-      )}
     </>
   );
 }

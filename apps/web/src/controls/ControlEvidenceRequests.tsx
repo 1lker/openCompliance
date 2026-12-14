@@ -165,7 +165,8 @@ export default function ControlEvidenceRequests({
   }, [control.id, linkedTarget]);
 
   function rememberRequest(request: EvidenceRequest, newlyCreated = false) {
-    if (newlyCreated || records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
+    if (newlyCreated) records.add([request]);
+    else if (records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
     setLinked((current) => current?.kind === "ready" && current.request.id === request.id ? { ...current, request } : current);
     queryClient.setQueryData(evidenceRequestKeys.detail(access, request.controlId, request.id), request);
     void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });

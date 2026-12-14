@@ -183,6 +183,35 @@ export function usePagedScopeRecords<T extends { id: string }>(
     isPageCurrent,
     mutationSignal: () => pending.current ? undefined : lifetime.current?.signal,
     remember: (item: T) => setPage((current) => current && { ...current, items: merge(current.items, [item]) }),
-    forget: (id: string) => setPage((current) => current && { ...current, items: current.items.filter((item) => item.id !== id) }),
+    /**
+     * Shows records the server created, in a list read newest first. The page on screen changes in place when it holds
+     * them already; otherwise rows move between pages, so the first page, where they are, is read again instead of the
+     * page on screen taking extra rows.
+     */
+    add: (items: T[]) => {
+      const current = pageRef.current;
+      if (items.length === 0) return;
+      if (current && items.every((item) => current.items.some(({ id }) => id === item.id))) {
+        setPage({ ...current, items: merge(current.items, items) });
+      } else {
+        void loadPage(null, [null]);
+      }
+    },
+    /**
+     * Takes a record off the page on screen after a delete the server accepted. When that leaves a page past the first
+     * with no rows, the page before it is read again, so no empty page sits above the pager while earlier pages hold rows.
+     */
+    forget: (id: string) => {
+      const current = pageRef.current;
+      if (!current) return;
+      const items = current.items.filter((item) => item.id !== id);
+      const trail = cursorsRef.current;
+      if (items.length === 0 && current.items.length > 0 && trail.length > 1) {
+        setPage(undefined);
+        void loadPage(trail.at(-2) ?? null, trail.slice(0, -1));
+      } else {
+        setPage({ ...current, items });
+      }
+    },
   };
 }

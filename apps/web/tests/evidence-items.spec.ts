@@ -681,3 +681,68 @@ test("the items under a control page by number, and a page that fails offers Ret
   await expect(row(third.name)).toHaveCount(0);
   expect(reads).toEqual([null, second.id, second.id]);
 });
+
+test("an item added to a list of several pages shows once, on the page that holds it, and no page takes an extra row", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const [first, second, third] = evidenceItems;
+  const pageSize = 2;
+  const listed: Array<Record<string, unknown> & { id: string }> = [first, second, third];
+  await page.route((url) => url.pathname === "/api/controls/12/evidence-items", async (route) => {
+    if (route.request().method() === "POST") {
+      const { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule } =
+        route.request().postDataJSON() as Record<string, unknown>;
+      const item = {
+        ...evidenceItems[3], name, description, type, cadence, interval, providingRole, need, requiredWhen, rule,
+        id: String(40 + listed.length), libraryItemId: null, revision: 1, status: "active", state: "missing",
+        notApplicableReason: null, documentCount: 0, latestDocument: null,
+      };
+      listed.push(item);
+      return route.fulfill({ status: 201, json: { access: operator, item } });
+    }
+    const after = new URL(route.request().url()).searchParams.get("after");
+    const rest = listed.filter(({ id }) => after === null || BigInt(id) > BigInt(after));
+    const items = rest.slice(0, pageSize);
+    return route.fulfill({ json: { access: operator, items, nextAfter: rest.length > pageSize ? items[pageSize - 1]!.id : null } });
+  });
+  const section = await openControl(page);
+  const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
+  const next = section.getByRole("button", { name: "Go to next page" });
+  const previous = section.getByRole("button", { name: "Go to previous page" });
+  async function addItem(name: string) {
+    await section.getByRole("button", { name: "Add evidence", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add item", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Add evidence item" });
+    await drawer.getByRole("textbox", { name: "Name" }).fill(name);
+    await drawer.getByRole("textbox", { name: "Description" }).fill("Kept for the audit period.");
+    await drawer.getByRole("textbox", { name: "Provided by" }).fill("IT");
+    await drawer.getByRole("button", { name: "Add item" }).click();
+    await expect(drawer).toHaveCount(0);
+  }
+
+  await expect(row(first.name)).toBeVisible();
+  await next.click();
+  await expect(row(third.name)).toBeVisible();
+
+  // The list reads oldest first, so a new item belongs on the last page: it shows there, after the rows it had.
+  await addItem("Firewall rule review");
+  await expect(row("Firewall rule review")).toHaveCount(1);
+  await expect(row(third.name)).toBeVisible();
+  await expect(row(first.name)).toHaveCount(0);
+  await previous.click();
+  await expect(row(first.name)).toBeVisible();
+  await expect(row(second.name)).toBeVisible();
+  await expect(row("Firewall rule review")).toHaveCount(0);
+  await next.click();
+  await expect(row("Firewall rule review")).toHaveCount(1);
+
+  // The last page is full, so the next new item starts a page of its own.
+  await addItem("Penetration test report");
+  await expect(row("Penetration test report")).toHaveCount(1);
+  await expect(row(third.name)).toHaveCount(0);
+  await expect(row("Firewall rule review")).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(row(third.name)).toBeVisible();
+  await expect(row("Firewall rule review")).toHaveCount(1);
+  await expect(row("Penetration test report")).toHaveCount(0);
+});

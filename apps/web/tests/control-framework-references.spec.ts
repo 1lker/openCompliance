@@ -143,7 +143,9 @@ test("loads citations lazily, retries canonical input and keeps the original map
   await expect(current).toContainText("Edition 2.0");
   await expect(list.getByText("another-operator")).toHaveCount(0);
   await expect(current.locator(`time[datetime="${replay.mappedAt}"]`)).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  // The replayed reference is on the first page, which is read again and shown in place of the second.
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(section.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(list).not.toContainText(privateFields.sourceUrl);
   await expect(list).not.toContainText(privateFields.standardText);
