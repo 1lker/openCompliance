@@ -477,7 +477,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
   "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
   "src/pagerduty-connection/PagerDutyNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, scope, throttling, pagination, and plan notices." },
-  "src/people-register/MyTrainingPeek.tsx": { count: 1, reason: "Mark-complete action error." },
+  "src/people-register/MyTrainingPeek.tsx": { count: 1, reason: "Mark-complete action error in a work-queue peek (pattern 4); a toast per DESIGN.md 4.5 would be the target." },
   "src/policies/PlaceholderRefusal.tsx": { count: 1, reason: "Unfilled policy draft placeholders submission refusal." },
   "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
   "src/policies/PolicyRecord.tsx": { count: 1, reason: "Policy action mutation error." },
