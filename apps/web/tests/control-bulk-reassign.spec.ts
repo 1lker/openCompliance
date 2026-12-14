@@ -521,6 +521,11 @@ function bulkToolbar(page: Page): Locator {
   return page.getByRole("toolbar", { name: "Selected controls" });
 }
 
+/** A row's checkbox by its whole name, so `Page one control 1` is not also `Page one control 10`. */
+function rowBox(list: Locator, title: string, number: number): Locator {
+  return list.getByRole("checkbox", { name: `Select ${title} ${number}`, exact: true });
+}
+
 function pager(page: Page): Locator {
   return page.getByRole("navigation", { name: "Controls pages" });
 }
@@ -595,10 +600,14 @@ test("Select all takes no more controls than one bulk action does when a new con
   await expect(list.getByRole("link", { name: created.title, exact: true })).toBeVisible();
   await expect(list.getByRole("link", { name: "Quarterly control 30", exact: true })).toBeVisible();
 
-  await list.getByRole("checkbox", { name: "Select all rows" }).check();
+  // The page holds one control more than the limit, so select-all takes all but one and reads mixed.
+  const header = list.getByRole("checkbox", { name: "Select all rows" });
+  await header.click();
   await expect(bulkToolbar(page).getByText(`${BULK_ACTION_LIMIT} selected, the most at once`)).toBeVisible();
   await expect(list.getByRole("checkbox", { name: "Select Quarterly control 30" })).toBeDisabled();
   await expect(list.getByRole("checkbox", { name: "Select Quarterly control 30" })).not.toBeChecked();
+  await expect(header).toBeChecked({ indeterminate: true });
+  await expect(header).toBeDisabled();
 
   const dialog = await reassignTo(page, /^Omar Haddad/);
   await dialog.getByRole("button", { name: `Reassign ${BULK_ACTION_LIMIT} controls`, exact: true }).click();
@@ -762,7 +771,7 @@ test("select-all in the header is unchecked and disabled over a page the limit l
   await pager(page).getByRole("link", { name: /next/i }).click();
   await expect(list.getByRole("link", { name: "Page two control 1", exact: true })).toBeVisible();
   await expect(bulkToolbar(page).getByText(`${BULK_ACTION_LIMIT} selected, the most at once`)).toBeVisible();
-  await expect(list.getByRole("checkbox", { name: "Select Page two control 1" })).toBeDisabled();
+  await expect(rowBox(list, "Page two control", 1)).toBeDisabled();
   await expect(header).not.toBeChecked();
   await expect(header).not.toBeChecked({ indeterminate: true });
   await expect(header).toBeDisabled();
@@ -786,8 +795,8 @@ test("select-all in the header reads mixed over a page the selection only partly
   await page.goto("/controls");
   const list = controlsTable(page);
   const header = list.getByRole("checkbox", { name: "Select all rows" });
-  await list.getByRole("checkbox", { name: "Select Page one control 1" }).check();
-  await list.getByRole("checkbox", { name: "Select Page one control 20" }).click({ modifiers: ["Shift"] });
+  await rowBox(list, "Page one control", 1).check();
+  await rowBox(list, "Page one control", 20).click({ modifiers: ["Shift"] });
   await expect(bulkToolbar(page).getByText("20 selected", { exact: true })).toBeVisible();
   await expect(header).toBeChecked({ indeterminate: true });
   await expect(header).toBeEnabled();
@@ -800,9 +809,9 @@ test("select-all in the header reads mixed over a page the selection only partly
   await expect(header).toBeEnabled();
   await header.click();
   await expect(bulkToolbar(page).getByText(`${BULK_ACTION_LIMIT} selected, the most at once`)).toBeVisible();
-  await expect(list.getByRole("checkbox", { name: "Select Page two control 10" })).toBeChecked();
-  await expect(list.getByRole("checkbox", { name: "Select Page two control 11" })).not.toBeChecked();
-  await expect(list.getByRole("checkbox", { name: "Select Page two control 11" })).toBeDisabled();
+  await expect(rowBox(list, "Page two control", 10)).toBeChecked();
+  await expect(rowBox(list, "Page two control", 11)).not.toBeChecked();
+  await expect(rowBox(list, "Page two control", 11)).toBeDisabled();
   await expect(header).toBeChecked({ indeterminate: true });
   await expect(header).toBeDisabled();
 
@@ -812,7 +821,7 @@ test("select-all in the header reads mixed over a page the selection only partly
   await expect(header).toBeDisabled();
 
   // One row below the limit and the header can add again.
-  await list.getByRole("checkbox", { name: "Select Page one control 20" }).uncheck();
+  await rowBox(list, "Page one control", 20).uncheck();
   await expect(bulkToolbar(page).getByText("29 selected", { exact: true })).toBeVisible();
   await expect(header).toBeChecked({ indeterminate: true });
   await expect(header).toBeEnabled();
@@ -826,21 +835,21 @@ test("a Shift-click range selects only as many controls as the limit leaves", { 
 
   await page.goto("/controls");
   const list = controlsTable(page);
-  await list.getByRole("checkbox", { name: "Select Page one control 1" }).check();
-  await list.getByRole("checkbox", { name: "Select Page one control 20" }).click({ modifiers: ["Shift"] });
+  await rowBox(list, "Page one control", 1).check();
+  await rowBox(list, "Page one control", 20).click({ modifiers: ["Shift"] });
   await expect(bulkToolbar(page).getByText("20 selected", { exact: true })).toBeVisible();
 
   await pager(page).getByRole("link", { name: /next/i }).click();
   await expect(list.getByRole("link", { name: "Page two control 1", exact: true })).toBeVisible();
-  await list.getByRole("checkbox", { name: "Select Page two control 1" }).check();
-  await list.getByRole("checkbox", { name: "Select Page two control 20" }).click({ modifiers: ["Shift"] });
+  await rowBox(list, "Page two control", 1).check();
+  await rowBox(list, "Page two control", 20).click({ modifiers: ["Shift"] });
 
   await expect(bulkToolbar(page).getByText(`${BULK_ACTION_LIMIT} selected, the most at once`)).toBeVisible();
   for (const number of [1, 2, 10]) {
-    await expect(list.getByRole("checkbox", { name: `Select Page two control ${number}` })).toBeChecked();
+    await expect(rowBox(list, "Page two control", number)).toBeChecked();
   }
   for (const number of [11, 15, 20]) {
-    const box = list.getByRole("checkbox", { name: `Select Page two control ${number}` });
+    const box = rowBox(list, "Page two control", number);
     await expect(box).not.toBeChecked();
     await expect(box).toBeDisabled();
   }
@@ -852,7 +861,7 @@ test("Shift+Space selects, and clears, every control between two checkboxes", { 
 
   await page.goto("/controls");
   const list = controlsTable(page);
-  const row = (number: number) => list.getByRole("checkbox", { name: `Select Page one control ${number}` });
+  const row = (number: number) => rowBox(list, "Page one control", number);
   await expect(row(1)).toBeVisible();
 
   await row(2).focus();
@@ -921,8 +930,8 @@ test("the selection is dropped when the session changes to another member", asyn
 
   await page.goto("/controls");
   const list = controlsTable(page);
-  await list.getByRole("checkbox", { name: "Select Page one control 1" }).check();
-  await list.getByRole("checkbox", { name: "Select Page one control 2" }).check();
+  await rowBox(list, "Page one control", 1).check();
+  await rowBox(list, "Page one control", 2).check();
   await expect(bulkToolbar(page).getByText("2 selected")).toBeVisible();
 
   // The refusal makes the app read the session again, and another member answers.
@@ -931,6 +940,6 @@ test("the selection is dropped when the session changes to another member", asyn
   await dialog.getByRole("button", { name: "Reassign 2 controls", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(bulkToolbar(page)).toHaveCount(0);
-  await expect(list.getByRole("checkbox", { name: "Select Page one control 1" })).not.toBeChecked();
-  await expect(list.getByRole("checkbox", { name: "Select Page one control 2" })).not.toBeChecked();
+  await expect(rowBox(list, "Page one control", 1)).not.toBeChecked();
+  await expect(rowBox(list, "Page one control", 2)).not.toBeChecked();
 });
