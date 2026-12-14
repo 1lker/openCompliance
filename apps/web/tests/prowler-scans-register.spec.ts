@@ -214,13 +214,11 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
   await expect(page.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
   // Nav placement: Connectors sits right after Tests in Evidence, and Prowler scans sits in Connectors tabs.
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
-  const navLinks = await nav.getByRole("link").evaluateAll((links) =>
-    links.map((link) => ({ text: link.textContent?.trim() ?? "", href: link.getAttribute("href") ?? "" })),
-  );
-  const testsIndex = navLinks.findIndex((item) => item.href === "/tests");
-  const connectorsIndex = navLinks.findIndex((item) => item.href === "/connectors/coverage");
-  expect(testsIndex).toBeGreaterThanOrEqual(0);
-  expect(connectorsIndex).toBe(testsIndex + 1);
+  await expect.poll(async () => {
+    const hrefs = await nav.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+    const testsIndex = hrefs.indexOf("/tests");
+    return testsIndex < 0 ? undefined : hrefs[testsIndex + 1];
+  }, { message: "the rail draws Tests, and Connectors right after it" }).toBe("/connectors/coverage");
   await expect(page.getByRole("main").getByRole("link", { name: "Prowler scans", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Newest-first row order and links to /connectors/prowler-scans/:id; never prints raw member IDs.

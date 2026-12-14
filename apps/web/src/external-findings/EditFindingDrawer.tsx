@@ -1,8 +1,10 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { myWorkQueuesListing } from "../my-work/queries";
+import type { WorkKind } from "../my-work/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -12,6 +14,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
 import { findingScopeError, findingTitleError, resolveRequestId, type RequestCache } from "./helpers";
 import { updateExternalFinding, type Finding, type FindingDetails, type UpdateFinding } from "./transport";
+import { findingRemediationKeys } from "./useFindingRemediation";
 
 export interface EditFindingDrawerProps {
   access: WorkspaceAccess;
@@ -40,6 +43,9 @@ function failureText(failure: unknown): string {
   return "Could not save the finding. Try again.";
 }
 
+/** The work a finding is listed as in My work: its own steps, and its remediation task, named by the finding's title. */
+const FINDING_WORK: readonly WorkKind[] = ["finding", "remediation_task"];
+
 function knownPeople(...people: Array<PersonRecord | null | undefined>): PersonRecord[] {
   return people.filter((person): person is PersonRecord => person != null);
 }
@@ -51,6 +57,7 @@ function knownPeople(...people: Array<PersonRecord | null | undefined>): PersonR
  */
 export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, onAccessChange }: EditFindingDrawerProps) {
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const locked = finding.latestOutcome != null || finding.reports.length > 0;
   const [title, setTitle] = useState(finding.title);
   const [scope, setScope] = useState(finding.scope);
@@ -86,6 +93,9 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
   const save = useMutation({
     mutationFn: (body: UpdateFinding) => updateExternalFinding(finding.id, body, withRequestTimeout()),
     onSuccess: (saved) => {
+      // The server moves the open remediation task with its owner and names it by the finding's title.
+      void queryClient.invalidateQueries({ queryKey: findingRemediationKeys.tasks(access, finding.id), exact: true });
+      void queryClient.invalidateQueries(myWorkQueuesListing(access, FINDING_WORK));
       onSaved(saved);
       toast.done("Finding saved.");
       onClose();

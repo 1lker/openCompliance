@@ -33160,17 +33160,20 @@ export interface components {
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
         /**
-         * @description The fields of a finding that change; a field left out keeps its value. Title and scope change only until the
-         *     first report is recorded, because that report was written against them. The tester and the remediation owner
-         *     change at any time. A recorded report revision never changes.
+         * @description The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope
+         *     change only until the first report is recorded, because that report was written against them. The tester and
+         *     the remediation owner change at any time. A recorded report revision never changes.
          */
         UpdateFinding: components["schemas"]["FindingRequestBinding"] & {
-            /** @description An operator who owns the finding's remediation. */
-            remediationOwnerMemberId?: string | null;
-            scope?: string | null;
+            /**
+             * @description An operator who owns the finding's remediation. The finding's open remediation task moves with it while
+             *     the previous owner holds it and no fix is recorded on it.
+             */
+            remediationOwnerMemberId?: string;
+            scope?: string;
             /** @description A member with the tester role. The finding leaves the previous tester's assignments. */
-            testerMemberId?: string | null;
-            title?: string | null;
+            testerMemberId?: string;
+            title?: string;
         };
         UpdateGovernanceCadence: {
             /** Format: int32 */

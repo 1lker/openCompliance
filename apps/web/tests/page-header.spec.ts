@@ -505,10 +505,10 @@ test("each navigation label is the title of the page it opens", async ({ page })
   const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
-  // Settings and Audits open their default section on desktop (>= 1024 px) and use the area title below 1024 px.
+  // Settings opens its default section on desktop (>= 1024 px) and uses the area title below 1024 px. Audits is "Audits" at
+  // every width: its sections are tabs under that title.
   const desktopContainerLandingTitles: Record<string, string> = {
     [viewPaths.settings]: "Workspace",
-    [viewPaths.audits]: "Audit engagements",
   };
   for (const link of links) {
     await page.goto(link.href);

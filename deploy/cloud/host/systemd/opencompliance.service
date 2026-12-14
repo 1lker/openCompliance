@@ -1,0 +1,15 @@
+[Unit]
+Description=Open Compliance (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/opencompliance up
+ExecStop=/usr/local/bin/opencompliance compose stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

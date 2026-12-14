@@ -931,6 +931,48 @@ async fn an_operator_edits_title_and_scope_until_the_first_report_and_its_people
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
+    // An edit that changes nothing keeps its request ID too, so the same ID with a change is refused, not applied.
+    let unchanged = body(
+        "unchanged-edit",
+        json!({"remediationOwnerMemberId": "owner"}),
+    );
+    assert_eq!(
+        edit(&app, &detail, &operator, unchanged.clone()).await,
+        (StatusCode::OK, edited.clone())
+    );
+    assert_eq!(
+        edit(
+            &app,
+            &detail,
+            &operator,
+            body(
+                "unchanged-edit",
+                json!({"remediationOwnerMemberId": "next-owner"})
+            )
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+    assert_eq!(
+        edit(&app, &detail, &operator, unchanged).await,
+        (StatusCode::OK, edited.clone())
+    );
+
+    // A field is sent with its new value or left out, never null.
+    assert_eq!(
+        edit(
+            &app,
+            &detail,
+            &operator,
+            body(
+                "null-edit",
+                json!({"title": null, "remediationOwnerMemberId": "next-owner"})
+            )
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
+
     let (status, report) = call(
         &app,
         &format!("{detail}/reports"),
@@ -987,7 +1029,7 @@ async fn an_operator_edits_title_and_scope_until_the_first_report_and_its_people
     assert_eq!(reports[0]["summary"], "Synthetic finding");
     assert_eq!(reports[0]["recordedByMemberId"], "next-tester");
 
-    // Each edit is one history row and one activity event.
+    // Each edit is one history row; an edit that changed something is one activity event too.
     let edits: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT title_before, title_after, tester_before, tester_after FROM external_finding_edits
          WHERE workspace_id = $1 AND finding_id = $2 ORDER BY id",
@@ -1010,6 +1052,12 @@ async fn an_operator_edits_title_and_scope_until_the_first_report_and_its_people
                 "Synthetic sign-in sample".to_owned(),
                 "Synthetic sign-in sample".to_owned(),
                 "next-tester".to_owned(),
+                "next-tester".to_owned()
+            ),
+            (
+                "Synthetic sign-in sample".to_owned(),
+                "Synthetic sign-in sample".to_owned(),
+                "next-tester".to_owned(),
                 "last-tester".to_owned()
             ),
         ]
@@ -1024,4 +1072,213 @@ async fn an_operator_edits_title_and_scope_until_the_first_report_and_its_people
     .await
     .unwrap();
     assert_eq!(events, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_held() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let owner = sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let next_owner = sign_in(&app, &pool, &workspace, "next-owner", Role::Operator, None).await;
+    // An administrator alone may not own a remediation task.
+    sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "administrator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['administrator']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'administrator'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let (status, finding) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "owned-finding",
+            "title": "Synthetic open redirect", "scope": "Authorized sign-in scope",
+            "testerMemberId": "tester", "remediationOwnerMemberId": "owner"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding}");
+    let id = finding["id"].as_str().unwrap().to_owned();
+    let detail = format!("{FINDINGS}/{id}");
+    let (status, task) = call(
+        &app,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "owned-task",
+            "sourceKind": "external_finding", "sourceId": id, "ownerMemberId": "owner",
+            "severity": "high"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let task_id = task["id"].as_str().unwrap().to_owned();
+    let reown = |request: &str, to: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request,
+            "remediationOwnerMemberId": to
+        })
+    };
+    let finding_task = || async {
+        let (status, page) = call(
+            &app,
+            &format!("/api/remediations?sourceKind=external_finding&sourceId={id}"),
+            &operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["tasks"].as_array().unwrap().len(), 1, "{page}");
+        page["tasks"][0].clone()
+    };
+    let lists_task = |work: &Value| {
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .any(|item| item["kind"] == "remediation_task" && item["id"] == json!(task_id))
+    };
+
+    // Another workspace's finding answers exactly like a finding that does not exist, and its task stays put.
+    let mut as_foreign = reown("foreign-owner", "next-owner");
+    as_foreign["workspaceId"] = json!(other_workspace);
+    let (foreign_status, foreign_body) = put(&app, &detail, &foreign, as_foreign.clone()).await;
+    let (missing_status, missing_body) = put(
+        &app,
+        &format!("{FINDINGS}/00000000-0000-4000-8000-000000000000"),
+        &foreign,
+        as_foreign,
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        (foreign_status, foreign_body),
+        (missing_status, missing_body)
+    );
+    assert_eq!(finding_task().await["owner"]["id"], "owner");
+
+    // A new owner who may not own a remediation task leaves it with the owner who holds it; so does any new owner
+    // while the task is held by a member other than the previous owner.
+    for (request, to) in [
+        ("to-administrator", "administrator"),
+        ("to-next", "next-owner"),
+    ] {
+        let (status, edited) = edit(&app, &detail, &operator, reown(request, to)).await;
+        assert_eq!(status, StatusCode::OK, "{edited}");
+        assert_eq!(edited["remediationOwnerMemberId"], to);
+        assert_eq!(finding_task().await["owner"]["id"], "owner");
+    }
+    let (status, _) = edit(&app, &detail, &operator, reown("back-to-owner", "owner")).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The open task moves with its owner, in the task's history and the new owner's work.
+    let (status, edited) = edit(&app, &detail, &operator, reown("moves-task", "next-owner")).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    let moved = finding_task().await;
+    assert_eq!(moved["owner"]["id"], "next-owner", "{moved}");
+    let history = moved["history"].as_array().unwrap();
+    assert_eq!(history.len(), 2, "{moved}");
+    assert_eq!(history[1]["kind"], "assigned");
+    assert_eq!(history[1]["actor"]["id"], "operator");
+    assert_eq!(history[1]["owner"]["id"], "next-owner");
+    let (_, work) = call(&app, "/api/my-work", &next_owner, None).await;
+    assert!(lists_task(&work), "{work}");
+    let (_, work) = call(&app, "/api/my-work", &owner, None).await;
+    assert!(!lists_task(&work), "{work}");
+
+    // A recorded fix waits for verification with the member who recorded it.
+    let document: i64 = sqlx::query_scalar(
+        "WITH document AS (
+             INSERT INTO evidence_documents (workspace_id, title, classification, owner_member_id,
+                                             created_by_member_id, request_id)
+             VALUES ($1, 'Redirect allow-list', 'internal', 'next-owner', 'next-owner', 'fix-document')
+             RETURNING id)
+         INSERT INTO evidence_document_versions (workspace_id, document_id, version, content_digest, size_bytes,
+                                                 content_type, file_name, uploaded_by_member_id, request_id)
+         SELECT $1, id, 1, repeat('a', 64), 10, 'text/plain', 'allow-list.txt', 'next-owner', 'fix-v1'
+         FROM document
+         RETURNING document_id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, fixed) = call(
+        &app,
+        &format!("/api/remediations/{task_id}/fix"),
+        &next_owner,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "next-owner",
+            "documentId": document.to_string(), "documentVersion": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    let (status, _) = edit(&app, &detail, &operator, reown("fixed-stays", "owner")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "next-owner");
+    let (status, _) = edit(&app, &detail, &operator, reown("fixed-back", "next-owner")).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A closed task keeps its owner.
+    let (status, verified) = call(
+        &app,
+        &format!("/api/remediations/{task_id}/verify"),
+        &operator,
+        Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
+    assert_eq!(verified["status"], "verified");
+    let (status, _) = edit(&app, &detail, &operator, reown("closed-stays", "owner")).await;
+    assert_eq!(status, StatusCode::OK);
+    let closed = finding_task().await;
+    assert_eq!(closed["owner"]["id"], "next-owner", "{closed}");
+    assert_eq!(
+        closed["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "assigned")
+            .count(),
+        2,
+        "{closed}"
+    );
 }

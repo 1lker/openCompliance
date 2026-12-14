@@ -23,6 +23,7 @@ use crate::{
     evidence_store::validate_digest,
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
+    route_guard::ASSIGNED_WORK,
     valid_id,
     validation::{positive_id, text},
 };
@@ -98,20 +99,34 @@ pub struct CreateFinding {
     remediation_owner_member_id: String,
 }
 
-/// The fields of a finding that change; a field left out keeps its value. Title and scope change only until the
-/// first report is recorded, because that report was written against them. The tester and the remediation owner
-/// change at any time. A recorded report revision never changes.
+/// The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope
+/// change only until the first report is recorded, because that report was written against them. The tester and
+/// the remediation owner change at any time. A recorded report revision never changes.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateFinding {
     #[serde(flatten)]
     binding: FindingRequestBinding,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(nullable = false)]
     title: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    #[schema(nullable = false)]
     scope: Option<String>,
     /// A member with the tester role. The finding leaves the previous tester's assignments.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(nullable = false)]
     tester_member_id: Option<String>,
-    /// An operator who owns the finding's remediation.
+    /// An operator who owns the finding's remediation. The finding's open remediation task moves with it while
+    /// the previous owner holds it and no fix is recorded on it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(nullable = false)]
     remediation_owner_member_id: Option<String>,
+}
+
+/// A field of [`UpdateFinding`] that is sent names its new value: `null` is refused, because no field is cleared.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 /// One edit of a finding: its fields before and after.
@@ -705,6 +720,30 @@ pub async fn update(
         .remediation_owner_member_id
         .take()
         .unwrap_or_else(|| finding.remediation_owner_member_id.clone());
+    // Every edit keeps its request ID, one that changes nothing included, so the ID never applies other values
+    // later; a refused edit rolls back with it.
+    sqlx::query(
+        "INSERT INTO external_finding_edits
+             (workspace_id, finding_id, edited_by_member_id, request_id, title_before, title_after,
+              scope_before, scope_after, tester_before, tester_after,
+              remediation_owner_before, remediation_owner_after)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.binding.request_id)
+    .bind(&finding.title)
+    .bind(&title)
+    .bind(&finding.scope)
+    .bind(&scope)
+    .bind(&finding.tester_member_id)
+    .bind(&tester)
+    .bind(&finding.remediation_owner_member_id)
+    .bind(&owner)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_input)?;
     let wording_changes = title != finding.title || scope != finding.scope;
     let tester_changes = tester != finding.tester_member_id;
     let owner_changes = owner != finding.remediation_owner_member_id;
@@ -757,28 +796,16 @@ pub async fn update(
         .await
         .map_err(database_input)?;
     }
-    sqlx::query(
-        "INSERT INTO external_finding_edits
-             (workspace_id, finding_id, edited_by_member_id, request_id, title_before, title_after,
-              scope_before, scope_after, tester_before, tester_after,
-              remediation_owner_before, remediation_owner_after)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-    )
-    .bind(&member.workspace_id)
-    .bind(&id)
-    .bind(&member.member_id)
-    .bind(&input.binding.request_id)
-    .bind(&finding.title)
-    .bind(&title)
-    .bind(&finding.scope)
-    .bind(&scope)
-    .bind(&finding.tester_member_id)
-    .bind(&tester)
-    .bind(&finding.remediation_owner_member_id)
-    .bind(&owner)
-    .execute(&mut *tx)
-    .await
-    .map_err(database_input)?;
+    if owner_changes {
+        move_open_task(
+            &mut tx,
+            &member,
+            &id,
+            &finding.remediation_owner_member_id,
+            &owner,
+        )
+        .await?;
+    }
     event(&mut tx, &member, "external_finding_updated", Some(&id)).await?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut edited]);
@@ -896,6 +923,45 @@ pub async fn record_report(
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut report]);
     Ok((StatusCode::CREATED, Json(report)))
+}
+
+/// Moves the finding's open remediation task from its previous remediation owner to the new one, as a
+/// reassignment does, and records the assignment in the task's history. A task given to another member stays with
+/// them, and a reassignment's rules hold: a task whose fix is recorded waits for verification with the member who
+/// recorded it, a closed task keeps its owner, and a member who may not own a remediation task (only members the
+/// fix route admits may) is never given one.
+async fn move_open_task(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &str,
+    previous_owner: &str,
+    owner: &str,
+) -> Result<(), AppError> {
+    sqlx::query(&format!(
+        "WITH moved AS (
+             UPDATE remediation_tasks task
+             SET owner_member_id = $5, assigned_by = $3, assigned_at = statement_timestamp()
+             WHERE (task.workspace_id, task.source_kind, task.source_id) = ($1, 'external_finding', $2)
+               AND task.owner_member_id = $4 AND task.fixed_at IS NULL AND task.verified_at IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM workspace_members new_owner
+                   WHERE (new_owner.workspace_id, new_owner.member_id) = ($1, $5) AND {admitted}
+               )
+             RETURNING task.workspace_id, task.id
+         )
+         INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+         SELECT workspace_id, id, 'assigned', $3, $5 FROM moved",
+        admitted = ASSIGNED_WORK.member_sql("new_owner"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(finding)
+    .bind(&member.member_id)
+    .bind(previous_owner)
+    .bind(owner)
+    .execute(connection)
+    .await
+    .map_err(database_input)?;
+    Ok(())
 }
 
 async fn scoped_finding(

@@ -2,6 +2,10 @@
 
 A self-hosted workspace for running compliance checks and reviewing their evidence.
 
+## Install on a cloud
+
+Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a server with HTTPS, a separate data disk and nightly backups to a bucket. You enter where to install, a domain and an email. See [deploy/cloud](deploy/cloud/README.md). To run the published image with Compose on your own server, add `-f compose.image.yaml` to the commands below and drop `--build`.
+
 ## Run locally
 
 Install Docker Engine 28 or newer with Compose, set a unique password for the bundled PostgreSQL service (`compose.yaml` ships no default password), and run:
