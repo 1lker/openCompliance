@@ -812,7 +812,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0226_custom_rule_versions.sql");
+        let migration = include_str!("../../../../migrations/0231_custom_rule_versions.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
