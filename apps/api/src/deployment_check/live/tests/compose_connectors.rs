@@ -349,6 +349,16 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         "OPEN_COMPLIANCE_SNOWFLAKE_ROLE",
         "OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE",
         "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
+        // Tenable VM
+        "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE",
+        "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+        "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+        "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+        // Qualys VMDR
+        "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",
+        "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
+        "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+        "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
     ];
 
     for setting in required_settings {
@@ -370,6 +380,8 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         .chain(crate::jira::SETTINGS.iter())
         .chain(crate::linear::auth::SETTINGS.iter())
         .chain(crate::snowflake::SETTINGS.iter())
+        .chain(crate::tenable_vm::SETTINGS.iter())
+        .chain(crate::qualys_vmdr::SETTINGS.iter())
     {
         assert_self_passthrough("compose.yaml", &entries, setting);
     }
@@ -585,6 +597,21 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "compose.qualys-vmdr.yaml",
+            &[
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    "qualys_vmdr_username",
+                    "/run/secrets/qualys_vmdr_username",
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    "qualys_vmdr_password",
+                    "/run/secrets/qualys_vmdr_password",
+                ),
+            ],
+        ),
+        (
             "compose.slack.yaml",
             &[(
                 "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
@@ -615,6 +642,21 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
                 "supabase_token",
                 "/run/secrets/supabase_token",
             )],
+        ),
+        (
+            "compose.tenable-vm.yaml",
+            &[
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    "tenable_vm_access_key",
+                    "/run/secrets/tenable_vm_access_key",
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    "tenable_vm_secret_key",
+                    "/run/secrets/tenable_vm_secret_key",
+                ),
+            ],
         ),
         (
             "compose.vercel.yaml",
@@ -1198,5 +1240,61 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         .unwrap()
         .is_some(),
         "Snowflake must turn on when forwarded through compose.yaml"
+    );
+
+    // 21. Tenable VM
+    let tenable = crate::tenable_vm::Config::from_settings(
+        &policy,
+        true,
+        with_forwarded(
+            &forwarded,
+            &[
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "fedcloud"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    "/run/secrets/tenable_vm_access_key",
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    "/run/secrets/tenable_vm_secret_key",
+                ),
+            ],
+        ),
+    )
+    .unwrap()
+    .expect("Tenable VM must turn on when forwarded through compose.yaml");
+    assert_eq!(
+        tenable.deployment(),
+        crate::tenable_vm::Deployment::Fedcloud,
+        "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT must be forwarded through compose.yaml"
+    );
+
+    // 22. Qualys VMDR
+    let qualys = crate::qualys_vmdr::Config::from_settings(
+        &policy,
+        true,
+        with_forwarded(
+            &forwarded,
+            &[
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "EU2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    "/run/secrets/qualys_vmdr_username",
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    "/run/secrets/qualys_vmdr_password",
+                ),
+            ],
+        ),
+    )
+    .unwrap()
+    .expect("Qualys VMDR must turn on when forwarded through compose.yaml");
+    assert_eq!(
+        qualys.platform(),
+        crate::qualys_vmdr::QualysPlatform::Eu2,
+        "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM must be forwarded through compose.yaml"
     );
 }

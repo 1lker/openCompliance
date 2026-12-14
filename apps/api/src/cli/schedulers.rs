@@ -343,11 +343,14 @@ pub(super) async fn start_and_layer(
     let snowflake_schedule = snowflake
         .clone()
         .map(|config| tokio::spawn(snowflake::schedule(state.pool.clone(), config)));
-    let tenable_vm = tenable_vm::Config::load(&state.access, oidc)?;
+    let tenable_vm = enabled_or_off("Tenable VM", tenable_vm::Config::load(&state.access, oidc));
     let tenable_vm_schedule = tenable_vm
         .clone()
         .map(|config| tokio::spawn(tenable_vm::schedule(state.pool.clone(), config)));
-    let qualys_vmdr = qualys_vmdr::Config::load(&state.access, oidc)?;
+    let qualys_vmdr = enabled_or_off(
+        "Qualys VMDR",
+        qualys_vmdr::Config::load(&state.access, oidc),
+    );
     let qualys_vmdr_schedule = qualys_vmdr
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));

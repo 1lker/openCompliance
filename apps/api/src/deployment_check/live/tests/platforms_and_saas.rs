@@ -1946,34 +1946,97 @@ async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_s
     let access_path = dir.path().join("tenable-access");
     let secret_path = dir.path().join("tenable-secret");
 
-    let bad_deployment = tenable_vm::load_with(
-        &policy,
-        true,
-        lookup(&[
-            ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "evilcloud"),
-            (
-                "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
-                access_path.to_str().unwrap(),
-            ),
-            (
-                "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
-                secret_path.to_str().unwrap(),
-            ),
-        ]),
-    );
-    assert_probe(
-        &tenable_vm::probes(&bad_deployment, Scope::Workspace("northwind")).await[0],
-        ProbeId::TenableVmConnection,
-        Status::Failed,
-        "deployment_invalid",
-    );
-    assert_probe(
-        &tenable_vm::probes(&bad_deployment, Scope::Workspace("other")).await[0],
-        ProbeId::TenableVmConnection,
-        Status::Skipped,
-        "not_enabled",
-    );
+    for (settings, scope, expected_code, expected_setting, other_hidden) in [
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "demo"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Installation,
+            "workspace_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE",
+            false,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "access_key_file_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "secret_key_file_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "evilcloud"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "deployment_invalid",
+            "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+            true,
+        ),
+    ] {
+        let refused = tenable_vm::load_with(&policy, true, lookup(&settings));
+        let probes = tenable_vm::probes(&refused, scope).await;
+        let probe = &probes[0];
+        assert_probe(
+            probe,
+            ProbeId::TenableVmConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(probe.hint.unwrap().contains(expected_setting), "{probe:?}");
+        let refused_json = serde_json::to_string(probe).unwrap();
+        assert!(!refused_json.contains(access_path.to_str().unwrap()));
+        assert!(!refused_json.contains(secret_path.to_str().unwrap()));
+        assert!(
+            !Report::new(probes).ready,
+            "a refused Tenable VM setting must keep the report from being ready"
+        );
+        if other_hidden {
+            let other = tenable_vm::probes(&refused, Scope::Workspace("other")).await;
+            assert_probe(
+                &other[0],
+                ProbeId::TenableVmConnection,
+                Status::Skipped,
+                "not_enabled",
+            );
+            assert!(Report::new(other).ready);
+        }
+    }
 
     let entries = [
         ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
@@ -2083,34 +2146,100 @@ async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_
     let user_path = dir.path().join("qualys-user");
     let pass_path = dir.path().join("qualys-pass");
 
-    let bad_platform = qualys_vmdr::load_with(
-        &policy,
-        true,
-        lookup(&[
-            ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "XX9"),
-            (
-                "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
-                user_path.to_str().unwrap(),
-            ),
-            (
-                "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
-                pass_path.to_str().unwrap(),
-            ),
-        ]),
-    );
-    assert_probe(
-        &qualys_vmdr::probes(&bad_platform, Scope::Workspace("northwind")).await[0],
-        ProbeId::QualysVmdrConnection,
-        Status::Failed,
-        "platform_invalid",
-    );
-    assert_probe(
-        &qualys_vmdr::probes(&bad_platform, Scope::Workspace("other")).await[0],
-        ProbeId::QualysVmdrConnection,
-        Status::Skipped,
-        "not_enabled",
-    );
+    for (settings, scope, expected_code, expected_setting, other_hidden) in [
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "demo"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Installation,
+            "workspace_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",
+            false,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "XX9"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "platform_invalid",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "username_file_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "password_file_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+            true,
+        ),
+    ] {
+        let refused = qualys_vmdr::load_with(&policy, true, lookup(&settings));
+        let probes = qualys_vmdr::probes(&refused, scope).await;
+        let probe = &probes[0];
+        assert_probe(
+            probe,
+            ProbeId::QualysVmdrConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(probe.hint.unwrap().contains(expected_setting), "{probe:?}");
+        let refused_json = serde_json::to_string(probe).unwrap();
+        assert!(!refused_json.contains(user_path.to_str().unwrap()));
+        assert!(!refused_json.contains(pass_path.to_str().unwrap()));
+        assert!(
+            !Report::new(probes).ready,
+            "a refused Qualys VMDR setting must keep the report from being ready"
+        );
+        if other_hidden {
+            let other = qualys_vmdr::probes(&refused, Scope::Workspace("other")).await;
+            assert_probe(
+                &other[0],
+                ProbeId::QualysVmdrConnection,
+                Status::Skipped,
+                "not_enabled",
+            );
+            assert!(Report::new(other).ready);
+        }
+    }
 
     let entries = [
         ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
