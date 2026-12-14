@@ -466,11 +466,12 @@ pub struct ScannedAssessment {
 #[serde(rename_all = "snake_case")]
 #[schema(as = QualysVmdrFindingStatus)]
 pub enum FindingSlaStatus {
-    WithinDeadline,
     PastDeadline,
+    MissingFirstFound,
+    DeadlineUnset,
+    WithinDeadline,
     Accepted,
     FalsePositive,
-    DeadlineUnset,
 }
 
 /// One open critical or high Qualys VMDR finding recorded on the assessment and connection view.
@@ -1423,7 +1424,7 @@ fn assess_sla_from_scanned(
                 let status = match (det.first_found, age, crit_limit) {
                     (None, _, _) => {
                         missing_first_found_count = missing_first_found_count.saturating_add(1);
-                        FindingSlaStatus::DeadlineUnset
+                        FindingSlaStatus::MissingFirstFound
                     }
                     (Some(ff), Some(a), Some(limit)) => {
                         oldest_open_critical_at =
@@ -1442,7 +1443,7 @@ fn assess_sla_from_scanned(
                     }
                     (Some(_), None, _) => {
                         missing_first_found_count = missing_first_found_count.saturating_add(1);
-                        FindingSlaStatus::DeadlineUnset
+                        FindingSlaStatus::MissingFirstFound
                     }
                 };
                 open_findings.push(QualysFindingSummary {
@@ -1465,7 +1466,7 @@ fn assess_sla_from_scanned(
                 let status = match (det.first_found, age, high_limit) {
                     (None, _, _) => {
                         missing_first_found_count = missing_first_found_count.saturating_add(1);
-                        FindingSlaStatus::DeadlineUnset
+                        FindingSlaStatus::MissingFirstFound
                     }
                     (Some(ff), Some(a), Some(limit)) => {
                         oldest_open_high_at =
@@ -1484,7 +1485,7 @@ fn assess_sla_from_scanned(
                     }
                     (Some(_), None, _) => {
                         missing_first_found_count = missing_first_found_count.saturating_add(1);
-                        FindingSlaStatus::DeadlineUnset
+                        FindingSlaStatus::MissingFirstFound
                     }
                 };
                 open_findings.push(QualysFindingSummary {
@@ -1537,15 +1538,17 @@ fn assess_sla_from_scanned(
         }
     }
 
-    // Deterministic ordering: past_deadline first, then deadline_unset, then within_deadline,
-    // then disposed; within each group critical before high, oldest first, then external_key.
+    // Deterministic ordering: past_deadline first, then missing_first_found, then deadline_unset,
+    // then within_deadline, then disposed; within each group critical before high, oldest first,
+    // then external_key.
     open_findings.sort_by(|a, b| {
         let status_rank = |status: FindingSlaStatus| match status {
             FindingSlaStatus::PastDeadline => 0u8,
-            FindingSlaStatus::DeadlineUnset => 1u8,
-            FindingSlaStatus::WithinDeadline => 2u8,
-            FindingSlaStatus::Accepted => 3u8,
-            FindingSlaStatus::FalsePositive => 4u8,
+            FindingSlaStatus::MissingFirstFound => 1u8,
+            FindingSlaStatus::DeadlineUnset => 2u8,
+            FindingSlaStatus::WithinDeadline => 3u8,
+            FindingSlaStatus::Accepted => 4u8,
+            FindingSlaStatus::FalsePositive => 5u8,
         };
         status_rank(a.status)
             .cmp(&status_rank(b.status))
@@ -2252,7 +2255,10 @@ pub(crate) fn sla_result_with_judged(
             FindingSlaStatus::FalsePositive => {
                 "excluded by Open Compliance false-positive disposition".to_owned()
             }
-            FindingSlaStatus::DeadlineUnset => "deadline or first_found unset".to_owned(),
+            FindingSlaStatus::MissingFirstFound => {
+                "missing FIRST_FOUND_DATETIME timestamp".to_owned()
+            }
+            FindingSlaStatus::DeadlineUnset => "deadline not set".to_owned(),
         };
         let upstream_note = match (finding.ignored_upstream, finding.disabled_upstream) {
             (true, true) => "; IS_IGNORED=1 and IS_DISABLED=1 in Qualys (informational only)",

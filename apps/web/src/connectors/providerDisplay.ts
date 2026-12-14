@@ -293,14 +293,6 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "cloud",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
   },
-  people_joins: {
-    label: "People joins",
-    resources: "HR roster, screening and training imports",
-    category: "people",
-    setup: connectorSetup("people-joins", "Open People joins", "people-joins-setup"),
-    disabledTestReason: "Needs HR roster and imports",
-    connectControlPrompt: "Connect an HR system and import records to run this test.",
-  },
   tenable_vm: {
     label: "Tenable VM",
     resources: "Assets and vulnerability findings",
@@ -312,6 +304,14 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Hosts and vulnerability detections",
     category: "security",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+  },
+  people_joins: {
+    label: "People joins",
+    resources: "HR roster, screening and training imports",
+    category: "people",
+    setup: connectorSetup("people-joins", "Open People joins", "people-joins-setup"),
+    disabledTestReason: "Needs HR roster and imports",
+    connectControlPrompt: "Connect an HR system and import records to run this test.",
   },
 };
 

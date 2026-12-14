@@ -189,9 +189,9 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   snyk: "snyk",
   sophos_central: "connectors",
   snowflake: "connectors",
-  people_joins: "people-joins",
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
+  people_joins: "people-joins",
 };
 
 /** The response does not describe the signed-in member's own queue. */

@@ -683,17 +683,6 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Snowflake's official white-on-blue (#29B5E8) square snowflake icon SVG from docs.snowflake.com/images/favicon/favicon.svg, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
   },
-  people_joins: {
-    decision: "tile",
-    tile: "directory",
-    researchId: "people-joins",
-    researchDecision: "name-only",
-    owner: "none (no external brand)",
-    sourceUrl: "not_found",
-    guidelinesUrl: "not_found",
-    rule: "People joins combines the workspace's own HR roster with operator-uploaded screening and training exports; there is no third-party brand to show.",
-    checkedOn: "2026-12-10",
-  },
   tenable_vm: {
     decision: "file",
     tile: "cloud",
@@ -715,6 +704,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "https://assets.qualys.com/web/56a928c045047ac/qualys-brand-guidelines/",
     rule: "Qualys's own shield-and-Q symbol via Simple Icons in Qualys's official brand red (#ED2E26), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
+  },
+  people_joins: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "people-joins",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "People joins combines the workspace's own HR roster with operator-uploaded screening and training exports; there is no third-party brand to show.",
+    checkedOn: "2026-12-10",
   },
 };
 

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use open_compliance_core::canonical_json::sha256_hex;
 use serde_json::{Value as JsonValue, json};
 use tokio::time::Instant;
@@ -948,4 +948,186 @@ fn empty_host_inventory_never_marks_scan_complete_and_fixed_short_hostname_match
     let sla = assess_sla(&partial_fixed);
     assert_eq!(sla.fixed_count, 1);
     assert!(sla.latest_closure_at.is_some());
+}
+
+#[test]
+fn missing_first_found_status_is_distinct_from_deadline_unset_and_ordered_before_it() {
+    fn make_detection(
+        uid: &str,
+        qid: &str,
+        severity: QualysSeverity,
+        first_found: Option<DateTime<Utc>>,
+        last_found: Option<DateTime<Utc>>,
+    ) -> QualysDetection {
+        let (severity_level, qds) = match severity {
+            QualysSeverity::Critical => (5, 95),
+            _ => (4, 75),
+        };
+        QualysDetection {
+            host_id: "1001".to_owned(),
+            host_ip: Some("10.10.1.11".to_owned()),
+            host_dns: Some("prod-web-01.corp.example".to_owned()),
+            unique_vuln_id: Some(uid.to_owned()),
+            qid: qid.to_owned(),
+            title: None,
+            detection_type: QualysDetectionType::Confirmed,
+            severity_level: Some(severity_level),
+            qds: Some(qds),
+            severity,
+            status: QualysDetectionStatus::Active,
+            first_found,
+            last_found,
+            last_fixed: None,
+            last_test: None,
+            port: Some(443),
+            protocol: Some("tcp".to_owned()),
+            is_ignored: false,
+            is_disabled: false,
+        }
+    }
+
+    let now = Utc::now();
+    let recent_scan = Some(now - ChronoDuration::hours(2));
+    let fresh_host = QualysHost {
+        id: "1001".to_owned(),
+        ip: Some("10.10.1.11".to_owned()),
+        dns: Some("prod-web-01.corp.example".to_owned()),
+        netbios: None,
+        os: None,
+        tracking_method: Some("QAGENT".to_owned()),
+        qg_hostid: None,
+        last_vm_scanned_at: recent_scan,
+        last_vm_auth_scanned_at: None,
+        last_vuln_scan_at: None,
+        last_detection_scan_at: None,
+        last_scan_at: recent_scan,
+    };
+
+    // 1. Configured critical/high deadlines + missing FIRST_FOUND_DATETIME must emit
+    //    FindingSlaStatus::MissingFirstFound (never DeadlineUnset) and replay cleanly.
+    let missing_ff_inputs = Inputs {
+        platform: QualysPlatform::Us1,
+        observed_at: now,
+        parameters: QualysVmdrParameters::uniform(Some(7), Some(14), Some(30), Vec::new()),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        hosts_error: None,
+        detections_error: None,
+        hosts: vec![fresh_host.clone()],
+        detections: vec![
+            make_detection(
+                "crit-no-ff",
+                "38101",
+                QualysSeverity::Critical,
+                None,
+                recent_scan,
+            ),
+            make_detection(
+                "high-no-ff",
+                "38102",
+                QualysSeverity::High,
+                None,
+                recent_scan,
+            ),
+        ],
+    };
+    let missing_ff_receipt = Receipt::new(missing_ff_inputs);
+    assert_eq!(
+        missing_ff_receipt.sla.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(missing_ff_receipt.sla.missing_first_found_count, 2);
+    let findings = &missing_ff_receipt.sla.open_findings;
+    assert_eq!(findings.len(), 2);
+    for (finding, expected_deadline) in findings.iter().zip([Some(14), Some(30)]) {
+        assert_eq!(finding.status, FindingSlaStatus::MissingFirstFound);
+        assert_eq!(finding.first_found, None);
+        assert_eq!(finding.age_days, None);
+        assert_eq!(finding.deadline_days, expected_deadline);
+        assert_eq!(
+            serde_json::to_value(finding.status).unwrap(),
+            json!("missing_first_found")
+        );
+    }
+    assert_eq!(
+        missing_ff_receipt.replay(),
+        Some((Outcome::Passed, Outcome::InsufficientEvidence))
+    );
+    let cfg = configured_settings(Some(7), Some(14), Some(30), None);
+    let missing_ff_check = sla_result(
+        "northwind",
+        &missing_ff_receipt.inputs,
+        &missing_ff_receipt.sla,
+        &cfg.sla,
+        now,
+    );
+    verify_portable_round_trip(
+        "northwind",
+        &missing_ff_check,
+        ContractOutcome::InsufficientEvidence,
+    );
+
+    // 2. Mixed statuses prove MissingFirstFound stays distinct from DeadlineUnset and sorts
+    //    deterministically: PastDeadline -> MissingFirstFound -> DeadlineUnset -> WithinDeadline.
+    let mixed_inputs = Inputs {
+        platform: QualysPlatform::Us1,
+        observed_at: now,
+        parameters: QualysVmdrParameters::uniform(Some(7), None, Some(30), Vec::new()),
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        hosts_error: None,
+        detections_error: None,
+        hosts: vec![fresh_host],
+        detections: vec![
+            make_detection(
+                "high-within",
+                "38201",
+                QualysSeverity::High,
+                Some(now - ChronoDuration::days(3)),
+                recent_scan,
+            ),
+            make_detection(
+                "crit-deadline-unset",
+                "38202",
+                QualysSeverity::Critical,
+                Some(now - ChronoDuration::days(5)),
+                recent_scan,
+            ),
+            make_detection(
+                "high-missing-ff",
+                "38203",
+                QualysSeverity::High,
+                None,
+                recent_scan,
+            ),
+            make_detection(
+                "high-overdue",
+                "38204",
+                QualysSeverity::High,
+                Some(now - ChronoDuration::days(45)),
+                recent_scan,
+            ),
+        ],
+    };
+    let mixed_sla = assess_sla(&mixed_inputs);
+    assert_eq!(mixed_sla.outcome, Outcome::Failed);
+    assert_eq!(mixed_sla.overdue_high, 1);
+    assert_eq!(mixed_sla.missing_first_found_count, 1);
+    let statuses: Vec<FindingSlaStatus> =
+        mixed_sla.open_findings.iter().map(|f| f.status).collect();
+    assert_eq!(
+        statuses,
+        vec![
+            FindingSlaStatus::PastDeadline,
+            FindingSlaStatus::MissingFirstFound,
+            FindingSlaStatus::DeadlineUnset,
+            FindingSlaStatus::WithinDeadline,
+        ]
+    );
+    assert_eq!(mixed_sla.open_findings[1].deadline_days, Some(30));
+    assert_eq!(mixed_sla.open_findings[2].deadline_days, None);
+    assert_eq!(
+        serde_json::to_value(mixed_sla.open_findings[2].status).unwrap(),
+        json!("deadline_unset")
+    );
 }

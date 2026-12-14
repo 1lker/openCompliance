@@ -53,9 +53,9 @@ const CONNECTOR_KIND_PREFIXES = [
   "snyk_",
   "sophos_central_",
   "snowflake_",
-  "people_joins_",
   "tenable_vm_",
   "qualys_vmdr_",
+  "people_joins_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {
