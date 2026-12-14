@@ -113,6 +113,7 @@ const labels = new Map<string, string>([
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
+  ["external_finding_updated", "External finding edited"],
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
   [reportFileDownloaded, "External report file downloaded"],
@@ -711,7 +712,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
 
 const DENIAL_REASON_LABELS: Record<string, string> = {
   withdrawn: "Record was withdrawn from the engagement",
-  unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
+  unredacted_export_restricted: "Engagement is restricted to redacted copies",
 };
 
 const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {

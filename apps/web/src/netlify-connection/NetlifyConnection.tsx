@@ -31,7 +31,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -48,6 +47,7 @@ import {
   type NetlifyConnection as Connection,
   type NetlifyRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const NETLIFY_MARK = { kind: "connector", id: "netlify" } as const;
 
@@ -414,8 +414,12 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
   if (!connection.configured) {
     return (
       <Page type="connection" mark={NETLIFY_MARK} headingId={headingId} actions={null}>
-        <NotSetUp capability="Netlify" labelledBy={headingId} access={access}
-          consequence="Netlify security checks cannot run until the server administrator connects a Netlify team with a Personal Access Token." />
+        <ConnectorNotSetUp
+          provider="netlify"
+          labelledBy={headingId}
+          access={access}
+          consequence="Netlify security checks cannot run until the server administrator connects a Netlify team with a Personal Access Token."
+        />
       </Page>
     );
   }

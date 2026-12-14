@@ -35,7 +35,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -56,6 +55,7 @@ import {
   type LinearConnection as Connection,
   type LinearRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const LINEAR_MARK = { kind: "connector", id: "linear" } as const;
 
@@ -520,17 +520,19 @@ export default function LinearConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={LINEAR_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Linear"
+        <ConnectorNotSetUp
+          provider="linear"
           labelledBy={headingId}
           access={access}
           consequence="Change and access approval checks cannot run until a Linear workspace is connected."
-        />
-        <LinearAccessRegion
-          scopes={connection.scopes}
-          configured={false}
-          authMode={null}
-          description="Read-only GraphQL scope required to read Linear teams, issues, and workflow history."
+          permissions={(
+            <LinearAccessRegion
+              scopes={connection.scopes}
+              configured={false}
+              authMode={null}
+              description="Read-only GraphQL scope required to read Linear teams, issues, and workflow history."
+            />
+          )}
         />
       </Page>
     );

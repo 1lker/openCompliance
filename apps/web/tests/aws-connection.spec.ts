@@ -376,6 +376,7 @@ test("an operator whose server has no AWS account sees Not set up without repeat
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const group = page.getByRole("group", { name: "AWS", exact: true });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(group.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Prowler scans", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
@@ -410,6 +411,7 @@ test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and con
 
   await page.goto("/aws");
   const policyRegion = page.getByRole("region", { name: /ISM-1660/i });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(policyRegion).toBeVisible();
   await expect(policyRegion).toContainText("OpenComplianceAppControlLoggingReadOnly");
   await expect(policyRegion).toContainText("ssm:GetParameter");
@@ -620,6 +622,7 @@ test("shows AWS IAM Identity Center settings and external IdP links on both unco
   };
 
   await page.goto("/aws");
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   const unconfiguredLinks = await expectIdentityCenterRegion();
   await unconfiguredLinks.first().focus();
   await expect(unconfiguredLinks.first()).toBeFocused();

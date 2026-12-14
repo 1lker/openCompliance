@@ -51,17 +51,22 @@ async function loadStatus(access: WorkspaceAccess, signal: AbortSignal): Promise
   }
 }
 
-/** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
+/**
+ * The connector as the inventory reports it, and whether the inventory was read. The inventory lists every
+ * connector the server sets up for this workspace, so a read without Google Workspace means it is not set up
+ * here. When the inventory cannot be read, the last known state stays and the server still refuses what it must.
+ */
 async function loadGoogleConnector(
   access: WorkspaceAccess,
   signal: AbortSignal,
   lastKnown: Connector | undefined,
-): Promise<Connector | undefined> {
+): Promise<{ connector: Connector | undefined; listed: boolean | undefined }> {
   try {
-    return (await loadInventory(access, signal)).find((item) => item.provider === "google_workspace");
+    const connector = (await loadInventory(access, signal)).find((item) => item.provider === "google_workspace");
+    return { connector, listed: connector !== undefined };
   } catch (failure) {
     if (isAuthError(failure)) throw failure;
-    return lastKnown;
+    return { connector: lastKnown, listed: undefined };
   }
 }
 
@@ -155,13 +160,14 @@ export function useGoogleWorkspaceConnector(
       const boundedSignal = withRequestTimeout(AbortSignal.any([controller.signal, read.signal]));
       const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
-        const [oidc, latestResult, connector] = await Promise.all([
+        const [oidc, latestResult, { connector, listed }] = await Promise.all([
           loadAuthentication(boundedSignal),
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
           loadGoogleConnector(access, boundedSignal, shownConnectorRef.current),
         ]);
-        // Read after the latest run, which refuses anyone who is not an operator here.
-        const status = await loadStatus(access, boundedSignal);
+        // Read after the latest run, which refuses anyone who is not an operator here. A connector the
+        // inventory does not list has no status to read: the server answers that request with 404.
+        const status = listed === false ? null : await loadStatus(access, boundedSignal);
         if (superseded()) return;
         shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();

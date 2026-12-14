@@ -1162,8 +1162,8 @@ function CreateEngagementForm({
           />
 
           <CheckboxList
-            label="Restrict export to redacted derivatives"
-            description="Optional. Reviewers and handoff packages receive redacted derivatives only."
+            label="Restrict export to redacted copies"
+            description="Optional. Reviewers and handoff packages receive redacted copies only."
             value={restrictedExportClasses}
             onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
             isDisabled={submitting}

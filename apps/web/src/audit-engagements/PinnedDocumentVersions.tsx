@@ -61,7 +61,7 @@ function SelectedVersionFacts({ item, disposition }: {
           </Fragment>,
           redaction ? (
             <Fragment key="redacted">
-              Redacted derivative <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+              Redacted copy <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
             </Fragment>
           ) : false,
           redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,

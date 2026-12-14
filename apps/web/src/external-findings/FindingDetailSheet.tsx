@@ -9,7 +9,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
@@ -40,6 +40,7 @@ import { FindingRemediationSection } from "./FindingRemediationSection";
 import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
 import { reportFileHref, type Report } from "./transport";
+import type { FindingRemediation } from "./useFindingRemediation";
 
 function recorderFact(
   member: PersonRecord | string,
@@ -90,10 +91,13 @@ export interface FindingDetailSheetProps {
   staleBanner?: ReactNode;
   overlays?: ReactNode;
   reportFormProps: RecordReportDrawerProps;
+  /** The finding's remediation: its state's primary step leads the header for program management. */
+  remediation: FindingRemediation;
+  /** Opens Edit finding; absent for a member who may not edit it. */
+  onEdit?: () => void;
   onTabChange: (tab: FindingsTab) => void;
   onRetryDetail: () => void;
   onReportPageChange: (targetPage: number) => void;
-  onAccessChange: (error?: ApiError) => void;
 }
 
 /**
@@ -205,10 +209,11 @@ export function FindingDetailSheet({
   staleBanner,
   overlays,
   reportFormProps,
+  remediation,
+  onEdit,
   onTabChange,
   onRetryDetail,
   onReportPageChange,
-  onAccessChange,
 }: FindingDetailSheetProps) {
   const people = useMemberPeople(access);
   const host = usePageHostContext();
@@ -328,7 +333,8 @@ export function FindingDetailSheet({
           variant="primary"
           onClick={() => reportFormProps.onOpenChange(true)}
         />
-      ) : undefined}
+      ) : remediation.primary}
+      secondaryActions={onEdit ? <Button label="Edit finding" variant="secondary" onClick={onEdit} /> : undefined}
       tabs={tabs}
       notice={staleBanner}
       facts={facts}
@@ -336,10 +342,6 @@ export function FindingDetailSheet({
     >
       {effectiveTab === "reports" && (
         <>
-          <Region title="Scope" headingId="finding-scope-heading" level={2}>
-            <WrittenText as="p">{details.scope}</WrittenText>
-          </Region>
-
           <Region
             title="Report history"
             headingId="report-history-heading"
@@ -387,21 +389,15 @@ export function FindingDetailSheet({
               />
             )}
           </Region>
+
+          <Region title="Scope" headingId="finding-scope-heading" level={2}>
+            <WrittenText as="p">{details.scope}</WrittenText>
+          </Region>
         </>
       )}
 
       {effectiveTab === "remediation" && showRemediationTab && (
-        <FindingRemediationSection
-          key={details.id}
-          findingId={details.id}
-          findingTitle={details.title}
-          remediationOwner={details.remediationOwner ?? null}
-          isConfirmed={status !== "awaiting_report"}
-          isResolved={status === "resolved"}
-          fileLimits={details.reportFileLimits ?? null}
-          access={access}
-          onAccessChange={onAccessChange}
-        />
+        <FindingRemediationSection remediation={remediation} access={access} />
       )}
 
       {effectiveTab === "details" && (

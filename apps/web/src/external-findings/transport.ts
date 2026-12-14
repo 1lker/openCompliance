@@ -16,6 +16,7 @@ export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings" 
   total?: number;
 };
 export type CreateFinding = components["schemas"]["CreateFinding"];
+export type UpdateFinding = components["schemas"]["UpdateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
 export type Report = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
@@ -147,6 +148,29 @@ export async function listExternalFindings(
 export async function createExternalFinding(input: CreateFinding, signal?: AbortSignal): Promise<Finding> {
   const response = await fetch("/api/external-findings", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  const payload: unknown = await response.json();
+  if (!isFinding(payload)) {
+    throw new Error("Invalid external finding response");
+  }
+  return payload;
+}
+
+/**
+ * Edits a finding (members who manage the program): only the fields sent change. Title and scope are refused with
+ * 409 `original_report_already_recorded` once a report is recorded; the tester and remediation owner change at any
+ * time. A retry with the same request ID returns the finding without editing it twice.
+ */
+export async function updateExternalFinding(id: string, input: UpdateFinding, signal?: AbortSignal): Promise<Finding> {
+  const response = await fetch(`/api/external-findings/${encodeURIComponent(id)}`, {
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
     body: JSON.stringify(input),

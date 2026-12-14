@@ -31,7 +31,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -60,6 +59,7 @@ import {
   type OnepasswordConnection as Connection,
   type OnepasswordRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const ONEPASSWORD_MARK = { kind: "connector", id: "onepassword" } as const;
 
@@ -549,16 +549,18 @@ export default function OnePasswordConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={ONEPASSWORD_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="1Password"
+        <ConnectorNotSetUp
+          provider="onepassword"
           labelledBy={headingId}
           access={access}
           consequence="Workforce enrollment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
-        />
-        <OnePasswordAccessRegion
-          scopes={connection.scopes}
-          configured={false}
-          description="The read-only OAuth app uses an operator-managed client secret file on the server against one of 1Password's official regional endpoints (api.1password.com, api.1password.ca, api.1password.eu, or api.ent.1password.com). No credential is entered or stored in Open Compliance."
+          permissions={(
+            <OnePasswordAccessRegion
+              scopes={connection.scopes}
+              configured={false}
+              description="The read-only OAuth app uses an operator-managed client secret file on the server against one of 1Password's official regional endpoints (api.1password.com, api.1password.ca, api.1password.eu, or api.ent.1password.com). No credential is entered or stored in Open Compliance."
+            />
+          )}
         />
       </Page>
     );
