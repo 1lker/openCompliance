@@ -1729,3 +1729,12 @@ a:has(.oc-break-at-separators) {
   display: inline-flex;
   min-inline-size: 0;
 }
+
+/* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
+.oc-select-all-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  cursor: pointer;
+  user-select: none;
+}
