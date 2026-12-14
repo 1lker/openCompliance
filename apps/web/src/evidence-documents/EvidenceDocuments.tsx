@@ -4,13 +4,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { NotSetUp } from "../ui/NotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -27,14 +27,16 @@ function DocumentTitleLink({
   document,
   selectedId,
   searchQuery,
+  page,
 }: {
   document: EvidenceDocument;
   selectedId: string | null;
   searchQuery: string;
+  page: number;
 }) {
   return (
     <Link
-      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id))}
+      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id, page))}
       color="inherit"
       aria-current={document.id === selectedId ? "true" : undefined}
     >
@@ -49,10 +51,12 @@ function currentFile(version: DocumentVersion) {
   return isTombstoned ? "Tombstoned" : <bdi key="file">{version.fileName}</bdi>;
 }
 
-function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, onRecentlySavedEnd }: {
+function DocumentList({ documents, selectedId, searchQuery, page, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
   searchQuery: string;
+  page: number;
+  pagination: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
@@ -65,7 +69,7 @@ function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, 
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
         <RowSummary
-          title={<DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} />}
+          title={<DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} page={page} />}
           meta={(
             <InlineFacts
               items={[
@@ -92,6 +96,7 @@ function DocumentList({ documents, selectedId, searchQuery, recentlySavedRowId, 
       isOneColumnList
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={onRecentlySavedEnd}
+      pagination={pagination}
     />
   );
 }
@@ -190,14 +195,18 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             documents={value.documents}
             selectedId={vm.selectedId}
             searchQuery={vm.filters.search}
+            page={vm.pageNumber}
+            pagination={(
+              <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+                isDisabled={vm.pagingBusy} onChange={() => undefined}
+                getPageHref={(target) => hrefForViewSearch(documentsListSearch(vm.filters.search, null, target))}
+                failure={vm.pageFailed
+                  ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
+                  : undefined} />
+            )}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
           />
-        )}
-        {value.nextBefore !== null && (
-          <Actions stretchBelow="narrow">
-            <Button label="Load more" variant="secondary" isLoading={vm.loadingMore} onClick={() => void vm.loadMore()} />
-          </Actions>
         )}
       </ContentStack>
     );
@@ -270,19 +279,22 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         limits={list.kind === "ready" ? list.value.limits : null}
         target={target}
         onClose={(storedDocumentId) => {
+          const created = target?.kind === "new";
           setTarget(null);
           if (storedDocumentId) {
             markSaved(storedDocumentId);
             vm.reload();
-            vm.select(storedDocumentId);
+            vm.select(storedDocumentId, created ? { page: 1 } : undefined);
           }
         }}
         onUploaded={(documentId, message) => {
+          // A new document is the newest, so it lives on the first page; a new version leaves its document in place.
+          const created = target?.kind === "new";
           setTarget(null);
           markSaved(documentId);
           if (message) toast.done(message);
           vm.reload();
-          vm.select(documentId);
+          vm.select(documentId, created ? { page: 1 } : undefined);
         }}
         onStorageUnavailable={() => {
           setTarget(null);

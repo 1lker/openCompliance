@@ -1,9 +1,13 @@
+import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
 import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
+import { parsePageParam } from "../shared/pageParam";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { evidenceDocumentKeys } from "./queries";
 import {
   listDocuments,
   loadDocument,
@@ -11,6 +15,7 @@ import {
   type DocumentDetail,
   type DocumentFilters,
   type DocumentPage,
+  type EvidenceDocument,
 } from "./transport";
 
 type Loaded<T> = { kind: "ready"; value: T; loadedAt: string; stale: boolean };
@@ -23,27 +28,34 @@ export type DetailState =
   | { kind: "error" }
   | (Loaded<DocumentDetail> & { staleAction?: "reload" | "more" });
 type DetailEntry = { id: string | null; state: DetailState };
+/** A page of the register as the paged query holds it: its documents as `items`, with the facts every page carries. */
+type DocumentRecords = Omit<DocumentPage, "documents"> & { items: EvidenceDocument[] };
 
 function sanitizeSearch(value: string): string {
   return value.replace(/\0/g, "").slice(0, TITLE_MAX);
 }
 
-function parseDocumentsSearch(search: string): { q: string; requestedId: string | null } {
+function parseDocumentsSearch(search: string): { q: string; requestedId: string | null; page: number } {
   const params = new URLSearchParams(search);
-  return { q: sanitizeSearch(params.get("q") ?? "").trim(), requestedId: params.get("document") };
+  return {
+    q: sanitizeSearch(params.get("q") ?? "").trim(),
+    requestedId: params.get("document"),
+    page: parsePageParam(params.get("page")),
+  };
 }
 
-/** Builds the Evidence Documents view search preserving active search query and optional open peek. */
-export function documentsListSearch(q: string, documentId: string | null = null): string {
+/** Builds the Evidence Documents view search preserving active search query, page and optional open peek. */
+export function documentsListSearch(q: string, documentId: string | null = null, page = 1): string {
   const params = new URLSearchParams({ view: "evidence", section: "documents" });
   const trimmed = sanitizeSearch(q).trim();
   if (trimmed) params.set("q", trimmed);
+  if (page > 1) params.set("page", String(page));
   if (documentId !== null) params.set("document", documentId);
   return `?${params.toString()}`;
 }
 
 /** Documents list, URL-synced search, URL-selected document detail and their refresh lifecycle. */
-export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange }: {
+export function useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
@@ -52,16 +64,11 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const parsed = useMemo(() => parseDocumentsSearch(search), [search]);
   const [searchDraft, setSearchDraft] = useState(parsed.q);
   const [classification, setClassificationFilter] = useState<Classification | null>(null);
-  const [list, setList] = useState<ListState>({ kind: "loading" });
   const [detailEntry, setDetailEntry] = useState<DetailEntry>({ id: null, state: { kind: "none" } });
-  const [listRevision, setListRevision] = useState(0);
   const [detailRevision, setDetailRevision] = useState(0);
   const [reloadingDetail, setReloadingDetail] = useState(false);
   const [loadingMoreVersions, setLoadingMoreVersions] = useState(false);
   const moreVersionsController = useRef<AbortController | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadMoreController = useRef<AbortController | null>(null);
-  const firstPageRead = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const lastCommittedQRef = useRef(parsed.q);
   const pendingSelfSearchRef = useRef<string | null>(null);
@@ -89,10 +96,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     }
   }, []);
 
-  useEffect(() => () => {
-    cancelPendingSearch();
-    loadMoreController.current?.abort();
-  }, [cancelPendingSearch]);
+  useEffect(() => () => cancelPendingSearch(), [cancelPendingSearch]);
 
   useEffect(() => {
     if (search === prevSearchRef.current) return;
@@ -141,8 +145,14 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     cancelPendingSearch();
     setClassificationFilter(next);
     const trimmedDraft = sanitizeSearch(searchDraftRef.current).trim();
-    if (trimmedDraft !== parsedRef.current.q) {
+    const current = parsedRef.current;
+    if (trimmedDraft !== current.q) {
       commitSearch(trimmedDraft);
+    } else if (current.page > 1) {
+      // Another classification is another list: it starts on its first page.
+      const nextSearch = documentsListSearch(current.q, current.requestedId);
+      pendingSelfSearchRef.current = nextSearch;
+      navigateRef.current(nextSearch, { replace: true, settled: true });
     }
   }, [cancelPendingSearch, commitSearch]);
 
@@ -152,39 +162,65 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     setSearchDraft("");
     setClassificationFilter(null);
     const current = parsedRef.current;
-    if (current.q !== "") {
+    if (current.q !== "" || current.page > 1) {
       const nextSearch = documentsListSearch("", current.requestedId);
       pendingSelfSearchRef.current = nextSearch;
       navigateRef.current(nextSearch, { replace: true, settled: true });
     }
   }, [cancelPendingSearch]);
 
-  useEffect(() => {
-    // A first page for new filters, or a reload, replaces the list: an older page still loading for the
-    // list it replaces is dropped, and Load more waits until the new first page is in.
-    loadMoreController.current?.abort();
-    loadMoreController.current = null;
-    setLoadingMore(false);
-    const controller = new AbortController();
-    firstPageRead.current = controller;
-    listDocuments(filters, null, controller.signal).then((value) => {
-      setList({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
-    }, (error: unknown) => {
-      if (controller.signal.aborted) return;
-      if (error instanceof ApiError && error.status === 401) {
-        reportAccess.current(error);
+  // The register pages by number, one page at a time, and keeps its page in the URL: a reload or Back reads the pages
+  // before it again, and a search or classification starts on the first page.
+  const queryClient = useQueryClient();
+  const listKey = useMemo(() => evidenceDocumentKeys.list(access, filters), [access, filters]);
+  const [refusal, setRefusal] = useState<"denied" | "error" | null>(null);
+  const toPage = useCallback((page: number, { replace }: { replace: boolean }) => {
+    const current = parsedRef.current;
+    navigateRef.current(documentsListSearch(current.q, current.requestedId, page), { replace, settled: true });
+  }, []);
+  const records = usePagedRecordsQuery<EvidenceDocument>(
+    listKey,
+    async (before, signal): Promise<DocumentRecords> => {
+      const { documents, ...facts } = await listDocuments(filters, before, signal);
+      return { ...facts, items: documents };
+    },
+    (failure) => {
+      if (failure instanceof ApiError && failure.status === 401) {
+        reportAccess.current(failure);
         return;
       }
-      if (error instanceof ApiError && error.status === 403) {
-        setList({ kind: "denied" });
-        return;
-      }
-      setList((current) => current.kind === "ready" ? { ...current, stale: true } : { kind: "error" });
-    }).finally(() => {
-      if (firstPageRead.current === controller) firstPageRead.current = null;
-    });
-    return () => controller.abort();
-  }, [filters, listRevision]);
+      setRefusal(failure instanceof ApiError && failure.status === 403 ? "denied" : "error");
+    },
+    { numbered: true, page: parsed.page, onPageChange: toPage },
+  );
+  // The page on screen with the facts its answer carried (the total and the storage limits).
+  const facts = records.page
+    ? queryClient.getQueryData<InfiniteData<DocumentRecords, string | null>>(listKey)?.pages[records.pageNumber - 1]
+    : undefined;
+  // A new search or classification keeps the list read last on screen until its own first page is in, as a refresh does.
+  const lastReady = useRef<Loaded<DocumentPage> | null>(null);
+  let list: ListState;
+  if (records.status === "unavailable") {
+    list = { kind: refusal ?? "error" };
+  } else if (records.page && facts) {
+    list = {
+      kind: "ready",
+      value: {
+        access: facts.access,
+        limits: facts.limits,
+        total: facts.total,
+        nextBefore: records.page.nextBefore,
+        documents: records.page.items,
+      },
+      loadedAt: records.loadedAt ? new Date(records.loadedAt).toISOString() : "",
+      stale: records.status === "error",
+    };
+    lastReady.current = list;
+  } else if (lastReady.current) {
+    list = { ...lastReady.current, stale: records.status === "error" };
+  } else {
+    list = records.status === "error" ? { kind: "error" } : { kind: "loading" };
+  }
 
   useEffect(() => {
     moreVersionsController.current?.abort();
@@ -246,40 +282,16 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         ? detailEntry.state
         : { kind: "loading" };
 
-  const select = useCallback((id: string | null, options?: { replace?: boolean }) => {
-    const activeQ = parsedRef.current.q;
+  /** Opens or closes a document's peek on the page on screen; `page` names another page, as the first after an upload. */
+  const select = useCallback((id: string | null, options?: { replace?: boolean; page?: number }) => {
+    const { q: activeQ, page: activePage } = parsedRef.current;
+    const page = options?.page ?? activePage;
     if (id === null) {
-      onNavigateSearch(documentsListSearch(activeQ, null), { unwindPeek: true, settled: true });
+      onNavigateSearch(documentsListSearch(activeQ, null, page), { unwindPeek: true, settled: true });
       return;
     }
-    onNavigateSearch(documentsListSearch(activeQ, id), { replace: options?.replace ?? requestedId !== null, settled: true });
+    onNavigateSearch(documentsListSearch(activeQ, id, page), { replace: options?.replace ?? requestedId !== null, settled: true });
   }, [onNavigateSearch, requestedId]);
-
-  const loadMore = useCallback(async () => {
-    if (list.kind !== "ready" || list.value.nextBefore === null
-      || firstPageRead.current !== null || loadMoreController.current !== null) return;
-    const controller = new AbortController();
-    loadMoreController.current = controller;
-    setLoadingMore(true);
-    try {
-      const next = await listDocuments(filters, list.value.nextBefore, controller.signal);
-      if (controller.signal.aborted) return;
-      setList((current) => current.kind === "ready" ? {
-        ...current,
-        value: { ...next, documents: [...current.value.documents, ...next.documents] },
-      } : current);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (error instanceof ApiError && error.status === 401) reportAccess.current(error);
-      else if (error instanceof ApiError && error.status === 403) setList({ kind: "denied" });
-      else setList((current) => current.kind === "ready" ? { ...current, stale: true } : current);
-    } finally {
-      if (loadMoreController.current === controller) {
-        loadMoreController.current = null;
-        setLoadingMore(false);
-      }
-    }
-  }, [filters, list]);
 
   const loadMoreVersions = useCallback(async () => {
     if (moreVersionsController.current !== null || detail.kind !== "ready" || detail.value.nextBefore === null) return;
@@ -334,10 +346,17 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     reloadDetail();
   }, [detail, loadMoreVersions, reloadDetail]);
 
+  const { reinstate } = records;
   const reload = useCallback(() => {
-    setListRevision((value) => value + 1);
+    if (records.status === "unavailable") {
+      setRefusal(null);
+      reinstate();
+    } else {
+      // Every list read so far may hold the change; the one on screen is read again now, the others when shown.
+      void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.lists(access) });
+    }
     setDetailRevision((value) => value + 1);
-  }, []);
+  }, [access, queryClient, records.status, reinstate]);
 
   return {
     filters,
@@ -353,8 +372,11 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     reloadDetail,
     retryDetail,
     retryingDetail: reloadingDetail || loadingMoreVersions,
-    loadMore,
-    loadingMore,
+    pageNumber: records.pageNumber,
+    hasNextPage: records.hasNext,
+    pageFailed: records.pageFailed,
+    retryPage: records.retryPage,
+    pagingBusy: records.busy,
     loadMoreVersions,
     loadingMoreVersions,
   };

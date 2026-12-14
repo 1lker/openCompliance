@@ -488,23 +488,72 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
   await expect(page.getByRole("status").filter({ hasText: "No evidence requests yet." })).toBeVisible();
 });
 
-test("a Load more answer for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
+function pagedDocument(id: string, title: string): EvidenceDocument {
+  const version: DocumentVersion = {
+    version: 1, digest: `sha256:${"1".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf", fileName: "register.pdf",
+    uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"), uploadedAt: "2026-12-02T09:00:00Z",
+  };
+  return {
+    id, title, classification: "internal", ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
+    createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), createdAt: version.uploadedAt,
+    versionCount: 1, currentVersion: version,
+  };
+}
+
+test("documents page by number: Next and Previous move one page, a reload keeps the page, and a failed page retries in place", async ({ page }) => {
+  await sessions(page, operator);
+  const pages: Record<string, { documents: EvidenceDocument[]; nextBefore: string | null }> = {
+    "": { documents: [pagedDocument("30", "Backup policy")], nextBefore: "30" },
+    "30": { documents: [pagedDocument("20", "Access review")], nextBefore: "20" },
+    "20": { documents: [pagedDocument("10", "Change approval log")], nextBefore: null },
+  };
+  let failNext = false;
+  await page.route(documentsPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const before = new URL(route.request().url()).searchParams.get("before") ?? "";
+    if (failNext && before !== "") {
+      failNext = false;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    const answer = pages[before]!;
+    return route.fulfill({ json: { access: operator, limits, documents: answer.documents, total: 3, nextBefore: answer.nextBefore } });
+  });
+
+  await page.goto("/?view=evidence&section=documents");
+  const table = page.getByRole("table", { name: "Documents" });
+  const pager = page.getByRole("navigation", { name: "Document pages" });
+  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
+
+  await pager.getByRole("link", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+
+  await page.reload();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toHaveCount(0);
+
+  // A page that cannot be read leaves the rows read last on screen, with Retry where the pager is.
+  failNext = true;
+  await pager.getByRole("link", { name: /next/i }).click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  await pager.getByRole("link", { name: /previous/i }).click();
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
+});
+
+test("a later page read for a search that is no longer current is dropped, and its refusal leaves the current list", async ({ page }) => {
   await sessions(page, operator);
   // Reads in this test never time out, so only the page itself can end the older read it no longer needs.
   await page.addInitScript(() => {
     AbortSignal.timeout = () => new AbortController().signal;
   });
-  const version: DocumentVersion = {
-    version: 1, digest: `sha256:${"1".repeat(64)}`, sizeBytes: 2048, contentType: "application/pdf", fileName: "register.pdf",
-    uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"), uploadedAt: "2026-12-02T09:00:00Z",
-  };
-  const document = (id: string, title: string): EvidenceDocument => ({
-    id, title, classification: "internal", ownerMemberId: operator.memberId, owner: person(operator.memberId, "Priya Shah"),
-    createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), createdAt: version.uploadedAt,
-    versionCount: 1, currentVersion: version,
-  });
   const olderPages: Route[] = [];
-  let searchAnswered: Promise<void> = Promise.resolve();
   await page.route(documentsPath, async (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (params.has("before")) {
@@ -512,8 +561,7 @@ test("a Load more answer for a search that is no longer current is dropped, and 
       return;
     }
     const searched = params.has("search");
-    if (searched) await searchAnswered;
-    const documents = [searched ? document("2", "Access review") : document("1", "Backup policy")];
+    const documents = [searched ? pagedDocument("2", "Access review") : pagedDocument("1", "Backup policy")];
     return route.fulfill({ json: { access: operator, limits, documents, total: documents.length, nextBefore: searched ? null : "1" } });
   });
   const isOlderPage = (request: { url(): string }) => new URL(request.url()).searchParams.has("before");
@@ -521,18 +569,18 @@ test("a Load more answer for a search that is no longer current is dropped, and 
   await page.goto("/?view=evidence&section=documents");
   const table = page.getByRole("table", { name: "Documents" });
   const search = page.getByRole("searchbox", { name: "Search documents" });
-  const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+  const next = page.getByRole("navigation", { name: "Document pages" }).getByRole("link", { name: /next/i });
   const staleAnswers = [
-    { json: { access: operator, limits, documents: [document("3", "Change approval log")], total: 1, nextBefore: null } },
+    { json: { access: operator, limits, documents: [pagedDocument("3", "Change approval log")], total: 1, nextBefore: null } },
     { status: 403, json: { error: "document_access_denied" } },
   ];
   for (const stale of staleAnswers) {
     await search.fill("");
     await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
     const olderPage = page.waitForRequest(isOlderPage);
-    await loadMore.click();
+    await next.click();
     await olderPage;
-    // A search typed while the older page loads replaces the list, so that page is dropped.
+    // A search typed while the next page loads starts a new list on its first page, so that page is dropped.
     const dropped = page.waitForEvent("requestfailed", isOlderPage);
     await search.fill("acc");
     await dropped;
@@ -540,20 +588,8 @@ test("a Load more answer for a search that is no longer current is dropped, and 
     await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
     await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
+    await expect(page).not.toHaveURL(/[?&]page=/);
   }
-
-  // Load more pressed while the list for a new search is still loading pages nothing: the old list is on its way out.
-  await search.fill("");
-  await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
-  let answerSearch = () => {};
-  searchAnswered = new Promise((resolve) => { answerSearch = resolve; });
-  const searchRead = page.waitForRequest((request) => new URL(request.url()).searchParams.get("search") === "acc");
-  await search.fill("acc");
-  await searchRead;
-  await loadMore.click();
-  answerSearch();
-  await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
-  expect(olderPages).toHaveLength(0);
 });
 
 test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
