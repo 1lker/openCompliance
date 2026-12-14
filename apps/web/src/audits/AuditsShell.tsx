@@ -51,7 +51,7 @@ export function auditsListTabs(access: WorkspaceAccess, view: AuditsView, end: R
 
 /**
  * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
- * `Corrective actions`, and `External findings`):
+ * `Corrective actions`, `Access reviews`, and `External findings`):
  * - List views for a member who reaches more than one section: the page title is `"Audits"` and the
  *   sections are tabs under it, each at the address its view always had; no breadcrumb. A list page
  *   replaces these tabs with `auditsListTabs`, which adds its filters at the end of the same row.

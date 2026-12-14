@@ -2,6 +2,7 @@
 //! package, and vendors. It uses `core`, `connectors`, the GitHub client, `github`, `controls`,
 //! `identity` and `remediation`.
 
+pub mod access_reviews;
 pub mod audit_engagement;
 pub mod data_subject_requests;
 pub mod evidence_retention;
