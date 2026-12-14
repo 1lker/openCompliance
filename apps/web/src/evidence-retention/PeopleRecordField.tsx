@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers, memberRoles, type MemberRow } from "../members/transport";
-import { memberLabel } from "../people/personRecord";
+import { distinctContactEmail, memberLabel } from "../people/personRecord";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -132,7 +132,7 @@ export function PeopleRecordField({
     return (membersQuery.data ?? [])
       .map((member): PickerPerson => {
         const roleText = member.role ? memberRoles[member.role] : "Deactivated";
-        const detail = [roleText, member.contactEmail].filter(Boolean).join(" · ");
+        const detail = [roleText, distinctContactEmail(member.displayName, member.contactEmail)].filter(Boolean).join(" · ");
         return {
           memberId: member.memberId,
           displayName: memberLabel(member),
