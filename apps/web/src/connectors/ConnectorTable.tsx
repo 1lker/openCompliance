@@ -119,6 +119,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
+  snowflake: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.snowflake.resources),
 };
 
 /** The first fact under a connector's name: what it reads. */

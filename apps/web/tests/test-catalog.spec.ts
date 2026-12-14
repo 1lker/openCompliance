@@ -1128,6 +1128,29 @@ test("a screenless connector other than people joins shows its own disconnected 
     state: "disabled",
     scopes: [],
   };
+  const snowflakeDisabled: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: "snowflake.users-mfa-or-sso@1",
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER", "SNOWFLAKE.GOVERNANCE_VIEWER", "SNOWFLAKE.OBJECT_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.1", title: "Logical access security software, infrastructure, and architectures" },
+    ],
+    howToFix: "Enforce MFA or SSO authentication policies for active Snowflake users.",
+    versions: [{
+      version: "snowflake.users-mfa-or-sso@1",
+      checks: "Lists active human users in Snowflake ACCOUNT_USAGE and verifies MFA or SSO authentication.",
+      passesWhen: "Every active human Snowflake user has MFA enrolled or authenticates via SSO.",
+      failsWhen: "An active human Snowflake user authenticates with password only and lacks MFA.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable or Snowflake is unavailable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
   const peopleJoinsDisabled: Entry = {
     ruleId: "people-joins-background-check-before-start",
     title: "Pre-employment screening before start",
@@ -1153,7 +1176,7 @@ test("a screenless connector other than people joins shows its own disconnected 
   };
 
   let peopleJoinsReads = 0;
-  await mockCatalog(page, operator, [sophosDisabled, peopleJoinsDisabled]);
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, peopleJoinsDisabled]);
   await page.route(/\/api\/people-joins$/, (route) => {
     peopleJoinsReads += 1;
     return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
@@ -1166,6 +1189,12 @@ test("a screenless connector other than people joins shows its own disconnected 
   });
   await expect(sophosRow).toContainText("Sophos Central is not connected");
   await expect(sophosRow).not.toContainText("Needs HR roster and imports");
+
+  const snowflakeRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: snowflakeDisabled.title }),
+  });
+  await expect(snowflakeRow).toContainText("Snowflake is not connected");
+  await expect(snowflakeRow).not.toContainText("Needs HR roster and imports");
 
   const peopleJoinsRow = testsTable.getByRole("row").filter({
     has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
@@ -1182,6 +1211,18 @@ test("a screenless connector other than people joins shows its own disconnected 
   await peek.getByRole("link", { name: "Open full record" }).click();
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+
+  await page.goto("/tests");
+  await testsTable.getByRole("link", { name: snowflakeDisabled.title }).click();
+  const snowflakePeek = page.getByRole("dialog", { name: snowflakeDisabled.title });
+  await expect(snowflakePeek).toBeVisible();
+  await expect(snowflakePeek).toContainText("Not connected");
+  await expect(snowflakePeek).toContainText("Runs appear here once Snowflake is connected and collects its first result.");
+  await expect(snowflakePeek).not.toContainText("Needs HR roster and imports");
+
+  await snowflakePeek.getByRole("link", { name: "Open full record" }).click();
+  await expect(main.getByRole("heading", { name: "Connect Snowflake to run this test", level: 2 })).toBeVisible();
   await expect(main).not.toContainText("Needs HR roster and imports");
   expect(peopleJoinsReads).toBe(0);
 });

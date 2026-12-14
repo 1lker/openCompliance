@@ -73,6 +73,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   linear: "linear",
   snyk: "snyk",
   sophos: "sophos_central",
+  snowflake: "snowflake",
 };
 
 /**

@@ -187,6 +187,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   linear: "linear",
   snyk: "snyk",
   sophos_central: "connectors",
+  snowflake: "connectors",
   people_joins: "connectors",
 };
 

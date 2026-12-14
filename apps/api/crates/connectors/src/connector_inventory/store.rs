@@ -719,6 +719,19 @@ pub(crate) async fn run_times(
                  WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
         }
+        Provider::Snowflake => {
+            "SELECT
+                (SELECT max(finished_at) FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM snowflake_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
@@ -740,7 +753,8 @@ pub(crate) async fn run_times(
         | Provider::Bamboohr
         | Provider::Jira
         | Provider::Linear
-        | Provider::Snyk => query.bind(resources),
+        | Provider::Snyk
+        | Provider::Snowflake => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

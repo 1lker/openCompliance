@@ -1704,6 +1704,7 @@ test("catalogMark maps every shipped catalog vendor to its connector or vendor m
     linear: "linear",
     snyk: "snyk",
     sophos: "sophos_central",
+    snowflake: "snowflake",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 
