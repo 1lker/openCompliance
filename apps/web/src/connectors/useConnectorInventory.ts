@@ -5,6 +5,7 @@ import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { providerDisplay } from "./providerDisplay";
 import {
   changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
@@ -38,10 +39,14 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
-    lifetime.current?.abort();
-    setConnectors(undefined);
-    setStatus("unavailable");
-    if (failure instanceof ApiError) onAccessChange(failure);
+    const withdraw = () => {
+      lifetime.current?.abort();
+      setConnectors(undefined);
+      setStatus("unavailable");
+    };
+    // A refused save in an open connector drawer: it holds the refusal with what was typed, and the inventory stays.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, withdraw);
+    else withdraw();
     return true;
   }, [onAccessChange]);
 

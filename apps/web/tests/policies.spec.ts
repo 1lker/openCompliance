@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { refusedSave } from "./support/refusedSave";
 import { expectSelectedTabPanel } from "./support/tabs";
 import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
 import { expectOneToastOnly } from "./support/toast";
@@ -501,6 +502,95 @@ test("a new policy drawer explains disabled Save draft, restores focus on cancel
   await expect(page.getByRole("heading", { name: created.title, level: 1 })).toBeVisible();
   expect(creates).toHaveLength(1);
   await expectOneToastOnly(page);
+});
+
+test("a refused new policy keeps the drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
+  const created: Revision = { ...inForce, policyId: "77", revision: 1, title: "Vendor access policy", state: "draft",
+    content: "Purpose.\n\nVendors get access only for the work they are contracted for.", change: null, submission: null,
+    review: null, publication: null, createdAt: "2026-12-04T08:00:00Z", createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee") };
+  const createdSummary: Policy = { ...summary, id: "77", title: created.title, currentRevision: 1, currentState: "draft",
+    latestPublishedRevision: null, lastPublishedAt: null, createdAt: created.createdAt, createdByMemberId: actor.memberId,
+    createdBy: person(actor.memberId, "Marcus Lee"), ownerMemberId: actor.memberId, owner: person(actor.memberId, "Marcus Lee"),
+    inForceRevision: null, effectiveFrom: null, nextReviewOn: null, reviewDue: false };
+  let policies: Policy[] = [summary, overdue];
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  const refusal = await refusedSave(page, actor);
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+    return refusal.answer(route, () => {
+      policies = [createdSummary, ...policies];
+      return route.fulfill({ status: 201, json: { access: actor, revision: created } });
+    });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/77", (route) => route.fulfill({
+    json: { access: actor, policy: createdSummary, currentRevision: created, lastPublishedRevision: null, inForceRevision: null },
+  }));
+  await page.route(/\/api\/program\/policies\/77\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.goto("/policies");
+
+  await page.getByRole("button", { name: "New policy", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New policy" });
+  const title = drawer.getByLabel("Policy title");
+  const text = drawer.getByLabel("Policy text");
+  await title.fill(created.title);
+  await text.fill(created.content);
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Save draft", exact: true }).click(),
+    expectKept: async () => {
+      await expect(title).toHaveValue(created.title);
+      await expect(text).toHaveValue(created.content);
+    },
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ title: created.title, content: created.content });
+  await expect(page.getByRole("heading", { name: created.title, level: 1 })).toBeVisible();
+});
+
+test("a refused new draft revision keeps the drawer with the typed text, and the retry after signing in again saves it", async ({ page }) => {
+  await fixture(page);
+  const refusal = await refusedSave(page, actor);
+  const content = "Purpose.\n\nAccess is reviewed monthly.";
+  let saved: Revision | undefined;
+  await page.route(/\/api\/program\/policies\/49\/revisions(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    return refusal.answer(route, () => {
+      saved = {
+        ...draft, revision: 3, state: "draft", content, change: { class: "material", reason: null }, submission: null,
+        review: null, publication: null, createdAt: "2026-12-05T08:00:00Z", createdByMemberId: actor.memberId,
+        createdBy: person(actor.memberId, "Marcus Lee"),
+      };
+      return route.fulfill({ status: 201, json: { access: actor, revision: saved } });
+    });
+  });
+  await page.route("**/api/program/policies/49", (route) => (saved
+    ? route.fulfill({ json: {
+      access: actor, policy: { ...summary, currentRevision: 3, currentState: "draft" }, currentRevision: saved,
+      lastPublishedRevision: inForce, inForceRevision: inForce,
+    } })
+    : route.fallback()));
+  await open(page);
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "New draft revision" }).click();
+  const drawer = page.getByRole("dialog", { name: "New draft revision" });
+  const text = drawer.getByLabel("Policy text");
+  await text.fill(content);
+  const material = drawer.getByRole("radio", { name: /^Material/ });
+  await material.check();
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Save draft", exact: true }).click(),
+    expectKept: async () => {
+      await expect(text).toHaveValue(content);
+      await expect(material).toBeChecked();
+    },
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ content, changeClass: "material", expectedRevision: 2 });
 });
 
 test("clicking the Policies breadcrumb while a write is in flight keeps the record open and preserves the template draft notice", async ({ page }) => {

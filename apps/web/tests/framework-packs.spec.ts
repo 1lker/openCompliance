@@ -12,6 +12,7 @@ import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { closeOverflowFilters, openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { mockReadiness, TODAY_READING, type FrameworkReadiness } from "./support/readiness";
+import { refusedSave } from "./support/refusedSave";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -1855,6 +1856,34 @@ test("gap view clears a stale requirement on mismatched URL load, reload, and af
   await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
+});
+
+test("a refused Map control keeps the drawer with the chosen control, and the retry after signing in again saves it", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+  const refusal = await refusedSave(page, operator);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => refusal.answer(route, () => {
+    state.mapped = true;
+    return route.fulfill({ status: 201, json: { access: operator, mapping: {
+      id: "41", requirementIdentifier: "A.5.15", controlId: control.id, controlRevision: 1,
+      mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+    } } });
+  }));
+
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  const choice = drawer.getByRole("checkbox", { name: control.title, exact: true });
+  await choice.check();
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Map control", exact: true }).click(),
+    expectKept: () => expect(choice).toBeChecked(),
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ requirementIdentifier: "A.5.15", controlId: control.id });
+  await expect(page.getByRole("link", { name: control.title })).toBeVisible();
 });
 
 test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-selected control, suppresses false all-mapped copy, and resumes on Retry", async ({ page }) => {

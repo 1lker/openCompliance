@@ -8,6 +8,7 @@ import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
 import { coverage as sampleCoverage, mockConnectorCoverage, nothingConnected } from "./support/connectorCoverage";
+import { refusedSave } from "./support/refusedSave";
 import { dismissToasts, notifications } from "./support/toast";
 import { revealFilterCombobox } from "./support/filterBar";
 import { settleReads } from "./support/settledReads";
@@ -507,6 +508,32 @@ test("rotates a secret reference in a drawer and keeps the previous one until a 
   await expect(drawer).toBeHidden();
   expect(body).toEqual({ reference: "github_app_key_2026" });
   await expect(await secretFact(page, "GitHub")).toContainText("Previous reference kept");
+});
+
+test("a refused rotation keeps the drawer with the typed reference, and the retry after signing in again saves it", async ({ page }) => {
+  await mockConnectorCoverage(page, everyConnectorCoverage());
+  await openInventory(page, [github]);
+  const refusal = await refusedSave(page, operator);
+  await page.route("**/api/connectors/inventory/github/secret-reference", (route) => refusal.answer(route, () => route.fulfill({
+    json: {
+      access: operator,
+      connector: { ...github, secretReference: { source: "file", reference: "github_app_key_2026" } },
+      resources: lostAccess.slice(0, 1),
+    },
+  })));
+  await openMenu(page, "GitHub");
+  await page.getByRole("menuitem", { name: "Rotate secret" }).click();
+  const drawer = page.getByRole("dialog", { name: "Rotate secret" });
+  const reference = drawer.getByRole("textbox", { name: "Secret reference" });
+  await reference.fill("github_app_key_2026");
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Rotate secret" }).click(),
+    expectKept: () => expect(reference).toHaveValue("github_app_key_2026"),
+  });
+  expect(refusal.bodies.at(-1)).toEqual({ reference: "github_app_key_2026" });
+  await expect(page.getByRole("table", { name: "Connectors" })).toBeVisible();
 });
 
 test("disconnect asks first, names the consequence and keeps the row", async ({ page }) => {

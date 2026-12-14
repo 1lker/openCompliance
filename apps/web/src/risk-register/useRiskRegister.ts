@@ -10,6 +10,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred, stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import type { PersonRecord } from "../ui/Person";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
@@ -126,17 +127,21 @@ export function useRiskRegister(
     enabled: !outOfScope,
   });
 
+  /** For a failure the session already heard of: a TanStack Query read or write tells it on its own. */
   const withdrawScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    withdraw(failure);
+    // A refused save in an open risk drawer: it holds the refusal with what was typed, and the register stays.
+    if (isAuthError(failure)) stopUnlessDeferred(() => withdraw(failure));
+    else withdraw(failure);
     return true;
   }, [withdraw]);
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!withdrawScope(failure)) return false;
-    if (isAuthError(failure)) onAccessChange(failure);
+    if (!isScopeFailure(failure)) return false;
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, () => withdraw(failure));
+    else withdraw(failure);
     return true;
-  }, [onAccessChange, withdrawScope]);
+  }, [onAccessChange, withdraw]);
 
   const data = outOfScope ? undefined : query.data;
   // One page at a time, the one the URL names.
