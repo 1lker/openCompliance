@@ -34,6 +34,8 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { riskRegisterKeys } from "./queries";
 import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
 import RiskControlPeek from "./RiskControlPeek";
+import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
+import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
@@ -82,6 +84,7 @@ const STATUS_FILTER_OPTIONS: { value: OpenRiskStatusFilter; label: string }[] = 
   { value: "pending_acceptance", label: "Awaiting approval" },
   { value: "review_due", label: "Review due" },
   { value: "needs_acceptance", label: "Needs acceptance" },
+  { value: "draft", label: "Draft" },
 ];
 
 const RATING_FILTER_OPTIONS: { value: RiskRatingFilter; label: string }[] = [
@@ -110,6 +113,7 @@ function parseStatusFilter(value: string | null): OpenRiskStatusFilter | undefin
     || value === "pending_acceptance"
     || value === "review_due"
     || value === "needs_acceptance"
+    || value === "draft"
     ? value
     : undefined;
 }
@@ -158,7 +162,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     setRatingFilter(undefined);
     setSortOrder(undefined);
   }
-  // Every acceptance state the Status filter offers is a state of an open risk, so the filter belongs to the Open list
+  // Every state the Status filter offers (acceptance states and Draft) is a state of an open risk, so the filter belongs to the Open list
   // and is cleared when the Closed list is shown.
   const list = route.list;
   const [shownList, setShownList] = useState(list);
@@ -225,6 +229,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const toast = useActionToast();
+  const [starterOpen, setStarterOpen] = useState(false);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const risksTableRef = useRef<HTMLTableElement>(null);
@@ -856,6 +861,17 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       </OverlayPresence>
       {closureDialog}
       {formDrawer}
+      {canManage && (
+        <StarterRisksDrawer
+          access={access}
+          isOpen={starterOpen}
+          onClose={() => setStarterOpen(false)}
+          onAccessChange={onAccessChange}
+          onAdded={() => {
+            if (list !== "open") selectList("open");
+          }}
+        />
+      )}
     </>
   );
 
@@ -870,6 +886,14 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       ) : undefined}
       overlays={overlays}
     >
+      {canManage && hasLoadedOnce && (
+        <PageHeaderActions>
+          <PageHeaderMenu
+            label="More risk register actions"
+            items={[{ label: "Add common risks", onClick: () => setStarterOpen(true) }]}
+          />
+        </PageHeaderActions>
+      )}
       {searching ? (
         <RegionSkeleton label="Searching risks" rows={2} />
       ) : records.page?.items.length ? (
@@ -911,10 +935,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
                 title={canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
                 headingLevel={2}
                 description={canManage
-                  ? "Add a risk with its owner, likelihood, impact and how it is treated."
+                  ? "Start from common risks for access, change, vendors, availability, data and people, or add your own with its owner, likelihood, impact and treatment."
                   : canDecideAcceptance
                     ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
                     : "Risks where you are named as the risk owner appear here."}
+                actions={canManage
+                  ? <Button label="Add common risks" variant="secondary" onClick={(event) => { event.currentTarget.focus(); setStarterOpen(true); }} />
+                  : undefined}
               />
             )
           )}

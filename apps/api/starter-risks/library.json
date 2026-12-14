@@ -1,0 +1,1030 @@
+{
+  "formatVersion": 1,
+  "version": 1,
+  "name": "Open Compliance starter risks",
+  "note": "Written by the Open Compliance project in its own words. Suggested likelihood and impact are starting points for the team to change; each adopted risk stays a draft until the team reassesses it.",
+  "categories": [
+    {
+      "id": "access",
+      "name": "Access"
+    },
+    {
+      "id": "change",
+      "name": "Change"
+    },
+    {
+      "id": "vendor",
+      "name": "Vendors"
+    },
+    {
+      "id": "availability",
+      "name": "Availability"
+    },
+    {
+      "id": "data",
+      "name": "Data"
+    },
+    {
+      "id": "people",
+      "name": "People"
+    },
+    {
+      "id": "operations",
+      "name": "Operations"
+    },
+    {
+      "id": "privacy",
+      "name": "Privacy"
+    },
+    {
+      "id": "governance",
+      "name": "Governance"
+    }
+  ],
+  "entries": [
+    {
+      "id": "former-staff-keep-access",
+      "category": "access",
+      "title": "Former staff keep access",
+      "riskStatement": "If access is not removed promptly when someone leaves or changes role, a former employee or contractor could still sign in to company systems and read or change data.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Remove access as part of every departure and role change, and confirm it in periodic access reviews."
+      },
+      "controls": [
+        "leavers-and-movers",
+        "access-review",
+        "access-requests"
+      ]
+    },
+    {
+      "id": "excessive-access",
+      "category": "access",
+      "title": "People hold more access than their work needs",
+      "riskStatement": "If access is granted broadly and never trimmed, a mistake or a compromised account can reach far more systems and data than the person's work requires.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Grant access on approved requests by least privilege and review it on a schedule."
+      },
+      "controls": [
+        "access-control-rules",
+        "access-requests",
+        "access-review",
+        "separation-of-duties"
+      ]
+    },
+    {
+      "id": "stolen-credentials",
+      "category": "access",
+      "title": "Stolen passwords open company accounts",
+      "riskStatement": "If a password is phished, reused or leaked, an attacker can sign in as that person and act with their access.",
+      "likelihood": "high",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Require two-step verification, a password standard and phishing awareness for everyone."
+      },
+      "controls": [
+        "authentication-standard",
+        "admin-two-step-verification",
+        "phishing-resistant-and-customer-mfa",
+        "awareness-training"
+      ]
+    },
+    {
+      "id": "admin-account-compromise",
+      "category": "access",
+      "title": "An administrator account is taken over",
+      "riskStatement": "If an administrator account is compromised, an attacker can change configurations, disable logging, create accounts or delete data across the environment.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep administrator access few, strongly authenticated and monitored."
+      },
+      "controls": [
+        "privileged-access",
+        "admin-two-step-verification",
+        "privileged-operating-environments",
+        "logging-and-monitoring"
+      ]
+    },
+    {
+      "id": "shared-and-service-accounts",
+      "category": "access",
+      "title": "Shared and service accounts go unmanaged",
+      "riskStatement": "If shared accounts, service accounts and API keys have no owner, rotation or review, misuse cannot be traced to a person and leaked keys keep working.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Give every non-human identity an owner, store its secrets centrally and review it like personal access."
+      },
+      "controls": [
+        "non-human-identities",
+        "secrets-management",
+        "access-review"
+      ]
+    },
+    {
+      "id": "leaked-secrets-in-code",
+      "category": "access",
+      "title": "Secrets leak through source code",
+      "riskStatement": "If passwords, tokens or keys are committed to repositories or build logs, anyone with read access to the code, or an attacker who obtains it, can use them.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep secrets in a managed store, scan code for them and rotate any that leak."
+      },
+      "controls": [
+        "secrets-management",
+        "source-code-access",
+        "secure-development"
+      ]
+    },
+    {
+      "id": "unauthorised-source-code-access",
+      "category": "access",
+      "title": "Source code is read or changed without authorisation",
+      "riskStatement": "If repository access is not restricted and reviewed, someone could copy proprietary code or insert unreviewed changes.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Restrict repository access, protect main branches and review who has access."
+      },
+      "controls": [
+        "source-code-access",
+        "change-approval",
+        "access-review"
+      ]
+    },
+    {
+      "id": "third-party-app-oauth",
+      "category": "access",
+      "title": "Third-party apps get broad access to company data",
+      "riskStatement": "If staff connect unvetted apps with broad OAuth permissions, those apps can read mail, files or code without the company knowing.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Approve third-party app connections and review granted permissions."
+      },
+      "controls": [
+        "oauth-and-shadow-saas-governance",
+        "supplier-security",
+        "acceptable-use"
+      ]
+    },
+    {
+      "id": "unreviewed-production-change",
+      "category": "change",
+      "title": "An unreviewed change breaks production",
+      "riskStatement": "If changes reach production without independent review and testing, a defect or misconfiguration can cause an outage or expose data.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Require independent approval and testing before every production change."
+      },
+      "controls": [
+        "change-approval",
+        "security-testing",
+        "environment-separation",
+        "change-management-policy"
+      ]
+    },
+    {
+      "id": "insecure-code-released",
+      "category": "change",
+      "title": "Insecure code is released",
+      "riskStatement": "If secure coding practices and security testing are not part of development, exploitable flaws such as injection or broken access checks can ship to customers.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Build security into development and test each release before it ships."
+      },
+      "controls": [
+        "secure-development",
+        "security-testing",
+        "vulnerability-management"
+      ]
+    },
+    {
+      "id": "configuration-drift",
+      "category": "change",
+      "title": "Systems drift from their secure configuration",
+      "riskStatement": "If system configuration is changed by hand and not tracked, settings that protect data can be weakened without anyone noticing.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Define secure baselines, manage configuration as code where possible and review changes."
+      },
+      "controls": [
+        "configuration-management",
+        "non-code-change-management",
+        "logging-and-monitoring"
+      ]
+    },
+    {
+      "id": "test-data-in-wrong-environment",
+      "category": "change",
+      "title": "Production data is exposed in development or test",
+      "riskStatement": "If development and test environments use real customer data or share access with production, data can leak through less protected systems.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Separate environments and use masked or synthetic data outside production."
+      },
+      "controls": [
+        "environment-separation",
+        "data-leakage-prevention",
+        "access-control-rules"
+      ]
+    },
+    {
+      "id": "compromised-build-pipeline",
+      "category": "change",
+      "title": "The build pipeline or a dependency is compromised",
+      "riskStatement": "If a malicious dependency or a compromised build step enters the pipeline, attackers can ship code to customers under the company's name.",
+      "likelihood": "low",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Pin and scan dependencies, protect the pipeline and require review for pipeline changes."
+      },
+      "controls": [
+        "software-supply-chain-integrity",
+        "vulnerability-management",
+        "change-approval"
+      ]
+    },
+    {
+      "id": "outsourced-development-quality",
+      "category": "change",
+      "title": "Outsourced development introduces weaknesses",
+      "riskStatement": "If code written by contractors or agencies is not held to the same review and security standards, flaws or back doors can reach production.",
+      "likelihood": "low",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Contract for security requirements and review outsourced code like internal code."
+      },
+      "controls": [
+        "outsourced-development",
+        "change-approval",
+        "confidentiality-terms"
+      ]
+    },
+    {
+      "id": "vendor-data-breach",
+      "category": "vendor",
+      "title": "A vendor holding company data is breached",
+      "riskStatement": "If a supplier that stores or processes company or customer data suffers a breach, that data can be exposed even though company systems were not attacked.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Review supplier security before onboarding and on a schedule, with contractual protections."
+      },
+      "controls": [
+        "supplier-security",
+        "supplier-security-policy",
+        "processing-arrangements"
+      ]
+    },
+    {
+      "id": "critical-vendor-outage",
+      "category": "vendor",
+      "title": "A critical vendor becomes unavailable",
+      "riskStatement": "If a cloud provider or other critical supplier has an extended outage or stops service, the company's own service can stop with it.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Know which suppliers are critical and plan for their failure."
+      },
+      "controls": [
+        "supplier-security",
+        "business-continuity",
+        "capacity-and-redundancy"
+      ]
+    },
+    {
+      "id": "unvetted-vendor",
+      "category": "vendor",
+      "title": "New vendors are adopted without review",
+      "riskStatement": "If teams sign up for tools and suppliers without a security and privacy review, data can end up with providers that do not protect it.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Route every new supplier through a proportionate review and keep a supplier register."
+      },
+      "controls": [
+        "supplier-security",
+        "oauth-and-shadow-saas-governance",
+        "supplier-directory"
+      ]
+    },
+    {
+      "id": "vendor-contract-gaps",
+      "category": "vendor",
+      "title": "Vendor contracts lack security and privacy terms",
+      "riskStatement": "If contracts do not set security duties, breach notification and data processing terms, the company has no leverage when a supplier fails.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Use standard security and data processing terms in supplier contracts."
+      },
+      "controls": [
+        "supplier-security-policy",
+        "processing-arrangements",
+        "legal-requirements"
+      ]
+    },
+    {
+      "id": "cloud-misconfiguration",
+      "category": "vendor",
+      "title": "Cloud services are misconfigured",
+      "riskStatement": "If cloud storage, networks or identity settings are misconfigured, data can become public or reachable by attackers.",
+      "likelihood": "high",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Use secure cloud baselines and continuously check cloud configuration."
+      },
+      "controls": [
+        "cloud-services",
+        "configuration-management",
+        "logging-and-monitoring"
+      ]
+    },
+    {
+      "id": "service-outage",
+      "category": "availability",
+      "title": "An outage stops the service for customers",
+      "riskStatement": "If infrastructure fails or capacity runs out without redundancy, customers cannot use the service and commitments to them are missed.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Build redundancy, monitor capacity and keep a tested recovery plan."
+      },
+      "controls": [
+        "capacity-and-redundancy",
+        "business-continuity",
+        "logging-and-monitoring"
+      ]
+    },
+    {
+      "id": "ddos-attack",
+      "category": "availability",
+      "title": "A denial-of-service attack overwhelms the service",
+      "riskStatement": "If public endpoints are flooded with traffic or abusive requests, the service can slow down or stop for every customer.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Put rate limits and DDoS protection in front of public endpoints."
+      },
+      "controls": [
+        "api-and-ddos-protection",
+        "network-security",
+        "incident-response"
+      ]
+    },
+    {
+      "id": "no-tested-recovery",
+      "category": "availability",
+      "title": "Recovery from a disaster takes too long",
+      "riskStatement": "If continuity and recovery plans are missing or untested, a major failure can keep the service down far longer than customers accept.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Set recovery objectives, document the plan and test it regularly."
+      },
+      "controls": [
+        "business-continuity",
+        "backups",
+        "business-continuity-policy"
+      ]
+    },
+    {
+      "id": "key-person-dependency",
+      "category": "availability",
+      "title": "Only one person can run a critical system",
+      "riskStatement": "If knowledge of or access to a critical system rests with one person, their absence can stop operations or block recovery.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Document critical procedures, share knowledge and keep break-glass access."
+      },
+      "controls": [
+        "key-person-and-break-glass-continuity",
+        "roles-and-responsibilities",
+        "business-continuity"
+      ]
+    },
+    {
+      "id": "expired-domain-or-certificate",
+      "category": "availability",
+      "title": "A domain or certificate expires",
+      "riskStatement": "If a domain registration or TLS certificate expires, customers cannot reach the service or see security warnings, and the domain could be taken by someone else.",
+      "likelihood": "low",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Track domains and certificates with owners, renewal automation and alerts."
+      },
+      "controls": [
+        "domain-dns-and-certificates"
+      ]
+    },
+    {
+      "id": "unpatched-systems",
+      "category": "availability",
+      "title": "Known vulnerabilities stay unpatched",
+      "riskStatement": "If security updates are not applied in time, attackers can exploit publicly known flaws in operating systems, libraries or applications.",
+      "likelihood": "high",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Scan for vulnerabilities and patch within set time frames by severity."
+      },
+      "controls": [
+        "vulnerability-management",
+        "supported-software-lifecycle",
+        "configuration-management"
+      ]
+    },
+    {
+      "id": "ransomware",
+      "category": "availability",
+      "title": "Ransomware encrypts company systems",
+      "riskStatement": "If malware spreads through endpoints or servers, systems and data can be encrypted or destroyed and the business halted.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Protect endpoints, keep isolated tested backups and rehearse incident response."
+      },
+      "controls": [
+        "malware-protection",
+        "backups",
+        "endpoint-management",
+        "incident-response"
+      ]
+    },
+    {
+      "id": "data-loss-no-backup",
+      "category": "data",
+      "title": "Data is lost without a usable backup",
+      "riskStatement": "If backups are missing, incomplete or never restored in a test, deleted or corrupted data may be impossible to recover.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Back up critical data on a schedule and test restores."
+      },
+      "controls": [
+        "backups",
+        "backup-policy"
+      ]
+    },
+    {
+      "id": "unencrypted-data",
+      "category": "data",
+      "title": "Sensitive data is stored or sent unencrypted",
+      "riskStatement": "If data is not encrypted in transit and at rest, anyone who intercepts traffic or obtains disks, snapshots or backups can read it.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Encrypt data in transit and at rest and manage the keys."
+      },
+      "controls": [
+        "encryption",
+        "cryptographic-module-and-key-custody",
+        "information-classification"
+      ]
+    },
+    {
+      "id": "data-leak-by-staff",
+      "category": "data",
+      "title": "Staff leak sensitive data by mistake",
+      "riskStatement": "If staff send, share or upload sensitive data to the wrong place, customer or company data can be exposed.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Classify data, set transfer rules and train staff on handling it."
+      },
+      "controls": [
+        "data-leakage-prevention",
+        "information-classification",
+        "information-transfer",
+        "awareness-training"
+      ]
+    },
+    {
+      "id": "lost-or-stolen-device",
+      "category": "data",
+      "title": "A laptop or phone with company data is lost",
+      "riskStatement": "If an unmanaged or unencrypted device is lost or stolen, the data and signed-in sessions on it can be used by whoever finds it.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Manage devices centrally with disk encryption, screen lock and remote wipe."
+      },
+      "controls": [
+        "endpoint-management",
+        "encryption",
+        "remote-working"
+      ]
+    },
+    {
+      "id": "data-kept-too-long",
+      "category": "data",
+      "title": "Data is kept longer than needed",
+      "riskStatement": "If data is not deleted when it is no longer needed, more data is exposed in a breach and retention commitments are broken.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Set retention periods and delete or anonymise data when they end."
+      },
+      "controls": [
+        "records-protection",
+        "deletion-and-disposal",
+        "data-storage-and-disposal-governance"
+      ]
+    },
+    {
+      "id": "insecure-disposal",
+      "category": "data",
+      "title": "Old equipment or media leaks data",
+      "riskStatement": "If disks, devices or paper records are disposed of without secure deletion, data can be recovered from them.",
+      "likelihood": "low",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Wipe or destroy media securely and record the disposal."
+      },
+      "controls": [
+        "deletion-and-disposal",
+        "equipment-protection"
+      ]
+    },
+    {
+      "id": "tenant-data-mixing",
+      "category": "data",
+      "title": "One customer can see another customer's data",
+      "riskStatement": "If tenant isolation in a shared service is weak, a defect or attack can expose one customer's data to another.",
+      "likelihood": "low",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Design and test isolation between customers."
+      },
+      "controls": [
+        "tenant-isolation",
+        "security-testing",
+        "secure-development"
+      ]
+    },
+    {
+      "id": "insecure-file-transfer",
+      "category": "data",
+      "title": "Data shared with outsiders is intercepted",
+      "riskStatement": "If files are exchanged with customers or partners over unprotected channels, they can be intercepted or forwarded beyond their audience.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Agree secure transfer methods and confidentiality terms with outside parties."
+      },
+      "controls": [
+        "information-transfer",
+        "encryption",
+        "confidentiality-terms"
+      ]
+    },
+    {
+      "id": "phishing",
+      "category": "people",
+      "title": "Staff fall for phishing or social engineering",
+      "riskStatement": "If staff cannot recognise phishing, pretexting or fake payment requests, attackers can steal credentials, install malware or trick people into paying them.",
+      "likelihood": "high",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Train staff regularly, filter mail and require phishing-resistant sign-in."
+      },
+      "controls": [
+        "awareness-training",
+        "email-domain-and-mail-security",
+        "phishing-resistant-and-customer-mfa"
+      ]
+    },
+    {
+      "id": "insider-misuse",
+      "category": "people",
+      "title": "An insider deliberately misuses access",
+      "riskStatement": "If a trusted employee or contractor misuses their access, they can steal, change or destroy data while appearing legitimate.",
+      "likelihood": "low",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Screen staff, separate duties, log sensitive actions and enforce the code of conduct."
+      },
+      "controls": [
+        "background-checks",
+        "separation-of-duties",
+        "logging-and-monitoring",
+        "code-of-conduct"
+      ]
+    },
+    {
+      "id": "untrained-staff",
+      "category": "people",
+      "title": "Staff do not know their security duties",
+      "riskStatement": "If staff are not told what security expects of them, mistakes in handling data, devices and access become likely.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Give every new starter and the whole team periodic security and privacy training."
+      },
+      "controls": [
+        "awareness-training",
+        "security-policy",
+        "acceptable-use"
+      ]
+    },
+    {
+      "id": "unscreened-hires",
+      "category": "people",
+      "title": "People are hired into sensitive roles without checks",
+      "riskStatement": "If background checks are skipped for roles with access to sensitive data, the company may give that access to someone unsuitable.",
+      "likelihood": "low",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Run proportionate background checks before hire and sign confidentiality terms."
+      },
+      "controls": [
+        "background-checks",
+        "confidentiality-terms"
+      ]
+    },
+    {
+      "id": "unclear-security-ownership",
+      "category": "people",
+      "title": "No one owns security decisions",
+      "riskStatement": "If roles and responsibilities for security are not assigned, risks and controls go unmanaged and issues are noticed late.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Assign security roles and have leadership review the program."
+      },
+      "controls": [
+        "roles-and-responsibilities",
+        "leadership-oversight",
+        "security-policy"
+      ]
+    },
+    {
+      "id": "remote-work-exposure",
+      "category": "people",
+      "title": "Remote work exposes company data",
+      "riskStatement": "If staff work from home or travel on untrusted networks and shared spaces, data can be overheard, seen or intercepted.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Set remote working rules and protect devices used off-site."
+      },
+      "controls": [
+        "remote-working",
+        "endpoint-management",
+        "acceptable-use"
+      ]
+    },
+    {
+      "id": "unsanctioned-ai-use",
+      "category": "people",
+      "title": "Staff paste sensitive data into AI tools",
+      "riskStatement": "If staff use public AI assistants without rules, confidential or personal data can be sent to providers that keep or train on it.",
+      "likelihood": "high",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Publish rules for AI use and approve the tools staff may use."
+      },
+      "controls": [
+        "ai-governance-and-acceptable-use",
+        "acceptable-use",
+        "data-leakage-prevention"
+      ]
+    },
+    {
+      "id": "fraud-not-reported",
+      "category": "people",
+      "title": "Wrongdoing goes unreported",
+      "riskStatement": "If staff have no safe way to report fraud or misconduct, problems continue until they become serious.",
+      "likelihood": "low",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Offer a confidential reporting channel and protect people who use it."
+      },
+      "controls": [
+        "whistleblowing-and-fraud-reporting",
+        "code-of-conduct"
+      ]
+    },
+    {
+      "id": "undetected-intrusion",
+      "category": "operations",
+      "title": "An intrusion goes undetected",
+      "riskStatement": "If security events are not logged and reviewed, an attacker can stay in the environment for weeks before anyone notices.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Collect security logs centrally, alert on suspicious events and review them."
+      },
+      "controls": [
+        "logging-and-monitoring",
+        "logging-and-monitoring-policy",
+        "threat-intelligence"
+      ]
+    },
+    {
+      "id": "slow-incident-response",
+      "category": "operations",
+      "title": "An incident is handled slowly or badly",
+      "riskStatement": "If there is no rehearsed incident response plan, the team loses time deciding who does what while damage grows.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep an incident response plan, practise it and learn from each incident."
+      },
+      "controls": [
+        "incident-response",
+        "incident-review",
+        "external-contacts"
+      ]
+    },
+    {
+      "id": "exposed-network-services",
+      "category": "operations",
+      "title": "Internal services are exposed to the internet",
+      "riskStatement": "If network rules leave databases, admin panels or internal tools reachable from the internet, attackers can probe them directly.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Restrict network access by default and review exposed services."
+      },
+      "controls": [
+        "network-security",
+        "network-access-and-device-hardening",
+        "cloud-services"
+      ]
+    },
+    {
+      "id": "web-application-attack",
+      "category": "operations",
+      "title": "The web application is attacked",
+      "riskStatement": "If the application and web servers are not hardened, common attacks such as injection, session theft or misconfigured headers can succeed.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Harden the application and servers and test them against common attacks."
+      },
+      "controls": [
+        "web-application-and-server-hardening",
+        "security-testing",
+        "secure-development"
+      ]
+    },
+    {
+      "id": "email-spoofing",
+      "category": "operations",
+      "title": "Attackers send mail as the company",
+      "riskStatement": "If the company's mail domain is not protected with SPF, DKIM and DMARC, attackers can send convincing mail in its name to customers and staff.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Publish and enforce mail authentication for every company domain."
+      },
+      "controls": [
+        "email-domain-and-mail-security",
+        "domain-dns-and-certificates"
+      ]
+    },
+    {
+      "id": "unmanaged-assets",
+      "category": "operations",
+      "title": "Unknown systems escape security controls",
+      "riskStatement": "If there is no up-to-date inventory of systems, devices and data stores, unmanaged assets miss patches, monitoring and backups.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep an asset inventory with owners and reconcile it regularly."
+      },
+      "controls": [
+        "asset-inventory",
+        "endpoint-management",
+        "configuration-management"
+      ]
+    },
+    {
+      "id": "physical-intrusion",
+      "category": "operations",
+      "title": "Someone gets physical access to offices or equipment",
+      "riskStatement": "If offices and equipment rooms are not secured, someone can steal devices or plug into the network.",
+      "likelihood": "low",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Control entry to offices and protect equipment."
+      },
+      "controls": [
+        "physical-access",
+        "equipment-protection"
+      ]
+    },
+    {
+      "id": "personal-data-breach-unreported",
+      "category": "privacy",
+      "title": "A personal data breach is not notified in time",
+      "riskStatement": "If the team cannot assess and report a personal data breach within legal deadlines, the company faces fines and loses customer trust.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Define how to assess breaches and who notifies authorities and people, and by when."
+      },
+      "controls": [
+        "breach-notification",
+        "incident-response",
+        "data-protection-policy"
+      ]
+    },
+    {
+      "id": "unlawful-processing",
+      "category": "privacy",
+      "title": "Personal data is used without a lawful basis",
+      "riskStatement": "If the company processes personal data for purposes it has not identified a lawful basis for or told people about, it breaks data protection law.",
+      "likelihood": "medium",
+      "impact": "high",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Record processing activities with their lawful basis and keep privacy notices accurate."
+      },
+      "controls": [
+        "processing-records",
+        "lawful-basis",
+        "privacy-notices"
+      ]
+    },
+    {
+      "id": "data-subject-requests-missed",
+      "category": "privacy",
+      "title": "Data subject requests are missed",
+      "riskStatement": "If requests to access, correct or delete personal data are not tracked, the company misses legal deadlines and frustrates customers.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Log every request and answer it within the legal deadline."
+      },
+      "controls": [
+        "data-subject-requests",
+        "privacy-accountability"
+      ]
+    },
+    {
+      "id": "unlawful-international-transfer",
+      "category": "privacy",
+      "title": "Personal data is transferred abroad without safeguards",
+      "riskStatement": "If personal data moves to countries or suppliers without approved transfer safeguards, the transfer is unlawful.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Map transfers and put approved safeguards in place before data moves."
+      },
+      "controls": [
+        "international-transfers",
+        "processing-arrangements",
+        "supplier-security"
+      ]
+    },
+    {
+      "id": "new-processing-without-assessment",
+      "category": "privacy",
+      "title": "New features process personal data without a privacy review",
+      "riskStatement": "If new products or features are built without considering privacy, risky processing can go live without safeguards or an impact assessment.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Review privacy and security at the start of each project and assess high-risk processing."
+      },
+      "controls": [
+        "privacy-by-design",
+        "impact-assessments",
+        "security-in-projects"
+      ]
+    },
+    {
+      "id": "missed-legal-requirement",
+      "category": "governance",
+      "title": "A legal or contractual requirement is missed",
+      "riskStatement": "If the company does not track the laws, regulations and contracts that apply to it, it can break an obligation without knowing.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Keep a register of legal and contractual requirements with owners."
+      },
+      "controls": [
+        "legal-requirements",
+        "program-scope-and-context",
+        "leadership-oversight"
+      ]
+    },
+    {
+      "id": "controls-not-operating",
+      "category": "governance",
+      "title": "Controls stop working without anyone noticing",
+      "riskStatement": "If controls are never checked, they can quietly stop operating and the company finds out only at an audit or after an incident.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Audit controls internally, track corrective actions and report to leadership."
+      },
+      "controls": [
+        "internal-audit",
+        "corrective-action",
+        "leadership-oversight"
+      ]
+    },
+    {
+      "id": "outdated-policies",
+      "category": "governance",
+      "title": "Policies are outdated or unknown to staff",
+      "riskStatement": "If policies are not reviewed and shared, staff follow old or no rules and audits find gaps between policy and practice.",
+      "likelihood": "medium",
+      "impact": "low",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Review policies yearly, version them and have staff acknowledge them."
+      },
+      "controls": [
+        "security-policy",
+        "documented-information-control",
+        "awareness-training"
+      ]
+    },
+    {
+      "id": "unassessed-risks",
+      "category": "governance",
+      "title": "New risks are not identified or assessed",
+      "riskStatement": "If the team does not assess risks regularly, new threats from growth, new products or new suppliers go unmanaged.",
+      "likelihood": "medium",
+      "impact": "medium",
+      "treatment": {
+        "strategy": "mitigate",
+        "rationale": "Run a risk assessment at least yearly and when the business changes significantly."
+      },
+      "controls": [
+        "risk-assessment",
+        "risk-management-policy",
+        "program-scope-and-context"
+      ]
+    }
+  ]
+}
