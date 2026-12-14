@@ -540,7 +540,7 @@ test("retires an entry from its detail with a required reason and lists open req
 
   await page.goto("/?view=program-scope");
   const table = page.getByRole("table", { name: "Scope entries" });
-  await expect(page.getByText("Showing 2 entries")).toBeVisible();
+  await expect(page.getByText("2 entries", { exact: true })).toBeVisible();
   await table.getByRole("link", { name: environment.name }).click();
   const peek = page.getByRole("dialog", { name: environment.name });
   await expect(peek).toBeVisible();
