@@ -587,6 +587,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const peopleJoinsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["people-joins"],
+    validateSearch: searchParams(),
+    ...screenOptions("people-joins", () => import("./screens/PeopleJoinsScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -855,6 +861,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

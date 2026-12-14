@@ -218,6 +218,8 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
   expect(allKeys).not.toContain("applicability-statements");
   expect(allKeys).not.toContain("snyk");
   expect(activeRailKey("snyk")).toBe("connectors");
+  expect(allKeys).not.toContain("people-joins");
+  expect(activeRailKey("people-joins")).toBe("connectors");
 });
 
 test("role and capability subsets preserve exact group order and never expose dead Privacy or Settings links", () => {

@@ -72,6 +72,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   jira: "Sign in to view Jira Cloud",
   linear: "Sign in to view Linear",
   snyk: "Sign in to view Snyk",
+  "people-joins": "Sign in to view People joins",
   "setup-check": "Sign in to open Workspace settings",
   migrations: "Sign in to import data",
   connectors: "Sign in to manage connectors",

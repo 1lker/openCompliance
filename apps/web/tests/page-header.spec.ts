@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
 import {
-  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
+  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
 } from "./support/headerViews";
 
 /** DESIGN.md 4.8: the side rail shows from 1024 px. */
@@ -148,6 +148,15 @@ const operatorViews: ViewCase[] = [
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
     actions: ["Run again", "Email domains actions"],
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
+  },
+  {
+    name: "People joins, before its first run", path: viewPaths["people-joins"], title: "People joins",
+    primary: "Run now", actions: ["People joins actions", "Run now"],
+  },
+  {
+    name: "People joins, after a run", path: viewPaths["people-joins"], title: "People joins",
+    actions: ["Run again", "People joins actions"],
+    mock: (page) => page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: peopleJoins.ran })),
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
