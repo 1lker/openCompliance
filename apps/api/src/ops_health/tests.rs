@@ -766,6 +766,24 @@ fn nginx_template_hardens_tls_headers_and_callback_error_log() {
         "nginx template must only add Strict-Transport-Security"
     );
 
+    // Compression covers the hashed build files only, never API responses (BREACH).
+    let gzip_on: Vec<usize> = template
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.trim() == "gzip on;")
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(gzip_on.len(), 1, "nginx template must enable gzip exactly once");
+    let assets_location = template
+        .lines()
+        .position(|line| line.trim() == "location /assets/ {")
+        .expect("nginx template compresses the /assets/ location");
+    assert_eq!(
+        gzip_on[0],
+        assets_location + 1,
+        "gzip must be enabled only inside location /assets/"
+    );
+
     // Callback error-log suppression must cover OIDC, Google Workspace, and Slack callbacks.
     assert!(
         template.contains("location ~ ^/api/(oidc|connectors/[a-z0-9-]+)/callback$"),
