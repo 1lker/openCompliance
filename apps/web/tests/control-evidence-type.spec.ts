@@ -149,7 +149,8 @@ test("shows the evidence type of every control and, for an automated one, its te
   await expect(automated.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(automated.getByText("Google Workspace", { exact: true })).toBeVisible();
   await expect(automated.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect(automated.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
+  await expect(automated.getByRole("link", { name: "Connect Google Workspace", exact: true })).toHaveAttribute("href", "/google-workspace");
+  await expect(automated.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
   await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -158,6 +159,14 @@ test("shows the evidence type of every control and, for an automated one, its te
   const connected = page.getByRole("region", { name: approval.title, exact: true }).getByRole("region", { name: "Automated test" });
   await expect(connected.getByText("Connected", { exact: true })).toBeVisible();
   await expect(connected.getByText("GitHub", { exact: true })).toBeVisible();
+
+  // A revoked connection is opened, not connected anew: its link keeps the source's own "Open" label.
+  await page.route("**/api/test-catalog", (route) =>
+    route.fulfill({ json: { access: operator, entries: [entry("github", "revoked"), entry("google_workspace", "not_configured")], unknown: [] } }));
+  await page.goto("/controls/4?tab=details");
+  const revoked = page.getByRole("region", { name: approval.title, exact: true }).getByRole("region", { name: "Automated test" });
+  await expect(revoked.getByRole("link", { name: "Open GitHub connection", exact: true })).toHaveAttribute("href", "/github");
+  await expect(revoked.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0);
 
   await page.goto("/controls/2?tab=details");
   const plain = page.getByRole("region", { name: policy.title, exact: true });
@@ -982,7 +991,7 @@ test("a control linked to a screenless connector shows standard connection guida
   await expect(peopleRegion).toContainText("People joins");
   await expect(peopleRegion).toContainText("Not connected");
   await expect(peopleRegion).toContainText("Connect an HR system and import records to run this test.");
-  await expect(peopleRegion.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(peopleRegion.getByRole("link", { name: "Connect People joins", exact: true })).toHaveAttribute("href", "/people-joins");
   await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
 
   // 4. Snowflake with no linked checks shows standard connection guidance + Snowflake setup guide link.
