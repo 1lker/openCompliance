@@ -38,7 +38,19 @@ import RiskForm from "./RiskForm";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
-import { buildRiskSearch, parseRiskRoute, riskListHref, type RiskList, type RiskTab } from "./route";
+import {
+  buildRiskSearch,
+  parseRatingFilter,
+  parseRiskRoute,
+  parseSortOrder,
+  parseStatusFilter,
+  parseTreatmentFilter,
+  riskListHref,
+  type OpenRiskStatusFilter,
+  type RiskFacets,
+  type RiskList,
+  type RiskTab,
+} from "./route";
 import {
   readRisk,
   reassignRiskOwners,
@@ -47,16 +59,12 @@ import {
   type RiskListFilters,
   type RiskRatingFilter,
   type RiskSort,
-  type RiskStatusFilter,
   type RiskTreatmentFilter,
 } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
 
 type BulkTarget = { id: string; title: string };
-type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
-/** The Status filter narrows the Open list to one acceptance state; the Open and Closed lists are the tabs. */
-type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
 
 const EMPTY_RISKS: Risk[] = [];
 const RISK_NOUN = { one: "risk", many: "risks" };
@@ -99,33 +107,6 @@ const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
   { value: "rating_asc", label: "Lowest rating" },
 ];
 
-function parseTreatmentFilter(value: string | null): RiskTreatmentFilter | undefined {
-  return value === "mitigate" || value === "transfer" || value === "avoid" || value === "accept" || value === "not_set"
-    ? value
-    : undefined;
-}
-
-function parseStatusFilter(value: string | null): OpenRiskStatusFilter | undefined {
-  return value === "accepted"
-    || value === "pending_acceptance"
-    || value === "review_due"
-    || value === "needs_acceptance"
-    ? value
-    : undefined;
-}
-
-function parseRatingFilter(value: string | null): RiskRatingFilter | undefined {
-  return value === "high" || value === "medium" || value === "low" || value === "not_assessed"
-    ? value
-    : undefined;
-}
-
-function parseSortOrder(value: string | null): NonDefaultRiskSort | undefined {
-  return value === "title_asc" || value === "title_desc" || value === "rating_desc" || value === "rating_asc"
-    ? value
-    : undefined;
-}
-
 export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
@@ -144,34 +125,18 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }, [routeQuery]);
 
   const scopeKey = sessionScopeKey(access).join("\0");
-  const [ownerFilter, setOwnerFilter] = useState<string | undefined>(undefined);
-  const [treatmentFilter, setTreatmentFilter] = useState<RiskTreatmentFilter | undefined>(undefined);
-  const [statusFilter, setStatusFilter] = useState<OpenRiskStatusFilter | undefined>(undefined);
-  const [ratingFilter, setRatingFilter] = useState<RiskRatingFilter | undefined>(undefined);
-  const [sortOrder, setSortOrder] = useState<NonDefaultRiskSort | undefined>(undefined);
-  const [shownFilterScope, setShownFilterScope] = useState(scopeKey);
-  if (shownFilterScope !== scopeKey) {
-    setShownFilterScope(scopeKey);
-    setOwnerFilter(undefined);
-    setTreatmentFilter(undefined);
-    setStatusFilter(undefined);
-    setRatingFilter(undefined);
-    setSortOrder(undefined);
-  }
-  // Every acceptance state the Status filter offers is a state of an open risk, so the filter belongs to the Open list
-  // and is cleared when the Closed list is shown.
+  // The owner, treatment, status, rating and order live in the URL beside the page, so a reload, Back or a copied link
+  // shows the same list. Every acceptance state the Status filter offers is a state of an open risk, so the filter
+  // belongs to the Open list and the Closed list reads without it.
   const list = route.list;
-  const [shownList, setShownList] = useState(list);
-  if (shownList !== list) {
-    setShownList(list);
-    setStatusFilter(undefined);
-  }
+  const facets = route.facets;
+  const { owner: ownerFilter, treatment: treatmentFilter, status: statusFilter, rating: ratingFilter, sort: sortOrder } = facets;
 
   const searchBox = useDebouncedSearch(
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(buildRiskSearch({ q: committed, list }), { replace: true, settled: true });
+      onNavigateSearch(buildRiskSearch({ q: committed, list, facets }), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -191,21 +156,18 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       : JSON.stringify([list, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
   );
 
-  // The owner, treatment, status, rating and order narrow the list in place: a change starts it again on page 1.
-  const facetKey = JSON.stringify([ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]);
-  const [pagedFacets, setPagedFacets] = useState(facetKey);
-  const askedPage = pagedFacets === facetKey ? route.page : 1;
-  useEffect(() => {
-    if (pagedFacets === facetKey) return;
-    setPagedFacets(facetKey);
-    if (route.page > 1) {
-      onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list }), { replace: true, settled: true });
-    }
-  }, [activeQuery, facetKey, list, onNavigateSearch, pagedFacets, route.page, route.peekId]);
+  // A facet narrows or orders the list in place, so it starts again on page 1 and keeps the open peek (DESIGN.md 1.4).
+  function changeFacets(next: RiskFacets) {
+    clearSaved();
+    const q = searchBox.takeCommittedDraft();
+    setActiveQuery(q);
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q, list, facets: { ...facets, ...next } }), { replace: true, settled: true });
+  }
+
   // A page the list corrects keeps the open peek.
   const toPage = useCallback((page: number) => {
-    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page }), { replace: true, settled: true });
-  }, [activeQuery, list, onNavigateSearch, route.peekId]);
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page, facets }), { replace: true, settled: true });
+  }, [activeQuery, facets, list, onNavigateSearch, route.peekId]);
 
   const openerId = useRef<string | undefined>(undefined);
   const vm = useRiskRegister(access, onAccessChange, (riskId, created) => {
@@ -214,10 +176,10 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       if (created) {
         openerId.current = undefined;
         // A new risk is open, so its peek opens over the Open list even when the risk was added from the Closed one.
-        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open" }), { replace: false, settled: true });
+        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open", facets }), { replace: false, settled: true });
       }
     }
-  }, listFilters, { page: askedPage, onPageChange: toPage });
+  }, listFilters, { page: route.page, onPageChange: toPage });
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
   const canBulkReassign = reachesSection(access, "reassignRiskOwners");
@@ -405,15 +367,15 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function openPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page }), { replace: route.peekId !== null, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page, facets }), { replace: route.peekId !== null, settled: true });
   }
 
   function stepPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page }), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page, facets }), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: route.page }), { unwindPeek: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: route.page, facets }), { unwindPeek: true, settled: true });
   }
 
   function openControlPeek(controlId: string, revision?: number) {
@@ -442,11 +404,6 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   function handleClearFilters() {
     searchBox.reset("");
     setActiveQuery("");
-    setOwnerFilter(undefined);
-    setTreatmentFilter(undefined);
-    setStatusFilter(undefined);
-    setRatingFilter(undefined);
-    setSortOrder(undefined);
     clearSaved();
     onNavigateSearch(buildRiskSearch({ list }), { replace: true, settled: true });
   }
@@ -454,7 +411,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   function selectList(next: RiskList) {
     if (next === list) return;
     clearSaved();
-    onNavigateSearch(buildRiskSearch({ q: activeQuery, list: next }), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list: next, facets: { ...facets, status: undefined } }), { replace: true, settled: true });
   }
 
   function openBulkReassign() {
@@ -644,7 +601,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   // only the asked page is read; they leave an open peek, as another page holds other risks.
   const pager = (
     <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
-      onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target }), { replace: true, settled: true })}
+      onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target, facets }), { replace: true, settled: true })}
       failure={records.pageFailed
         ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }
         : undefined} />
@@ -668,7 +625,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         placeholder="Owner"
         hasClear
         isOptional
-        onChange={(value) => { clearSaved(); setOwnerFilter(value ?? undefined); }}
+        onChange={(value) => changeFacets({ owner: value ?? undefined })}
       />
       <Selector
         label="Treatment"
@@ -678,7 +635,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         placeholder="Treatment"
         hasClear
         isOptional
-        onChange={(value) => { clearSaved(); setTreatmentFilter(parseTreatmentFilter(value)); }}
+        onChange={(value) => changeFacets({ treatment: parseTreatmentFilter(value) })}
       />
       {list === "open" && (
         <Selector
@@ -689,7 +646,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
           placeholder="Status"
           hasClear
           isOptional
-          onChange={(value) => { clearSaved(); setStatusFilter(parseStatusFilter(value)); }}
+          onChange={(value) => changeFacets({ status: parseStatusFilter(value) })}
         />
       )}
       <Selector
@@ -700,7 +657,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         placeholder="Rating"
         hasClear
         isOptional
-        onChange={(value) => { clearSaved(); setRatingFilter(parseRatingFilter(value)); }}
+        onChange={(value) => changeFacets({ rating: parseRatingFilter(value) })}
       />
     </>
   );
@@ -709,7 +666,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <SortMenu
       options={SORT_OPTIONS}
       value={sortOrder ?? "newest"}
-      onChange={(value) => { clearSaved(); setSortOrder(parseSortOrder(value)); }}
+      onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
     />
   );
 
@@ -775,8 +732,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <ViewTabs
       label="Risk lists"
       tabs={[
-        { id: "open", label: "Open", href: riskListHref(activeQuery, "open") },
-        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed") },
+        { id: "open", label: "Open", href: riskListHref(activeQuery, "open", { ...facets, status: undefined }) },
+        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed", facets) },
       ]}
       currentId={list}
       onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
@@ -887,6 +844,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             searchQuery={activeQuery}
             list={list}
             page={route.page}
+            facets={facets}
           />
           {isAutoHeight && selectionToolbar}
         </ContentStack>

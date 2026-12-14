@@ -4,8 +4,9 @@ import { useEffect, useRef } from "react";
  * The page a numbered, cursor-paged list shows when the URL keeps its page, and the reads that bring it there. The pages
  * before the asked one are read first, one cursor after another, so a reload or Back shows the same page. Until the
  * asked page is read, the page shown before stays (`index`), or the list is `reaching` when none was shown. A list that
- * now holds fewer pages, or a page past the first that a change left with no rows, moves the URL back one page or to
- * its last page.
+ * now holds fewer pages moves the URL to its last page. A page past the first that a change left with no rows is never
+ * shown: the nearest page before it that holds rows stays on screen, also while the list is read again, and the URL
+ * moves back to that page.
  */
 export function usePageInUrl({ key, page, loaded, hasMore, failed, busy, isEmpty, readNext, onPageChange }: {
   /** The list's query key, hashed: a new key forgets the page shown before. */
@@ -34,8 +35,14 @@ export function usePageInUrl({ key, page, loaded, hasMore, failed, busy, isEmpty
     if (before !== null && before < loaded) index = before;
     else reaching = true;
   }
+  let emptied = false;
+  if (inUrl && loaded > 0 && !reaching && index === wanted) {
+    while (index > 0 && isEmpty(index)) {
+      index -= 1;
+      emptied = true;
+    }
+  }
   if (inUrl && loaded > 0 && !reaching) settled.current = { key, index };
-  const emptied = inUrl && loaded > 0 && !reaching && index > 0 && index === wanted && isEmpty(index);
 
   useEffect(() => {
     if (!inUrl || loaded === 0 || busy || failed) return;
@@ -43,9 +50,9 @@ export function usePageInUrl({ key, page, loaded, hasMore, failed, busy, isEmpty
       if (hasMore) readNext();
       else onPageChange?.(loaded);
     } else if (emptied) {
-      onPageChange?.(wanted);
+      onPageChange?.(index + 1);
     }
-  }, [busy, emptied, failed, hasMore, inUrl, loaded, onPageChange, readNext, wanted]);
+  }, [busy, emptied, failed, hasMore, inUrl, index, loaded, onPageChange, readNext, wanted]);
 
   return {
     /** The 0-based index of the page on screen. */

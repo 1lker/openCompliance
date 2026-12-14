@@ -88,7 +88,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "trust-center": new Set(["status"]),
 };
 
-const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section", "page"]);
+const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section", "classification", "page"]);
 const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
   "section",
   "state",

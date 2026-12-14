@@ -35,19 +35,13 @@ import {
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption } from "./PolicyRegister";
-import { parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyListTab } from "./policyRoute";
+import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import {
-  reassignPolicyOwners,
-  type BulkPolicyOwnerOutcome,
-  type Policy,
-  type PolicyReviewFilter,
-  type PolicyState,
-} from "./transport";
+import { reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
@@ -79,10 +73,11 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
+  // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
+  // same list.
+  const facets = route.kind === "list" ? route.facets : NO_POLICY_FACETS;
+  const { state: stateFilter, owner: ownerFilter, review: reviewFilter } = facets;
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
-  const [stateFilter, setStateFilter] = useState<PolicyState[]>([]);
-  const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
-  const [reviewFilter, setReviewFilter] = useState<PolicyReviewFilter[]>([]);
   const [peekId, setPeekId] = useState<string | null>(null);
   const prevRouteQuery = useRef(routeQuery);
 
@@ -96,7 +91,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(policyListSearch(committed, routeTab), { replace: true, settled: true });
+      onNavigateSearch(policyListSearch(committed, routeTab, 1, facets), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -105,19 +100,17 @@ export default function PolicyLibrary({
   const hasAnyFilter = activeQuery !== "" || hasFacetFilters;
 
   // The state, owner and review filters narrow the list in place: a change starts it again on page 1.
+  function changeFacets(next: Partial<PolicyFacets>) {
+    setPeekId(null);
+    const q = searchBox.takeCommittedDraft();
+    setActiveQuery(q);
+    onNavigateSearch(policyListSearch(q, routeTab, 1, { ...facets, ...next }), { replace: true, settled: true });
+  }
   const routePage = route.kind === "list" ? route.page : 1;
-  const facetKey = JSON.stringify([stateFilter, ownerFilter, reviewFilter]);
-  const [pagedFacets, setPagedFacets] = useState(facetKey);
-  const askedPage = pagedFacets === facetKey ? routePage : 1;
-  useEffect(() => {
-    if (pagedFacets === facetKey) return;
-    setPagedFacets(facetKey);
-    if (routePage > 1) onNavigateSearch(policyListSearch(activeQuery, routeTab), { replace: true, settled: true });
-  }, [activeQuery, facetKey, onNavigateSearch, pagedFacets, routePage, routeTab]);
   const toPage = useCallback((page: number) => {
-    onNavigateSearch(policyListSearch(activeQuery, routeTab, page), { replace: true, settled: true });
-  }, [activeQuery, onNavigateSearch, routeTab]);
-  const paging = useMemo(() => ({ page: askedPage, onPageChange: toPage }), [askedPage, toPage]);
+    onNavigateSearch(policyListSearch(activeQuery, routeTab, page, facets), { replace: true, settled: true });
+  }, [activeQuery, facets, onNavigateSearch, routeTab]);
+  const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
     state: stateFilter,
@@ -308,9 +301,6 @@ export default function PolicyLibrary({
   const handleClearFilters = () => {
     searchBox.reset("");
     setActiveQuery("");
-    setStateFilter([]);
-    setOwnerFilter([]);
-    setReviewFilter([]);
     setPeekId(null);
     onNavigateSearch(policyListSearch("", tab), { replace: true, settled: true });
   };
@@ -476,9 +466,9 @@ export default function PolicyLibrary({
       count={countText}
       onQueryChange={searchBox.onChange}
       onQueryKeyDown={searchBox.onKeyDown}
-      onStateFilterChange={(next) => { setPeekId(null); setStateFilter(next); }}
-      onOwnerFilterChange={(next) => { setPeekId(null); setOwnerFilter(next); }}
-      onReviewFilterChange={(next) => { setPeekId(null); setReviewFilter(next); }}
+      onStateFilterChange={(next) => changeFacets({ state: next })}
+      onOwnerFilterChange={(next) => changeFacets({ owner: next })}
+      onReviewFilterChange={(next) => changeFacets({ review: next })}
       onRecentlySavedEnd={clearSaved}
     />
   ) : undefined) : counts && counts.listed > 0 ? (
@@ -489,7 +479,7 @@ export default function PolicyLibrary({
   const viewTabs = canManagePolicies ? (["all", "required"] as const).map((id) => ({
     id,
     label: id === "all" ? "All" : "Required",
-    href: hrefForViewSearch(policyListSearch(activeQuery, id)),
+    href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
   })) : [];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (
     <ViewTabs
@@ -498,7 +488,7 @@ export default function PolicyLibrary({
       currentId={tab}
       onSelect={(id) => {
         setPeekId(null);
-        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all"), { replace: false, settled: true });
+        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
       }}
       end={viewEnd}
     />

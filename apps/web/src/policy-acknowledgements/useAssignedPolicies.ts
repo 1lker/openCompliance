@@ -21,8 +21,10 @@ type Screen =
 /**
  * The member's assigned policies, one numbered page at a time, and the assignment opened from them. `paging.page` is the
  * page the URL names: the pages before it are read first, by cursor, so a reload or Back shows the same page, and the
- * list moves the URL with `paging.onPageChange` when it holds fewer pages, or when a link opened an assignment that sits
- * on another page.
+ * list moves the URL with `paging.onPageChange` when it holds fewer pages, when a page past the first holds no rows, or
+ * when a link opened an assignment that sits on another page. Previous and Next show a page read before again without
+ * reading, and read only the page after the last one read; a refresh or a revalidation reads the list again from its
+ * first page.
  */
 export function useAssignedPolicies(
   access: WorkspaceAccess,
@@ -41,6 +43,8 @@ export function useAssignedPolicies(
   const askedPage = paging?.page ?? 1;
   // The page the list reads: the page the URL names, or the page an opened assignment sits on.
   const depth = useRef(askedPage);
+  // The pages read since the list was last read from its first page, in order.
+  const pagesRead = useRef<Page[]>([]);
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
   const screenRef = useRef(screen);
@@ -83,6 +87,7 @@ export function useAssignedPolicies(
     target.current = undefined;
     request.current = undefined;
     depth.current = pagingRef.current?.page ?? 1;
+    pagesRead.current = [];
     setScreen({ kind: "unavailable" });
     setSaving(false);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -95,6 +100,12 @@ export function useAssignedPolicies(
     return detail;
   }, [access]);
 
+  /** Writes a page the screen changed in place into the pages read, so Previous and Next show it as it is now. */
+  const keepPage = useCallback((page: Page) => {
+    pagesRead.current = pagesRead.current.map((read) => (read.number === page.number ? page : read));
+    return page;
+  }, []);
+
   const show = useCallback((page: Page, detail: AssignedPolicy) => {
     target.current = { assignment: detail.assignment, digest: detail.policy.revisionDigest };
     setScreen({ kind: "detail", detail, page });
@@ -102,27 +113,31 @@ export function useAssignedPolicies(
 
   /**
    * Reads the pages up to the one the list shows, one cursor after another, and returns that page, or the last page
-   * there is when the list holds fewer. With `findAssignmentId` it reads on, up to 20 pages, to the page that holds that
-   * assignment, so a link to it opens it over the page it sits on. The URL follows the page returned.
+   * there is when the list holds fewer, or the nearest page before it with rows when it holds none. With `findAssignmentId`
+   * it reads on, up to 20 pages, to the page that holds that assignment, so a link to it opens it over the page it sits
+   * on. With `keep` it starts from the pages read before and reads only those after them. The URL follows the page
+   * returned.
    */
   const readPages = useCallback(
-    async (signal: AbortSignal, findAssignmentId?: string | null): Promise<Page> => {
+    async (signal: AbortSignal, findAssignmentId?: string | null, keep = false): Promise<Page> => {
       const pageSignal = withRequestTimeout(signal);
       const wanted = depth.current;
-      let shown: Page | undefined;
+      const pages = keep ? [...pagesRead.current] : [];
       let holder: Page | undefined;
-      let before: string | null = null;
-      let number = 0;
-      do {
+      let before = pages.at(-1)?.nextBefore ?? null;
+      while ((pages.length === 0 || before !== null)
+        && (pages.length < wanted || (Boolean(findAssignmentId) && !holder && pages.length < 20))) {
         const page = await listAssignedPolicies(access, before, pageSignal);
         pageSignal.throwIfAborted();
-        number += 1;
-        const read: Page = { ...page, number };
-        if (number <= wanted) shown = read;
+        const read: Page = { ...page, number: pages.length + 1 };
+        pages.push(read);
         if (findAssignmentId && page.items.some((item) => item.id === findAssignmentId)) holder = read;
         before = page.nextBefore;
-      } while (before !== null && (number < wanted || (Boolean(findAssignmentId) && !holder && number < 20)));
-      const result = holder ?? shown!;
+      }
+      pagesRead.current = pages;
+      let shown = pages[Math.min(wanted, pages.length) - 1]!;
+      while (shown.number > 1 && shown.items.length === 0) shown = pages[shown.number - 2]!;
+      const result = holder ?? shown;
       depth.current = result.number;
       const asked = pagingRef.current?.page ?? 1;
       if (result.number !== asked) pagingRef.current?.onPageChange(result.number);
@@ -177,7 +192,7 @@ export function useAssignedPolicies(
               onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({
                 kind: "list",
-                page: { ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) },
+                page: keepPage({ ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) }),
               });
               toast.failed("This assignment is unavailable.");
             } else {
@@ -192,7 +207,7 @@ export function useAssignedPolicies(
         },
       );
     },
-    [read, readPages, rejectScope, run, show, toast],
+    [keepPage, read, readPages, rejectScope, run, show, toast],
   );
 
   const revalidate = useCallback(() => {
@@ -316,7 +331,7 @@ export function useAssignedPolicies(
     setPageRead("loading");
     run(
       async (signal) => {
-        const read = await readPages(signal);
+        const read = await readPages(signal, null, true);
         if (signal.aborted) return;
         setPageRead(undefined);
         setScreen({ kind: "list", page: read });
@@ -360,7 +375,7 @@ export function useAssignedPolicies(
         request.current = undefined;
         setSaving(false);
         show(
-          { ...page, items: page.items.map((item) => (item.id === id ? assignment : item)) },
+          keepPage({ ...page, items: page.items.map((item) => (item.id === id ? assignment : item)) }),
           { ...detail, assignment },
         );
         toast.done("Policy revision acknowledged.");

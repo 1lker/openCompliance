@@ -10,6 +10,7 @@ import { parsePageParam } from "../shared/pageParam";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidenceDocumentKeys } from "./queries";
 import {
+  classificationLabels,
   listDocuments,
   loadDocument,
   type Classification,
@@ -42,20 +43,39 @@ function sanitizeSearch(value: string): string {
   return value.replace(/\0/g, "").slice(0, TITLE_MAX);
 }
 
-function parseDocumentsSearch(search: string): { q: string; requestedId: string | null; page: number } {
+function parseClassification(value: string | null): Classification | null {
+  return value !== null && Object.hasOwn(classificationLabels, value) ? value as Classification : null;
+}
+
+function parseDocumentsSearch(search: string): {
+  q: string;
+  classification: Classification | null;
+  requestedId: string | null;
+  page: number;
+} {
   const params = new URLSearchParams(search);
   return {
     q: sanitizeSearch(params.get("q") ?? "").trim(),
+    classification: parseClassification(params.get("classification")),
     requestedId: params.get("document"),
     page: parsePageParam(params.get("page")),
   };
 }
 
-/** Builds the Evidence Documents view search preserving active search query, page and optional open peek. */
-export function documentsListSearch(q: string, documentId: string | null = null, page = 1): string {
+/**
+ * Builds the Evidence Documents view search preserving the active search query, classification, page and optional open
+ * peek.
+ */
+export function documentsListSearch(
+  q: string,
+  documentId: string | null = null,
+  page = 1,
+  classification: Classification | null = null,
+): string {
   const params = new URLSearchParams({ view: "evidence", section: "documents" });
   const trimmed = sanitizeSearch(q).trim();
   if (trimmed) params.set("q", trimmed);
+  if (classification) params.set("classification", classification);
   if (page > 1) params.set("page", String(page));
   if (documentId !== null) params.set("document", documentId);
   return `?${params.toString()}`;
@@ -70,7 +90,8 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
 }) {
   const parsed = useMemo(() => parseDocumentsSearch(search), [search]);
   const [searchDraft, setSearchDraft] = useState(parsed.q);
-  const [classification, setClassificationFilter] = useState<Classification | null>(null);
+  // The classification lives in the URL beside the page, so a reload, Back or a copied link shows the same list.
+  const classification = parsed.classification;
   const [detailEntry, setDetailEntry] = useState<DetailEntry>({ id: null, state: { kind: "none" } });
   const [detailRevision, setDetailRevision] = useState(0);
   const [reloadingDetail, setReloadingDetail] = useState(false);
@@ -127,7 +148,7 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
     const current = parsedRef.current;
     lastCommittedQRef.current = trimmed;
     if (trimmed === current.q && trimmed === prevCommitted) return;
-    const nextSearch = documentsListSearch(trimmed, current.requestedId);
+    const nextSearch = documentsListSearch(trimmed, current.requestedId, 1, current.classification);
     pendingSelfSearchRef.current = nextSearch;
     navigateRef.current(nextSearch, { replace: true, settled: true });
   }, []);
@@ -150,26 +171,22 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
 
   const setClassification = useCallback((next: Classification | null) => {
     cancelPendingSearch();
-    setClassificationFilter(next);
     const trimmedDraft = sanitizeSearch(searchDraftRef.current).trim();
     const current = parsedRef.current;
-    if (trimmedDraft !== current.q) {
-      commitSearch(trimmedDraft);
-    } else if (current.page > 1) {
-      // Another classification is another list: it starts on its first page.
-      const nextSearch = documentsListSearch(current.q, current.requestedId);
-      pendingSelfSearchRef.current = nextSearch;
-      navigateRef.current(nextSearch, { replace: true, settled: true });
-    }
-  }, [cancelPendingSearch, commitSearch]);
+    if (next === current.classification && trimmedDraft === current.q) return;
+    // Another classification is another list: it starts on its first page, with the search typed so far.
+    lastCommittedQRef.current = trimmedDraft;
+    const nextSearch = documentsListSearch(trimmedDraft, current.requestedId, 1, next);
+    pendingSelfSearchRef.current = nextSearch;
+    navigateRef.current(nextSearch, { replace: true, settled: true });
+  }, [cancelPendingSearch]);
 
   const clearFilters = useCallback(() => {
     cancelPendingSearch();
     lastCommittedQRef.current = "";
     setSearchDraft("");
-    setClassificationFilter(null);
     const current = parsedRef.current;
-    if (current.q !== "" || current.page > 1) {
+    if (current.q !== "" || current.classification !== null || current.page > 1) {
       const nextSearch = documentsListSearch("", current.requestedId);
       pendingSelfSearchRef.current = nextSearch;
       navigateRef.current(nextSearch, { replace: true, settled: true });
@@ -183,7 +200,7 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
   const [refusal, setRefusal] = useState<"denied" | "error" | null>(null);
   const toPage = useCallback((page: number) => {
     const current = parsedRef.current;
-    navigateRef.current(documentsListSearch(current.q, current.requestedId, page), { replace: true, settled: true });
+    navigateRef.current(documentsListSearch(current.q, current.requestedId, page, current.classification), { replace: true, settled: true });
   }, []);
   const records = usePagedRecordsQuery<EvidenceDocument>(
     listKey,
@@ -296,13 +313,16 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
 
   /** Opens or closes a document's peek on the page on screen; `page` names another page, as the first after an upload. */
   const select = useCallback((id: string | null, options?: { replace?: boolean; page?: number }) => {
-    const { q: activeQ, page: activePage } = parsedRef.current;
+    const { q: activeQ, page: activePage, classification: activeClassification } = parsedRef.current;
     const page = options?.page ?? activePage;
     if (id === null) {
-      onNavigateSearch(documentsListSearch(activeQ, null, page), { unwindPeek: true, settled: true });
+      onNavigateSearch(documentsListSearch(activeQ, null, page, activeClassification), { unwindPeek: true, settled: true });
       return;
     }
-    onNavigateSearch(documentsListSearch(activeQ, id, page), { replace: options?.replace ?? requestedId !== null, settled: true });
+    onNavigateSearch(
+      documentsListSearch(activeQ, id, page, activeClassification),
+      { replace: options?.replace ?? requestedId !== null, settled: true },
+    );
   }, [onNavigateSearch, requestedId]);
 
   const loadMoreVersions = useCallback(async () => {
