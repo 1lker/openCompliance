@@ -40,6 +40,8 @@ function overlappingSettingsText(overlappingSettings?: readonly string[]): strin
  */
 export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "connectorHealth">): string {
   const provider = providerDisplay[entry.provider];
+  // People joins is not connected as such: an HR roster and imports set it up, so its screen keeps its own label.
+  if (entry.provider === "people_joins") return provider.setup.label;
   return entry.connectorHealth === "not_configured" ? `Connect ${provider.label}` : provider.setup.label;
 }
 
