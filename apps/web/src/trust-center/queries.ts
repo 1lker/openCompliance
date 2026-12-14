@@ -5,6 +5,7 @@ import { sessionScopeKey } from "../shared/access";
 export const trustCenterKeys = {
   all: (access: WorkspaceAccess) => ["trust-center", ...sessionScopeKey(access)] as const,
   overview: (access: WorkspaceAccess) => [...trustCenterKeys.all(access), "overview"] as const,
+  accessRequests: (access: WorkspaceAccess) => [...trustCenterKeys.all(access), "access-requests"] as const,
   evidenceDocuments: (access: WorkspaceAccess, search: string) =>
     [...trustCenterKeys.all(access), "evidence-documents", search] as const,
   evidenceDocumentVersions: (access: WorkspaceAccess, documentId: string) =>

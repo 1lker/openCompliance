@@ -7,6 +7,7 @@ use open_compliance_core::route_guard::{
     self, ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_RETENTION,
 };
 
+use crate::trust_center::access_requests;
 use crate::{evidence_retention, platform_migration, trust_center};
 
 pub(super) fn routes() -> ApiRoutes {
@@ -137,7 +138,31 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/trust-center/settings",
             route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_settings)
-                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests",
+            route_guard::get(Members(MANAGE_PROGRAM), access_requests::list),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/approve",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::approve)
+                .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/decline",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::decline)
+                .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/revoke",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::revoke)
+                .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/link",
+            route_guard::post(Members(MANAGE_PROGRAM), access_requests::reissue_link)
+                .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
             "/trust-center/documents",
@@ -177,6 +202,44 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                     "serves a published Trust Center document attachment to anonymous visitors while published",
                 ),
                 trust_center::public_download,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/access-requests",
+            route_guard::post(
+                Public(
+                    "lets an anonymous visitor ask for documents published on request; it stores the request for an operator to decide and opens nothing",
+                ),
+                access_requests::create,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::REQUEST_BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/access/{token}",
+            route_guard::get(
+                Public(
+                    "the unguessable link token an operator issued on approval is the credential; it opens only that grant until it ends or is revoked",
+                ),
+                access_requests::public_grant,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/access/{token}/accept",
+            route_guard::post(
+                Public(
+                    "the holder of an approved access link records acceptance of the confidentiality terms before downloading",
+                ),
+                access_requests::accept_terms,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/access/{token}/documents/{id}/download",
+            route_guard::get(
+                Public(
+                    "serves the document version pinned to an approved access link to its holder, after the terms are accepted",
+                ),
+                access_requests::download,
             ),
         )
 }

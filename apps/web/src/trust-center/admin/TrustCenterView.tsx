@@ -9,13 +9,24 @@ import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline } from "../../ui/Identifier";
 import { Facts, Page, PageFailure, ProseMeasure } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
-import { ConfirmDialog } from "../../ui/overlay/Dialogs";
+import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
-import type { PublishDocumentInput, TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
+import type {
+  PublishDocumentInput,
+  TrustCenterAccessRequest,
+  TrustCenterDocument,
+  TrustCenterDocumentFilter,
+} from "../types";
+import AccessLinkDialog from "./AccessLinkDialog";
+import AccessRequestsSection from "./AccessRequestsSection";
+import ApproveAccessDialog from "./ApproveAccessDialog";
+import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAccessSettingsDialog";
+import FrameworksSection from "./FrameworksSection";
+import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
   type EditPublishedDocumentInput,
 } from "./EditPublishedDocumentDialog";
@@ -32,6 +43,12 @@ import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
+export const EDIT_ACCESS_SETTINGS_BUTTON_ID = "edit-trust-center-access";
+
+type AccessTask =
+  | { kind: "approve"; request: TrustCenterAccessRequest; error?: string }
+  | { kind: "decline"; request: TrustCenterAccessRequest; error?: string }
+  | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string };
 
 type ActionSource = "table" | "peek";
 
@@ -122,6 +139,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useTrustCenter(access);
+  const requestsVm = useAccessRequests(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
@@ -134,6 +152,11 @@ export default function TrustCenterView({
   const [editDocError, setEditDocError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
+  const [accessTask, setAccessTask] = useState<AccessTask>();
+  const [declineReason, setDeclineReason] = useState("");
+  const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string }>();
+  const [editingAccess, setEditingAccess] = useState(false);
+  const [accessSettingsError, setAccessSettingsError] = useState("");
   const editSettingsRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -209,6 +232,7 @@ export default function TrustCenterView({
       id: doc.id,
       publicTitle: input.publicTitle,
       publicSummary: input.publicSummary,
+      access: input.access,
     });
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
@@ -281,6 +305,63 @@ export default function TrustCenterView({
     toast.clearFailures();
     toast.done("Heading and summary saved");
     setFocusTarget({ kind: "edit-settings" });
+  }
+
+  async function handleAccessDecision(
+    request: TrustCenterAccessRequest,
+    action: "approve" | "decline" | "revoke" | "link",
+    extra: { days?: number; reason?: string } = {},
+  ) {
+    const result = await requestsVm.decide({ id: request.id, action, ...extra });
+    if (isDecisionFailure(result)) {
+      if (result.changed || action === "link") {
+        setAccessTask(undefined);
+        toast.failed(result.message);
+      } else {
+        setAccessTask({ kind: action, request, error: result.message });
+      }
+      return;
+    }
+    setAccessTask(undefined);
+    setDeclineReason("");
+    toast.clearFailures();
+    if (result.accessUrl) {
+      setIssuedLink({ request: result.request, link: result.accessUrl });
+      return;
+    }
+    toast.done(action === "decline" ? "Request declined" : "Access revoked");
+  }
+
+  async function handleSaveAccessSettings(input: EditAccessSettingsInput) {
+    if (!vm.overview) return;
+    setAccessSettingsError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      ndaText: input.ndaText,
+      accessDays: input.accessDays,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) setAccessSettingsError(result.message);
+      else setEditingAccess(false);
+      return;
+    }
+    setEditingAccess(false);
+    toast.clearFailures();
+    toast.done("Access settings saved");
+  }
+
+  async function handleFrameworks(enabled: boolean) {
+    if (!vm.overview) return;
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      frameworksEnabled: enabled,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) toast.failed(result.message, { retry: () => void handleFrameworks(enabled) });
+      return;
+    }
+    toast.clearFailures();
+    toast.done(enabled ? "Framework list turned on" : "Framework list turned off");
   }
 
   async function handleTurnOnSubprocessors() {
@@ -500,6 +581,86 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
+          <OverlayPresence value={accessTask?.kind === "approve" ? accessTask : null}>
+            {(activeTask) => (
+              <ApproveAccessDialog
+                request={activeTask.request}
+                defaultDays={overview.settings.accessDays ?? 30}
+                ndaSet={Boolean(overview.settings.ndaText)}
+                busy={requestsVm.isDeciding}
+                error={activeTask.error ?? ""}
+                onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
+                onSubmit={(days) => void handleAccessDecision(activeTask.request, "approve", { days })}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={accessTask?.kind === "decline" ? accessTask : null}>
+            {(activeTask) => (
+              <ReasonDialog
+                title={`Decline the request from ${activeTask.request.requesterName}?`}
+                consequence="No link is created. The request stays in the list as declined; the visitor is not told automatically."
+                reasonLabel="Note for your team"
+                reasonValue={declineReason}
+                onReasonChange={setDeclineReason}
+                isReasonOptional
+                actionLabel={activeTask.error ? "Retry" : "Decline request"}
+                isSubmitting={requestsVm.isDeciding}
+                error={activeTask.error}
+                onClose={() => {
+                  if (!requestsVm.isDeciding) {
+                    setAccessTask(undefined);
+                    setDeclineReason("");
+                  }
+                }}
+                onSubmit={() => void handleAccessDecision(activeTask.request, "decline", { reason: declineReason.trim() || undefined })}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={accessTask?.kind === "revoke" ? accessTask : null}>
+            {(activeTask) => (
+              <ConfirmDialog
+                isOpen
+                onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
+                title={`Revoke access for ${activeTask.request.requesterName}?`}
+                error={activeTask.error}
+                description="Their link stops working at once. The request, its accepted agreement and its downloads stay on record."
+                actionLabel={activeTask.error ? "Retry" : "Revoke access"}
+                isBusy={requestsVm.isDeciding}
+                onConfirm={() => void handleAccessDecision(activeTask.request, "revoke")}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={issuedLink ?? null}>
+            {(issued) => (
+              <AccessLinkDialog
+                request={issued.request}
+                link={issued.link}
+                trustCenterTitle={overview.settings.title}
+                onClose={() => setIssuedLink(undefined)}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={editingAccess ? overview.settings : null}>
+            {(activeSettings) => (
+              <EditAccessSettingsDialog
+                settings={activeSettings}
+                busy={vm.isUpdatingSettings}
+                error={accessSettingsError}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingAccess(false);
+                    setAccessSettingsError("");
+                  }
+                }}
+                onSubmit={(input) => void handleSaveAccessSettings(input)}
+              />
+            )}
+          </OverlayPresence>
+
           <OverlayPresence value={task?.kind === "withdraw" ? task : null}>
             {(activeTask) => (
               <ConfirmDialog
@@ -570,6 +731,56 @@ export default function TrustCenterView({
           toast.clearFailures();
           setTask({ kind: "withdraw", document: doc, source: "table" });
         }}
+      />
+
+      <AccessRequestsSection
+        requests={requestsVm.requests}
+        status={requestsVm.status}
+        hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
+        busy={requestsVm.isDeciding}
+        onRetry={requestsVm.retry}
+        onApprove={(request) => { toast.clearFailures(); setAccessTask({ kind: "approve", request }); }}
+        onDecline={(request) => { toast.clearFailures(); setDeclineReason(""); setAccessTask({ kind: "decline", request }); }}
+        onNewLink={(request) => void handleAccessDecision(request, "link")}
+        onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
+      />
+
+      <Region
+        title="Access to private documents"
+        actions={(
+          <Button
+            id={EDIT_ACCESS_SETTINGS_BUTTON_ID}
+            label="Edit"
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings}
+            onClick={() => {
+              toast.clearFailures();
+              setAccessSettingsError("");
+              setEditingAccess(true);
+            }}
+          />
+        )}
+      >
+        <Facts placement="page">
+          <MetadataListItem label="Confidentiality agreement">
+            {overview.settings.ndaText ? (
+              <Text>Version {overview.settings.ndaVersion}, accepted before each first download</Text>
+            ) : (
+              <Text color="secondary">Not set</Text>
+            )}
+          </MetadataListItem>
+          <MetadataListItem label="Links stay open">
+            <Text>{overview.settings.accessDays ?? 30} days by default</Text>
+          </MetadataListItem>
+        </Facts>
+      </Region>
+
+      <FrameworksSection
+        enabled={overview.settings.frameworksEnabled ?? false}
+        frameworks={overview.frameworks ?? []}
+        busy={vm.isUpdatingSettings}
+        onTurnOn={() => void handleFrameworks(true)}
+        onTurnOff={() => void handleFrameworks(false)}
       />
 
       <SubprocessorsSection

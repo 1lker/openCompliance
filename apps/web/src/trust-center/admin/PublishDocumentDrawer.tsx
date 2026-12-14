@@ -1,5 +1,6 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -38,6 +39,7 @@ import {
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
   type PublishDocumentInput,
+  type TrustCenterDocumentAccess,
 } from "../types";
 import {
   disclosureConfirmDescription,
@@ -132,6 +134,7 @@ export default function PublishDocumentDrawer({
   const [version, setVersion] = useState<number>();
   const [publicTitle, setPublicTitle] = useState("");
   const [publicSummary, setPublicSummary] = useState("");
+  const [accessChoice, setAccessChoice] = useState<TrustCenterDocumentAccess | null>(null);
   const [searchHasMore, setSearchHasMore] = useState<boolean | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
@@ -171,6 +174,7 @@ export default function PublishDocumentDrawer({
     setVersion(undefined);
     setPublicTitle("");
     setPublicSummary("");
+    setAccessChoice(null);
     setSearchHasMore(null);
     setSearchError(false);
     setProblem(null);
@@ -368,6 +372,9 @@ export default function PublishDocumentDrawer({
                     ? "Choose a version before publishing."
                     : undefined;
 
+  const effectiveAccess: TrustCenterDocumentAccess = accessChoice
+    ?? (chosen && (chosen.classification === "confidential" || chosen.classification === "restricted") ? "on_request" : "public");
+
   function submit() {
     if (busy || disabledReason || versionUnready) return;
     const next = (!chosen ? { field: "documentId" as const, message: "Choose an evidence document." } : null)
@@ -386,6 +393,7 @@ export default function PublishDocumentDrawer({
     const publishInput: PublishDocumentInput = {
       documentId: chosen.id,
       version: selectedVersionRecord.version,
+      access: effectiveAccess,
       ...(trimmedTitle ? { publicTitle: trimmedTitle } : {}),
       ...(trimmedSummary ? { publicSummary: trimmedSummary } : {}),
     };
@@ -401,7 +409,7 @@ export default function PublishDocumentDrawer({
     onSubmit(publishInput);
   }
 
-  const isDirty = chosen !== undefined || publicTitle !== "" || publicSummary !== "";
+  const isDirty = chosen !== undefined || publicTitle !== "" || publicSummary !== "" || accessChoice !== null;
 
   return (
     <>
@@ -541,6 +549,19 @@ export default function PublishDocumentDrawer({
               isOptional
               isDisabled={busy}
             />
+            <RadioList
+              label="Who can download it"
+              value={effectiveAccess}
+              isDisabled={busy}
+              onChange={(value) => setAccessChoice(value as TrustCenterDocumentAccess)}
+            >
+              <RadioListItem value="public" label="Anyone" description="Visitors download it straight from the page." />
+              <RadioListItem
+                value="on_request"
+                label="On request"
+                description="Visitors see it listed and ask for it. You approve each request; a private link opens it for a limited time."
+              />
+            </RadioList>
             <TextArea
               label="Public summary"
               value={publicSummary}

@@ -146,6 +146,13 @@ export const LIFECYCLES = {
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  trust_center_access: {
+    pending: attention("Waiting for decision"),
+    approved: on("Access open"),
+    expired: plain("Expired"),
+    declined: plain("Declined"),
+    revoked: plain("Revoked"),
+  },
   access_review: { in_review: progress("In review"), overdue: attention("Overdue"), completed: done("Signed off") },
   access_review_account: {
     to_decide: attention("To decide"),
