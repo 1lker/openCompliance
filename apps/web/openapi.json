@@ -39793,7 +39793,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over",
+            "description": "Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over",
             "content": {
               "application/json": {
                 "schema": {
@@ -92043,6 +92043,7 @@
           "management_review_attendees_required",
           "management_review_completed",
           "management_review_inputs_incomplete",
+          "member_busy",
           "member_exists",
           "metrics_token_invalid",
           "metrics_token_required",

@@ -1,9 +1,10 @@
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use axum::{Router, http::StatusCode};
 use chrono::{Days, NaiveDate};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
+use tokio::task::JoinHandle;
 
 use crate::{
     AppState,
@@ -1012,4 +1013,167 @@ async fn corrective_actions_and_policies_are_handed_over_and_each_items_history_
     for group in owned["groups"].as_array().unwrap() {
         assert_eq!(group["total"], 0, "{group}");
     }
+}
+
+/// A workspace where Priya administers members, Lena owns one control and Marcus may take it.
+async fn departure(pool: &PgPool, app: &Router) -> (String, String, i64) {
+    let workspace = access::random_token().unwrap();
+    let day = today(pool).await.checked_add_days(Days::new(5)).unwrap();
+    let admin = sign_in(pool, app, &workspace, "priya-admin", Role::Operator).await;
+    sign_in(pool, app, &workspace, LEAVER, Role::Operator).await;
+    sign_in(pool, app, &workspace, "marcus-owner", Role::Operator).await;
+    let control = seed::control(pool, &workspace, LEAVER, "Access reviews", day).await;
+    (workspace, admin, control)
+}
+
+/// Lena's controls go to Marcus and she is deactivated in the same request.
+fn deactivating(workspace: &str, request: &str) -> Value {
+    let mut body = handover(
+        workspace,
+        request,
+        json!([{"kind": "control", "ownerMemberId": "marcus-owner"}]),
+    );
+    body["memberChange"] = json!({"action": "deactivate"});
+    body
+}
+
+fn spawn_handover(app: &Router, admin: &str, body: Value) -> JoinHandle<(StatusCode, Value)> {
+    let app = app.clone();
+    let admin = admin.to_owned();
+    tokio::spawn(async move { call(&app, HANDOVER, Some(&admin), Some(body)).await })
+}
+
+async fn backend(connection: &mut PgConnection) -> i32 {
+    sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(connection)
+        .await
+        .unwrap()
+}
+
+async fn lock(connection: &mut PgConnection, sql: &str, workspace: &str, id: &str) {
+    sqlx::query(sql)
+        .bind(workspace)
+        .bind(id)
+        .execute(connection)
+        .await
+        .expect("a deadlock aborted the concurrent writer");
+}
+
+const LOCK_CONTROL: &str = "SELECT 1 FROM program_controls
+                            WHERE workspace_id = $1 AND id = $2::bigint FOR UPDATE";
+const SHARE_MEMBER: &str = "SELECT 1 FROM workspace_members
+                            WHERE workspace_id = $1 AND member_id = $2 FOR SHARE";
+
+/// `true` once a statement waits on a lock backend `holder` holds, `false` when `task` ends first.
+async fn waits_on(pool: &PgPool, holder: i32, task: &JoinHandle<(StatusCode, Value)>) -> bool {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                WHERE wait_event_type = 'Lock'
+                                  AND $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(holder)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if waiting {
+                return true;
+            }
+            if task.is_finished() {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the handover neither waited nor ended")
+}
+
+async fn answer(task: JoinHandle<(StatusCode, Value)>) -> (StatusCode, Value) {
+    tokio::time::timeout(Duration::from_secs(30), task)
+        .await
+        .expect("the handover did not end")
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_handover_that_deactivates_waits_for_an_edit_of_the_leavers_control_and_both_end() {
+    let pool = pool().await;
+    let app = app(&pool);
+    let (workspace, admin, control) = departure(&pool, &app).await;
+
+    // An edit holds the control, as a control revision does before it checks the owner.
+    let mut edit = pool.begin().await.unwrap();
+    let editor = backend(&mut edit).await;
+    lock(&mut edit, LOCK_CONTROL, &workspace, &control.to_string()).await;
+    let task = spawn_handover(
+        &app,
+        &admin,
+        deactivating(&workspace, "handover-during-edit"),
+    );
+    assert!(
+        waits_on(&pool, editor, &task).await,
+        "the handover did not wait for the edit"
+    );
+
+    // The edit then holds the owner's row, as the revision's owner check does, and commits.
+    lock(&mut edit, SHARE_MEMBER, &workspace, LEAVER).await;
+    edit.commit().await.unwrap();
+
+    let (status, done) = answer(task).await;
+    assert_eq!(status, StatusCode::CREATED, "{done}");
+    assert_eq!(
+        done["handedOver"],
+        json!([{"kind": "control", "id": control.to_string(), "ownerMemberId": "marcus-owner"}])
+    );
+    assert!(done["member"]["deactivatedAt"].is_string(), "{done}");
+    assert_eq!(
+        control_owner(&pool, &workspace, control).await,
+        "marcus-owner"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_leavers_own_write_during_a_handover_that_deactivates_them_ends_and_the_handover_is_sent_again()
+ {
+    let pool = pool().await;
+    let app = app(&pool);
+    let (workspace, admin, control) = departure(&pool, &app).await;
+
+    // Lena's own request holds her row from its guard on, then locks the control it changes.
+    let mut write = pool.begin().await.unwrap();
+    let writer = backend(&mut write).await;
+    lock(&mut write, SHARE_MEMBER, &workspace, LEAVER).await;
+    let body = deactivating(&workspace, "handover-during-own-write");
+    let task = spawn_handover(&app, &admin, body.clone());
+    waits_on(&pool, writer, &task).await;
+    lock(&mut write, LOCK_CONTROL, &workspace, &control.to_string()).await;
+    write.commit().await.unwrap();
+
+    // The handover gives way without moving anything, and the same request then goes through.
+    let refused = answer(task).await;
+    assert_eq!(
+        refused,
+        (StatusCode::CONFLICT, json!({"error": "member_busy"}))
+    );
+    assert_eq!(control_owner(&pool, &workspace, control).await, LEAVER);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM member_handovers WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        0
+    );
+    let (status, done) = call(&app, HANDOVER, Some(&admin), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{done}");
+    assert!(done["member"]["deactivatedAt"].is_string(), "{done}");
+    assert_eq!(
+        control_owner(&pool, &workspace, control).await,
+        "marcus-owner"
+    );
 }

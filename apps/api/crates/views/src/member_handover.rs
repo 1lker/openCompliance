@@ -1140,6 +1140,39 @@ async fn lock_policies(
     Ok(())
 }
 
+/// Locks the departing member's row for the membership change, after every item: the last lock a
+/// handover takes. The writers of items lock the item, then its owner's row (`FOR SHARE`), and a
+/// member's own write holds their row (`FOR SHARE`, by the guard) before it locks an item. Waiting
+/// here while holding items could close a cycle with the second, so a row someone holds answers
+/// `409 member_busy` at once, and rolls the handover back, for the drawer to send again.
+async fn lock_leaver(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "SELECT 1 FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2
+         FOR UPDATE NOWAIT",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(connection)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(database)
+            if database.code().as_deref() == Some(LOCK_NOT_AVAILABLE) =>
+        {
+            conflict(ErrorCode::MemberBusy)
+        }
+        _ => errors::database_unavailable(error),
+    })?;
+    Ok(())
+}
+
+/// PostgreSQL's SQLSTATE for a `NOWAIT` lock someone else holds.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+
 #[utoipa::path(
     post, path = "/api/members/{memberId}/handover", operation_id = "handOverMemberWork",
     params(("memberId" = String, Path, description = "Active or deactivated member whose work is handed over")),
@@ -1151,7 +1184,7 @@ async fn lock_policies(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "The member, an item or a new owner is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over", body = ApiError),
+        (status = 409, description = "Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over", body = ApiError),
         (status = 500, description = "The handover could not be recorded", body = ApiError)
     )
 )]
@@ -1191,18 +1224,6 @@ pub async fn hand_over(
     {
         return Err(MemberError::ExampleRosterMember.into());
     }
-    if change.is_some() {
-        // The membership change locks the member's row; taking it right after the workspace lock,
-        // before any item, keeps the lock order of the membership routes.
-        sqlx::query(
-            "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
-        )
-        .bind(&actor.workspace_id)
-        .bind(&member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
     let digest = plan.digest(&member_id, &reason, change.as_ref())?;
     if let Some(result) = replay(&mut tx, &actor, &input.request_id, &digest).await? {
         let member = changed_member(&mut tx, &actor, &member_id, &result).await?;
@@ -1240,7 +1261,11 @@ pub async fn hand_over(
                 .or_insert_with(|| (parent, owner.clone()));
         }
     }
-    // Policies first: linking a policy to a control locks the policy, then the control.
+    // Lock order: the workspace and the actor's own row (the guard), the new owners' rows
+    // (`FOR SHARE`), the policies, the other items (`lock_targets`), and the departing member's row
+    // last (`lock_leaver`). Policies come first because linking a policy to a control locks the
+    // policy, then the control; items come before the member because each item's writer locks the
+    // item, then its owner's row.
     lock_policies(
         &mut tx,
         &workspace,
@@ -1337,6 +1362,7 @@ pub async fn hand_over(
         result.handed_over.push(item);
     }
     if let Some(change) = &change {
+        lock_leaver(&mut tx, &workspace, &member_id).await?;
         // The change runs after the items moved, so a refusal rolls them back with it. With an item
         // skipped the change waits for the next handover, but a refusal still moves nothing.
         let mut savepoint = (&mut tx)

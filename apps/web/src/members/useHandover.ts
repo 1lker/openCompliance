@@ -24,6 +24,7 @@ const refusals: Record<string, string> = {
   ...memberRefusals,
   example_roster_member: "Members of the example roster keep the role and access the example gives them.",
   request_id_reused: "This handover conflicts with one already saved. Review the new owners and try again.",
+  member_busy: "This member's work was being changed. Nothing was handed over. Try again.",
 };
 
 export type HandoverRequest = {

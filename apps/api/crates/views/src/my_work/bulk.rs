@@ -356,6 +356,10 @@ async fn require_eligible_owner(
 
 /// Locks every parent record referenced by `items` in deterministic canonical table and ascending
 /// ID order. Returns `404 not_found` if any record does not exist in `member.workspace_id`.
+///
+/// Lock order: records first, members' rows after. A record's writer locks the record, then its
+/// owner's membership row (`FOR SHARE`), so a caller locks no membership row for update before
+/// this. A member handover locks the departing member's row only after these, and without waiting.
 pub(crate) async fn lock_targets(
     connection: &mut PgConnection,
     member: &Member,

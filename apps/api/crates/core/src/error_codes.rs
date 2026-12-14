@@ -441,6 +441,7 @@ define_error_codes! {
     ManagementReviewAttendeesRequired => "management_review_attendees_required",
     ManagementReviewCompleted => "management_review_completed",
     ManagementReviewInputsIncomplete => "management_review_inputs_incomplete",
+    MemberBusy => "member_busy",
     MemberExists => "member_exists",
     MetricsTokenInvalid => "metrics_token_invalid",
     MetricsTokenRequired => "metrics_token_required",
