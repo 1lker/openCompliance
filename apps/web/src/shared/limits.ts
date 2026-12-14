@@ -90,6 +90,8 @@ export const DOMAIN_MAX = 253;
 export const REGISTER_PAGE_SIZE = 30;
 /** Most records one bulk action takes: an owner batch or a bulk evidence request accepts 1 to the register page size of ids (`apps/api/crates/controls/src/control_register/revisions.rs` `batch_ids`, `evidence_requests/register.rs`). */
 export const BULK_SELECTION_MAX = REGISTER_PAGE_SIZE;
+/** Most distinct owners one policy list read names; the server refuses more with a 400 (`apps/api/crates/controls/src/control_register/policies.rs` `parse_csv_filter`, `values.len() > 30`). */
+export const POLICY_OWNER_FILTER_MAX = 30;
 /** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
 export const RETENTION_RECORD_ID_MAX = 256;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */

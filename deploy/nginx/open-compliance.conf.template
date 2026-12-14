@@ -52,6 +52,10 @@ http {
             return 421;
         }
 
+        # OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: allow/deny lines the entrypoint writes, so the
+        # workspace app can stay on internal networks while the Trust Center site stays public.
+        include /tmp/open-compliance-app-access.conf;
+
         # Only HSTS belongs at the TLS edge; Content-Security-Policy, X-Content-Type-Options,
         # X-Frame-Options, Referrer-Policy, and Permissions-Policy are emitted by the API.
         add_header Strict-Transport-Security $hsts_policy always;
@@ -81,4 +85,7 @@ http {
             proxy_pass http://open_compliance_app;
         }
     }
+
+    # The public Trust Center site's server block, when compose.trust-center.yaml mounts it.
+    include /tmp/trust-center/*.conf;
 }
