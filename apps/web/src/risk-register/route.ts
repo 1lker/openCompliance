@@ -104,8 +104,8 @@ export function riskListHref(q?: string, list: RiskList = "open"): string {
 }
 
 /** Link that opens a risk in the side peek over the register list. */
-export function riskPeekHref(riskId: string, q?: string, list?: RiskList): string {
-  return hrefForViewSearch(buildRiskSearch({ peekId: riskId, q, list }));
+export function riskPeekHref(riskId: string, q?: string, list?: RiskList, page?: number): string {
+  return hrefForViewSearch(buildRiskSearch({ peekId: riskId, q, list, page }));
 }
 
 /** Link that opens a risk's full record page, optionally at a named tab and preserving search query and list. */

@@ -886,6 +886,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             ariaBusy={searching}
             searchQuery={activeQuery}
             list={list}
+            page={route.page}
           />
           {isAutoHeight && selectionToolbar}
         </ContentStack>
