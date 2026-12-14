@@ -494,7 +494,7 @@ test("a risk filter chosen on a later page starts the list again on page 1, and 
   const pages = page.getByRole("navigation", { name: "Risk pages" });
   await expect(table).toContainText(older.title);
 
-  await (await revealFilterCombobox(page, "Treatment")).click();
+  await (await revealFilterCombobox(page, /^Treatment\b/)).click();
   await page.getByRole("option", { name: "Mitigate", exact: true }).click();
   await expect(page).toHaveURL(/[?&]treatment=mitigate(?:&|$)/);
   await expect(page).not.toHaveURL(/[?&]page=/);
@@ -510,7 +510,7 @@ test("a risk filter chosen on a later page starts the list again on page 1, and 
   await page.reload();
   await expect(table).toContainText(olderMitigated.title);
   await expect(table).not.toContainText(mitigated.title);
-  await expect(await revealFilterCombobox(page, "Treatment")).toContainText("Mitigate");
+  await expect(await revealFilterCombobox(page, /^Treatment\b/)).toContainText("Mitigate");
   expect(reads).toEqual([{ treatment: "mitigate", before: null }, { treatment: "mitigate", before: mitigated.id }]);
 });
 
