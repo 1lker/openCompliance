@@ -48,7 +48,7 @@ export default function ReassignEvidenceRequestDialog({
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")
     ? several ? "Enter the reason for reassigning these requests." : "Enter the reason for reassigning this request."
-    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
+    : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.` : "";
 
   function submit() {
     setSubmitted(true);

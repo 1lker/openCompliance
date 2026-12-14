@@ -7,9 +7,9 @@ import {
   nowUtcDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "../incidents/forms/UtcDateTimeField";
+} from "../ui/DateTimeField";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -247,7 +247,7 @@ export function RecordRestoreDrillDrawer({
       onFormChange={() => { if (submitError) setSubmitError(""); }}
       formRef={formRef}
     >
-      <UtcDateTimeField
+      <DateTimeField
         label="Performed"
         value={draft.performedAt}
         onChange={(next) => {

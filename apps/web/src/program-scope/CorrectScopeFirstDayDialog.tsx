@@ -64,7 +64,7 @@ export default function CorrectScopeFirstDayDialog({
   const reasonError = trimmed === ""
     ? "Enter the reason for correcting the first day in scope."
     : codePointLength(trimmed) > TEXT_MAX
-      ? "Use up to 2,000 characters."
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
       : "";
 
   const dateDescription = firstPeriod.retiredOn

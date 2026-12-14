@@ -85,7 +85,7 @@ export default function BulkRequestEvidenceDrawer({
   function validatePrompt(value: string): string | undefined {
     const trimmed = trimProgramText(value);
     if (!trimmed) return "Describe the evidence needed.";
-    if (!isValidText(trimmed, TEXT_MAX)) return "Use up to 2,000 characters for the request.";
+    if (!isValidText(trimmed, TEXT_MAX)) return `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the request.`;
     return undefined;
   }
 

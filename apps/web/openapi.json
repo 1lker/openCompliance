@@ -68515,7 +68515,8 @@
               "string",
               "null"
             ],
-            "description": "Why the due date differs from the severity's default; required when it does."
+            "description": "Why the due date differs from the severity's default; required when it does.",
+            "maxLength": 2000
           },
           "memberId": {
             "type": "string"
@@ -76495,7 +76496,8 @@
           },
           "note": {
             "type": "string",
-            "description": "Why the task can close, up to 2,000 characters."
+            "description": "Why the task can close, up to 2,000 characters.",
+            "maxLength": 2000
           },
           "workspaceId": {
             "type": "string"
@@ -78132,23 +78134,27 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "maxLength": 2000
               },
               "nextReviewOn": {
                 "type": "string",
                 "format": "date"
               },
               "objective": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               },
               "ownerMemberId": {
                 "type": "string"
               },
               "scope": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               },
               "title": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 160
               }
             }
           }
@@ -79973,7 +79979,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Statement title, up to 160 characters after trimming."
+            "description": "Statement title, up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -80198,7 +80205,8 @@
                 "description": "Selected check revisions and external reports."
               },
               "title": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 160
               },
               "vendorIds": {
                 "type": "array",
@@ -81301,7 +81309,8 @@
         "properties": {
           "content": {
             "type": "string",
-            "description": "Plain text, up to 16,000 Unicode characters."
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
           },
           "memberId": {
             "type": "string"
@@ -81310,7 +81319,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -81777,7 +81787,8 @@
           },
           "riskStatement": {
             "type": "string",
-            "description": "Up to 2,000 characters after trimming."
+            "description": "Up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "scopeEntryIds": {
             "type": "array",
@@ -81789,7 +81800,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Up to 160 characters after trimming."
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "treatment": {
             "oneOf": [
@@ -84526,7 +84538,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2000
           },
           "requestId": {
             "type": "string"
@@ -127008,7 +127021,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2000
           },
           "reasonCode": {
             "$ref": "#/components/schemas/RiskAcceptanceReason"
@@ -136018,11 +136032,13 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 2000
           },
           "content": {
             "type": "string",
-            "description": "Plain text, up to 16,000 Unicode characters."
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
           },
           "expectedRevision": {
             "type": "integer",
@@ -136039,7 +136055,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 160
           },
           "workspaceId": {
             "type": "string"
@@ -136272,7 +136289,8 @@
           },
           "riskStatement": {
             "type": "string",
-            "description": "Up to 2,000 characters after trimming."
+            "description": "Up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "scopeEntryIds": {
             "type": "array",
@@ -136284,7 +136302,8 @@
           },
           "title": {
             "type": "string",
-            "description": "Up to 160 characters after trimming."
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
           },
           "treatment": {
             "oneOf": [
@@ -137403,7 +137422,8 @@
         "properties": {
           "rationale": {
             "type": "string",
-            "description": "Explanation of the planned treatment, up to 2,000 characters after trimming."
+            "description": "Explanation of the planned treatment, up to 2,000 characters after trimming.",
+            "maxLength": 2000
           },
           "strategy": {
             "$ref": "#/components/schemas/RiskTreatmentStrategy"
@@ -140023,7 +140043,8 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the recorded fix is sent back to the assignee, up to 2,000 characters."
+            "description": "Why the recorded fix is sent back to the assignee, up to 2,000 characters.",
+            "maxLength": 2000
           },
           "workspaceId": {
             "type": "string"

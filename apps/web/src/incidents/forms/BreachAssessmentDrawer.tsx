@@ -62,9 +62,9 @@ import {
   isoToDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "./UtcDateTimeField";
+} from "../../ui/DateTimeField";
 
 export interface BreachAssessmentDrawerProps {
   access: WorkspaceAccess;
@@ -595,7 +595,7 @@ function BreachAssessmentDrawerBody({
         ))}
       </RadioList>
 
-      <UtcDateTimeField
+      <DateTimeField
         label="Awareness"
         description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
         value={draft.awareAt}
@@ -625,7 +625,7 @@ function BreachAssessmentDrawerBody({
       />
 
       {isProcessor && (
-        <UtcDateTimeField
+        <DateTimeField
           label="Controller informed"
           description="UTC time the controller was notified (GDPR Art. 33(2))."
           value={draft.processorControllerInformedAt}
@@ -872,7 +872,7 @@ function BreachAssessmentDrawerBody({
 
       {draft.authorityNotificationDecision === "notify" && (
         <>
-          <UtcDateTimeField
+          <DateTimeField
             label="Authority notified"
             description="UTC timestamp when the supervisory authority filing was submitted."
             value={draft.authorityNotifiedAt}
@@ -1025,7 +1025,7 @@ function BreachAssessmentDrawerBody({
       )}
 
       {draft.dataSubjectsNotificationDecision === "notify" && (
-        <UtcDateTimeField
+        <DateTimeField
           label="Data subjects notified"
           description="UTC timestamp when affected people were informed."
           value={draft.dataSubjectsNotifiedAt}

@@ -87,7 +87,7 @@ export default function BulkAssignOwnerDialog({
         ? "Enter the reason for reassigning these items."
         : "Enter the reason for reassigning this item."
       : codePointLength(trimmedReason) > TEXT_MAX
-        ? "Use up to 2,000 characters."
+        ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
         : ""
     : "";
 

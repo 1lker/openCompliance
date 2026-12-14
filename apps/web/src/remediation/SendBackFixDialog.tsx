@@ -7,7 +7,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 function validateReason(value: string): string {
   const trimmed = value.trim();
   if (!trimmed || trimmed.includes("\0")) return "Enter a reason for sending the fix back.";
-  if (codePointLength(trimmed) > TEXT_MAX) return "Use 2,000 characters or fewer.";
+  if (codePointLength(trimmed) > TEXT_MAX) return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
   return "";
 }
 

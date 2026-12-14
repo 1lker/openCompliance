@@ -145,7 +145,7 @@ export function normalizeStatement(
   rawTitle: string, selected: readonly DraftEntry[],
 ): { value: StatementInput } | { error: FieldProblem<StatementField> } {
   const title = trimProgramText(rawTitle);
-  if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
+  if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` } };
   if (!selected.length) {
     return { error: { field: "entries", message: "Select at least one control revision." } };
   }
@@ -154,7 +154,7 @@ export function normalizeStatement(
   }));
   const tooLong = entries.find(({ rationale }) => rationale !== null && !isTrimmedText(rationale, SHORT_REASON_MAX));
   if (tooLong) {
-    return { error: { field: `rationale:${tooLong.controlId}`, message: "Keep each statement rationale to 1,000 characters or fewer." } };
+    return { error: { field: `rationale:${tooLong.controlId}`, message: `Keep each statement rationale to ${SHORT_REASON_MAX.toLocaleString("en")} characters or fewer.` } };
   }
   entries.sort((left, right) => Number(BigInt(left.controlId) - BigInt(right.controlId)));
   return { value: { title, entries } };

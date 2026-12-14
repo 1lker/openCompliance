@@ -31,7 +31,7 @@ export default function DueDateDialog({ subtitle, count, busy, error, progress, 
   const dueError = !isControlDate(dueOn) ? "Enter a valid UTC due date."
     : dueOn < today ? "Choose today or a later UTC date." : "";
   const reasonError = !trimmed || trimmed.includes("\0") ? "Enter the reason for the new due date."
-    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
+    : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.` : "";
 
   function submit() {
     setSubmitted(true);

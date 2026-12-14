@@ -292,6 +292,7 @@ pub struct ProposeException {
     pub(super) evidence_revision_digest: String,
     pub(super) owner_member_id: String,
     pub(super) reason_code: RiskAcceptanceReason,
+    #[schema(max_length = 2000)]
     pub(super) reason: String,
     pub(super) expires_at: DateTime<Utc>,
     pub(super) compensating_control: Option<CompensatingControlInput>,
@@ -309,6 +310,7 @@ pub struct DecideException {
     pub(super) request_id: String,
     pub(super) evidence_revision_digest: String,
     pub(super) decision: ExceptionDecisionKind,
+    #[schema(max_length = 2000)]
     pub(super) reason: String,
     /// Approve as the exception's proposer or owner, or as the owner of a control the check is
     /// evidence for, without an independent approver. The decision keeps this mark.

@@ -28,6 +28,7 @@ import {
   type Policy,
   type PolicyRevision,
 } from "./transport";
+import { TEXT_MAX } from "../shared/limits";
 
 function errorStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -267,7 +268,7 @@ export function MarkPolicyReviewedDialog({
     const nextNoteError = normalizedNote
       ? undefined
       : note.trim()
-        ? "Enter a review note of up to 2,000 characters."
+        ? `Enter a review note of up to ${TEXT_MAX.toLocaleString("en")} characters.`
         : "Enter a review note.";
     const currentDate = committedDate.current.value;
     const currentDateRejected = committedDate.current.rejected || dateRejected;
