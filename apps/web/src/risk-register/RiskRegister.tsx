@@ -203,8 +203,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     }
   }, [activeQuery, facetKey, list, onNavigateSearch, pagedFacets, route.page, route.peekId]);
   // A page the list corrects keeps the open peek.
-  const toPage = useCallback((page: number, { replace }: { replace: boolean }) => {
-    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page }), { replace, settled: true });
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page }), { replace: true, settled: true });
   }, [activeQuery, list, onNavigateSearch, route.peekId]);
 
   const openerId = useRef<string | undefined>(undefined);

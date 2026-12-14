@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { usePageInUrl } from "../data/usePageInUrl";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { myWorkKeys } from "../my-work/queries";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
@@ -64,15 +65,8 @@ export function useRiskRegister(
   onAccessChange: (error?: ApiError) => void,
   onSaved?: (riskId: string, created: boolean) => void,
   filters: RiskListFilters = {},
-  /**
-   * The register's page, from 1, as the URL names it, and how to move the URL. The pages before it are read first, so
-   * a reload or Back shows the same page; a list that now holds fewer pages, or a page a change left with no rows,
-   * moves the URL back with `replace`.
-   */
-  paging: { page: number; onPageChange: (page: number, options: { replace: boolean }) => void } = {
-    page: 1,
-    onPageChange: () => undefined,
-  },
+  /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
+  paging: { page: number; onPageChange: (page: number) => void } = { page: 1, onPageChange: () => undefined },
 ) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
@@ -145,22 +139,24 @@ export function useRiskRegister(
   }, [onAccessChange, withdrawScope]);
 
   const data = outOfScope ? undefined : query.data;
-  // One page at a time, the one the URL names. While a later page is read, the page shown before stays; with none
-  // shown yet (a reload on a later page) the list is loading until the asked page is read.
+  // One page at a time, the one the URL names.
   const { page: askedPage, onPageChange } = paging;
-  const wantedIndex = Math.max(0, askedPage - 1);
   const loadedPages = data?.pages.length ?? 0;
   const nextPageError = query.isFetchNextPageError;
-  const morePages = query.hasNextPage;
-  const settled = useRef<{ key: string; index: number } | null>(null);
-  let shownIndex = Math.max(0, Math.min(wantedIndex, loadedPages - 1));
-  let reaching = false;
-  if (data && wantedIndex >= loadedPages && morePages && !nextPageError) {
-    const before = settled.current?.key === keyHash ? settled.current.index : null;
-    if (before !== null && before < loadedPages) shownIndex = before;
-    else reaching = true;
-  }
-  if (data && !reaching) settled.current = { key: keyHash, index: shownIndex };
+  const listBusy = query.isFetching;
+  const { fetchNextPage } = query;
+  const readNext = useCallback(() => readByHand(() => fetchNextPage()), [fetchNextPage, readByHand]);
+  const { index: shownIndex, reaching, pageFailed } = usePageInUrl({
+    key: keyHash,
+    page: askedPage,
+    loaded: loadedPages,
+    hasMore: query.hasNextPage,
+    failed: nextPageError,
+    busy: listBusy,
+    isEmpty: (index) => data?.pages[index]?.items.length === 0,
+    readNext,
+    onPageChange,
+  });
   const page = useMemo<RiskListPage | undefined>(() => {
     const shown = data?.pages[shownIndex];
     if (!data || !shown || reaching) return undefined;
@@ -177,22 +173,7 @@ export function useRiskRegister(
     : (query.isFetching && !data) || reaching
       ? "loading"
       : query.isError && !nextPageError ? "error" : data ? "ready" : "loading";
-  const listBusy = query.isFetching;
   const loadedAt = data && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined;
-  const { fetchNextPage } = query;
-
-  // Reads the pages up to the asked one, one after another, and moves the URL back from a page the list no longer
-  // holds: past the pages there are, or a page past the first that a change left with no rows.
-  const emptied = !reaching && shownIndex > 0 && shownIndex === wantedIndex && page?.items.length === 0;
-  useEffect(() => {
-    if (!data || listBusy || nextPageError) return;
-    if (wantedIndex >= loadedPages) {
-      if (morePages) readByHand(() => fetchNextPage());
-      else onPageChange(loadedPages, { replace: true });
-    } else if (emptied) {
-      onPageChange(wantedIndex, { replace: true });
-    }
-  }, [data, emptied, fetchNextPage, listBusy, loadedPages, morePages, nextPageError, onPageChange, readByHand, wantedIndex]);
 
   const records = useMemo(() => ({
     page,
@@ -202,7 +183,7 @@ export function useRiskRegister(
     /** The page on screen, 1-based. */
     pageNumber: shownIndex + 1,
     /** The page the URL asked for could not be read, and the page read last is still on screen. */
-    pageFailed: nextPageError && wantedIndex >= loadedPages,
+    pageFailed,
     /** Reads the page that failed again. */
     retryPage: () => {
       if (!listBusy) readByHand(() => fetchNextPage());
@@ -247,8 +228,8 @@ export function useRiskRegister(
         };
       });
     },
-  }), [fetchNextPage, isDefaultList, listBusy, loadedAt, loadedPages, nextPageError, outOfScope, page, query, queryClient, queryKey,
-    readByHand, rejectScope, shownIndex, status, wantedIndex, withdrawScope]);
+  }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
+    rejectScope, shownIndex, status, withdrawScope]);
 
   const invalidateLists = useCallback(() => {
     if (isDefaultList) {
