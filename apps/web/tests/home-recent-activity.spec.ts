@@ -305,6 +305,34 @@ test("Recent activity asks for the list without sign-ins and shows none, while t
   expect(asked.at(-1)).toBeNull();
 });
 
+test("each policy named in Recent activity opens that policy, whatever the event did to it", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  const policyEvent = (id: string, kind: string, policyId: string, title: string, recordedAt: string) => ({
+    ...baseEvent(id, kind, recordedAt, priya, priya.id),
+    policyId,
+    policyRevision: 2,
+    policyTitle: title,
+  });
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      events: [
+        policyEvent("83", "policy_revision_published", "42", "Access control policy", "2026-12-03T09:25:00Z"),
+        policyEvent("82", "policy_acknowledgement_assigned", "43", "Acceptable use policy", "2026-12-03T09:15:00Z"),
+        policyEvent("81", "policy_acknowledged", "44", "Incident response policy", "2026-12-03T09:05:00Z"),
+      ],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/");
+
+  const activity = page.getByRole("region", { name: "Recent activity", exact: true });
+  await expect(activity.getByRole("link", { name: "Access control policy, revision 2", exact: true })).toHaveAttribute("href", "/policies/42");
+  await expect(activity.getByRole("link", { name: "Acceptable use policy, revision 2", exact: true })).toHaveAttribute("href", "/policies/43");
+  await expect(activity.getByRole("link", { name: "Incident response policy, revision 2", exact: true })).toHaveAttribute("href", "/policies/44");
+});
+
 test("groups Recent activity under the day each event was recorded, newest day first, with each event's own time", async ({ page }) => {
   await routeHomeBase(page, operator);
   const DAY = 24 * 60 * 60 * 1000;
