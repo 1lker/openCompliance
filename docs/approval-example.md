@@ -33,3 +33,12 @@ docker compose -p open-compliance-approval-example \
 ```
 
 Run `scripts/test-approval-example.sh` to verify the example, including all four roles, in Chromium and WebKit with a fresh Docker database.
+
+## Public example
+
+`PUBLIC_EXAMPLE=true`, with `APPROVAL_EXAMPLE=true`, serves the same example to the public, as the
+cloud installs' demo option does through `compose.public-example.yaml`. It may answer on an HTTPS
+`APP_ORIGIN`, and it is read-only: once its content is seeded, every request that would change
+something answers `403` with `example_read_only`, except a role switch and sign-out. The sign-in
+page and the account area say the workspace is read-only, and a refused change shows a notice. It
+refuses to start with `DEMO_DATA`, `PUBLIC_DEMO` or a Trust Center site.

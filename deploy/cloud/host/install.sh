@@ -309,10 +309,20 @@ ensure_placeholder_certificate() {
     chmod 0444 "$dir/fullchain.pem"
 }
 
+# The demo's overlay. Older versions have only the minimal sample-data demo.
+demo_overlay() {
+    if [ -f "$SRC/compose.public-example.yaml" ]; then
+        printf 'compose.public-example.yaml'
+    else
+        printf 'compose.demo.yaml'
+    fi
+}
+
 compose_files() {
     local files="compose.yaml:compose.image.yaml"
-    # The public demo serves fictional records from its own database volume.
-    [ "$OC_DEMO" != true ] || files="$files:compose.demo.yaml"
+    # The public demo serves synthetic records from its own database volume: the read-only
+    # approval example (sign-in page, role switch, every page) where this version has it.
+    [ "$OC_DEMO" != true ] || files="$files:$(demo_overlay)"
     files="$files:compose.evidence-store.yaml:compose.encryption-secret.yaml:compose.https.yaml"
     if trust_site; then
         files="$files:compose.trust-center.yaml"
@@ -349,7 +359,7 @@ write_compose_env() {
         printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
         printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
         printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
-        if [ "$OC_DEMO" = true ]; then
+        if [ "$OC_DEMO" = true ] && [ "$(demo_overlay)" = compose.demo.yaml ]; then
             # The demo holds only the sample data; this lets it answer on the HTTPS address.
             printf 'PUBLIC_DEMO_HOSTED=true\n'
         fi
@@ -459,7 +469,7 @@ start_stack() {
 announce() {
     console "Open Compliance is running at https://$OC_DOMAIN"
     if [ "$OC_DEMO" = true ]; then
-        console "This is the public demo: it shows fictional records and needs no sign-in."
+        console "This is the public demo: pick a role on the sign-in page to look around. It shows synthetic records and saves no changes."
         return 0
     fi
     if trust_site; then console "The Trust Center is published at https://$OC_TRUST_DOMAIN"; fi

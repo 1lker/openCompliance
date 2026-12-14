@@ -58,6 +58,12 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
     Ok(())
 }
 
+/// Whether the approval example is to be served to the public, read-only
+/// (`PUBLIC_EXAMPLE=true`, with `APPROVAL_EXAMPLE=true`).
+pub(crate) fn public_requested() -> bool {
+    env::var("PUBLIC_EXAMPLE").is_ok_and(|value| value == "true")
+}
+
 /// Whether the approval example is requested (`APPROVAL_EXAMPLE=true`).
 pub(crate) fn requested() -> bool {
     env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true")

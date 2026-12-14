@@ -97930,6 +97930,7 @@
           "evidence_submission_unchanged",
           "evidence_tombstoned",
           "evidence_unavailable",
+          "example_read_only",
           "example_roster_member",
           "exception_already_decided",
           "exception_already_exists",
@@ -100657,7 +100658,8 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "members"
+          "members",
+          "readOnly"
         ],
         "properties": {
           "members": {
@@ -100665,6 +100667,10 @@
             "items": {
               "$ref": "#/components/schemas/RosterMember"
             }
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "The example is served to the public: it refuses every change except a role switch and\nsign-out, with `example_read_only`."
           },
           "workspaceId": {
             "type": "string"

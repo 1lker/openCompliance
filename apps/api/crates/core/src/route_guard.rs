@@ -451,6 +451,31 @@ pub fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
+/// The refusal of a change in the public example (`AccessPolicy::read_only`).
+pub fn example_read_only_error() -> AppError {
+    AppError::new(StatusCode::FORBIDDEN, ErrorCode::ExampleReadOnly)
+}
+
+/// The only changes the public example accepts: switching to another example role and signing
+/// out. Paths are matched with and without the `/api` prefix the router nests them under.
+fn read_only_exempt(method: &Method, path: &str) -> bool {
+    let path = path.strip_prefix("/api").unwrap_or(path);
+    matches!(
+        (method, path),
+        (&Method::POST, "/example/session") | (&Method::DELETE, "/session")
+    )
+}
+
+/// Whether the public example refuses this request: it changes state and is not exempt.
+fn refused_as_read_only(request: &Request) -> bool {
+    writes(request.method())
+        && request
+            .extensions()
+            .get::<AppState>()
+            .is_some_and(|state| state.access.read_only)
+        && !read_only_exempt(request.method(), request.uri().path())
+}
+
 fn refused_response(failure: AppError) -> Response {
     let refusal = Refusal {
         status: failure.status(),
@@ -467,6 +492,9 @@ async fn enforce(
     request: Request,
     next: Next,
 ) -> Response {
+    if refused_as_read_only(&request) {
+        return refused_response(example_read_only_error());
+    }
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
     }
@@ -837,7 +865,7 @@ impl ApiRoutes {
         Router::new()
             .nest("/api", api)
             .nest_service("/.well-known", well_known)
-            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .nest_service("/assets", assets_service(web_dist))
             .fallback_service(ServeDir::new(web_dist).fallback(page))
             .layer(middleware::from_fn(app_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
@@ -871,7 +899,7 @@ impl ApiRoutes {
 
         Router::new()
             .nest("/api", api)
-            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .nest_service("/assets", assets_service(web_dist))
             .fallback_service(page)
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let allowed = allowed.clone();
@@ -931,6 +959,29 @@ impl ApiRoutes {
         }
         api.layer(Extension(internal))
     }
+}
+
+/// The web app's built assets. Their names carry a content hash, so a browser may keep them for
+/// a year without asking again; the build writes Brotli and gzip copies next to each large file,
+/// served as they are instead of compressing on every request.
+fn assets_service(web_dist: &Path) -> Router {
+    Router::new()
+        .fallback_service(
+            ServeDir::new(web_dist.join("assets"))
+                .precompressed_br()
+                .precompressed_gzip(),
+        )
+        .layer(middleware::map_response(
+            |mut response: Response| async move {
+                if response.status().is_success() {
+                    response.headers_mut().insert(
+                        header::CACHE_CONTROL,
+                        HeaderValue::from_static("public, max-age=31536000, immutable"),
+                    );
+                }
+                response
+            },
+        ))
 }
 
 /// The API's own routes, for a handler that reads them on behalf of its caller: the MCP server
