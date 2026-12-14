@@ -861,7 +861,7 @@ for (const { access, refused, read } of [
   });
 }
 
-test("Home names no GitHub connection to a control owner, who cannot open it", async ({ page }) => {
+test("Home offers no connector setup to a control owner, who cannot open Connectors", async ({ page }) => {
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(controlOwner) }));
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
@@ -871,7 +871,7 @@ test("Home names no GitHub connection to a control owner, who cannot open it", a
   const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
   await page.goto("/");
   await expect(page.getByText("No checks recorded yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Set up a connector", exact: true })).toHaveCount(0);
   expect(called).toEqual([]);
 });
 

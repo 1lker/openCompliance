@@ -74,7 +74,8 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
 
 /**
  * Who the period's request is assigned to and where it stands, as plain text: the coverage column already marks the
- * period, and evidence that covers it closes the request.
+ * period, and passing evidence that covers it closes the request. A failed check covers the period but leaves the
+ * request waiting.
  */
 function PeriodRequest({ period }: { period: EvidencePeriod }) {
   const request = period.request;
@@ -85,7 +86,7 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
         ? `Asked instead of ${personName(request.reassignedFrom)}` : undefined} />
       {request.submitted
         ? <Text type="supporting" color="secondary">Submitted</Text>
-        : period.state === "covered"
+        : request.covered
           ? <Text type="supporting" color="secondary">{lifecycleEntry("evidence_request", "covered").label}</Text>
           : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
     </TightStack>
@@ -98,7 +99,7 @@ function PeriodDates({ period, id }: { period: EvidencePeriod; id?: string }) {
 
 function openRequestForUser(period: EvidencePeriod, memberId: string): string | null {
   const request = period.request;
-  if ((period.state !== "open" && period.state !== "gap") || !request || request.submitted || !request.assigneeActive) {
+  if (period.state === "not_required" || !request || request.submitted || request.covered || !request.assigneeActive) {
     return null;
   }
   return request.assignee.id === memberId ? request.id : null;

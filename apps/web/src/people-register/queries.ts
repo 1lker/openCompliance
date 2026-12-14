@@ -10,6 +10,7 @@ import {
   type PeopleQuery,
   type TrainingDetail,
 } from "./transport";
+import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
 
 /** Query keys of the People page and of a member's own trainings, all scoped to the signed-in session. */
 export const peopleKeys = {
@@ -19,7 +20,27 @@ export const peopleKeys = {
   trainings: (access: WorkspaceAccess) => [...peopleKeys.all(access), "trainings"] as const,
   training: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "training", id] as const,
   mine: (access: WorkspaceAccess) => ["my-trainings", ...sessionScopeKey(access)] as const,
+  leavers: (access: WorkspaceAccess) => [...peopleKeys.all(access), "leavers"] as const,
+  leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
 };
+
+export function leaversPageQuery(access: WorkspaceAccess, query: OffboardingQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.leaversPage(access, query),
+    queryFn: ({ signal }) => listOffboarding(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Writes a leaver's record the server returned after a confirmation into every loaded leavers page that lists it, and
+ * refreshes the pages, whose summary and state filter the server derives from it.
+ */
+export function rememberLeaver(queryClient: QueryClient, access: WorkspaceAccess, record: OffboardingRecord) {
+  queryClient.setQueriesData<{ records: OffboardingRecord[] }>({ queryKey: peopleKeys.leavers(access) }, (page) =>
+    page ? { ...page, records: page.records.map((item) => item.id === record.id ? record : item) } : page);
+  void queryClient.invalidateQueries({ queryKey: peopleKeys.leavers(access) });
+}
 
 export function peoplePageQuery(access: WorkspaceAccess, query: PeopleQuery) {
   return queryOptions({

@@ -332,17 +332,39 @@ impl OnDay<'_> {
     }
 }
 
-/// SQL: a control's evidence records (manual records, linked check results, passing restore drills
-/// and pinned document versions; a linked check that was not applicable is not evidence) with the
-/// control revision they were recorded on, the dates they cover, the date the activity happened and
-/// whether the record is still valid on `day`. `revision` limits them to one control revision;
-/// `None` reads every revision. Only records made before `on`'s cut-off count.
+/// Which linked check results are evidence for a period.
+#[derive(Clone, Copy)]
+enum CheckResults {
+    /// Every reported result: a failed or insufficient check still dates its period, as freshness
+    /// counts it.
+    Reported,
+    /// Passed results only. A person's evidence request closes on these alone: incomplete evidence
+    /// never passes by default.
+    Passed,
+}
+
+impl CheckResults {
+    /// SQL predicate on a linked check row `link` (`control_evidence_links`).
+    const fn predicate(self) -> &'static str {
+        match self {
+            Self::Reported => "link.result<>'not_applicable'",
+            Self::Passed => "link.result='passed'",
+        }
+    }
+}
+
+/// SQL: a control's evidence records (manual records, linked check results with `checks`, passing
+/// restore drills and pinned document versions; a linked check that was not applicable is never
+/// evidence) with the control revision they were recorded on, the dates they cover, the date the
+/// activity happened and whether the record is still valid on `day`. `revision` limits them to one
+/// control revision; `None` reads every revision. Only records made before `on`'s cut-off count.
 fn dated_evidence(
     workspace: &str,
     control: &str,
     revision: Option<&str>,
     day: &str,
     on: OnDay<'_>,
+    checks: CheckResults,
 ) -> String {
     let on_revision = |table: &str| {
         revision.map_or_else(String::new, |revision| {
@@ -353,6 +375,7 @@ fn dated_evidence(
     let link_revision = on_revision("link") + &on.recorded("link.linked_at");
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
     let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
+    let link_result = checks.predicate();
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -367,7 +390,7 @@ fn dated_evidence(
                 (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
          FROM control_evidence_links link
          WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
-           AND link.result<>'not_applicable'
+           AND {link_result}
            AND NOT EXISTS (
                SELECT 1 FROM checks ch_t
                WHERE (ch_t.workspace_id,ch_t.id)=(link.workspace_id,link.check_id)
@@ -432,17 +455,31 @@ fn period_revision_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>
 /// the period's revision or a later one: evidence recorded under newer requirements still covers
 /// a period that ended before them. A record on an earlier revision never counts.
 fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
-    period_evidence_on(workspace, control, range, OnDay::TODAY)
+    period_evidence_on(
+        workspace,
+        control,
+        range,
+        OnDay::TODAY,
+        CheckResults::Reported,
+    )
 }
 
-/// [`period_evidence`] on `on`'s day, from the records made before its cut-off.
-fn period_evidence_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>) -> String {
+/// [`period_evidence`] on `on`'s day, from the records made before its cut-off, with the linked
+/// check results `checks` admits.
+fn period_evidence_on(
+    workspace: &str,
+    control: &str,
+    range: &str,
+    on: OnDay<'_>,
+    checks: CheckResults,
+) -> String {
     let dated = dated_evidence(
         workspace,
         control,
         None,
         &format!("LEAST(upper({range})-1,{})", on.day),
         on,
+        checks,
     );
     let judged = period_revision_on(workspace, control, range, on);
     format!(
@@ -470,13 +507,38 @@ pub(crate) fn period_answer_on(
     range: &str,
     on: OnDay<'_>,
 ) -> String {
+    period_answer_counting(workspace, control, range, on, CheckResults::Reported)
+}
+
+/// [`period_answer`] from passing evidence alone: a linked check counts only when it passed, and
+/// manual records, passing restore drills and pinned documents count as they do there. A person's
+/// evidence request for the period closes on this answer, never on [`period_answer`]: a failed or
+/// insufficient check still covers the period for freshness, but it never settles a request.
+pub(crate) fn passing_period_answer(workspace: &str, control: &str, range: &str) -> String {
+    period_answer_counting(
+        workspace,
+        control,
+        range,
+        OnDay::TODAY,
+        CheckResults::Passed,
+    )
+}
+
+/// [`period_answer_on`] with the linked check results `checks` admits.
+fn period_answer_counting(
+    workspace: &str,
+    control: &str,
+    range: &str,
+    on: OnDay<'_>,
+    checks: CheckResults,
+) -> String {
     format!(
         "(SELECT CASE WHEN NOT judged.recurring THEN 'not_required'
                       WHEN EXISTS (SELECT 1 FROM ({evidence}) counted WHERE counted.counts) THEN 'covered'
                       ELSE 'uncovered'
                  END
           FROM ({judged}) judged)",
-        evidence = period_evidence_on(workspace, control, range, on),
+        evidence = period_evidence_on(workspace, control, range, on, checks),
         judged = period_revision_on(workspace, control, range, on),
     )
 }
@@ -504,7 +566,14 @@ pub(crate) fn freshness_join_on(
     definition: &str,
     on: OnDay<'_>,
 ) -> String {
-    let dated = dated_evidence(workspace, control, Some(revision), "schedule.day", on);
+    let dated = dated_evidence(
+        workspace,
+        control,
+        Some(revision),
+        "schedule.day",
+        on,
+        CheckResults::Reported,
+    );
     let covers_current = period_answer_on(workspace, control, "period.current_period", on);
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
     let periods = on.schedule_periods(workspace, control, "schedule.day");

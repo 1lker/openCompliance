@@ -392,6 +392,18 @@ pub enum ImportState<T> {
     },
 }
 
+impl<T> ImportState<T> {
+    /// When the import this state was read from was recorded, if one was read.
+    pub fn imported_at(&self) -> Option<DateTime<Utc>> {
+        match self {
+            Self::Incomplete { imported_at, .. } | Self::Complete { imported_at, .. } => {
+                Some(*imported_at)
+            }
+            Self::Missing | Self::Unparseable { .. } => None,
+        }
+    }
+}
+
 /// Snapshot of the latest recorded HR roster stored in a people-joins receipt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

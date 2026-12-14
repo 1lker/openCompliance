@@ -45,10 +45,10 @@ use crate::{
 /// Where a request stands, by the evidence-freshness rule of its control (the rule readiness
 /// uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
 /// stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
-/// its latest submission as control evidence, or evidence covers the period it asks for before
-/// anyone answered it, and that evidence is fresh. Any other request, whether it still waits,
-/// waits for review or was rejected, is due soon while its control is due soon and never provided
-/// otherwise.
+/// its latest submission as control evidence, or passing evidence covers the period it asks for
+/// before anyone answered it, and that evidence is fresh. Any other request, whether it still
+/// waits, waits for review or was rejected, is due soon while its control is due soon and never
+/// provided otherwise.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RegisterState {

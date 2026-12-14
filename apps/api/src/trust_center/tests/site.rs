@@ -52,11 +52,15 @@ async fn site_fixture() -> SiteFixture {
 }
 
 async fn publish(fx: &SiteFixture, title: &str) -> String {
+    publish_document(&fx.app, &fx.workspace, &fx.operator, title).await
+}
+
+async fn publish_document(app: &Router, workspace: &str, cookie: &str, title: &str) -> String {
     let actor = UploadActor {
-        app: &fx.app,
-        workspace: &fx.workspace,
+        app,
+        workspace,
         member: "priya",
-        cookie: &fx.operator,
+        cookie,
     };
     let uploaded = upload_pdf(
         &actor,
@@ -67,12 +71,12 @@ async fn publish(fx: &SiteFixture, title: &str) -> String {
     )
     .await;
     let (status, published) = call_json(
-        &fx.app,
+        app,
         Method::POST,
         "/api/trust-center/documents",
-        Some(&fx.operator),
+        Some(cookie),
         Some(json!({
-            "workspaceId": fx.workspace,
+            "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "publish-soc2",
             "documentId": uploaded["document"]["id"],
@@ -93,6 +97,110 @@ fn robots_header(headers: &HeaderMap) -> Option<&str> {
     headers
         .get("x-robots-tag")
         .and_then(|value| value.to_str().ok())
+}
+
+const INDEXED: &str = "<meta name=\"robots\" content=\"index, follow\" />";
+const NOT_INDEXED: &str = "<meta name=\"robots\" content=\"noindex, nofollow\" />";
+
+async fn save_settings(app: &Router, workspace: &str, cookie: &str, subprocessors_enabled: bool) {
+    let (status, saved) = call_json(
+        app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "subprocessorsEnabled": subprocessors_enabled,
+            "title": "Contoso Trust Center",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+}
+
+/// A subprocessor in the workspace's vendor register. A new vendor is only proposed, so the public
+/// subprocessor list does not show it until [`put_in_use`].
+async fn create_subprocessor(app: &Router, workspace: &str, cookie: &str) -> String {
+    let (status, created) = call_json(
+        app,
+        Method::POST,
+        "/api/vendors",
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-create",
+            "name": "CloudHost EU",
+            "service": "Managed database hosting",
+            "ownerMemberId": "priya",
+            "dataShared": "none",
+            "processingRole": "subprocessor",
+            "country": "Ireland",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created["vendor"]["id"].as_str().unwrap().to_owned()
+}
+
+/// Approves the vendor and puts it in use.
+async fn put_in_use(pool: &PgPool, app: &Router, workspace: &str, cookie: &str, vendor: &str) {
+    let today: chrono::NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let (status, approved) = call_json(
+        app,
+        Method::POST,
+        &format!("/api/vendors/{vendor}/approval"),
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-approve",
+            "expectedRevision": 1,
+            "approvedOn": today.to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let (status, in_use) = call_json(
+        app,
+        Method::POST,
+        &format!("/api/vendors/{vendor}/use"),
+        Some(cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "subprocessor-use",
+            "expectedRevision": 2,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{in_use}");
+}
+
+/// The page at `path` and the sitemap of `router` agree: the page asks to be indexed and the
+/// sitemap lists `location` when `indexed`, and neither does when not.
+async fn assert_indexing(router: &Router, path: &str, location: &str, indexed: bool, case: &str) {
+    let (status, _, body) = send_raw(router, Method::GET, path, None, None).await;
+    let page = text(&body);
+    assert_eq!(status, StatusCode::OK, "{case}: {page}");
+    let (asked, not_asked) = if indexed {
+        (INDEXED, NOT_INDEXED)
+    } else {
+        (NOT_INDEXED, INDEXED)
+    };
+    assert!(page.contains(asked), "{case}: {page}");
+    assert!(!page.contains(not_asked), "{case}: {page}");
+    let (_, _, body) = send_raw(router, Method::GET, "/sitemap.xml", None, None).await;
+    let sitemap = text(&body);
+    assert_eq!(
+        sitemap.contains(&format!("<loc>{location}</loc>")),
+        indexed,
+        "{case}: {sitemap}"
+    );
 }
 
 #[tokio::test]
@@ -217,11 +325,26 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     assert_eq!(robots_header(&headers), None);
 
     // The workspace app is behind sign-in: it asks not to be indexed.
-    for path in ["/", "/controls", "/trust-center"] {
+    for path in ["/", "/controls", "/trust-center", "/trust/", "/trust/a/b"] {
         let (status, headers, _) = send_raw(&fx.app, Method::GET, path, None, None).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(robots_header(&headers), Some("noindex, nofollow"), "{path}");
     }
+
+    // A copied link that ends in a slash goes to the page's one address.
+    let (status, headers, _) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/trust/{}/", fx.workspace),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        headers[header::LOCATION],
+        format!("/trust/{}", fx.workspace)
+    );
 
     // An unknown Trust Center is a real 404 the web app still renders.
     let (status, _, body) =
@@ -263,7 +386,7 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     assert_eq!(
         text(&body),
         format!(
-            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {ORIGIN}/sitemap.xml\n"
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\nAllow: /api/public/trust-center/\n\nSitemap: {ORIGIN}/sitemap.xml\n"
         )
     );
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
@@ -288,6 +411,67 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
         overview["settings"]["publicUrl"],
         "https://trust.example.test/"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_app_indexes_and_lists_a_trust_center_exactly_when_it_has_public_content() {
+    let fx = site_fixture().await;
+    let other = access::random_token().unwrap();
+    let operator = sign_in_as(&fx.pool, &fx.app, &other, "priya", Role::Operator, &[]).await;
+    let (path, location) = (format!("/trust/{other}"), format!("{ORIGIN}/trust/{other}"));
+    let check = |indexed: bool, case: &'static str| {
+        assert_indexing(&fx.app, &path, &location, indexed, case)
+    };
+
+    check(false, "nothing saved").await;
+    save_settings(&fx.app, &other, &operator, false).await;
+    check(false, "saved settings alone").await;
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(false, "the list switched on, no subprocessor in use").await;
+    let vendor = create_subprocessor(&fx.app, &other, &operator).await;
+    check(false, "the list switched on, a subprocessor not yet in use").await;
+    put_in_use(&fx.pool, &fx.app, &other, &operator, &vendor).await;
+    check(true, "only the subprocessor list is public").await;
+    save_settings(&fx.app, &other, &operator, false).await;
+    check(false, "the subprocessor list switched off again").await;
+    let id = publish_document(&fx.app, &other, &operator, "SOC 2").await;
+    check(true, "a published document").await;
+    let (status, withdrawn) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/trust-center/documents/{id}/withdraw"),
+        Some(&operator),
+        Some(json!({ "workspaceId": other, "memberId": "priya" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    check(false, "the only document withdrawn").await;
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(true, "the list switched on after the withdrawal").await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_site_indexes_and_lists_its_page_exactly_when_it_has_public_content() {
+    let fx = site_fixture().await;
+    let check = |indexed: bool, case: &'static str| {
+        assert_indexing(&fx.site, "/", "https://trust.example.test/", indexed, case)
+    };
+
+    check(false, "nothing saved").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
+    check(false, "saved settings alone").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, true).await;
+    check(false, "the list switched on, no subprocessor in use").await;
+    let vendor = create_subprocessor(&fx.app, &fx.workspace, &fx.operator).await;
+    check(false, "the list switched on, a subprocessor not yet in use").await;
+    put_in_use(&fx.pool, &fx.app, &fx.workspace, &fx.operator, &vendor).await;
+    check(true, "only the subprocessor list is public").await;
+    save_settings(&fx.app, &fx.workspace, &fx.operator, false).await;
+    check(false, "the subprocessor list switched off again").await;
+    publish(&fx, "SOC 2 attestation").await;
+    check(true, "a published document").await;
 }
 
 #[tokio::test]
@@ -320,6 +504,13 @@ async fn without_a_site_the_app_page_is_canonical_and_listed() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
+    assert!(
+        !text(&body).contains(&own),
+        "settings alone do not publish a Trust Center: {}",
+        text(&body)
+    );
+    publish_document(&fx.app, &fx.workspace, &fx.operator, "SOC 2 attestation").await;
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
     assert!(text(&body).contains(&format!("<loc>{own}</loc>")));
     assert!(
@@ -364,6 +555,36 @@ async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_wo
             "<meta name=\"oc-trust-center-site\" content=\"{workspace}\" />"
         )),
         "the web app renders the site's Trust Center, not the workspace app: {page}"
+    );
+    assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
+}
+
+#[tokio::test]
+async fn while_the_database_is_down_the_site_answers_503_with_its_own_page_not_the_workspace_app() {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .unwrap();
+    pool.close().await;
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), TEMPLATE).unwrap();
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.trust_center = Some(TrustCenterSite::new(SITE, "acme", ORIGIN).unwrap());
+    let state = AppState {
+        pool,
+        evidence_store: None,
+        access: policy,
+        oidc: None,
+        github: None,
+    };
+    let site = crate::route_guard_app::trust_center_site(state, dist.path()).unwrap();
+
+    let (status, headers, body) = send_raw(&site, Method::GET, "/", None, None).await;
+    let page = text(&body);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{page}");
+    assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    assert!(
+        page.contains("<meta name=\"oc-trust-center-site\" content=\"acme\" />"),
+        "the web app stays on the site's Trust Center: {page}"
     );
     assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
 }

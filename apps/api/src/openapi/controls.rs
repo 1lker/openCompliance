@@ -2,8 +2,8 @@
 
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
-    evidence_documents, evidence_upload, external_findings, framework_packs, people_register,
-    prowler_imports, restore_drills, training, vulnerabilities,
+    evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
+    people_register, prowler_imports, restore_drills, training, vulnerabilities,
 };
 
 define_openapi! {
@@ -273,6 +273,14 @@ define_openapi! {
         training::record_completion,
         training::withdraw_completion,
         training::list_mine,
-        training::complete_mine
+        training::complete_mine,
+        offboarding::list,
+        offboarding::export,
+        offboarding::update_settings,
+        offboarding::create_system,
+        offboarding::archive_system,
+        offboarding::detail,
+        offboarding::confirm,
+        offboarding::withdraw
     )
 }

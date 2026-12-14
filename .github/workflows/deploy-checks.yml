@@ -9,7 +9,7 @@ on:
       - "deploy/compose/**"
       - "deploy/nginx/**"
       - ".github/workflows/deploy-checks.yml"
-      - ".github/workflows/deploy-release.yml"
+      - ".github/workflows/release.yml"
       - ".github/workflows/image.yml"
   push:
     branches: [main]
@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: deploy-checks-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   host:
