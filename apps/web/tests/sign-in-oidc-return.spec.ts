@@ -93,9 +93,9 @@ test.describe("sign-in UI (IAN-308)", () => {
       route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
 
     await page.goto("/program-scope");
-    const section = page.getByRole("region", { name: "Sign in with a code" });
+    const section = page.getByRole("region", { name: "Sign in with a link" });
     const form = section.locator("form");
-    const field = page.getByLabel("Access code");
+    const field = page.getByLabel("Sign-in link or code");
     const submit = form.getByRole("button", { name: "Sign in", exact: true });
     await expect(submit).toBeDisabled();
     const reasonId = await submit.getAttribute("aria-describedby");
@@ -241,5 +241,57 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
       await expect(page).toHaveURL(/\/my-work$/);
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
     }
+  });
+});
+
+test.describe("identity sign-in invitations", () => {
+  async function signedOut(page: Page, options: { workspaceId: string | null }) {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true, ...options } }));
+    const started: string[] = [];
+    await page.route("**/api/oidc/start", (route) => {
+      started.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 204 });
+    });
+    return started;
+  }
+
+  test("an invitation link continues with SSO without asking for the workspace, and sends the invitation", async ({ page }) => {
+    const code = "4c".repeat(32);
+    const started = await signedOut(page, { workspaceId: null });
+    await page.goto(`/#code=${code}`);
+    const sso = page.getByRole("region", { name: "Single sign-on" });
+    await expect(sso.getByRole("button", { name: "Continue with SSO" })).toBeEnabled();
+    await expect(sso.getByLabel("Workspace ID")).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).hash).toBe("");
+    await sso.getByRole("button", { name: "Continue with SSO" }).click();
+    await expect.poll(() => started.length).toBe(1);
+    const form = new URLSearchParams(started[0]);
+    expect(form.get("invitation")).toBe(code);
+    expect(form.get("workspaceId")).toBeNull();
+  });
+
+  test("a deployment with one workspace signs in without asking for it", async ({ page }) => {
+    const started = await signedOut(page, { workspaceId: "northwind" });
+    await page.goto("/");
+    const sso = page.getByRole("region", { name: "Single sign-on" });
+    await expect(sso.getByLabel("Workspace ID")).toHaveCount(0);
+    await sso.getByRole("button", { name: "Continue with SSO" }).click();
+    await expect.poll(() => started.length).toBe(1);
+    expect(new URLSearchParams(started[0]).get("workspaceId")).toBe("northwind");
+  });
+
+  test("an identity that belongs to no member is told to ask for an invitation", async ({ page }) => {
+    await signedOut(page, { workspaceId: null });
+    await page.goto("/?signIn=not_a_member");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Single sign-on" }).getByLabel("Workspace ID")).toBeVisible();
+  });
+
+  test("a used or expired invitation link says to ask for a new one", async ({ page }) => {
+    await signedOut(page, { workspaceId: null });
+    await page.goto("/?signIn=invitation_invalid");
+    await expect(page.getByRole("alert")).toBeVisible();
   });
 });

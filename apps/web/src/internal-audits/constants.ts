@@ -135,7 +135,7 @@ export const MANAGEMENT_REVIEW_INPUT_BY_KEY = Object.fromEntries(
 /** Clause 9.3.3 output categories recorded in management reviews. */
 export const DECISION_CATEGORY_LABELS: Record<ManagementReviewDecisionCategory, string> = {
   continual_improvement: "Continual improvement",
-  isms_changes: "ISMS, scope, policy or SoA changes",
+  isms_changes: "ISMS, scope, policy or Statement of Applicability changes",
   resource_allocation: "Resource, staffing or tooling allocation",
   general: "General leadership decision",
 };

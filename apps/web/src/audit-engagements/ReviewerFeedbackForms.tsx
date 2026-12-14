@@ -17,6 +17,7 @@ import {
   type RecordedDisposition,
 } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
+import { TEXT_MAX } from "../shared/limits";
 
 export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
@@ -287,7 +288,7 @@ export function ReviewerFeedbackDrawers({
         </RadioList>
         <TextArea
           label="Disposition rationale"
-          description="Up to 2,000 characters."
+          description={`Up to ${TEXT_MAX.toLocaleString("en")} characters.`}
           value={rationale}
           onChange={setRationale}
           isRequired

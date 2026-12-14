@@ -76,6 +76,7 @@ pub struct CreateApplicabilityStatement {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     request_id: String,
     /// Statement title, up to 160 characters after trimming.
+    #[schema(max_length = 160)]
     title: String,
     /// Explicit selection of one revision per control.
     #[schema(min_items = 1)]

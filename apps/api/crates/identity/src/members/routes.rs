@@ -156,7 +156,7 @@ pub async fn list(
     post, path = "/api/members", operation_id = "addWorkspaceMember",
     request_body = AddMember,
     responses(
-        (status = 200, description = "Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.", body = MemberChange),
+        (status = 200, description = "Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.", body = MemberChange),
         (status = 400, description = "Invalid member ID, name, email, identity or request ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
@@ -178,7 +178,8 @@ pub async fn add(
             issuer: &policy.issuer,
             subject,
         },
-        _ => return Err(errors::invalid()),
+        (Some(_), None) => SignInSetup::IdentityInvitation,
+        (None, Some(_)) => return Err(errors::invalid()),
     };
     let (member_id, code) = if let Some(member_id) =
         replay::replayed_add(&mut tx, &actor, &valid).await?
@@ -229,12 +230,12 @@ pub async fn add(
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
     request_body = OperatorRequest,
     responses(
-        (status = 200, description = "Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
+        (status = 200, description = "Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Code could not be issued", body = ApiError)
     )
 )]
@@ -247,19 +248,30 @@ pub async fn reissue_code(
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
-    if state.access.oidc.is_some() {
-        return Err(MemberError::SignInMethodUnavailable.into());
-    }
     let request = Request::IssueCode { member_id: member };
     let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         store::replace_unused_code(&mut tx, &actor.workspace_id, member, &actor.member_id).await?
+    } else if state.access.oidc.is_some() {
+        let code = store::issue_identity_invitation(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            &actor.member_id,
+        )
+        .await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+        Some(code)
     } else {
+        let lifetime = store::CodeLifetime::for_member(&mut tx, &actor.workspace_id, member)
+            .await
+            .map_err(errors::database_unavailable)?;
         let code = store::issue_code(
             &mut tx,
             &actor.workspace_id,
             member,
             Some(&actor.member_id),
             None,
+            lifetime,
         )
         .await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;

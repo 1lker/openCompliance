@@ -59,9 +59,9 @@ import {
   nowUtcDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "./UtcDateTimeField";
+} from "../../ui/DateTimeField";
 
 export interface IncidentFormDrawerProps {
   access: WorkspaceAccess;
@@ -537,7 +537,7 @@ function IncidentFormDrawerBody({
         status={fieldStatus(problem, "reporter")}
       />
 
-      <UtcDateTimeField
+      <DateTimeField
         label="Detected"
         description="When the incident was first detected (UTC, 24-hour clock)."
         value={draft.detectedAt}
@@ -547,7 +547,7 @@ function IncidentFormDrawerBody({
         error={dateProblems.detectedAt ?? null}
       />
 
-      <UtcDateTimeField
+      <DateTimeField
         label="Reported"
         description="When the incident was reported internally (UTC, 24-hour clock)."
         value={draft.reportedAt}
@@ -584,7 +584,7 @@ function IncidentFormDrawerBody({
             }}
             isDisabled={write.busy}
           />
-          <UtcDateTimeField
+          <DateTimeField
             label="Awareness"
             description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
             value={draft.awareAt}

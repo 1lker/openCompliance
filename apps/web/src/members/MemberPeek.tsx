@@ -15,6 +15,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
+import { newLinkLabel, signInLinkSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -33,9 +34,9 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   if (member.role === null) return "Not available";
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
   }
-  return "Sign-in code";
+  return signInLinkSummary(member);
 }
 
 export function MemberPeek({
@@ -131,8 +132,8 @@ function MemberPeekBody({
         ...(member.role === "operator"
           ? [{ label: "Change permissions", onClick: () => onAction(member, "presets", true) }]
           : []),
-        ...(method === "accessCode"
-          ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code", true) }]
+        ...(method === "accessCode" || !member.identityLinked
+          ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code", true) }]
           : []),
         ...(isSelf
           ? []
@@ -204,8 +205,8 @@ function MemberPeekBody({
           <MetadataListItem label="Sign-in">
             <Text>{signInSummary(member, method)}</Text>
           </MetadataListItem>
-          {member.role !== null && !member.exampleRoster && method === "accessCode" && member.codeExpiresAt && (
-            <MetadataListItem label="Unused sign-in code">
+          {member.role !== null && !member.exampleRoster && member.codeExpiresAt && (
+            <MetadataListItem label={member.lastSignedInAt === null ? "Invitation" : "Unused sign-in link"}>
               <Text hasTabularNumbers>Expires <CheckTimestamp value={member.codeExpiresAt} /></Text>
             </MetadataListItem>
           )}

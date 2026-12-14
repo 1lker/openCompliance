@@ -10244,7 +10244,11 @@ export interface components {
              *     suffix when that identifier is already in use in the workspace.
              */
             newMemberId?: string | null;
-            /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
+            /**
+             * @description The member's subject at the identity provider, when the workspace signs in with OIDC and it
+             *     is known; refused in access-code mode. Left out in OIDC mode, the member gets an
+             *     invitation link instead, and their first identity sign-in links their identity.
+             */
             oidcSubject?: string | null;
             /**
              * @description For an internal member (role `operator`), the presets of the permission matrix. Left out,
@@ -11158,6 +11162,11 @@ export interface components {
         };
         AuthOptions: {
             oidc: boolean;
+            /**
+             * @description With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
+             *     sign-in screen need not ask for it.
+             */
+            workspaceId: string | null;
         };
         AwsConnection: {
             access: components["schemas"]["Member"];
@@ -31607,9 +31616,15 @@ export interface components {
             workspaceId: string;
         };
         StartLogin: {
+            /**
+             * @description The code of the invitation link the person opened. Their first identity sign-in links
+             *     their identity to the invited member.
+             */
+            invitation?: string | null;
             /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
             returnTo?: string | null;
-            workspaceId: string;
+            /** @description The workspace to sign in to. Left out when `invitation` is given: the invitation names it. */
+            workspaceId?: string | null;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
         StarterLibrary: {
@@ -66550,7 +66565,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
+            /** @description Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -66631,7 +66646,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
+            /** @description Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -66676,7 +66691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69305,7 +69320,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -69345,7 +69360,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Redirect to the identity provider */
+            /** @description Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced */
             303: {
                 headers: {
                     [name: string]: unknown;

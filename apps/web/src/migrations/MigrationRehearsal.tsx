@@ -47,6 +47,7 @@ import {
   type SourcePlatform,
 } from "./transport";
 import { isAbortFailure, useMigrationRehearsal } from "./useMigrations";
+import { LONG_CONTENT_MAX } from "../shared/limits";
 
 const CLASSIFICATION_OPTIONS = [
   { value: "internal", label: classificationLabels.internal },
@@ -617,7 +618,7 @@ export default function MigrationRehearsal({
       <Region
         title="Unsupported fields and files"
         meta={`${preview.unsupportedItems.length}`}
-        description="Files outside the allowed evidence formats or size limit, policies over 16,000 characters or binary-only, and unsupported source fields or models."
+        description={`Files outside the allowed evidence formats or size limit, policies over ${LONG_CONTENT_MAX.toLocaleString("en")} characters or binary-only, and unsupported source fields or models.`}
       >
         {preview.unsupportedItems.length > 0 ? (
           <FindingsTable items={preview.unsupportedItems} ariaLabel="Unsupported fields and files" />

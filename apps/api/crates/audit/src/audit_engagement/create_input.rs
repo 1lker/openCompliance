@@ -19,6 +19,7 @@ pub struct CreateAuditEngagement {
     #[serde(flatten)]
     pub(super) actor: EngagementActor,
     pub(super) request_id: String,
+    #[schema(max_length = 160)]
     pub(super) title: String,
     /// Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement.
     #[serde(default, skip_serializing_if = "Option::is_none")]

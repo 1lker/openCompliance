@@ -193,7 +193,7 @@ The verifier checks the signature, that the fingerprint matches, and the size an
 
 ## Evidence access
 
-In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.
+In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator
@@ -284,7 +284,9 @@ Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-ho
 
 Start or recreate the app after setting these values. Startup requires all provider settings in OIDC mode. Restart after changing provider metadata or signing keys. Changing the issuer, client ID, or required ACR retires existing app sessions. Returning to an earlier configuration still requires users to sign in again. A Docker deployment needs an issuer URL reachable from both the browser and the app container. Keep the demonstration stack separate from the identity provider configuration. [OIDC and Keycloak decision](docs/decisions/0002-authentication.md)
 
-An operator grants access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
+The usual way in is an invitation. An administrator adds the person in **Members** and sends the invitation link; their first sign-in through the provider links that account to the member and ends the invitation. When someone signs in without the link, their account is linked only if the provider marks its email as verified and that email is the contact email of exactly one invited member, so check the contact email before you invite, above all with a provider shared by many organizations. An account that is already linked never moves to another member.
+
+An operator can also grant access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
 
 ```sh
 docker compose exec -T app open-compliance-api link-oidc-identity default owner PROVIDER_SUBJECT operator

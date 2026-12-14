@@ -39,8 +39,10 @@ pub struct ReviseProgramRisk {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     request_id: String,
     /// Up to 160 characters after trimming.
+    #[schema(max_length = 160)]
     title: String,
     /// Up to 2,000 characters after trimming.
+    #[schema(max_length = 2000)]
     risk_statement: String,
     owner_member_id: String,
     /// Up to 30 program scope entry IDs.

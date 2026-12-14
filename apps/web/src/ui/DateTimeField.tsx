@@ -1,9 +1,9 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { DateField } from "../../ui/DateField";
-import { parseInstant } from "../../ui/format";
-import { FormRow, TightStack } from "../../ui/layout";
+import { DateField } from "./DateField";
+import { parseInstant } from "./format";
+import { FormRow, TightStack } from "./layout";
 
 export type UtcDateTimeDraft = {
   date: string;
@@ -103,10 +103,11 @@ export function compareIsoInstants(left: string, right: string): number {
 }
 
 /**
- * Reusable UTC timestamp input built from the shared `DateField` and Astryx `TextInput`
- * (since `apps/web/src/ui` provides `DateField` only and not a combined `DateTimeField`).
+ * The one date and time field every form uses (DESIGN.md 5.1): the shared `DateField`, so the date reads in the
+ * product's format, beside a 24-hour UTC time. Astryx `DateTimeInput` shows its date in the locale's long US form and
+ * takes no format, so forms use this in place of it and of a native `datetime-local` input.
  */
-export function UtcDateTimeField({
+export function DateTimeField({
   label,
   dateLabel,
   timeLabel,

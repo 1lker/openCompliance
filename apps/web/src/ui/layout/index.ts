@@ -46,7 +46,6 @@ export {
   IndentedRow,
   InlineActionText,
   MachineText,
-  NativeDateTimeInput,
   NavigationRoot,
   ProseMeasure,
   SelectionToolbarFrame,

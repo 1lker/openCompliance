@@ -210,10 +210,17 @@ fn revision_path(id: &str, selection: &Value) -> String {
 /// Signs in with a fresh one-time code and expects the refusal that explains ended access.
 async fn refused_sign_in(team: &Team, member: &str) -> Value {
     let mut tx = team.pool.begin().await.unwrap();
-    let code = crate::members::store::issue_code(&mut tx, &team.workspace, member, None, None)
-        .await
-        .unwrap()
-        .code;
+    let code = crate::members::store::issue_code(
+        &mut tx,
+        &team.workspace,
+        member,
+        None,
+        None,
+        crate::members::store::CodeLifetime::SignIn,
+    )
+    .await
+    .unwrap()
+    .code;
     tx.commit().await.unwrap();
     let response = send(&team.app, "/api/session", None, Some(json!({"code": code}))).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);

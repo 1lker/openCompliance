@@ -1409,6 +1409,209 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(loadOlderRoundsButton).toHaveCount(0);
 });
 
+test("pages a round's recipients and history by number and a page that fails keeps the rows read last above its own Retry", async ({
+  page,
+}) => {
+  await routePolicyBase(page);
+
+  const recipients = makeRound1Recipients();
+  const round = makeRoundSummary("801", 1, recipients);
+  const event = (id: string, detail: string): Schemas["PolicyDistributionEvent"] => ({
+    id,
+    roundId: round.id,
+    recipientId: null,
+    kind: "recipient_reminded",
+    detail,
+    actorMemberId: operator.memberId,
+    actor: person(operator.memberId, "Priya Shah"),
+    recordedAt: "2026-12-03T11:00:00Z",
+  });
+
+  const reads: Array<{ before: string | null; historyBefore: string | null; q: string | null }> = [];
+  let failRecipientsOnce = true;
+  let failHistoryOnce = true;
+
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) => {
+    const overview: DistributionOverview = {
+      access: operator,
+      policyId: POLICY_ID,
+      inForceRevision: 2,
+      settings: { dueDays: 14, renewalIntervalMonths: 12, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+      audienceRules: { groups: [], people: [] },
+      rounds: [round],
+      nextBefore: null,
+      latestOpenRoundId: round.id,
+      latestOpenCounts: round.counts,
+      renewalDueOn: null,
+      legacyAssignmentsCount: 0,
+      legacyAcknowledgedCount: 0,
+    };
+    return route.fulfill({ json: overview });
+  });
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`), (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const before = params.get("before");
+    const historyBefore = params.get("historyBefore");
+    const q = params.get("q");
+    reads.push({ before, historyBefore, q });
+    if (before === "902" && failRecipientsOnce) {
+      failRecipientsOnce = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    if (historyBefore === "701" && failHistoryOnce) {
+      failHistoryOnce = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    const rows = q
+      ? recipients.filter((recipient) => recipient.displayName.includes(q))
+      : before === "902"
+        ? recipients.slice(2)
+        : recipients.slice(0, 2);
+    const detail: RoundDetail = {
+      access: operator,
+      policyId: POLICY_ID,
+      policyTitle: POLICY_TITLE,
+      round,
+      counts: round.counts,
+      recipients: rows,
+      nextBefore: !q && before === null ? "902" : null,
+      snapshotHistory: historyBefore === "701" ? [event("700", "Added the first recipient")] : [event("702", "Sent reminder to Elena Rostova"), event("701", "Added Samira Khan")],
+      nextHistoryBefore: historyBefore === null ? "701" : null,
+      snapshotHistoryTotal: 3,
+    };
+    return route.fulfill({ json: detail });
+  });
+
+  await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
+  const region = page.getByRole("region", { name: "Distribution", exact: true });
+  const table = region.getByRole("table", { name: "Policy acknowledgement recipients" });
+  const recipientPages = region.getByRole("navigation", { name: "Recipient pages" });
+  const next = recipientPages.getByRole("button", { name: "Go to next page" });
+  const previous = recipientPages.getByRole("button", { name: "Go to previous page" });
+  await expect(table).toContainText("Marco Alvarez");
+  await expect(table).not.toContainText("Samira Khan");
+  await expect(previous).toBeDisabled();
+
+  // The page that fails keeps page 1 on screen and offers Retry in place of a toast.
+  await next.click();
+  const retry = region.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table).toContainText("Marco Alvarez");
+  await expect(table).not.toContainText("Samira Khan");
+  await retry.click();
+  await expect(table).toContainText("Samira Khan");
+  await expect(table).not.toContainText("Marco Alvarez");
+  await expect(retry).toHaveCount(0);
+  await expect(next).toBeDisabled();
+
+  await previous.click();
+  await expect(table).toContainText("Marco Alvarez");
+  await expect(table).not.toContainText("Samira Khan");
+  expect(reads.map((read) => read.before)).toEqual([null, "902", "902", null]);
+
+  // A changed search starts again on the first page, which has no pager when it holds the one page.
+  await next.click();
+  await expect(table).toContainText("Samira Khan");
+  await region.getByLabel("Search recipients").fill("Elena");
+  await expect(table).toContainText("Elena Rostova");
+  await expect(table).not.toContainText("Samira Khan");
+  await expect(recipientPages).toHaveCount(0);
+  expect(reads.at(-1)).toMatchObject({ before: null, q: "Elena" });
+  await region.getByLabel("Search recipients").fill("");
+  await expect(table).toContainText("Marco Alvarez");
+
+  // Round history fails and recovers the same way, and leaves the recipients where they are.
+  const historyRegion = page.getByRole("region", { name: "Round history (3)", exact: true });
+  const historyTable = historyRegion.getByRole("table", { name: "Round history" });
+  const historyPages = historyRegion.getByRole("navigation", { name: "Round history pages" });
+  await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
+  await historyPages.getByRole("button", { name: "Go to next page" }).click();
+  const historyRetry = historyRegion.getByRole("button", { name: "Retry", exact: true });
+  await expect(historyRetry).toBeVisible();
+  await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
+  await expect(region.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await historyRetry.click();
+  await expect(historyTable).toContainText("Added the first recipient");
+  await expect(historyRetry).toHaveCount(0);
+  await historyPages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
+});
+
+test("pages direct assignments by number and a page that fails keeps the rows read last above its own Retry", async ({
+  page,
+}) => {
+  await routePolicyBase(page);
+
+  const assignment = (id: string, name: string): Schemas["PolicyAcknowledgementAssignment"] => ({
+    id,
+    policyId: POLICY_ID,
+    revision: 2,
+    title: POLICY_TITLE,
+    publishedAt: inForceRevision.publication!.publishedAt,
+    recipientMemberId: id,
+    recipient: person(id, name),
+    assignedAt: "2026-12-02T09:00:00Z",
+    active: true,
+    acknowledgedAt: null,
+    dueOn: "2026-12-16",
+    revisionDigest: revDigest,
+    roundNumber: null,
+    state: "pending",
+  });
+  const first = [assignment("30", "Marco Alvarez"), assignment("20", "Elena Rostova")];
+  const second = [assignment("10", "Samira Khan")];
+  const reads: Array<string | null> = [];
+  let failSecondOnce = true;
+
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) => {
+    const overview: DistributionOverview = {
+      access: operator,
+      policyId: POLICY_ID,
+      inForceRevision: 2,
+      settings: { dueDays: 14, renewalIntervalMonths: 12, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+      audienceRules: { groups: [], people: [] },
+      rounds: [],
+      nextBefore: null,
+      latestOpenRoundId: null,
+      latestOpenCounts: null,
+      renewalDueOn: null,
+      legacyAssignmentsCount: 3,
+      legacyAcknowledgedCount: 0,
+    };
+    return route.fulfill({ json: overview });
+  });
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/revisions/2/acknowledgements(?:\\?|$)`), (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    if (before === "20" && failSecondOnce) {
+      failSecondOnce = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: before === "20" ? { access: operator, assignments: second, nextBefore: null } : { access: operator, assignments: first, nextBefore: "20" },
+    });
+  });
+
+  await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
+  const region = page.getByRole("region", { name: "Distribution", exact: true });
+  const table = region.getByRole("table", { name: "Direct policy acknowledgement assignments" });
+  const pages = region.getByRole("navigation", { name: "Direct assignment pages" });
+  await expect(table).toContainText("Marco Alvarez");
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const retry = region.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table).toContainText("Marco Alvarez");
+  await retry.click();
+  await expect(table).toContainText("Samira Khan");
+  await expect(table).not.toContainText("Marco Alvarez");
+  await expect(retry).toHaveCount(0);
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table).toContainText("Marco Alvarez");
+  expect(reads).toEqual([null, "20", "20", null]);
+});
+
 test("pages directory groups, people, and exclusions via cursors, searches people server-side, rotates 409 request IDs, and aborts in-flight submits on unmount", async ({
   page,
 }) => {

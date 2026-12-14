@@ -143,7 +143,7 @@ test("keeps navigation and protected data hidden during initial session loading"
   }
 
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(checksRequests).toBe(0);
   expect(overviewRequests).toBe(0);
@@ -762,7 +762,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     // --- Case B: Held /api/session 401 is released WHILE 503 /api/check-summaries Retry is STILL in flight ---
     checksMode = "ok";
     sessionStatus = 503;
-    await page.getByLabel("Access code").fill("synthetic-code");
+    await page.getByLabel("Sign-in link or code").fill("synthetic-code");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();

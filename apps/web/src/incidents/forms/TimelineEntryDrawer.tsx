@@ -34,9 +34,9 @@ import {
   emptyDateTimeDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "./UtcDateTimeField";
+} from "../../ui/DateTimeField";
 
 type CorrectionCandidate = Pick<IncidentTimelineEntry, "id" | "summary" | "occurredAt">;
 
@@ -342,7 +342,7 @@ export function TimelineEntryDrawer({
         isDisabled={write.busy}
       />
 
-      <UtcDateTimeField
+      <DateTimeField
         label="Occurred"
         description="Leave blank to use the current UTC time."
         value={occurredAt}
