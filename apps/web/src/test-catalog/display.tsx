@@ -265,6 +265,15 @@ export function testEntryDisabled(entry: TestCatalogEntry, reviewer = false): bo
   return entry.state === "disabled" && (!reviewer || entry.scopes.length === 0);
 }
 
+/**
+ * Whether a test cannot run and has nothing to show: its source is not connected and it counts under no result, so no
+ * recorded failure or insufficient evidence hides behind it. The tests list leaves these out until the operator asks
+ * for every test. A reviewer cannot connect a source, so every test shared with them is listed.
+ */
+export function testEntryWaitsForSource(entry: TestCatalogEntry, reviewer = false): boolean {
+  return !reviewer && testEntryDisabled(entry) && testEntryResult(entry) === null;
+}
+
 /** Whether a test is among the chosen Status values: by its result, or by Disabled while its source is not connected. */
 export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
   if (statuses.length === 0) return true;
