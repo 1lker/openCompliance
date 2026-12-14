@@ -1,0 +1,49 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish GitHub release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Require a signed, annotated tag on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref="$(gh api "repos/$REPO/git/ref/tags/$TAG")"
+          if [ "$(jq -r '.object.type' <<<"$ref")" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag. Create it with 'git tag -s $TAG -m \"$TAG\"'."
+            exit 1
+          fi
+          tag="$(gh api "repos/$REPO/git/tags/$(jq -r '.object.sha' <<<"$ref")")"
+          if [ "$(jq -r '.verification.verified' <<<"$tag")" != "true" ]; then
+            echo "::error::GitHub could not verify the signature on $TAG ($(jq -r '.verification.reason' <<<"$tag"))."
+            exit 1
+          fi
+          commit="$(jq -r '.object.sha' <<<"$tag")"
+          status="$(gh api "repos/$REPO/compare/main...$commit" --jq '.status')"
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::$TAG points at $commit, which is not on main."
+            exit 1
+          fi
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --repo "$REPO" --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}"

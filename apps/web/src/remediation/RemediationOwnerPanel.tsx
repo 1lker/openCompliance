@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,6 +10,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type { ActionFeedback, RemediationTask } from "./types";
+import { Notice } from "../ui/states";
 
 export interface RemediationOwnerPanelProps {
   task: RemediationTask | null;
@@ -139,7 +139,7 @@ export function RemediationOwnerPanel({
         isSubmitDisabled={!selectedOwner || busy}
       >
         {feedback && (
-          <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
+          <Notice status={feedback.status} announcement="alert" title={feedback.title} description={feedback.description} />
         )}
         {ownerSelector}
       </FormDialog>

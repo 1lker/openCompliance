@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -48,6 +47,7 @@ import {
   type ManagementReviewInputStatus,
   type SaveManagementReviewInput,
 } from "./types";
+import { Notice } from "../ui/states";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -395,9 +395,8 @@ export function ManagementReviewFormDrawer({
       >
         <ContentStack>
           {attendeesTooMany && (
-            <Banner
+            <Notice
               status="error"
-              role="alert"
               title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
             />
           )}
@@ -543,9 +542,8 @@ export function ManagementReviewFormDrawer({
           >
             <ContentStack>
               {decisionsTooMany && (
-                <Banner
+                <Notice
                   status="error"
-                  role="alert"
                   title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
                 />
               )}

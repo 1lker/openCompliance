@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
@@ -91,6 +91,28 @@ async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision
 
 function governance(page: Page) {
   return page.getByRole("region", { name: "Exception governance", exact: true });
+}
+
+/**
+ * Focuses the window, as a return from another tab does, until the page reads the session again. A focus that comes
+ * while an earlier session check is still out reads nothing more, so focus returns until a read is served after the
+ * switch, with the new actor. `expect.poll` gives up after 5 s, well before the monitor's own 15 s check.
+ */
+async function readSessionOnFocus(page: Page) {
+  let reads = 0;
+  const count = (route: Route) => {
+    reads += 1;
+    return route.fallback();
+  };
+  await page.route("**/api/session", count);
+  try {
+    await expect.poll(async () => {
+      if (reads === 0) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return reads;
+    }).toBeGreaterThan(0);
+  } finally {
+    await page.unroute("**/api/session", count);
+  }
 }
 
 function currentResult(page: Page) {
@@ -763,7 +785,7 @@ test("drops a held compensating control catalogue when the operator becomes a re
   await started;
   try {
     active = reviewer;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await readSessionOnFocus(page);
     await expect(governance(page)).toContainText(historical.title);
     await expect(governance(page).getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   } finally {
@@ -1039,7 +1061,7 @@ test("ignores a held decision after the active actor switches and clears a refus
   try {
     active = { ...operator, workspaceId: "replacement-workspace" };
     deny = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await readSessionOnFocus(page);
     await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   } finally {
     release();

@@ -478,6 +478,12 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/snowflake"),
         (Method::POST, "/api/connectors/snowflake/runs"),
         (Method::POST, "/api/connectors/snowflake/schedule"),
+        (Method::GET, "/api/connectors/tenable-vm"),
+        (Method::POST, "/api/connectors/tenable-vm/runs"),
+        (Method::POST, "/api/connectors/tenable-vm/schedule"),
+        (Method::GET, "/api/connectors/qualys-vmdr"),
+        (Method::POST, "/api/connectors/qualys-vmdr/runs"),
+        (Method::POST, "/api/connectors/qualys-vmdr/schedule"),
         (Method::GET, "/api/people-joins"),
         (Method::POST, "/api/people-joins/screening-imports"),
         (Method::POST, "/api/people-joins/training-imports"),
@@ -978,6 +984,8 @@ const LINEAR: &str = "/api/connectors/linear";
 const SNYK: &str = "/api/connectors/snyk";
 const SOPHOS_CENTRAL: &str = "/api/connectors/sophos-central";
 const SNOWFLAKE: &str = "/api/connectors/snowflake";
+const TENABLE_VM: &str = "/api/connectors/tenable-vm";
+const QUALYS_VMDR: &str = "/api/connectors/qualys-vmdr";
 const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICIES: &str = "/api/program/policies";
@@ -1007,7 +1015,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 178] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1262,6 +1270,24 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
     (Preset::Administrator, "GET", SNOWFLAKE, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", SNOWFLAKE, Pinned::Refused),
     (Preset::Contributor, "GET", SNOWFLAKE, Pinned::Refused),
+    // And Tenable VM.
+    (Preset::Administrator, "GET", TENABLE_VM, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        TENABLE_VM,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", TENABLE_VM, Pinned::Refused),
+    // And Qualys VMDR.
+    (Preset::Administrator, "GET", QUALYS_VMDR, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        QUALYS_VMDR,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", QUALYS_VMDR, Pinned::Refused),
     // And People joins.
     (Preset::Administrator, "GET", PEOPLE_JOINS, Pinned::Admitted),
     (

@@ -87,7 +87,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     },
     onSuccess: ({ revision, links }) => {
       invalidatePolicyData(queryClient, access);
-      return invalidateLinkReads(queryClient, access, revision.policyId, links);
+      return invalidateLinkReads(queryClient, access, revision.policyId, links, { cancelRefetch: false });
     },
   });
 

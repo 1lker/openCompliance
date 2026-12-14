@@ -258,11 +258,17 @@ async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp
 }
 
 async function selectPerson(page: Page, scope: Page | Locator, fieldLabel: string) {
-  const token = chosenPerson(scope, fieldLabel);
-  if (await token.isVisible()) return;
   const escaped = fieldLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await selectOption(page, scope, new RegExp(`^${escaped}`));
-  await expect(token).toBeFocused();
+  await expect(chosenPerson(scope, fieldLabel)).toBeFocused();
+}
+
+/**
+ * A form that names the signed-in member as owner. The field reads their name from the server first and shows them
+ * on a token that covers the search box, so a click before then lands on the token.
+ */
+async function expectSignedInOwner(scope: Page | Locator, fieldLabel: string) {
+  await expect(chosenPerson(scope, fieldLabel)).toBeVisible();
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
@@ -405,7 +411,7 @@ test(
       await controlDrawer.getByLabel(/^Title/).fill(controlTitle);
       await controlDrawer.getByLabel(/^Objective/).fill("Every production release is reviewed before deployment.");
       await controlDrawer.getByLabel(/^Scope/).fill("Production services");
-      await selectPerson(page, controlDrawer, "Control owner");
+      await expectSignedInOwner(controlDrawer, "Control owner");
       await fillDate(controlDrawer, /^Next review date/, nextYearUtc);
       await controlDrawer.getByRole("button", { name: "Save control", exact: true }).click();
       await expect(controlDrawer).toBeHidden();
@@ -656,7 +662,7 @@ test(
       await expect(riskDrawer).toBeVisible();
       await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
       await riskDrawer.getByRole("textbox", { name: /^Risk statement/ }).fill("Unreviewed release disrupts production service.");
-      await selectPerson(page, riskDrawer, "Risk owner");
+      await expectSignedInOwner(riskDrawer, "Risk owner");
       await selectOption(page, riskDrawer, /^Likelihood/, /^Medium$/i);
       await selectOption(page, riskDrawer, /^Impact/, /^High$/i);
       await selectOption(page, riskDrawer, /^Treatment strategy/, /^Mitigate$/i);

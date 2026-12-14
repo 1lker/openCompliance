@@ -325,4 +325,32 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    pub(super) async fn tenable_vm(
+        result: io::Result<Option<Arc<crate::tenable_vm::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::tenable_vm::keys_check(&config).await == live::tenable_vm::KeyCheck::Ok {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn qualys_vmdr(
+        result: io::Result<Option<Arc<crate::qualys_vmdr::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::qualys_vmdr::credentials_check(&config).await
+            == live::qualys_vmdr::CredentialCheck::Ok
+        {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }

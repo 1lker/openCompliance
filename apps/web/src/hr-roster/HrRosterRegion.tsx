@@ -319,9 +319,10 @@ function JoinersAndLeaversRegion({
       <ContentStack>
         <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
           <FilterBar>
-            <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} />
+            <DateField label="From" utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
             <DateField
               label="To"
+              utcSuffix={false}
               value={to}
               onChange={setTo}
               isDisabled={!complete}

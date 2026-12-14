@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a feature, connector or improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How it could work. For a connector, name the service and the checks or evidence you need from it.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Optional. The framework or audit this is for (SOC 2, ISO 27001, …), alternatives you tried, links.

@@ -338,7 +338,7 @@ export default function ChangeRegisterView({
   const emergencyWindowHours = list.settings?.emergencyApprovalWindowHours ?? null;
   const emergencyWindowSummary = emergencyWindowHours !== null
     ? `${emergencyWindowHours.toLocaleString("en")} ${emergencyWindowHours === 1 ? "hour" : "hours"}`
-    : "Not configured";
+    : "Not set";
   const readOnlyWindowNote = !isEmptyRegister && !canManage && emergencyWindowHours !== null ? (
     <Text type="supporting" color="secondary">Emergency approval window: {emergencyWindowSummary}</Text>
   ) : undefined;

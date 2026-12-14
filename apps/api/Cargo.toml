@@ -86,6 +86,8 @@ open-compliance-linear.workspace = true
 open-compliance-snyk.workspace = true
 open-compliance-sophos-central.workspace = true
 open-compliance-snowflake.workspace = true
+open-compliance-tenable-vm.workspace = true
+open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -131,3 +133,5 @@ open-compliance-linear = { workspace = true, features = ["test-support"] }
 open-compliance-snyk = { workspace = true, features = ["test-support"] }
 open-compliance-sophos-central = { workspace = true, features = ["test-support"] }
 open-compliance-snowflake = { workspace = true, features = ["test-support"] }
+open-compliance-tenable-vm = { workspace = true, features = ["test-support"] }
+open-compliance-qualys-vmdr = { workspace = true, features = ["test-support"] }
