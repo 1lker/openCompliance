@@ -12,6 +12,8 @@ export type RecordPagesProps = {
   /** Stops Previous and Next while a page loads or the list cannot move; the pager stays where it is. */
   isDisabled?: boolean;
   onChange: (page: number) => void;
+  /** The address of a page, for a register that keeps its page in the URL: Previous and Next are then links. */
+  getPageHref?: (page: number) => string;
   /**
    * The page the person asked for could not be read. Its failure and Retry sit where the pager is, the rows read last
    * stay above it, and Previous and Next stay in reach.
@@ -20,12 +22,14 @@ export type RecordPagesProps = {
 };
 
 /**
- * Pages a cursor-paged record list inside a record or a drawer by number (DESIGN.md 4.3, pagination.md): Previous and
- * Next under the last row, one page of rows at a time. A list with a single page draws no pager.
+ * Pages a cursor-paged record list by number (DESIGN.md 4.3, pagination.md): Previous and Next under the last row, one
+ * page of rows at a time, inside a record or a drawer, or under a register that keeps its page in the URL. A list with a
+ * single page draws no pager.
  */
-export function RecordPages({ label, page, hasMore, isDisabled, onChange, failure }: RecordPagesProps) {
+export function RecordPages({ label, page, hasMore, isDisabled, onChange, getPageHref, failure }: RecordPagesProps) {
   const pager = page > 1 || hasMore ? (
-    <Pagination variant="none" label={label} page={page} hasMore={hasMore} isDisabled={isDisabled} onChange={onChange} />
+    <Pagination variant="none" label={label} page={page} hasMore={hasMore} isDisabled={isDisabled} onChange={onChange}
+      getPageHref={getPageHref} />
   ) : null;
   if (!failure) return pager;
   return (
