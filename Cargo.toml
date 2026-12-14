@@ -12,7 +12,7 @@ publish = false
 # names a dependency with `workspace = true` and may only add features.
 [workspace.dependencies]
 axum = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["serde"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
