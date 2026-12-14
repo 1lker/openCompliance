@@ -41,9 +41,10 @@ const stageTitles: Record<StageKey, string> = {
 
 /**
  * What each step counts: the noun after "n of m" for one and for several, and what it reads while there is nothing to
- * count. A step with nothing to count is still to do, so it never reads as if nothing were required.
+ * count. A step with nothing to count is still to do, so it never reads as if nothing were required. A step the
+ * product cannot do yet has no words: the server lists it as not available, and the checklist neither counts nor shows it.
  */
-const stepWords: Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }> = {
+const stepWords: Partial<Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }>> = {
   frameworks_active: { one: "framework active", several: "frameworks active", none: "No framework to activate" },
   scope_recorded: {
     one: "scope kind recorded",
@@ -79,13 +80,10 @@ const stepWords: Record<StepKey, { one: string; several: string; none: string; n
     several: "policy acknowledgements recorded",
     none: "No policy assigned for acknowledgement yet",
   },
-  training_completed: { one: "Training", several: "Training", none: "Training" },
   connectors_working: { one: "connector working", several: "connectors working", none: "No connector set up yet" },
   vendors_tiered: { one: "vendor tiered", several: "vendors tiered", none: "No vendor listed yet" },
   risks_assessed: { one: "risk assessed and treated", several: "risks assessed and treated", none: "No risk recorded yet" },
-  risks_approved: { one: "Risk approval", several: "Risk approval", none: "Risk approval" },
   auditor_invited: { one: "engagement has an auditor", several: "engagements have an auditor", none: "No engagement yet" },
-  auditor_request_list_ready: { one: "Auditor request list", several: "Auditor request list", none: "Auditor request list" },
 };
 
 /** The steps a framework judges: with none active they wait for one. */
@@ -210,8 +208,14 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
   }
 }
 
-function countText(step: SetupStep, count: SetupCount, checklist: Checklist) {
-  const words = stepWords[step.key];
+type StepWords = NonNullable<(typeof stepWords)[StepKey]>;
+
+/** The step's words, or nothing for a step the product cannot do yet: it is neither counted nor shown. */
+function wordsOf(step: SetupStep): StepWords | undefined {
+  return step.state === "not_available" ? undefined : stepWords[step.key];
+}
+
+function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
   if (count.total === 0) {
     if (words.noneMapped && hasMappedControls(checklist, count.framework)) return words.noneMapped;
     return words.none;
@@ -220,16 +224,32 @@ function countText(step: SetupStep, count: SetupCount, checklist: Checklist) {
 }
 
 /**
+ * Which framework is active, said as a fact, with how many more could be. The requirements step counts each active
+ * framework by name, so a single active framework is named; with several, the number stands for them.
+ */
+function frameworksActiveFact(count: SetupCount, checklist: Checklist) {
+  const more = count.total - count.done;
+  if (count.done === 0) return more > 0 ? `No framework active, ${more} available` : "No framework active";
+  const names = findStep(checklist, "requirements_mapped")?.counts.flatMap((entry) => entry.framework?.name ?? []) ?? [];
+  const [only] = names;
+  const active = count.done === 1 && names.length === 1 && only
+    ? `${only} active`
+    : `${count.done} ${count.done === 1 ? "framework" : "frameworks"} active`;
+  return more > 0 ? `${active}, ${more} more available` : active;
+}
+
+/**
  * One fact per step so every stage reads in three layers at most whatever the number of active frameworks.
  * When several frameworks are active, a framework step summarizes how many frameworks are complete; the
- * per-framework detail stays on the page the stage opens.
+ * per-framework detail stays on the page the stage opens. A step the product cannot do yet gives no fact.
  */
 function stepFacts(step: SetupStep, checklist: Checklist): string[] {
-  const words = stepWords[step.key];
-  if (step.state === "not_available") return [`${words.several}: not available yet`];
-  if (step.counts.length === 0) return ["Waits for an active framework"];
+  const words = wordsOf(step);
+  if (!words) return [];
   const [only] = step.counts;
-  if (step.counts.length === 1 && only) return [countText(step, only, checklist)];
+  if (step.key === "frameworks_active" && step.counts.length === 1 && only) return [frameworksActiveFact(only, checklist)];
+  if (step.counts.length === 0) return ["Waits for an active framework"];
+  if (step.counts.length === 1 && only) return [countText(words, only, checklist)];
   const summaryNoun = multiFrameworkWords[step.key] ?? words.several;
   if (step.counts.every((count) => count.total === 0)) {
     if (words.noneMapped && step.counts.every((count) => hasMappedControls(checklist, count.framework))) {
@@ -246,6 +266,11 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
 
 function isOpen(step: SetupStep) {
   return step.state === "to_do";
+}
+
+/** A stage with nothing the product can do yet is left out of the list and the count. */
+function hasAvailableStep(stage: SetupStage) {
+  return stage.steps.some((step) => step.state !== "not_available");
 }
 
 function stageState(stage: SetupStage): SetupStageState {
@@ -326,7 +351,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
   const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
   // A workspace that completed its checklist when Home last read it does not show a loading checklist first.
   if (withdrawn || data?.complete || (!data && !failed && rememberedComplete(access))) return null;
-  const stages = data?.stages ?? [];
+  const stages = data?.stages.filter(hasAvailableStep) ?? [];
   const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
   const openStages = stages.filter((stage) => !isStageDone(stage));
   const doneStages = stages.filter(isStageDone);

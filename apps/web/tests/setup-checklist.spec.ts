@@ -187,7 +187,8 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
   await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
-  await expect(stageRow(page, "Frameworks and scope").getByText(`0 of ${SHIPPED_PACKS} frameworks active`)).toBeVisible();
+  // With none active, how many could be is still on the row.
+  await expect(stageRow(page, "Frameworks and scope")).toContainText(`${SHIPPED_PACKS} available`);
   await expect(stageRow(page, "Frameworks and scope").getByText("0 of 3 scope kinds", { exact: false })).toBeVisible();
   for (const [stage, action, href] of freshActions) {
     const row = stageRow(page, stage);
@@ -232,7 +233,16 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents");
 });
 
-test("a step whose source has not shipped reads not available yet and never holds the checklist open", async ({ page }) => {
+test("an active framework is named on the frameworks stage, with how many more could be activated", async ({ page }) => {
+  await routeHome(page, operator, adopted);
+  await page.goto("/");
+  const frameworks = stageRow(page, "Frameworks and scope");
+  await expect(frameworks).toContainText("SOC 2 Security");
+  await expect(frameworks).toContainText(`${SHIPPED_PACKS - 1} more`);
+  await expect(frameworks.getByText(/\b1 of \d+ frameworks/)).toHaveCount(0);
+});
+
+test("a step whose source has not shipped is neither listed nor counted, and never holds the checklist open", async ({ page }) => {
   const peopleAndAuditDone = checklist({
     policies_acknowledged: step("policies_acknowledged", [count(8, 8)]),
     auditor_invited: step("auditor_invited", [count(1, 1)], "done"),
@@ -240,15 +250,30 @@ test("a step whose source has not shipped reads not available yet and never hold
   await routeHome(page, operator, peopleAndAuditDone);
   await page.goto("/");
   await openDoneStages(page);
+  await expect(region(page).getByText(/not available/i)).toHaveCount(0);
   const people = stageRow(page, "People");
-  await expect(people.getByText("Training: not available yet")).toBeVisible();
   await expect(people.getByText("Done", { exact: true })).toBeVisible();
+  await expect(people.getByText(/training/i)).toHaveCount(0);
   const risks = stageRow(page, "Risks");
-  await expect(risks.getByText("Risk approval: not available yet")).toBeVisible();
   await expect(risks.getByText("Not started", { exact: true })).toBeVisible();
+  await expect(risks.getByText(/approval/i)).toHaveCount(0);
   const audit = stageRow(page, "Audit");
-  await expect(audit.getByText("Auditor request list: not available yet")).toBeVisible();
   await expect(audit.getByText("Done", { exact: true })).toBeVisible();
+  await expect(audit.getByText(/request list/i)).toHaveCount(0);
+});
+
+test("a stage with nothing the product can do yet is left out of the list and the count", async ({ page }) => {
+  const withUnavailableStage: Checklist = {
+    ...fresh,
+    stages: fresh.stages.map((stage) => stage.key === "audit"
+      ? { key: "audit", steps: [notAvailable("auditor_request_list_ready")] }
+      : stage),
+  };
+  await routeHome(page, operator, withUnavailableStage);
+  await page.goto("/");
+  await expect(region(page).getByText("0 of 8 stages done", { exact: true })).toBeVisible();
+  await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length - 1);
+  await expect(region(page).getByRole("listitem", { name: "Audit", exact: true })).toHaveCount(0);
 });
 
 test("once every step that can be done is done, Home goes back to its queue", async ({ page }) => {
