@@ -9,7 +9,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -871,6 +871,30 @@ export default function PolicyAcknowledgements({
 
   const counts: PolicyRosterCounts | null = matchingRoundDetail?.counts ?? selectedRoundSummary?.counts ?? null;
   const roundDueInPast = Boolean(activeRound && activeRound.dueOn < todayUtcIso());
+  // The round's number and revision are already in the round selector under the summary, and an overdue round's due
+  // date is already in the Overdue fact; the summary adds only what neither of them says.
+  const roundDueFact: { label: string; value: ReactNode } | null = (() => {
+    if (!activeRound || !counts) return null;
+    const dueIsOverdueFact = roundDueInPast && counts.overdue > 0;
+    if (dueIsOverdueFact) {
+      return activeRound.nextRenewalOn
+        ? { label: "Renewal due", value: <DateText value={activeRound.nextRenewalOn} /> }
+        : null;
+    }
+    return {
+      label: "Due",
+      value: activeRound.nextRenewalOn ? (
+        <TightStack>
+          <DateText value={activeRound.dueOn} />
+          <Text type="supporting" color="secondary">
+            Renewal due <DateText value={activeRound.nextRenewalOn} />
+          </Text>
+        </TightStack>
+      ) : (
+        <DateText value={activeRound.dueOn} />
+      ),
+    };
+  })();
 
   const renewalDue = Boolean(overview?.rounds[0]?.renewalDue);
   const hasSavedAudience = Boolean(
@@ -1517,7 +1541,7 @@ export default function PolicyAcknowledgements({
   return (
     <>
       <Region
-        title="Acknowledgements"
+        title="Distribution"
         headingId="policy-acknowledgements-heading"
         actions={regionActions}
         menu={
@@ -1623,27 +1647,7 @@ export default function PolicyAcknowledgements({
                       </Text>
                     ),
                   },
-                  {
-                    label: activeRound.closedAt ? "Selected round (closed)" : "Current round",
-                    value: (
-                      <TightStack>
-                        <Text as="span" hasTabularNumbers>
-                          Round {activeRound.roundNumber} · Revision {activeRound.revision}
-                          {!(roundDueInPast && counts.overdue > 0) && (
-                            <>
-                              {" · Due "}
-                              <DateText value={activeRound.dueOn} />
-                            </>
-                          )}
-                        </Text>
-                        {activeRound.nextRenewalOn && (
-                          <Text type="supporting" color="secondary">
-                            Renewal due <DateText value={activeRound.nextRenewalOn} />
-                          </Text>
-                        )}
-                      </TightStack>
-                    ),
-                  },
+                  ...(roundDueFact ? [roundDueFact] : []),
                 ]}
               />
             )}
@@ -1661,10 +1665,6 @@ export default function PolicyAcknowledgements({
                       </Text>
                     ),
                   },
-                  {
-                    label: "Scope",
-                    value: "Direct assignments",
-                  },
                 ]}
               />
             )}
@@ -1672,11 +1672,9 @@ export default function PolicyAcknowledgements({
             <FilterBar
               label="Filter acknowledgements"
               count={
-                isLegacyView
-                  ? `${legacyAssignments.length} direct ${legacyAssignments.length === 1 ? "assignment" : "assignments"}`
-                  : matchingRoundDetail && roundStatus !== "error"
-                    ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
-                    : undefined
+                !isLegacyView && matchingRoundDetail && roundStatus !== "error"
+                  ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
+                  : undefined
               }
               endContent={
                 overview.nextBefore !== null ? (
