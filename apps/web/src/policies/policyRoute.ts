@@ -5,7 +5,7 @@ import { POLICY_OWNER_FILTER_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { isPolicyRecipientState, type PolicyRecipientState, type PolicyReviewFilter, type PolicyState } from "./transport";
 
-export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history"] as const;
+export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history", "comments"] as const;
 export type PolicyRecordTab = (typeof POLICY_RECORD_TABS)[number];
 
 const POLICY_RECORD_TAB_SET: ReadonlySet<string> = new Set(POLICY_RECORD_TABS);

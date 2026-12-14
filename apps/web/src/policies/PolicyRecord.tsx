@@ -5,6 +5,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
@@ -356,6 +357,7 @@ export default function PolicyRecord({
       />
       <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -589,6 +591,9 @@ export default function PolicyRecord({
           }}
           onAccessError={vm.rejectScope}
         />
+      )}
+      {tab === "comments" && (
+        <RecordComments key={`comments:${policy.id}`} access={access} kind="policy" recordId={policy.id} onAccessError={vm.rejectScope} />
       )}
     </Page>
   );

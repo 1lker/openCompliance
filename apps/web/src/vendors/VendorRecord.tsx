@@ -9,7 +9,8 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -277,6 +278,7 @@ export function VendorRecord({
         endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -325,6 +327,10 @@ export function VendorRecord({
         {route.tab === "history" && (
           <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
             nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
+        )}
+        {route.tab === "comments" && (
+          <RecordComments key={`comments:${vendor.id}`} access={access} kind="vendor" recordId={vendor.id}
+            onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
         )}
       </TabPanel>
     </Page>

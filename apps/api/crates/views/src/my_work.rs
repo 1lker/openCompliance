@@ -74,10 +74,12 @@ pub enum WorkKind {
     PolicyAcknowledgementsOverdue,
     PolicyAcknowledgementRenewal,
     Training,
+    /// A comment on a record mentions the member.
+    Mention,
 }
 
 impl WorkKind {
-    const ALL: [Self; 35] = [
+    const ALL: [Self; 36] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -113,6 +115,7 @@ impl WorkKind {
         Self::PolicyAcknowledgementsOverdue,
         Self::PolicyAcknowledgementRenewal,
         Self::Training,
+        Self::Mention,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -152,6 +155,7 @@ impl WorkKind {
             Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
             Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
             Self::Training => "training",
+            Self::Mention => "mention",
         }
     }
 
