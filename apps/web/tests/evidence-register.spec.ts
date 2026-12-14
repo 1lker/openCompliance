@@ -564,8 +564,9 @@ test("a bulk action over every matching request that finds another count reads t
   await dialog.getByLabel("Reason").fill("The audit moved.");
   const reads = queries.length;
   await dialog.getByRole("button", { name: "Change 64 due dates", exact: true }).click();
-  // The dialog stays open with its error, and the register is read again.
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  // The dialog stays open with its error (the date field keeps an empty live region of its own), and the register is
+  // read again.
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect.poll(() => queries.length).toBeGreaterThan(reads);
   // The retry names and sends the count the register reads now.
   await dialog.getByRole("button", { name: "Change 63 due dates", exact: true }).click();

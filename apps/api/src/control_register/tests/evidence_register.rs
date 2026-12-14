@@ -1753,7 +1753,12 @@ async fn run_matching(
             answers.push(answer);
             return answers;
         }
-        let last = taken(&answer).into_iter().max().unwrap();
+        let last = taken(&answer)
+            .into_iter()
+            .max_by_key(|(control, id)| {
+                (control.parse::<i64>().unwrap(), id.parse::<i64>().unwrap())
+            })
+            .unwrap();
         assert_eq!(answer["nextAfter"], key_json(&last), "{answer}");
         body["matching"]["count"] = json!(remaining);
         body["matching"]["after"] = answer["nextAfter"].clone();
