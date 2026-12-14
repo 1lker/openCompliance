@@ -54,6 +54,7 @@ open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true
 open-compliance-audit.workspace = true
+open-compliance-identity.workspace = true
 open-compliance-supabase.workspace = true
 open-compliance-vercel.workspace = true
 open-compliance-cloudflare.workspace = true

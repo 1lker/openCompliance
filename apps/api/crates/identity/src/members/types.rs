@@ -99,7 +99,7 @@ impl SignInMethod {
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MemberRow {
+pub struct MemberRow {
     pub(crate) member_id: String,
     #[schema(required = true)]
     pub(crate) display_name: Option<String>,
@@ -295,7 +295,7 @@ pub struct ChangeRole {
 
 /// The presets named for `role`, each once and in matrix order. Only an internal member holds
 /// presets.
-pub(crate) fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<Preset>, AppError> {
+pub fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<Preset>, AppError> {
     if role != Role::Operator && !presets.is_empty() {
         return Err(errors::invalid());
     }

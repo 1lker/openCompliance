@@ -71,6 +71,7 @@ mod jumpcloud_connector;
 mod kandji;
 mod knowbe4;
 mod linear;
+mod member_handover;
 pub mod members;
 mod microsoft_defender_endpoint;
 mod mongodb_atlas_connector;

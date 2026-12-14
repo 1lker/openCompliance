@@ -1532,6 +1532,21 @@ fn writers() -> [Writer; 166] {
             event: Some("control_revised"),
         },
         Writer {
+            name: "hand over a member's owned work",
+            method: Method::POST,
+            path: "/api/members/handover-leaver/handover",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "member-handover-lock-1",
+                    "reason": "Leaving the company",
+                    "assignments": [{"kind": "control", "ownerMemberId": member}],
+                })
+            },
+            event: Some("control_revised"),
+        },
+        Writer {
             name: "move due dates on work queue items in bulk",
             method: Method::POST,
             path: "/api/my-work/bulk/due-date",
