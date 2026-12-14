@@ -201,9 +201,11 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 7. installs the systemd timers for certificates, backups and, if on, updates.
 
 `install.sh` checks what is already there, so running it again changes nothing.
-`deploy/cloud/test/host-config.sh` checks the Compose settings it writes, and the
-[Deploy checks](../../.github/workflows/deploy-checks.yml) workflow runs it with `terraform validate`
-for every cloud and `cfn-lint`.
+`deploy/cloud/test/host-config.sh` checks the Compose settings it writes, and
+`deploy/cloud/test/host-e2e.sh` runs its steps against a real Docker with an image built from the
+commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
+deployment and a second run. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
+runs both, with `terraform validate` for every cloud and `cfn-lint`.
 
 ## For maintainers
 
