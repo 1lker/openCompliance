@@ -513,12 +513,20 @@ type OpenApiProperty = {
   default?: number;
 };
 
+type OpenApiSchema = { properties?: Record<string, OpenApiProperty>; allOf?: OpenApiSchema[] };
+
 type OpenApiDoc = {
   "x-api-limits": Record<string, number>;
   components: {
-    schemas: Record<string, { properties?: Record<string, OpenApiProperty> }>;
+    schemas: Record<string, OpenApiSchema>;
   };
 };
+
+/** A property of a schema, also when the schema composes its properties with `allOf` (a flattened Rust struct). */
+function schemaProperty(schema: OpenApiSchema | undefined, name: string): OpenApiProperty | undefined {
+  if (!schema) return undefined;
+  return schema.properties?.[name] ?? schema.allOf?.map((part) => schemaProperty(part, name)).find(Boolean);
+}
 
 test.describe("shared web helpers structural and contract guards", () => {
   test.describe.configure({ mode: "default" });
@@ -730,6 +738,39 @@ test.describe("shared web helpers structural and contract guards", () => {
     ];
     for (const [schemaName, propName, keyword, expected] of schemaConstraints) {
       expect(schemas[schemaName]?.properties?.[propName]?.[keyword], `${schemaName}.${propName}.${keyword}`).toBe(expected);
+    }
+  });
+
+  test("the record forms refuse text over the same limit the request schema states", () => {
+    const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApiDoc;
+    const schemas = openapi.components.schemas;
+    // Each field a control, risk, policy, engagement, exception, remediation or statement form checks, with the shared
+    // limit that form checks it against. The scope entry's name and description are pinned in the test above.
+    const formFields: readonly [string, string, number][] = [
+      ["ControlDefinition", "title", sharedLimits.TITLE_MAX],
+      ["ControlDefinition", "objective", sharedLimits.TEXT_MAX],
+      ["ControlDefinition", "scope", sharedLimits.TEXT_MAX],
+      ["ControlDefinition", "applicabilityRationale", sharedLimits.TEXT_MAX],
+      ["CreateProgramRisk", "title", sharedLimits.TITLE_MAX],
+      ["CreateProgramRisk", "riskStatement", sharedLimits.TEXT_MAX],
+      ["ReviseProgramRisk", "title", sharedLimits.TITLE_MAX],
+      ["ReviseProgramRisk", "riskStatement", sharedLimits.TEXT_MAX],
+      ["RiskTreatment", "rationale", sharedLimits.TEXT_MAX],
+      ["CreatePolicy", "title", sharedLimits.TITLE_MAX],
+      ["CreatePolicy", "content", sharedLimits.LONG_CONTENT_MAX],
+      ["RevisePolicy", "title", sharedLimits.TITLE_MAX],
+      ["RevisePolicy", "content", sharedLimits.LONG_CONTENT_MAX],
+      ["RevisePolicy", "changeReason", sharedLimits.TEXT_MAX],
+      ["CreateAuditEngagement", "title", sharedLimits.TITLE_MAX],
+      ["ProposeException", "reason", sharedLimits.TEXT_MAX],
+      ["DecideException", "reason", sharedLimits.TEXT_MAX],
+      ["AssignRemediationTask", "dueReason", sharedLimits.TEXT_MAX],
+      ["SendBackRemediationFix", "reason", sharedLimits.TEXT_MAX],
+      ["CloseRemediationTask", "note", sharedLimits.TEXT_MAX],
+      ["CreateApplicabilityStatement", "title", sharedLimits.TITLE_MAX],
+    ];
+    for (const [schemaName, propName, limit] of formFields) {
+      expect(schemaProperty(schemas[schemaName], propName)?.maxLength, `${schemaName}.${propName}.maxLength`).toBe(limit);
     }
   });
 
