@@ -152,8 +152,8 @@ Resources:
       GroupDescription: Open Compliance HTTPS and the Lets Encrypt challenge
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
-        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Lets Encrypt HTTP-01 challenge and the redirect to HTTPS }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Open Compliance over HTTPS }
       # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
       SecurityGroupEgress:
         #trivy:ignore:AWS-0104
