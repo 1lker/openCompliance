@@ -59,7 +59,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   vendors: new Set(["list", "q", "status", "tier", "owner", "before"]),
   changes: new Set(["q", "from", "to", "state", "type", "category", "source", "after", "page"]),
   notifications: new Set(["status", "after"]),
-  tests: new Set(["q", "provider", "status", "framework", "page"]),
+  tests: new Set(["q", "provider", "status", "framework", "show", "page"]),
   "prowler-scans": new Set(["after", "page"]),
   "processing-activities": new Set([
     "q",

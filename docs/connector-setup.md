@@ -3200,6 +3200,8 @@ Store only the client secret in a regular file on the server readable by UID 100
 | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID` | The Sophos Central API client ID (no whitespace). |
 | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE` | The server file holding the Sophos Central API client secret. |
 
+With Docker Compose, `compose.yaml` forwards all three settings and `deploy/compose/sophos-central.yaml` mounts the secret file read-only at `/run/secrets/sophos_central_client_secret`; set `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE` in `.env` to the host path.
+
 An operator starts a manual run with `POST /api/connectors/sophos-central/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/sophos-central/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `sophos_central` in connector inventory stops runs immediately while keeping historical runs, checks, and receipts readable and replayable.
 
 ### Device roster prerequisite and test settings

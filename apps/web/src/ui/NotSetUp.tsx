@@ -62,6 +62,8 @@ export type NotSetUpProps = {
    * set up for without saying how.
    */
   setupGuideHref?: string;
+  /** What an operator is told beside the setup guide, in place of the default sentence (a connector's own advice). */
+  guideAdvice?: string;
 } & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
@@ -96,6 +98,7 @@ export function NotSetUp({
   onSetupCheckAdvice,
   operatorAdvice,
   setupGuideHref,
+  guideAdvice,
 }: NotSetUpProps) {
   const nameId = useId();
   const externalHeadingId = useResolvedPageHeadingId(labelledBy);
@@ -109,7 +112,7 @@ export function NotSetUp({
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
       : offerGuide
-        ? OPERATOR_GUIDE_ADVICE
+        ? (guideAdvice ?? OPERATOR_GUIDE_ADVICE)
         : operatorAdvice !== undefined
           ? operatorAdvice
           : !inSetupCheck || onSetupCheck

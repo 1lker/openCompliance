@@ -19,6 +19,9 @@ export const ALL_FRAMEWORKS_PARAM = "all";
 /** The `status` value of the Custom rules tab that lists its retired rules; no built-in test has it. */
 const ARCHIVED_STATUS = "archived";
 
+/** The `show` value that lists every built-in test, also those whose source is not connected. */
+const SHOW_ALL = "all";
+
 export const TEST_STATUS_VALUES = [
   "failed",
   "insufficient_evidence",
@@ -35,6 +38,8 @@ export type CatalogFilters = {
   status: TestStatusFilter[];
   framework: string[];
   allFrameworks: boolean;
+  /** Every built-in test is listed, also those that wait for their source to be connected (`show=all`). */
+  showAll: boolean;
   /** The Custom rules tab lists the retired rules (`status=archived`) in place of the rules in use. */
   archived: boolean;
   page: number;
@@ -46,6 +51,7 @@ export const EMPTY_FILTERS: CatalogFilters = {
   status: [],
   framework: [],
   allFrameworks: false,
+  showAll: false,
   archived: false,
   page: 1,
 };
@@ -103,6 +109,7 @@ export function parseTestsRoute(search: string): TestsRoute {
     ),
     framework,
     allFrameworks,
+    showAll: params.get("show") === SHOW_ALL,
     archived: listParam(params, "status").includes(ARCHIVED_STATUS),
     page: parsePage(params.get("page")),
   };
@@ -127,6 +134,7 @@ function appendFilters(params: URLSearchParams, filters?: Partial<CatalogFilters
   for (const framework of filters?.framework ?? []) {
     if (framework !== ALL_FRAMEWORKS_PARAM) params.append("framework", framework);
   }
+  if (filters?.showAll) params.set("show", SHOW_ALL);
   if ((filters?.page ?? 1) > 1) params.set("page", String(filters!.page));
 }
 
