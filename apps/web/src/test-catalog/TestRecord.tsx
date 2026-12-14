@@ -27,12 +27,14 @@ import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
+  FoldedRows,
   InlineFact,
   InlineFacts,
   ItemLines,
   MachineText,
   Page,
   PageFailure,
+  ProseMeasure,
   Region,
   RegisterTable,
   useTabPanelIds,
@@ -55,6 +57,7 @@ import {
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
+  setupActionLabel,
   versionLabel,
 } from "./display";
 import { formatPermission } from "./permissions";
@@ -434,6 +437,86 @@ function Mappings({
   );
 }
 
+/**
+ * The Details tab in three headed regions, read in the order a person needs them: how the result is decided, how to fix
+ * a failure, and what the test reads. The provider's own scope strings and the rule's identifier are for whoever grants
+ * the access or files a support request, so they sit folded at the end of the last region.
+ */
+function TestDetails({
+  entry,
+  current,
+  extraChecks,
+  setupNote,
+}: {
+  entry: TestCatalogEntry;
+  current: TestRuleVersion | undefined;
+  extraChecks: string;
+  setupNote?: string;
+}) {
+  const permissions = entry.permissions.map((permission) => formatPermission(permission, entry.provider));
+  const rawScopes = permissions.flatMap((permission) => (permission.raw ? [permission.raw] : []));
+  return (
+    <>
+      <Region level={2} title="How the result is decided">
+        <ProseMeasure>
+          <ContentStack>
+            {extraChecks && <Text>{extraChecks}</Text>}
+            {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
+          </ContentStack>
+        </ProseMeasure>
+      </Region>
+      <Region level={2} title="How to fix a failure">
+        <ProseMeasure>
+          <ContentStack>
+            <Text>{entry.howToFix}</Text>
+            {setupNote && (
+              <Facts placement="stack">
+                <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
+              </Facts>
+            )}
+          </ContentStack>
+        </ProseMeasure>
+      </Region>
+      <Region level={2} title="What it reads">
+        <ProseMeasure>
+          <ContentStack>
+            <Facts placement="stack">
+              <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
+              <MetadataListItem label="Provider permissions">
+                {permissions.length === 0 ? (
+                  <Text color="secondary">None required</Text>
+                ) : (
+                  <TightStack>
+                    {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
+                  </TightStack>
+                )}
+              </MetadataListItem>
+            </Facts>
+            <FoldedRows label="Technical details">
+              <Facts placement="stack">
+                {rawScopes.length > 0 && (
+                  <MetadataListItem label="Provider scopes">
+                    <TightStack>
+                      {rawScopes.map((raw) => (
+                        <MachineText key={raw} as="span" type="supporting" color="secondary">
+                          <BreakAtSeparators value={raw} />
+                        </MachineText>
+                      ))}
+                    </TightStack>
+                  </MetadataListItem>
+                )}
+                <MetadataListItem label="Rule">
+                  <Identifier value={entry.version} label="rule version" isWhole />
+                </MetadataListItem>
+              </Facts>
+            </FoldedRows>
+          </ContentStack>
+        </ProseMeasure>
+      </Region>
+    </>
+  );
+}
+
 type RunsPageState = {
   loadedAt: Date;
   page: number;
@@ -557,7 +640,7 @@ export default function TestRecord({
   const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
     && connects
     && setup.href !== null
-    ? <Button label={setup.label} variant="primary" href={setup.href} />
+    ? <Button label={setupActionLabel(entry)} variant="primary" href={setup.href} />
     : undefined;
 
   const runsTabCount = loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length);
@@ -719,42 +802,12 @@ export default function TestRecord({
         </ContentStack>
       )}
       {activeTab === "details" && (
-        <ContentStack as="section" aria-label="Details">
-          <Facts placement="stack">
-            {extraChecks && <MetadataListItem label="Additional detail">{extraChecks}</MetadataListItem>}
-            {current && conditionItems(current)}
-            <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
-            {entry.provider === "people_joins" && peopleJoinsStatus.data?.setupNote && (
-              <MetadataListItem label="Setup">{peopleJoinsStatus.data.setupNote}</MetadataListItem>
-            )}
-            <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-            <MetadataListItem label="Provider permissions">
-              {entry.permissions.length === 0 ? (
-                <Text color="secondary">None required</Text>
-              ) : (
-                <TightStack>
-                  {entry.permissions.map((permission) => {
-                    const formatted = formatPermission(permission, entry.provider);
-                    return (
-                      <ItemLines
-                        key={permission}
-                        lead={<Text>{formatted.label}</Text>}
-                        supporting={formatted.raw ? (
-                          <MachineText as="span" type="supporting" color="secondary">
-                            <BreakAtSeparators value={formatted.raw} />
-                          </MachineText>
-                        ) : undefined}
-                      />
-                    );
-                  })}
-                </TightStack>
-              )}
-            </MetadataListItem>
-            <MetadataListItem label="Rule">
-              <Identifier value={entry.version} label="rule version" isWhole />
-            </MetadataListItem>
-          </Facts>
-        </ContentStack>
+        <TestDetails
+          entry={entry}
+          current={current}
+          extraChecks={extraChecks}
+          setupNote={entry.provider === "people_joins" ? peopleJoinsStatus.data?.setupNote : undefined}
+        />
       )}
       {activeTab === "settings" && settings.length > 0 && (
         <TestSettingsSection
