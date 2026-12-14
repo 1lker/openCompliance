@@ -220,8 +220,9 @@ Run workflow), to save Actions minutes.
   The installs default to `latest`, so they need a first release. After the first run, make the
   package public once under the package's **Package settings**, so servers can pull it without a
   login. Its arm64 build needs GitHub's Arm runners, which are free for public repositories.
-- The [Deploy release assets](../../.github/workflows/deploy-release.yml) workflow attaches
-  `opencompliance-oracle-stack.zip` and `opencompliance-aws.yaml` to every published release. The
-  Oracle button installs the latest release's stack, so it works once the first release is published.
+- The [Release](../../.github/workflows/release.yml) workflow attaches
+  `opencompliance-oracle-stack.zip` and `opencompliance-aws.yaml` to every release as it creates it
+  (so immutable releases can stay on). The Oracle button installs the latest release's stack, so it
+  works once the first release is published.
 - Keep `cloud-init.sh.tftpl` identical in `host/` and in each cloud's directory; the test fails
   otherwise. The CloudFormation template carries the same script inline.

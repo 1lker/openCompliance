@@ -273,7 +273,7 @@ test("API tokens page forward and back, recover from a failed page on Retry, and
   await expect(table.getByText("Nightly export")).toBeVisible();
   await expect(table.getByText("Weekly export")).toHaveCount(0);
   // Nothing else on the page says how the register is sorted, so the count line does.
-  await expect(page.getByText("Showing 1 API token, newest first", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 API token, newest first", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
   await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();

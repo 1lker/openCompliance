@@ -1,11 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
-import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
-import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
+import { useDebouncedSearch } from "./ui/forms/useDebouncedSearch";
+import { ContentStack, FilterBar, FilterSelector, Page, PageFailure, ViewTabs } from "./ui/layout";
 import { PageHostProvider } from "./ui/layout/PageHostContext";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { auditsListTabs } from "./audits/AuditsShell";
@@ -15,26 +17,51 @@ import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
-import { buildEngagementsSearch, parseEngagementParams, selectionKey } from "./audit-engagements/helpers";
+import {
+  buildEngagementsSearch,
+  CLOSED_ENGAGEMENT_STATES,
+  ENGAGEMENT_SEARCH_MAX,
+  engagementHref,
+  OPEN_ENGAGEMENT_STATES,
+  parseEngagementParams,
+  selectionKey,
+} from "./audit-engagements/helpers";
 import type {
   AuditEngagement,
+  AuditEngagementListFilters,
   AuditEngagementsProps,
   AuditSelection,
+  EngagementList as EngagementListId,
+  EngagementListParams,
   EngagementState,
 } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 
 const ALL_STATES_VALUE = "all";
-const STATE_FILTER_OPTIONS: { value: string; label: string }[] = [
-  { value: ALL_STATES_VALUE, label: "All statuses" },
-  { value: "draft", label: "Draft" },
-  { value: "released", label: "Released" },
-  { value: "access_scheduled", label: "Access scheduled" },
-  { value: "in_review", label: "In review" },
-  { value: "reviewer_removed", label: "Reviewer removed" },
-  { value: "completed", label: "Completed" },
-  { value: "access_ended", label: "Access ended" },
-];
+const STATE_LABELS: Record<EngagementState, string> = {
+  draft: "Draft",
+  released: "Released",
+  access_scheduled: "Access scheduled",
+  in_review: "In review",
+  reviewer_removed: "Reviewer removed",
+  completed: "Completed",
+  access_ended: "Access ended",
+};
+/** The Status filter offers the states of the list on screen: each state belongs to one list. */
+const STATE_FILTER_OPTIONS: Record<EngagementListId, { value: string; label: string }[]> = {
+  open: [
+    { value: ALL_STATES_VALUE, label: "All statuses" },
+    ...OPEN_ENGAGEMENT_STATES.map((state) => ({ value: state, label: STATE_LABELS[state] })),
+  ],
+  closed: [
+    { value: ALL_STATES_VALUE, label: "All statuses" },
+    ...CLOSED_ENGAGEMENT_STATES.map((state) => ({ value: state, label: STATE_LABELS[state] })),
+  ],
+};
+
+function engagementCount(count: number): string {
+  return `${count} ${count === 1 ? "engagement" : "engagements"}`;
+}
 
 export type { AuditEngagementsProps };
 
@@ -56,49 +83,58 @@ export default function AuditEngagements({
     after: requestedAfter,
     item: requestedItem,
     followUpId: requestedFollowUpId,
+    list,
+    q: committedQuery,
+    state: stateFilter,
   } = useMemo(() => parseEngagementParams(search), [search]);
+  // The list, search and status live in the URL beside the page and peek, so a reload, Back or a copied link shows the
+  // same list (DESIGN.md 1.4).
+  const listParams = useMemo<EngagementListParams>(
+    () => ({ list, q: committedQuery, ...(stateFilter ? { state: stateFilter } : {}) }),
+    [committedQuery, list, stateFilter],
+  );
 
   const toast = useActionToast();
   const [creating, setCreating] = useState(false);
-  const [searchInput, setSearchInput] = useState("");
-  const [committedQuery, setCommittedQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState<EngagementState | "">("");
   const [hasSeenEngagements, setHasSeenEngagements] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
   const [focusDetailOnLoad, setFocusDetailOnLoad] = useState(false);
   const [sampleFocusTarget, setSampleFocusTarget] = useState<{ engagementId: string; itemKey: string }>();
 
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === committedQuery) return undefined;
-    const timer = window.setTimeout(() => setCommittedQuery(trimmed), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [committedQuery, searchInput]);
+  // A changed list, search or status starts again on the first page; an open peek stays.
+  const navigateList = useCallback((next: Partial<EngagementListParams>, peekId?: string) => {
+    onNavigateSearch(
+      buildEngagementsSearch({ ...listParams, ...next, peekId }),
+      { replace: true, settled: true },
+    );
+  }, [listParams, onNavigateSearch]);
 
-  const listFilters = useMemo(
-    () => (committedQuery || stateFilter
-      ? {
-        ...(committedQuery ? { q: committedQuery } : {}),
-        ...(stateFilter ? { state: stateFilter } : {}),
-      }
-      : undefined),
-    [committedQuery, stateFilter],
+  const searchBox = useDebouncedSearch(
+    committedQuery,
+    (committed) => navigateList({ q: committed }, requestedPeekId),
+    { maxLength: ENGAGEMENT_SEARCH_MAX },
   );
-  const searchPending = searchInput.trim() !== committedQuery;
-  const hasActiveFilters = Boolean(committedQuery || searchInput.trim() || stateFilter);
+
+  const listFilters = useMemo<AuditEngagementListFilters>(
+    () => ({ list, ...(committedQuery ? { q: committedQuery } : {}), ...(stateFilter ? { state: stateFilter } : {}) }),
+    [committedQuery, list, stateFilter],
+  );
+  const searchPending = searchBox.draft.trim() !== committedQuery;
+  const hasActiveFilters = Boolean(committedQuery || searchBox.draft.trim() || stateFilter);
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
 
   const handleAfterChange = useCallback((nextAfter?: string) => {
     onNavigateSearch(
-      buildEngagementsSearch({ after: nextAfter, peekId: requestedPeekId }),
+      buildEngagementsSearch({ ...listParams, after: nextAfter, peekId: requestedPeekId }),
       { replace: true, settled: true },
     );
-  }, [onNavigateSearch, requestedPeekId]);
+  }, [listParams, onNavigateSearch, requestedPeekId]);
 
   const {
     engagements,
+    counts,
     page,
     hasMore,
     loadedAt,
@@ -130,9 +166,6 @@ export default function AuditEngagements({
 
   useEffect(() => {
     setCreating(false);
-    setSearchInput("");
-    setCommittedQuery("");
-    setStateFilter("");
     setHasSeenEngagements(false);
     setSampleFocusTarget(undefined);
     focusedRecordIdRef.current = undefined;
@@ -357,14 +390,14 @@ export default function AuditEngagements({
 
   function openPeek(engagement: AuditEngagement) {
     onNavigateSearch(
-      buildEngagementsSearch({ after: requestedAfter, peekId: engagement.id }),
+      buildEngagementsSearch({ ...listParams, after: requestedAfter, peekId: engagement.id }),
       { replace: Boolean(requestedPeekId), settled: true },
     );
   }
 
   function stepPeek(engagement: AuditEngagement) {
     onNavigateSearch(
-      buildEngagementsSearch({ after: requestedAfter, peekId: engagement.id }),
+      buildEngagementsSearch({ ...listParams, after: requestedAfter, peekId: engagement.id }),
       { replace: true, settled: true },
     );
   }
@@ -372,7 +405,7 @@ export default function AuditEngagements({
   function closePeek() {
     if (!requestedPeekId) return;
     onNavigateSearch(
-      buildEngagementsSearch({ after: requestedAfter }),
+      buildEngagementsSearch({ ...listParams, after: requestedAfter }),
       { unwindPeek: true, settled: true },
     );
   }
@@ -400,16 +433,24 @@ export default function AuditEngagements({
   );
 
   const showFilterBar = access.role === "operator" && (hasSeenEngagements || hasActiveFilters || engagements.length > 0);
+  // The tabs carry each list's count, so the row's own count is for screen readers; an older server sends no counts.
   const filterCount = loading && engagements.length === 0
     ? undefined
-    : engagements.length === 1
-      ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
-      : `${engagements.length}${hasMore ? "+" : ""} engagements`;
+    : counts
+      ? <VisuallyHidden role="status">{engagementCount(counts[list])}</VisuallyHidden>
+      : engagements.length === 1
+        ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
+        : `${engagements.length}${hasMore ? "+" : ""} engagements`;
 
   function clearFilters() {
-    setSearchInput("");
-    setCommittedQuery("");
-    setStateFilter("");
+    searchBox.reset("");
+    navigateList({ q: "", state: undefined }, requestedPeekId);
+  }
+
+  function selectList(next: EngagementListId) {
+    if (next === list) return;
+    // A status belongs to one list, so switching lists drops it; the search stays.
+    navigateList({ list: next, q: searchBox.takeCommittedDraft(), state: undefined });
   }
 
   const filterBar = showFilterBar ? (
@@ -428,18 +469,40 @@ export default function AuditEngagements({
         enterKeyHint="search"
         startIcon="search"
         hasClear
-        value={searchInput}
-        onChange={setSearchInput}
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
       />
       <FilterSelector
         label="Status"
         isLabelHidden
-        value={stateFilter || ALL_STATES_VALUE}
+        value={stateFilter ?? ALL_STATES_VALUE}
         defaultValue={ALL_STATES_VALUE}
-        onChange={(next) => setStateFilter(!next || next === ALL_STATES_VALUE ? "" : (next as EngagementState))}
-        options={STATE_FILTER_OPTIONS}
+        onChange={(next) => navigateList(
+          { q: searchBox.takeCommittedDraft(), state: !next || next === ALL_STATES_VALUE ? undefined : (next as EngagementState) },
+          requestedPeekId,
+        )}
+        options={STATE_FILTER_OPTIONS[list]}
       />
     </FilterBar>
+  ) : undefined;
+
+  // Open and Closed are the list's tabs row, under the Audits sections, with its search, status and count at the right
+  // end (tabs.md, toolbar.md), as on Access reviews. Each tab carries its list's count under the search.
+  const tabCount = (id: EngagementListId) => (counts
+    ? <Text type="supporting" color="secondary" hasTabularNumbers>{counts[id]}</Text>
+    : undefined);
+  const listTabs = showFilterBar ? (
+    <ViewTabs
+      label="Engagement lists"
+      tabs={[
+        { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
+        { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },
+      ]}
+      currentId={list}
+      onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
+      end={filterBar}
+    />
   ) : undefined;
 
   const filteredEmptyState = (
@@ -452,10 +515,20 @@ export default function AuditEngagements({
     />
   );
 
+  const closedEmptyState = (
+    <EmptyState
+      isCompact
+      headingLevel={2}
+      title="No closed engagements"
+      description="An engagement moves here once it is completed or its audit team's access ends."
+    />
+  );
+
   return (
-    <PageHostProvider areaTabs={auditsListTabs(access, "engagements", filterBar)}>
+    <PageHostProvider areaTabs={auditsListTabs(access, "engagements", undefined)}>
       <Page
         type="register"
+        toolbar={listTabs}
         notice={notices}
         overlays={overlays}
       >
@@ -464,6 +537,8 @@ export default function AuditEngagements({
             <EngagementsSkeleton />
           ) : hasActiveFilters ? (
             filteredEmptyState
+          ) : list === "closed" ? (
+            closedEmptyState
           ) : (
             emptyState
           )
@@ -473,6 +548,7 @@ export default function AuditEngagements({
             engagements={engagements}
             activePeekId={requestedPeekId}
             after={requestedAfter}
+            listParams={listParams}
             page={page}
             hasMore={hasMore}
             loadingPage={loadingPage}

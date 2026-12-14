@@ -56,7 +56,7 @@ services:
       PUBLIC_DEMO: "true"
 YAML
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 -H "Cookie: $fixture_cookie" "$origin/api/check-summaries" | jq -e '
-    .access == null and (.checks | map(.id) | sort) == ["demo-change-104", "demo-change-28", "demo-change-63"]
+    .access == null and (.checks | map(.id) | sort) == ["demo-change-532", "demo-change-712", "demo-change-720"]
 ' >/dev/null
 test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H "Cookie: $fixture_cookie" \
     -H 'Content-Type: application/json' --data '{"workspaceId":"alpha"}' "$origin/api/checks/shared/export")" = 401

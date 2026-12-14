@@ -41,7 +41,7 @@ pub struct PageRequest {
 /// hands the renderer no other path, so a new page is one more reviewed line here, as a new
 /// public API route is one more line in the route tests' public route list. `{workspace}` is one
 /// path segment.
-pub const PUBLIC_PAGES: [(Surface, &str, &str); 7] = [
+pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
     (
         Surface::App,
         "/robots.txt",
@@ -80,7 +80,7 @@ pub const PUBLIC_PAGES: [(Surface, &str, &str); 7] = [
 ];
 
 /// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.
-pub fn is_public_page(surface: Surface, path: &str) -> bool {
+pub(crate) fn is_public_page(surface: Surface, path: &str) -> bool {
     PUBLIC_PAGES.iter().any(|(page_surface, pattern, _)| {
         *page_surface == surface
             && match pattern.strip_suffix("{workspace}") {
@@ -90,6 +90,16 @@ pub fn is_public_page(surface: Surface, path: &str) -> bool {
                 None => path == *pattern,
             }
     })
+}
+
+/// The public page on the app that `path` names with a trailing slash: `/trust/acme/` is
+/// `/trust/acme`. The app sends it there, so crawlers keep one address per Trust Center. Only a
+/// workspace ID gets the redirect: `/trust/ACME/` and `/trust/%2e%2e/` name no Trust Center, so
+/// the app answers them as it answers any other path.
+pub(crate) fn app_page_without_slash(path: &str) -> Option<&str> {
+    let page = path.strip_suffix('/')?;
+    let workspace = page.strip_prefix("/trust/")?;
+    (valid_id(workspace) && is_public_page(Surface::App, page)).then_some(page)
 }
 
 /// Renders the pages a surface owns. `None` means the renderer does not own the path: the app
@@ -295,6 +305,25 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn only_a_workspaces_trust_center_page_has_a_slash_free_address() {
+        assert_eq!(app_page_without_slash("/trust/acme/"), Some("/trust/acme"));
+        for path in [
+            "/trust/acme",
+            "/trust/",
+            "/trust//",
+            "/trust/a/b/",
+            "/trust/ACME/",
+            "/trust/%2e%2e/",
+            "/trust/acme.pdf/",
+            "/robots.txt/",
+            "/",
+            "/controls/",
+        ] {
+            assert_eq!(app_page_without_slash(path), None, "{path}");
+        }
     }
 
     #[test]

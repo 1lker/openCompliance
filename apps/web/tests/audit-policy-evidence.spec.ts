@@ -505,7 +505,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   await routeTimelineAndRoster(page, timelineQueries, []);
 
   let engagements = [] as ReturnType<typeof makeEngagement>[];
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "POST") {
       createRequests.push(route.request().postDataJSON() as Record<string, unknown>);
       engagements = [createdEngagement];
@@ -623,7 +623,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
   );
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) =>
@@ -895,7 +895,7 @@ test("reviewer receives clean 403 refusal without content leakage or sign-out fo
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
   );
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) =>

@@ -613,10 +613,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   const showFilterBar = hasLoadedOnce
     && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
+  // Each tab carries its list's count under the search and filters, so the row's own count is for screen readers. An
+  // older server sends no counts, and the row shows what the page holds.
+  const listCounts = records.page?.counts;
   const countText = !records.page
     ? undefined
-    : hasMore || records.pageNumber > 1
-      ? `Showing ${items.length} ${items.length === 1 ? "risk" : "risks"}`
+    : listCounts
+      ? `${listCounts[list]} ${listCounts[list] === 1 ? "risk" : "risks"}`
       : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
   const secondaryFilterControls = (
@@ -677,7 +680,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const filterBar = showFilterBar ? (
     <FilterBar
       label="Filter risks"
-      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      count={(narrow || listCounts) && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       endContent={sortControl}
     >
       <TextInput
@@ -731,13 +734,17 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   ) : undefined;
 
   // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
-  // The tabs stay once the register has loaded, even over an empty list, so closed risks stay one click away.
+  // The tabs stay once the register has loaded, even over an empty list, so closed risks stay one click away. Each tab
+  // carries how many risks its list holds under the search and filters.
+  const tabCount = (id: RiskList) => (listCounts
+    ? <Text type="supporting" color="secondary" hasTabularNumbers>{listCounts[id]}</Text>
+    : undefined);
   const listTabs = hasLoadedOnce ? (
     <ViewTabs
       label="Risk lists"
       tabs={[
-        { id: "open", label: "Open", href: riskListHref(activeQuery, "open", { ...facets, status: undefined }) },
-        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed", facets) },
+        { id: "open", label: "Open", href: riskListHref(activeQuery, "open", { ...facets, status: undefined }), endContent: tabCount("open") },
+        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed", facets), endContent: tabCount("closed") },
       ]}
       currentId={list}
       onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}

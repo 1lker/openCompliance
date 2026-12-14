@@ -959,6 +959,34 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     .await;
     assert_eq!(ids(&by_needs_acc), vec![r_low_id]);
 
+    // Each page counts the Open and Closed lists under the search and facets; an acceptance status
+    // narrows only the Open count, and open or closed are the lists themselves.
+    assert_eq!(
+        by_open["counts"],
+        json!({ "open": 3, "closed": 1 }),
+        "{by_open}"
+    );
+    assert_eq!(
+        by_closed["counts"],
+        json!({ "open": 3, "closed": 1 }),
+        "{by_closed}"
+    );
+    assert_eq!(
+        by_needs_acc["counts"],
+        json!({ "open": 1, "closed": 1 }),
+        "{by_needs_acc}"
+    );
+    assert_eq!(
+        by_not_set["counts"],
+        json!({ "open": 1, "closed": 1 }),
+        "{by_not_set}"
+    );
+    assert_eq!(
+        by_owner["counts"],
+        json!({ "open": 1, "closed": 0 }),
+        "{by_owner}"
+    );
+
     let (_, by_high) = call(&app, &format!("{RISKS}?rating=high"), Some(&operator), None).await;
     assert_eq!(ids(&by_high), vec![r_high_id]);
 

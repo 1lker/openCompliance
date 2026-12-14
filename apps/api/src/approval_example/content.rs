@@ -1,5 +1,5 @@
-//! Synthetic role content for the approval example, created through the
-//! product's own API routes so every invariant and activity event applies.
+//! Role content for the approval example (the Open Compliance project's own workspace), created
+//! through the product's own API routes so every invariant and activity event applies.
 
 use std::{error::Error, io, path::Path};
 
@@ -15,10 +15,10 @@ use tower::ServiceExt;
 use super::{WORKSPACE, program, program_content as text, roster};
 use crate::{AppState, access, limits};
 
-/// The bundled approval snapshots were merged in January 2026.
-const PERIOD_FROM: &str = "2026-01-01";
-const PERIOD_UNTIL: &str = "2026-02-01";
-/// The synthetic audit team keeps access for as long as the example runs: the last date the
+/// The bundled approval snapshots were merged in December 2026.
+const PERIOD_FROM: &str = "2026-12-01";
+const PERIOD_UNTIL: &str = "2027-01-01";
+/// The example audit team keeps access for as long as the example runs: the last date the
 /// schema allows.
 const ACCESS_ENDS_ON: &str = "9999-12-31";
 /// Upper bound for one seeding response body.
@@ -115,7 +115,7 @@ async fn seed_with(
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
             "requestId": text::ENGAGEMENT_REQUEST,
-            "title": "Example change approval review (synthetic)",
+            "title": "SOC 2 change approval review, December 2026",
             "reviewerMemberId": roster::REVIEWER,
             "periodFrom": PERIOD_FROM, "periodUntil": PERIOD_UNTIL,
             "accessStartsOn": PERIOD_FROM, "accessEndsOn": ACCESS_ENDS_ON,
@@ -143,7 +143,7 @@ async fn seed_with(
             "workspaceId": WORKSPACE, "memberId": reviewer.member_id,
             "requestId": text::FOLLOW_UP_REQUEST, "action": "follow_up",
             "selection": follow_up_selection,
-            "prompt": "Synthetic question: please confirm who approved the final commit.",
+            "prompt": "Please confirm who approved the latest commit of this pull request before the merge.",
         }),
     )
     .await?;
@@ -155,8 +155,8 @@ async fn seed_with(
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
             "requestId": text::FINDING_REQUEST,
-            "title": "Example penetration test finding (synthetic)",
-            "scope": "Synthetic scope: the example change approval service.",
+            "title": "Example finding: plain HTTP served without HTTPS redirect",
+            "scope": "Black-box test of the public demo at compliance.secoa.ai and the Trust Center page.",
             "testerMemberId": roster::TESTER,
             "remediationOwnerMemberId": roster::OPERATOR,
         }),
@@ -165,16 +165,16 @@ async fn seed_with(
 
     let policy_body = |request: &str| json!({"workspaceId": WORKSPACE, "memberId": operator.member_id, "requestId": request});
     let mut creation = policy_body("example-policy");
-    creation["title"] = json!("Example change approval policy (synthetic)");
+    creation["title"] = json!("Code review and change management policy");
     creation["content"] = json!(
-        "Every production change needs an independent approval of its final commit.\nThis policy is synthetic example content."
+        "Every change reaches main through a pull request. Nobody, maintainers included, pushes to main directly.\nA pull request merges only with all required checks green and an approving review of its latest commit by a code owner who did not write it. A new push dismisses an earlier approval.\nDependabot pull requests follow the same rule.\nEvery commit is signed off under the Developer Certificate of Origin.\nChanges to .github/, deploy/, the Dockerfile and the Compose files get a closer review, because they decide what runs with the repository's permissions."
     );
     let policy = send(app, operator, "/api/program/policies", creation).await?;
     let policy_id = string(&policy["revision"], "policyId")?;
     let revision = format!("/api/program/policies/{policy_id}/revisions/1");
     let mut review = policy_body("example-policy-review");
     review["decision"] = json!("approved");
-    review["reason"] = json!("Synthetic approval for the example workspace.");
+    review["reason"] = json!("Matches CONTRIBUTING.md and CODEOWNERS in the repository.");
     review["singleOperator"] = json!(true);
     send(app, operator, &format!("{revision}/review"), review).await?;
     send(

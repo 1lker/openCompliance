@@ -606,7 +606,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
       lastPublishedAt: "2025-06-01T09:00:00Z",
     }),
   ]);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operator, engagements: [draftHeld, draftAdd, draftSoaFull], nextAfter: null },
   }));
   await page.route(/\/api\/iso-27001\/soa-versions(?:\?|$)/, (route) => route.fulfill({

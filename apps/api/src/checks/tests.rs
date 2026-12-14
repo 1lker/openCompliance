@@ -275,7 +275,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     assert!(demo_summary.get("access").is_none());
     assert_eq!(
         recent_ids(&demo_summary),
-        ["demo-change-104", "demo-change-63", "demo-change-28"]
+        ["demo-change-720", "demo-change-712", "demo-change-532"]
     );
     assert_eq!(
         get(&demo, "/api/overview", Some(&operator)).await,
@@ -522,13 +522,13 @@ async fn check_pages_and_deep_links_use_current_grants_and_exact_cursor_order() 
     assert_eq!(status, StatusCode::OK, "{public}");
     assert_eq!(
         summary_ids(&public),
-        ["demo-change-104", "demo-change-63", "demo-change-28"]
+        ["demo-change-720", "demo-change-712", "demo-change-532"]
     );
     assert!(public.get("access").is_none());
     assert_eq!(get(&demo, deep_path, Some(&operator)).await, hidden);
-    let (status, public_check) = get(&demo, "/api/checks/demo-change-104", None).await;
+    let (status, public_check) = get(&demo, "/api/checks/demo-change-720", None).await;
     assert_eq!(status, StatusCode::OK, "{public_check}");
-    assert_eq!(public_check["check"]["id"], "demo-change-104");
+    assert_eq!(public_check["check"]["id"], "demo-change-720");
     assert!(public_check.get("access").is_none());
 }
 

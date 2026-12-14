@@ -6,9 +6,15 @@ import { ApiError } from "../shared/apiError";
 import { Page, ViewTabs } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { triggerBlobDownload } from "../policies/transport";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
+import LeaverList from "./LeaverList";
+import { exportOffboarding } from "./offboardingTransport";
+import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
 import PeopleList from "./PeopleList";
-import { peopleKeys, rememberTraining } from "./queries";
+import { leaversPageQuery, peopleKeys, rememberTraining } from "./queries";
 import { parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
 import TrainingDrawer from "./TrainingDrawer";
 import TrainingList from "./TrainingList";
@@ -16,13 +22,16 @@ import TrainingList from "./TrainingList";
 const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "people", label: "People" },
   { id: "trainings", label: "Trainings" },
+  { id: "leavers", label: "Leavers" },
 ];
 
 /**
  * DESIGN.md pattern 5 (people tables) inside pattern 1 (register), under the Policies rail item: everyone the program
  * covers, from the identity
  * provider, the HR roster and manual entries, with their policies, trainings and screening; and the trainings
- * assigned to them, each with who has completed it. The directory's groups and exclusions open in a side drawer.
+ * assigned to them, each with who has completed it; and everyone who left, with the proof that their access was removed
+ * from each system on time. The directory's groups and exclusions open in a side drawer, and so do the systems and the
+ * deadline leavers are checked against.
  */
 export default function PeopleView({
   access,
@@ -39,25 +48,51 @@ export default function PeopleView({
   const queryClient = useQueryClient();
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const toast = useActionToast();
+  const leavers = useQuery({
+    ...leaversPageQuery(access, { period: route.period, state: route.leaverState, page: route.page }),
+    enabled: route.tab === "leavers",
+  });
   const navigate = (next: Partial<PeopleRoute>, options: NavigateSearchOptions = { replace: true, settled: true }) =>
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
   const onScopeError = (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined);
 
+  const exportLeavers = () => {
+    if (exporting) return;
+    setExporting(true);
+    const controller = new AbortController();
+    void exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(
+      ({ blob, filename }) => { triggerBlobDownload(blob, filename); toast.done("Leavers exported as CSV."); },
+      (failure: unknown) => {
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
+        else toast.failed("Could not export leavers.");
+      },
+    ).finally(() => setExporting(false));
+  };
+
   const primaryAction = route.tab === "trainings"
     ? <Button label="New training" variant="primary" onClick={() => setCreating(true)} />
-    : <Button label="Groups & exclusions" variant="secondary" onClick={() => setDirectoryOpen(true)} />;
+    : route.tab === "leavers"
+      ? <Button label="Systems & deadline" variant="secondary" onClick={() => setSetupOpen(true)} />
+      : <Button label="Groups & exclusions" variant="secondary" onClick={() => setDirectoryOpen(true)} />;
+  const secondaryActions = route.tab === "leavers"
+    ? <Button label="Export CSV" variant="secondary" isLoading={exporting} onClick={exportLeavers} />
+    : undefined;
 
   return (
     <Page
       type="register"
       title="People"
       primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       toolbar={(
         <ViewTabs
           label="People views"
           tabs={TABS.map((tab) => ({ ...tab, href: peopleHref({ tab: tab.id }) }))}
           currentId={route.tab}
-          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: id === "trainings" ? "trainings" : "people" }),
+          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: id === "trainings" || id === "leavers" ? id : "people" }),
             { replace: false, settled: true })}
         />
       )}
@@ -68,6 +103,15 @@ export default function PeopleView({
             isOpen={directoryOpen}
             onClose={() => setDirectoryOpen(false)}
             onChanged={() => void queryClient.invalidateQueries({ queryKey: peopleKeys.all(access) })}
+            onScopeError={onScopeError}
+          />
+          <OffboardingSetupDrawer
+            access={access}
+            isOpen={setupOpen}
+            settings={leavers.data?.settings}
+            systems={leavers.data?.systems ?? []}
+            connectors={leavers.data?.connectors ?? []}
+            onClose={() => setSetupOpen(false)}
             onScopeError={onScopeError}
           />
           <OverlayPresence value={creating}>
@@ -86,7 +130,10 @@ export default function PeopleView({
         </>
       )}
     >
-      {route.tab === "trainings" ? (
+      {route.tab === "leavers" ? (
+        <LeaverList access={access} route={route} onNavigate={navigate} onOpenSetup={() => setSetupOpen(true)}
+          onScopeError={onScopeError} />
+      ) : route.tab === "trainings" ? (
         <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating(true)}
           onScopeError={onScopeError} />
       ) : (

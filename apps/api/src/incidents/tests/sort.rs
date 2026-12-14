@@ -497,3 +497,90 @@ async fn incident_register_pages_across_the_page_boundary_in_every_order_without
     assert_eq!(by_number["hasMore"], false);
     assert!(by_number["nextBefore"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn incident_register_pages_a_reviewer_through_the_pinned_incidents_only_in_every_order() {
+    let f = fixture().await;
+    seed_incidents(&f).await;
+    seed_paged_incidents(&f).await;
+    let auditor = f
+        .add_member("alex", "Alex Auditor", Role::Reviewer, &[])
+        .await;
+    let engagement = f.create_released_engagement("sort-audit", "alex").await;
+
+    // The engagement pins 32 of the 37 incidents: all but five of the seven that the sort fixture
+    // records, leaving a critical breach whose clock runs and a critical security event.
+    sqlx::query(
+        "INSERT INTO audit_engagement_incidents
+            (workspace_id, engagement_id, incident_id, pinned_by_member_id)
+         SELECT workspace_id, $2, id, 'priya' FROM incidents
+         WHERE workspace_id = $1 AND title NOT IN
+            ('Low security event', 'Later clock breach', 'Notified breach',
+             'Ruled out breach', 'Unaware breach')",
+    )
+    .bind(&f.workspace)
+    .bind(&engagement)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let as_reviewer = |query: String| {
+        let (app, cookie) = (f.app.clone(), auditor.clone());
+        async move {
+            let (status, page) = send_json(
+                &app,
+                Method::GET,
+                &format!("{INCIDENTS}?{query}"),
+                Some(&cookie),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{query}: {page}");
+            page
+        }
+    };
+
+    let orders = [
+        (
+            "severity_desc",
+            [
+                strings(&["Critical security event", "Earliest clock breach"]),
+                paged((3..=30).rev()),
+            ]
+            .concat(),
+            paged([2, 1]),
+        ),
+        (
+            "severity_asc",
+            paged((1..=30).rev()),
+            strings(&["Critical security event", "Earliest clock breach"]),
+        ),
+        (
+            "deadline_asc",
+            [strings(&["Earliest clock breach"]), paged((2..=30).rev())].concat(),
+            [paged([1]), strings(&["Critical security event"])].concat(),
+        ),
+    ];
+    for (sort, first, second) in orders {
+        let page1 = as_reviewer(format!("sort={sort}&page=1")).await;
+        let page2 = as_reviewer(format!("sort={sort}&page=2")).await;
+        let page3 = as_reviewer(format!("sort={sort}&page=3")).await;
+        assert_eq!(titles(&page1), first, "{sort} page 1");
+        assert_eq!(titles(&page2), second, "{sort} page 2");
+        assert!(titles(&page3).is_empty(), "{sort}");
+        assert_eq!(page1["total"], 32, "{sort}");
+        assert_eq!(page2["total"], 32, "{sort}");
+        assert_eq!(page1["hasMore"], true, "{sort}");
+        assert_eq!(page2["hasMore"], false, "{sort}");
+        assert!(page1["nextBefore"].is_null(), "{sort}");
+        let both: BTreeSet<String> = incident_ids(&page1)
+            .into_iter()
+            .chain(incident_ids(&page2))
+            .collect();
+        assert_eq!(both.len(), 32, "{sort}: an incident repeats or is missing");
+    }
+
+    // The operator's register is not narrowed by the engagement.
+    assert_eq!(list_ok(&f, "sort=severity_desc&page=1").await["total"], 37);
+}

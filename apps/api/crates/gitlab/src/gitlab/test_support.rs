@@ -536,6 +536,8 @@ impl FakeTlsGitLab {
         let leaf_key = KeyPair::generate().unwrap();
         let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
+        // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
+        #[allow(deprecated)]
         let server_config =
             ServerConfig::builder_with_provider(Arc::new(rustls_ring::default_provider()))
                 .with_safe_default_protocol_versions()

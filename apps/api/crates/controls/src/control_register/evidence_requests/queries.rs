@@ -44,8 +44,9 @@ pub(crate) const REQUEST_UNANSWERED: &str = "NOT EXISTS (SELECT 1 FROM control_e
               =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
             AND returned.decision='returned'))";
 
-/// SQL predicate on a `request` row: it was made for a schedule period that evidence on its
-/// control now covers, by the rule the period list uses, whoever added that evidence.
+/// SQL predicate on a `request` row: it was made for a schedule period that passing evidence on
+/// its control now covers ([`period_covered`]), whoever added that evidence. A failed or
+/// insufficient check never closes it.
 pub(crate) fn request_period_covered(request: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM control_evidence_request_periods requested
@@ -66,8 +67,9 @@ impl fmt::Display for Sql {
 }
 
 /// SQL predicate on a `request` row: it waits for the assignee to submit evidence. The assignee
-/// has not answered it ([`REQUEST_UNANSWERED`]), and evidence does not cover the period it asks
-/// for ([`request_period_covered`]): evidence another member added for that period closes it.
+/// has not answered it ([`REQUEST_UNANSWERED`]), and passing evidence does not cover the period
+/// it asks for ([`request_period_covered`]): passing evidence another member added for that period
+/// closes it.
 pub static REQUEST_AWAITING_SUBMISSION: Sql = Sql(LazyLock::new(|| {
     format!(
         "({REQUEST_UNANSWERED} AND NOT {})",

@@ -9,6 +9,10 @@ Thank you for helping. Open Compliance holds other teams' compliance evidence, s
 - **Security problems:** never in a public issue or pull request. Follow [SECURITY.md](SECURITY.md).
 - Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Find something to work on
+
+Browse the [open issues](https://github.com/1lker/openCompliance/issues). Issues labelled [`good first issue`](https://github.com/1lker/openCompliance/labels/good%20first%20issue) are small and self-contained; [`help wanted`](https://github.com/1lker/openCompliance/labels/help%20wanted) marks larger work we would welcome help with. Comment on an issue before you start so two people do not do the same work. To report a bug or ask for a feature, [open an issue](https://github.com/1lker/openCompliance/issues/new/choose).
+
 ## How a change reaches `main`
 
 1. Fork the repository and create a branch from `main`.
@@ -70,7 +74,7 @@ pnpm --dir apps/web generate:api
 
 - The change does one thing, and the pull request says what and why in plain words.
 - Tests cover the behaviour, including refusal paths: a role that may not do it gets 403, another workspace's record reads like a missing one.
-- No secrets, real customer data or personal data anywhere: code, fixtures, screenshots, logs or the pull request text. Use the synthetic Northwind workspace.
+- No secrets, real customer data or personal data anywhere: code, fixtures, screenshots, logs or the pull request text. Use made-up data or the example workspace (docs/approval-example.md).
 - Connector inputs are treated as untrusted, and a connector asks only for the read access its checks need.
 - Interface changes show screenshots at 1440 and 360 CSS px, light and dark, and follow [DESIGN.md](DESIGN.md).
 - No new dependency without a reason in the pull request. Dependencies are pinned by the lockfiles, and GitHub Actions are pinned by commit SHA.
