@@ -1240,6 +1240,16 @@ pub async fn hand_over(
                 .or_insert_with(|| (parent, owner.clone()));
         }
     }
+    // Policies first: linking a policy to a control locks the policy, then the control.
+    lock_policies(
+        &mut tx,
+        &workspace,
+        items
+            .keys()
+            .filter(|(kind, _)| *kind == OwnedKind::Policy)
+            .map(|(_, id)| *id),
+    )
+    .await?;
     let parsed: Vec<ParsedItem> = items
         .iter()
         .filter_map(|((kind, id), (parent, _))| {
@@ -1253,15 +1263,6 @@ pub async fn hand_over(
     if !parsed.is_empty() {
         bulk::lock_targets(&mut tx, &actor, &parsed, installation).await?;
     }
-    lock_policies(
-        &mut tx,
-        &workspace,
-        items
-            .keys()
-            .filter(|(kind, _)| *kind == OwnedKind::Policy)
-            .map(|(_, id)| *id),
-    )
-    .await?;
     let mut result = StoredHandover::default();
     for ((kind, id), (parent, owner)) in items {
         let skip = |reason| SkippedHandoverItem {
