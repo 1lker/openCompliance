@@ -11,6 +11,7 @@ import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { ContentStack, InlineFacts, Page, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -112,18 +113,20 @@ export default function AccessReviewList({
           )}
         />
       )}
-      overlays={starting ? (
-        <StartAccessReviewDrawer
-          access={access}
-          onClose={() => setStarting(false)}
-          onAuthFailure={onAccessChange}
-          onStarted={(detail) => {
-            rememberAccessReview(queryClient, access, detail);
-            setStarting(false);
-            open(detail.review.id);
-          }}
-        />
-      ) : undefined}
+      overlays={(
+        <OverlayPresence value={starting}>
+          <StartAccessReviewDrawer
+            access={access}
+            onClose={() => setStarting(false)}
+            onAuthFailure={onAccessChange}
+            onStarted={(detail) => {
+              rememberAccessReview(queryClient, access, detail);
+              setStarting(false);
+              open(detail.review.id);
+            }}
+          />
+        </OverlayPresence>
+      )}
     >
       <ContentStack>
         {records.page && reviews.length === 0 ? (
