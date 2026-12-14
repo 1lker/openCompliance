@@ -7,6 +7,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import type { PersonRecord } from "../ui/Person";
 import {
   clearPolicyRecordHandoff,
@@ -126,8 +127,8 @@ export function usePolicyRecord(
   }, []);
 
   const reportAuthFailure = useCallback((failure: ApiError) => {
-    resetInFlight();
-    onAccessChangeRef.current(failure);
+    // A refused save in an open policy drawer: it holds the refusal with what was typed, and the record stays.
+    refuseUnlessDeferred(onAccessChangeRef.current, failure, resetInFlight);
   }, [resetInFlight]);
 
   const rejectScope = useCallback((failure: unknown) => {

@@ -191,7 +191,8 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
     .some((entry) => /\/SetupCheckScreen-[^/]*\.js$/.test(entry.name)))).toBe(true);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const layoutShift = await observeLayoutShift(page);
+  // Workspace settings opens as a dialog over Home, which may still be loading behind its scrim.
+  const layoutShift = await observeLayoutShift(page, '[role="dialog"]');
   await expect(signing).toHaveCount(0);
   release();
   await expect(showFullCheck(page)).toBeEnabled();

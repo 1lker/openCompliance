@@ -212,7 +212,7 @@ function TreatmentItemDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="This treatment item changed."
+          title="This treatment item changed"
           description={error || "Load the latest treatment items before saving your changes."}
           endContent={(
             <Button

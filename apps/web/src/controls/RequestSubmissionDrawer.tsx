@@ -93,7 +93,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
   return (
     <FormDrawer title="Submit evidence" size="wide" onClose={onClose} isSubmitting={false} isDirty={false}>
       {loaded.kind === "loading" && <RegionSkeleton label="Loading evidence request" rows={3} />}
-      {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This request no longer waits for your evidence." />}
+      {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This request no longer waits for your evidence" />}
       {loaded.kind === "error" && (
         <PageFailure
           kind="load"

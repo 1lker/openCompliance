@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import { publicTrustCenterKeys } from "../public/queries";
 import { trustCenterKeys } from "../queries";
 import {
@@ -127,9 +128,15 @@ export function useTrustCenter(access: WorkspaceAccess) {
 
   const rejectScope = useCallback((error: unknown): boolean => {
     if (!isScopeError(error)) return false;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
-    queryClient.removeQueries({ queryKey: overviewKey, exact: true });
+    const withdraw = () => {
+      setUnavailable(true);
+      void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
+      queryClient.removeQueries({ queryKey: overviewKey, exact: true });
+    };
+    // The query cache already told the session of a 401 or 403. A refused save in an open drawer, such as Publish
+    // document, holds the refusal with what was chosen, and the Trust Center stays.
+    if (isAuthError(error)) stopUnlessDeferred(withdraw);
+    else withdraw();
     return true;
   }, [overviewKey, queryClient]);
 

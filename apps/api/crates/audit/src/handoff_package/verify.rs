@@ -5,6 +5,7 @@
 //! manifest accounts for every section of its format. Origin is checked only against a
 //! fingerprint the auditor received out of band.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
@@ -370,7 +371,7 @@ fn check_files<'a>(
         };
         let mut hash = Sha256::new();
         let read = zip::read_entry(file, entry, |chunk| hash.update(chunk));
-        let digest = format!("{:x}", hash.finalize());
+        let digest = hex_lower(hash.finalize());
         match read {
             Err(_) => report.problem(format!("{path}: could not be read from the archive")),
             Ok(_) if entry.size != item.size || digest != item.sha256 => {

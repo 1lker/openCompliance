@@ -7,6 +7,7 @@
 //! platforms enforce identical decompression bounds, path-traversal/symlink checks, and full-stream
 //! SHA-256 hashing without buffering the compressed archive or raw tar stream in RAM.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
@@ -134,7 +135,7 @@ impl<R: Read> HashingReader<R> {
     pub(crate) fn finish_digest(mut self) -> io::Result<String> {
         let mut sink = io::sink();
         io::copy(&mut self, &mut sink)?;
-        Ok(format!("{:x}", self.hasher.finalize()))
+        Ok(hex_lower(self.hasher.finalize()))
     }
 }
 

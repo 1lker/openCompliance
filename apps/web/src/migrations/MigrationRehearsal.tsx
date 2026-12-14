@@ -522,7 +522,7 @@ export default function MigrationRehearsal({
     <Banner
       status="info"
       role="status"
-      title="This export was already imported."
+      title="This export was already imported"
       description={(
         <>
           Confirming again reuses existing records and does not duplicate evidence.

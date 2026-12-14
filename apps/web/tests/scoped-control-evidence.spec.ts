@@ -529,7 +529,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   const detailHeading = page.getByRole("heading", { level: 1, name: detailControl.title, exact: true });
   await expect(detailHeading).toBeFocused();
   await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: "The control revision changed." })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "The control revision changed" })).toHaveCount(0);
 
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toHaveCount(0);
@@ -540,7 +540,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   serverRevision = 4;
   await block.getByRole("link", { name: controlCurrent.title, exact: true }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Enforce production approvals v4", exact: true })).toBeFocused();
-  const changedBanner = page.getByRole("alert").filter({ hasText: "The control revision changed." });
+  const changedBanner = page.getByRole("alert").filter({ hasText: "The control revision changed" });
   await expect(changedBanner).toBeVisible();
   await expect(changedBanner).toContainText("Opened from revision 2. Showing current revision 4.");
 

@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::HashMap, fmt, num::NonZeroU64};
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -658,7 +659,7 @@ pub fn capture_identity(
     document.sort_all_objects();
     let digest =
         Sha256::digest(serde_json::to_vec(&document).map_err(|_| StoreError::Serialization)?);
-    Ok((format!("github-approval-{digest:x}"), document))
+    Ok((format!("github-approval-{}", hex_lower(digest)), document))
 }
 
 fn canonicalize(snapshot: &mut ApprovalSnapshot) {
@@ -1053,7 +1054,10 @@ mod tests {
 
         record.0.sort_all_objects();
         let stored_digest = Sha256::digest(record.0.to_string().as_bytes());
-        assert_eq!(first.check_id, format!("github-approval-{stored_digest:x}"));
+        assert_eq!(
+            first.check_id,
+            format!("github-approval-{}", hex_lower(stored_digest))
+        );
 
         let case_only = Repository {
             owner: "Sample",
@@ -1311,7 +1315,10 @@ mod tests {
         record.as_object_mut().unwrap().remove("repository");
         record.sort_all_objects();
         let digest = Sha256::digest(record.to_string().as_bytes());
-        assert_eq!(first.check_id, format!("github-approval-{digest:x}"));
+        assert_eq!(
+            first.check_id,
+            format!("github-approval-{}", hex_lower(digest))
+        );
         tx.rollback().await.unwrap();
     }
 }

@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt};
 
 use axum::http::Method;
@@ -15,7 +16,7 @@ const FOREIGN: &[u8] = b"%PDF-1.7 synthetic review of another workspace";
 const LATE: &[u8] = b"%PDF-1.7 synthetic review dated after the period";
 
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 async fn request(

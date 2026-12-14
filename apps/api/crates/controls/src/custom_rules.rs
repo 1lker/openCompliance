@@ -15,6 +15,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -950,14 +951,16 @@ pub async fn push(
         .and_then(PushResult::validate)
         .ok_or_else(invalid)?;
     let check_id = format!(
-        "custom-{:x}",
-        Sha256::new()
-            .chain_update(token.workspace_id.as_bytes())
-            .chain_update([0])
-            .chain_update(token.id.to_be_bytes())
-            .chain_update([0])
-            .chain_update(key.as_bytes())
-            .finalize()
+        "custom-{}",
+        hex_lower(
+            Sha256::new()
+                .chain_update(token.workspace_id.as_bytes())
+                .chain_update([0])
+                .chain_update(token.id.to_be_bytes())
+                .chain_update([0])
+                .chain_update(key.as_bytes())
+                .finalize()
+        )
     );
     let outcome = settle(input.coverage, input.outcome);
     // A retired rule takes no new result; a key it took before still returns its result.

@@ -47,6 +47,13 @@ load_config() {
     OC_ACME_STAGING=${OC_ACME_STAGING:-false}
     OC_DEMO=${OC_DEMO:-false}
     OC_ALLOW_METADATA=${OC_ALLOW_METADATA:-false}
+    OC_CONNECTORS=${OC_CONNECTORS:-}
+    # settings.env is on the data disk and outlives a replaced server, so the connectors go there.
+    if [ -z "$OC_CONNECTORS" ] && [ -r "$SETTINGS" ]; then
+        OC_CONNECTORS=$(sed -n 's/^OC_CONNECTORS=//p' "$SETTINGS" | tail -n 1 | tr -d "\"'\r")
+    fi
+    # An array, so a name is never expanded as a file pattern.
+    read -r -a CONNECTOR_OVERLAYS <<<"$OC_CONNECTORS"
 
     valid_hostname "$OC_DOMAIN" || [ -z "$OC_DOMAIN" ] || fail "OC_DOMAIN is not a host name: $OC_DOMAIN"
     valid_hostname "$OC_TRUST_DOMAIN" || [ -z "$OC_TRUST_DOMAIN" ] || fail "OC_TRUST_DOMAIN is not a host name: $OC_TRUST_DOMAIN"
@@ -57,6 +64,13 @@ load_config() {
     case "$OC_AUTO_UPDATE" in true|false) ;; *) fail "OC_AUTO_UPDATE must be true or false" ;; esac
     case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
     case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
+    local overlay
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
+        [[ "$overlay" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "OC_CONNECTORS names an overlay in deploy/compose without .yaml: $overlay"
+        case "$overlay" in
+            external-postgres|approval-example) fail "OC_CONNECTORS takes connector overlays only, not $overlay" ;;
+        esac
+    done
 }
 
 # The Trust Center gets its own site only where this version has the overlay, and never with the
@@ -307,13 +321,19 @@ compose_files() {
     elif [ -n "$OC_TRUST_DOMAIN" ]; then
         log "this version has no compose.trust-center.yaml; the Trust Center address is ignored"
     fi
+    # The connectors' own overlays, each mounting one connector's secret file (OC_CONNECTORS).
+    local overlay
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do files="$files:deploy/compose/$overlay.yaml"; done
     printf '%s:deploy/cloud/host/compose.host.yaml\n' "$files"
 }
 
 # Writes the .env file Compose reads from the checkout. settings.env, if present, is appended last
 # so an operator can add SMTP, OIDC or connector settings there and keep them across updates.
 write_compose_env() {
-    local env_file="$SRC/.env" tmp
+    local env_file="$SRC/.env" tmp overlay
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
+        [ -f "$SRC/deploy/compose/$overlay.yaml" ] || fail "OC_CONNECTORS names $overlay, but this version has no deploy/compose/$overlay.yaml"
+    done
     tmp=$(mktemp "$SRC/.env.XXXXXX")
     {
         printf '# Written by deploy/cloud/host/install.sh. Put your own settings in %s.\n' "$SETTINGS"
@@ -329,6 +349,10 @@ write_compose_env() {
         printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
         printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
         printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
+        if [ "$OC_DEMO" = true ]; then
+            # The demo holds only the sample data; this lets it answer on the HTTPS address.
+            printf 'PUBLIC_DEMO_HOSTED=true\n'
+        fi
         if trust_site; then
             printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"
@@ -340,6 +364,12 @@ write_compose_env() {
         fi
     } >"$tmp"
     chmod 0600 "$tmp"
+    # A connector overlay refuses to merge until its secret file's setting is in settings.env. Check
+    # the new file before it replaces the one the running stack, the backups and the CLI read.
+    if ! (cd "$SRC" && docker compose --env-file "$tmp" config --quiet); then
+        rm -f "$tmp"
+        fail "the Compose settings do not merge (see above); $env_file is unchanged. Fix $SETTINGS and run this again"
+    fi
     mv "$tmp" "$env_file"
 }
 

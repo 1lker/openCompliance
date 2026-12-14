@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::HashMap,
     fs,
@@ -335,7 +336,7 @@ async fn drata_cli_end_to_end_auth_no_artifacts_permissions_symlink_and_secret_r
     );
 
     let file_bytes = fs::read(&out_file).unwrap();
-    let expected_digest = format!("sha256:{:x}", Sha256::digest(&file_bytes));
+    let expected_digest = format!("sha256:{}", hex_lower(Sha256::digest(&file_bytes)));
     let summary: Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(summary["sourcePlatform"], "drata");
     assert_eq!(summary["workspaceId"], "101");

@@ -685,7 +685,9 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
     access = current;
     await page.goto("/?view=activity");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+    // Settings holds every member's own AI assistants, so only the demo workspace leaves it out.
+    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }))
+      .toHaveCount(current.workspaceId === "demo" ? 0 : 1);
   }
   expect(activityReads).toBe(0);
 });

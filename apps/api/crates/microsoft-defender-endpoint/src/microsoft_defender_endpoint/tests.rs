@@ -1,6 +1,7 @@
 //! Unit and synthetic HTTP tests for Microsoft Defender for Endpoint
 //! (`microsoft-defender-endpoint-sensor-coverage@1`). No test calls live Microsoft services.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io,
@@ -75,7 +76,7 @@ fn readdress_bundle(bundle: &mut portable::Bundle) {
     let mut document = bundle.record.clone();
     document.sort_all_objects();
     let address = Sha256::digest(serde_json::to_vec(&document).unwrap());
-    bundle.check_id = format!("{}-{address:x}", RULE.check_prefix);
+    bundle.check_id = format!("{}-{}", RULE.check_prefix, hex_lower(address));
 }
 
 fn check_from(collected: &super::Collected) -> CheckResult {

@@ -7,10 +7,12 @@ import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import type { Policy, PolicyRevision } from "../policies/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import AudiencePicker from "./AudiencePicker";
 import {
@@ -223,7 +225,9 @@ export default function PolicyAssignDrawer({
       setSubmitting(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        onCloseRef.current();
+        // A refused distribution stays in the drawer with what was chosen while the drawer holds the refusal.
+        if (isAuthError(failure)) stopUnlessDeferred(() => onCloseRef.current());
+        else onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;

@@ -1559,8 +1559,8 @@ fn client_assertion_signs_and_verifies_ps256_signature() {
     let cert_der = STANDARD.decode(cert_b64).expect("valid certificate base64");
     let cert = Certificate::from_der(&cert_der).expect("valid X.509 certificate");
     let public_key_der = cert
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .subject_public_key
         .raw_bytes();
 

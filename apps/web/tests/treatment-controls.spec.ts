@@ -245,7 +245,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   let form = await addControl(page, section);
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
-  await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed" })).toBeVisible();
   expect(reloads).toBe(0);
   await expect(section.getByRole("button", { name: "Add treatment control", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload risk revision" }).click();

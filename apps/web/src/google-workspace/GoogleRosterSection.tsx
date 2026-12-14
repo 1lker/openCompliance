@@ -7,13 +7,11 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
 import {
   DIFFERENCE_LABELS,
   ENTRY_STATE_LABELS,
-  EXCLUDED_EARLIER,
-  ROLE_CHANGED,
   administratorRoles,
   differenceDescription,
 } from "./roster";
@@ -23,7 +21,7 @@ import type { GoogleRosterDifferenceView, GoogleRosterEntry, GoogleWorkspaceStat
 function ReopenedExclusion({ difference, exclusion }: { difference: GoogleRosterDifferenceView; exclusion: GoogleRosterEntry }) {
   return (
     <TightStack>
-      <StatusMark form="attention" label={difference.cause === "roles_changed" ? ROLE_CHANGED : EXCLUDED_EARLIER} />
+      <LifecycleText kind="google_roster_difference" state={difference.cause === "roles_changed" ? "roles_changed" : "excluded_earlier"} />
       <Text as="span" type="supporting" color="secondary">
         Excluded as {exclusion.excludedRoles ? administratorRoles(exclusion.excludedRoles).toLowerCase() : "an account"}
         {" "}on <DateText value={exclusion.decidedAt} />: {exclusion.reason}

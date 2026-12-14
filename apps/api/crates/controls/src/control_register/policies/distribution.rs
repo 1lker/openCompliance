@@ -1,6 +1,7 @@
 //! Policy distribution settings, target audience rules, acknowledgement rounds,
 //! automatic material-revision reissue, periodic renewal, reassignment, and exports (IAN-63).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -701,7 +702,7 @@ pub fn request_fingerprint<T: Serialize>(domain: &str, payload: &T) -> Result<St
     hasher.update(domain.as_bytes());
     hasher.update(b"\0");
     hasher.update(bytes);
-    Ok(format!("sha256:{:x}", hasher.finalize()))
+    Ok(format!("sha256:{}", hex_lower(hasher.finalize())))
 }
 
 /// Serializes concurrent requests sharing the same `(workspace_id, actor_member_id, scope_kind,

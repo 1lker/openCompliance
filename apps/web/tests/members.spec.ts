@@ -319,6 +319,23 @@ test("operators change a role in place and focus returns to the row menu", { tag
   expect(writes.at(-1)?.path).toBe("/api/members/owner/role");
 });
 
+test("a member who has never signed in reads Invited until the link expires, then Invitation expired", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const invited: Row = { ...tester, codeExpiresAt: "2099-01-01T00:00:00Z" };
+  await mockDirectory(page, [owner, invited, omar]);
+  await page.goto("/?view=members");
+
+  const status = (name: string) => page.getByRole("row").filter({ hasText: name }).or(page.getByRole("listitem").filter({ hasText: name }))
+    .locator("[data-status-form]").first();
+  await expect(status("Olivia Operator")).toHaveText(/^Active/);
+  await expect(status("Tess Tester")).toHaveText(/^Invited/);
+  await expect(status("Omar Haddad")).toHaveText(/^Invitation expired/);
+  await expect(page.getByText("Not signed in yet")).toHaveCount(0);
+  // The expired invitation offers a new link.
+  await openMenu(page, "Omar Haddad");
+  await expect(page.getByRole("menuitem", { name: "New invitation link" })).toBeVisible();
+});
+
 test("operators reissue a sign-in code that is shown once", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];

@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::BTreeMap, fs, io::Cursor, os::unix::fs::PermissionsExt};
 
 use axum::http::{HeaderMap, Method};
@@ -22,7 +23,7 @@ const SECOND_PDF: &[u8] = b"%PDF-1.7 synthetic class redacted attachment";
 const SECOND_REDACTED_PDF: &[u8] = b"%PDF-1.7 synthetic class redacted copy";
 
 fn sha256_prefixed(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 async fn raw_response(

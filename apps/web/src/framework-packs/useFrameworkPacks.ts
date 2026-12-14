@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 export type LoadStatus = "loading" | "ready" | "error" | "unavailable";
 
@@ -23,10 +24,14 @@ export function useFrameworkResource<T>(
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    lifetime.current?.abort();
-    setData(undefined);
-    setStatus("unavailable");
-    if (isAuthError(failure)) onAccessChange(failure);
+    const withdraw = () => {
+      lifetime.current?.abort();
+      setData(undefined);
+      setStatus("unavailable");
+    };
+    // A refused save in an open drawer, such as Map control: it holds the refusal and what was chosen; the page stays.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, withdraw);
+    else withdraw();
     return true;
   }, [onAccessChange]);
 

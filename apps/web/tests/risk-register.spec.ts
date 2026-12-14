@@ -7,6 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { fieldError } from "./support/fields";
 import { expectSelectedTabPanel } from "./support/tabs";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -383,6 +384,34 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await expect(page.getByRole("dialog", { name: "Replication can fall behind", exact: true })).toBeVisible();
 });
 
+test("a refused Add risk keeps the drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
+  await mockSession(page);
+  const refusal = await refusedSave(page, operator);
+  await page.route(riskPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, risks: [], nextBefore: null } });
+    return refusal.answer(route, () => route.fulfill({ status: 201, json: { access: operator, risk: report(route.request().postDataJSON()) } }));
+  });
+  await page.goto("/risk-register");
+  const form = await openForm(page);
+  const title = form.getByRole("textbox", { name: /^Title/ });
+  const statement = form.getByRole("textbox", { name: /^Risk statement/ });
+  await title.fill("Replication can fall behind");
+  await statement.fill("A lagging copy can lose recent changes.");
+  await selectRiskOwner(page, form, /^Lena Fischer/);
+
+  await refusal.run({
+    drawer: form,
+    submit: () => form.getByRole("button", { name: "Save risk", exact: true }).click(),
+    expectKept: async () => {
+      await expect(title).toHaveValue("Replication can fall behind");
+      await expect(statement).toHaveValue("A lagging copy can lose recent changes.");
+      await expect(chosenPerson(form, "Risk owner")).toContainText("Lena Fischer");
+    },
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ title: "Replication can fall behind", ownerMemberId: owner });
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Replication can fall behind");
+});
+
 test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;
@@ -682,7 +711,7 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
 
   await field.fill("Discard this stale draft");
   await save.click();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("The risk revision changed.");
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("The risk revision changed");
   await expect(save).toBeDisabled();
   expect(cursors).toHaveLength(0);
 

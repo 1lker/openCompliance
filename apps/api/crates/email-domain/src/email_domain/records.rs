@@ -335,7 +335,7 @@ impl DkimKey {
             .sequence(|sequence| {
                 let modulus = UintRef::decode(sequence)?;
                 UintRef::decode(sequence)?;
-                Ok(modulus.as_bytes().to_vec())
+                Ok::<_, x509_cert::der::Error>(modulus.as_bytes().to_vec())
             })
             .ok()?;
         let first = *modulus.first()?;

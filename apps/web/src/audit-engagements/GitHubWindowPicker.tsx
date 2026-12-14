@@ -133,7 +133,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           Collection window preview
         </Heading>
         <GitHubWindowFacts window={window} sampled={samples.length} />
-        {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates." />}
+        {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates" />}
         {loading && <RegionSkeleton label="Loading collection window" rows={3} />}
         {error && (
           <PageFailure

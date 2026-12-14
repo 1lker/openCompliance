@@ -67,7 +67,6 @@ function footer() {
         <li><a href="/vanta-alternative">Vanta alternative</a></li>
         <li><a href="/drata-alternative">Drata alternative</a></li>
         <li><a href="/secureframe-alternative">Secureframe alternative</a></li>
-        <li><a href="/dsalta-alternative">DSALTA alternative</a></li>
       </ul>
     </div>
     <div>

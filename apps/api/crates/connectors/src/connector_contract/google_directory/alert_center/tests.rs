@@ -1,4 +1,5 @@
 use chrono::{DateTime, TimeDelta, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::alert_center::{
     ALERT_CENTER_SCOPE, Alert, AlertCenterError, AlertCenterReading, AlertMetadata,
 };
@@ -98,7 +99,11 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bu
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
-        check_id: format!("{}-{digest:x}", ALERT_CENTER_ALERTS_TRIAGED.check_prefix),
+        check_id: format!(
+            "{}-{}",
+            ALERT_CENTER_ALERTS_TRIAGED.check_prefix,
+            hex_lower(digest)
+        ),
         record: document,
     }
 }
