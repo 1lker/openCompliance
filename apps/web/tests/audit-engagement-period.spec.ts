@@ -292,6 +292,8 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(movingTableRow).toContainText("Checked 18 Jan 2026 · in period");
   await expect(movingTableRow).not.toContainText("Refused on submit");
 
+  // The step was left and entered again, so the exact-ID entry is folded away again.
+  await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
   await checkInput.fill(movingCheck.id);
   await fingerprintInput.fill(digestD2);
   await addExact.click();
