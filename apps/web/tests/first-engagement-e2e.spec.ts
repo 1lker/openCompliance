@@ -7,7 +7,7 @@ import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPic
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
-import { dismissToasts } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -486,6 +486,9 @@ test(
       await expect(confirmApprove).toBeVisible();
       await confirmApprove.getByRole("button", { name: "Approve revision", exact: true }).click();
       await expect(reviewDrawer).toBeHidden();
+      // The confirmation follows a read of the record that starts after the drawer closes. Wait for it, as a person
+      // does, so that closing the toasts on the way home closes this one too.
+      await expect(notifications(page).getByText("Review recorded for revision 1.", { exact: true })).toBeVisible();
 
       const afterPolicy = await goHomeAndReadChecklist(page);
       expect(stepOf(afterPolicy, "policies_in_force").state).toBe("done");
