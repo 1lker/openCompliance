@@ -1359,6 +1359,20 @@
             "schema": {
               "$ref": "#/components/schemas/EngagementState"
             }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "description": "Only open engagements (every state but completed and access ended) or closed ones",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The register's two lists: open engagements (every state but completed and access ended) and\nclosed ones (completed, or whose access ended).",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
           }
         ],
         "responses": {
@@ -73029,11 +73043,16 @@
         "type": "object",
         "required": [
           "access",
-          "engagements"
+          "engagements",
+          "counts"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EngagementListCounts",
+            "description": "How many engagements each list holds under the search, for the Open and Closed tabs. A\nstatus filter narrows only the list its status belongs to."
           },
           "engagements": {
             "type": "array",
@@ -94396,6 +94415,24 @@
             }
           }
         ]
+      },
+      "EngagementListCounts": {
+        "type": "object",
+        "description": "Engagements in the Open list (every state but completed and access ended) and the Closed one.",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "EngagementProcessingExport": {
         "type": "object",
@@ -131468,11 +131505,16 @@
           "risks",
           "nextBefore",
           "hasMore",
-          "owners"
+          "owners",
+          "counts"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RiskListCounts",
+            "description": "How many readable risks each list holds under the search and filters, for the Open and\nClosed tabs. An acceptance or draft status narrows only the Open count."
           },
           "hasMore": {
             "type": "boolean",
@@ -143008,6 +143050,24 @@
           "closed",
           "reopened"
         ]
+      },
+      "RiskListCounts": {
+        "type": "object",
+        "description": "Risks in the Open list (not closed) and the Closed one.",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "RiskOwnerAcceptance": {
         "type": "object",

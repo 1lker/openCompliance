@@ -91,7 +91,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   });
   const writes: components["schemas"]["CreateAuditEngagement"][] = [];
   let created = false;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") return route.fulfill({
       json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
     });
@@ -158,7 +158,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
     privateReads += 1;
     return route.fulfill({ status: 404 });
   });
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: {
@@ -242,7 +242,7 @@ test("the pinned record names its stored file, and only an operator downloads it
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: currentAccess, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: currentAccess, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: currentAccess, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
@@ -298,7 +298,7 @@ test("pinned manual evidence with no checksum omits the fingerprint row and supp
   const feedbackWrites: Array<Record<string, unknown>> = [];
   let recordedEntries: Array<typeof followUp> = [];
 
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: reviewer, engagement, selections: [], manualEvidenceSelections: [unhashedPinned] },

@@ -369,6 +369,17 @@ pub struct AuditEngagementPage {
     pub(super) access: Member,
     pub(super) engagements: Vec<AuditEngagement>,
     pub(super) next_after: Option<String>,
+    /// How many engagements each list holds under the search, for the Open and Closed tabs. A
+    /// status filter narrows only the list its status belongs to.
+    pub(super) counts: EngagementListCounts,
+}
+
+/// Engagements in the Open list (every state but completed and access ended) and the Closed one.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngagementListCounts {
+    pub(super) open: i64,
+    pub(super) closed: i64,
 }
 
 #[derive(Serialize, ToSchema)]

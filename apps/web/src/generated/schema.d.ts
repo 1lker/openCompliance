@@ -11482,6 +11482,11 @@ export interface components {
         };
         AuditEngagementPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many engagements each list holds under the search, for the Open and Closed tabs. A
+             *     status filter narrows only the list its status belongs to.
+             */
+            counts: components["schemas"]["EngagementListCounts"];
             engagements: components["schemas"]["AuditEngagement"][];
             nextAfter?: string | null;
         };
@@ -17451,6 +17456,13 @@ export interface components {
             /** @enum {string} */
             kind: "report";
             reportId: string;
+        };
+        /** @description Engagements in the Open list (every state but completed and access ended) and the Closed one. */
+        EngagementListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
         };
         /** @description A saved Article 30 export selected for an audit engagement. */
         EngagementProcessingExport: {
@@ -27617,6 +27629,11 @@ export interface components {
         };
         ProgramRiskPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many readable risks each list holds under the search and filters, for the Open and
+             *     Closed tabs. An acceptance or draft status narrows only the Open count.
+             */
+            counts: components["schemas"]["RiskListCounts"];
             /** @description Whether another page follows under the active filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -30882,6 +30899,13 @@ export interface components {
          * @enum {string}
          */
         RiskLifecycleEventKind: "closed" | "reopened";
+        /** @description Risks in the Open list (not closed) and the Closed one. */
+        RiskListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
+        };
         /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
         RiskOwnerAcceptance: {
             /** Format: date-time */
@@ -36431,6 +36455,8 @@ export interface operations {
                 q?: string;
                 /** @description Filter by engagement lifecycle state */
                 state?: components["schemas"]["EngagementState"];
+                /** @description Only open engagements (every state but completed and access ended) or closed ones */
+                list?: "open" | "closed";
             };
             header?: never;
             path?: never;

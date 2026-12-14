@@ -217,7 +217,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const engagementsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
-    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
+    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after", "list", "q", "state"),
     ...screenOptions("engagements", START_SCREEN_LOADERS["engagements"]),
   });
   const findingsRoute = createRoute({
