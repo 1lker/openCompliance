@@ -118,6 +118,8 @@ open-compliance-linear = { path = "apps/api/crates/linear" }
 open-compliance-snyk = { path = "apps/api/crates/snyk" }
 open-compliance-sophos-central = { path = "apps/api/crates/sophos-central" }
 open-compliance-snowflake = { path = "apps/api/crates/snowflake" }
+open-compliance-tenable-vm = { path = "apps/api/crates/tenable-vm" }
+open-compliance-qualys-vmdr = { path = "apps/api/crates/qualys-vmdr" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

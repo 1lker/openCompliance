@@ -1,0 +1,14 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE: /run/secrets/tenable_vm_access_key
+      OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE: /run/secrets/tenable_vm_secret_key
+    secrets:
+      - tenable_vm_access_key
+      - tenable_vm_secret_key
+
+secrets:
+  tenable_vm_access_key:
+    file: "${OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE:?Set the host path to the Tenable VM access key}"
+  tenable_vm_secret_key:
+    file: "${OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE:?Set the host path to the Tenable VM secret key}"

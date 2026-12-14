@@ -1301,6 +1301,52 @@ test("a screenless connector other than people joins shows its own disconnected 
     state: "disabled",
     scopes: [],
   };
+  const tenableDisabled: Entry = {
+    ruleId: "tenable-vm.assets-scanned",
+    title: "In-scope assets recently scanned by Tenable VM",
+    provider: "tenable_vm",
+    version: "tenable-vm.assets-scanned@1",
+    permissions: ["Basic [16] with Can View on All Assets", "Can View [16] on Scans"],
+    resourceScope: "In-scope hosts, network devices, containers, and cloud assets in Tenable VM.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope asset to Tenable VM and configure API credentials.",
+    versions: [{
+      version: "tenable-vm.assets-scanned@1",
+      checks: "Checks that every in-scope asset is present in Tenable VM and was scanned within scan_window_days.",
+      passesWhen: "Asset export completed cleanly and every in-scope asset was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope asset is missing, never scanned, or stale.",
+      insufficientWhen: "Tenable VM credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const qualysDisabled: Entry = {
+    ruleId: "qualys-vmdr.hosts-scanned",
+    title: "In-scope hosts recently scanned by Qualys VMDR",
+    provider: "qualys_vmdr",
+    version: "qualys-vmdr.hosts-scanned@1",
+    permissions: ["Reader (API access; never Auditor)"],
+    resourceScope: "In-scope hosts discovered by Qualys VMDR on the configured regional platform.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope host into Qualys VMDR and configure Reader API credentials.",
+    versions: [{
+      version: "qualys-vmdr.hosts-scanned@1",
+      checks: "Checks that every in-scope host is known to Qualys VMDR and was scanned within scan_window_days.",
+      passesWhen: "Host inventory completed cleanly and every in-scope host was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope host is missing, never scanned, or stale.",
+      insufficientWhen: "Qualys VMDR credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
   const peopleJoinsDisabled: Entry = {
     ruleId: "people-joins-background-check-before-start",
     title: "Pre-employment screening before start",
@@ -1326,53 +1372,47 @@ test("a screenless connector other than people joins shows its own disconnected 
   };
 
   let peopleJoinsReads = 0;
-  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, peopleJoinsDisabled]);
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, tenableDisabled, qualysDisabled, peopleJoinsDisabled]);
   await page.route(/\/api\/people-joins$/, (route) => {
     peopleJoinsReads += 1;
     return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
   });
 
+  const screenlessCases = [
+    { entry: sophosDisabled, label: "Sophos Central" },
+    { entry: snowflakeDisabled, label: "Snowflake" },
+    { entry: tenableDisabled, label: "Tenable VM" },
+    { entry: qualysDisabled, label: "Qualys VMDR" },
+  ];
+
   await page.goto("/tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
-  const sophosRow = testsTable.getByRole("row").filter({
-    has: page.getByRole("link", { name: sophosDisabled.title }),
-  });
-  await expect(sophosRow).toContainText("Sophos Central is not connected");
-  await expect(sophosRow).not.toContainText("Needs HR roster and imports");
-
-  const snowflakeRow = testsTable.getByRole("row").filter({
-    has: page.getByRole("link", { name: snowflakeDisabled.title }),
-  });
-  await expect(snowflakeRow).toContainText("Snowflake is not connected");
-  await expect(snowflakeRow).not.toContainText("Needs HR roster and imports");
+  for (const { entry, label } of screenlessCases) {
+    const row = testsTable.getByRole("row").filter({
+      has: page.getByRole("link", { name: entry.title }),
+    });
+    await expect(row).toContainText(`${label} is not connected`);
+    await expect(row).not.toContainText("Needs HR roster and imports");
+  }
 
   const peopleJoinsRow = testsTable.getByRole("row").filter({
     has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
   });
   await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
 
-  await testsTable.getByRole("link", { name: sophosDisabled.title }).click();
-  const peek = page.getByRole("dialog", { name: sophosDisabled.title });
-  await expect(peek).toBeVisible();
-  await expect(peek).toContainText("Not connected");
-  await expect(peek).toContainText("Runs appear here once Sophos Central is connected and collects its first result.");
-  await expect(peek).not.toContainText("Needs HR roster and imports");
-
-  await peek.getByRole("link", { name: "Open full record" }).click();
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
-  await expect(main).not.toContainText("Needs HR roster and imports");
+  for (const [index, { entry, label }] of screenlessCases.entries()) {
+    if (index > 0) await page.goto("/tests");
+    await testsTable.getByRole("link", { name: entry.title }).click();
+    const peek = page.getByRole("dialog", { name: entry.title });
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText("Not connected");
+    await expect(peek).toContainText(`Runs appear here once ${label} is connected and collects its first result.`);
+    await expect(peek).not.toContainText("Needs HR roster and imports");
 
-  await page.goto("/tests");
-  await testsTable.getByRole("link", { name: snowflakeDisabled.title }).click();
-  const snowflakePeek = page.getByRole("dialog", { name: snowflakeDisabled.title });
-  await expect(snowflakePeek).toBeVisible();
-  await expect(snowflakePeek).toContainText("Not connected");
-  await expect(snowflakePeek).toContainText("Runs appear here once Snowflake is connected and collects its first result.");
-  await expect(snowflakePeek).not.toContainText("Needs HR roster and imports");
-
-  await snowflakePeek.getByRole("link", { name: "Open full record" }).click();
-  await expect(main.getByRole("heading", { name: "Connect Snowflake to run this test", level: 2 })).toBeVisible();
-  await expect(main).not.toContainText("Needs HR roster and imports");
+    await peek.getByRole("link", { name: "Open full record" }).click();
+    await expect(main.getByRole("heading", { name: `Connect ${label} to run this test`, level: 2 })).toBeVisible();
+    await expect(main).not.toContainText("Needs HR roster and imports");
+  }
   expect(peopleJoinsReads).toBe(0);
 });

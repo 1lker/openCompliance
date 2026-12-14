@@ -461,7 +461,21 @@ impl TestHarness {
             crate::snowflake::test_support::USER,
             crate::snowflake::test_support::ROLE,
             crate::snowflake::test_support::WAREHOUSE,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::tenable_vm::Config::with_origin_for_test(
+            &workspace,
+            crate::tenable_vm::Deployment::Cloud,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::qualys_vmdr::Config::with_origin_for_test(
+            &workspace,
+            crate::qualys_vmdr::QualysPlatform::Us1,
             synthetic_origin,
+            secret_path.clone(),
             secret_path,
         )));
 
