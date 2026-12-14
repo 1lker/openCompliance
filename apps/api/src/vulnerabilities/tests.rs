@@ -19,6 +19,7 @@ use crate::{
     },
 };
 
+mod bulk;
 mod sort;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";

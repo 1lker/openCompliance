@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 163] {
+fn writers() -> [Writer; 165] {
     [
         Writer {
             name: "record a remediation fix",
@@ -778,6 +778,32 @@ fn writers() -> [Writer; 163] {
                 json!({
                     "workspaceId": workspace, "memberId": member,
                     "requestId": "vuln-owner-lock-1", "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
+        },
+        Writer {
+            name: "reassign vulnerability owners in bulk",
+            method: Method::POST,
+            path: "/api/vulnerabilities/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-bulk-owner-lock-1",
+                    "vulnerabilityIds": ["1"], "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
+        },
+        Writer {
+            name: "change vulnerability statuses in bulk",
+            method: Method::POST,
+            path: "/api/vulnerabilities/change-status",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-bulk-status-lock-1",
+                    "vulnerabilityIds": ["1"], "status": "in_progress",
                 })
             },
             event: Some("vulnerability_updated"),

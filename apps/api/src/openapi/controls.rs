@@ -210,6 +210,8 @@ define_openapi! {
         vulnerabilities::history,
         vulnerabilities::update,
         vulnerabilities::change_owner,
+        vulnerabilities::bulk::reassign_owner,
+        vulnerabilities::bulk::change_status,
         vulnerabilities::closure::fix,
         vulnerabilities::closure::reopen,
         vulnerabilities::closure::propose_acceptance,
