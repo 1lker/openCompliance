@@ -24,6 +24,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp, serverCapabilityGuideHref } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -431,11 +432,11 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
         title="Channels"
         headingId="notifications-channels"
       >
-        <NotSetUp
-          capability="Email and webhook notifications"
+        <ServerCapabilityNotSetUp
+          capability="notifications"
           consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
           access={access}
-          inSetupCheck={false}
+          showSteps
         />
       </SettingsGroup>
     );
@@ -457,7 +458,8 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability={channelLabels[channel]}
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
-          inSetupCheck={false}
+          setupGuideHref={serverCapabilityGuideHref.notifications}
+          guideAdvice="Your server administrator turns it on in the server's settings, as the guide lists."
         />
       ))}
     </SettingsGroup>

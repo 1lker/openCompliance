@@ -341,7 +341,8 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await expect(signingGroup.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-  await expect(signingGroup).toContainText(/enable audit handoff signing/i);
+  await expect(signingGroup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
+  await expect(signingSection.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on audit handoff signing" })).toContainText("compose.encryption-secret.yaml");
   await expect(signingGroup).not.toContainText(/32 bytes/i);
   await expectAccessible(page);
 });

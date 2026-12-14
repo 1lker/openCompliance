@@ -9,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { ContentStack, PageFailure, Region, Rows, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -175,12 +175,12 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
   if (notSetUp) {
     return (
       <Region title={CAPABILITY} headingId={HEADING_ID}>
-        <NotSetUp
+        <ServerCapabilityNotSetUp
+          capability="handoff-signing"
           labelledBy={HEADING_ID}
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
-          inSetupCheck={false}
-          onSetupCheckAdvice="Ask your server administrator to enable audit handoff signing on this server."
+          showSteps
         />
         {body}
       </Region>

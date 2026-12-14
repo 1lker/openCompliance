@@ -19,7 +19,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -290,8 +290,8 @@ export default function MigrationsView({
     >
       {storageNotSetUp && (
         <ContentStack as="section" aria-label="Document storage">
-          <NotSetUp
-            capability="Document storage"
+          <ServerCapabilityNotSetUp
+            capability="document-storage"
             consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview exports and import controls and policies."
             access={access}
             headingLevel={2}
