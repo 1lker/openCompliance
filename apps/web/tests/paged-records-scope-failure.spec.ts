@@ -243,7 +243,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
 }
 
 for (const failureKind of ["404", "malformed"] as const satisfies readonly ScopeFailureKind[]) {
-  test(`RiskRegister does not re-read page 1 after manual older-page ${failureKind}`, async ({ page }) => {
+  test(`RiskRegister does not re-read page 1 after a next-page ${failureKind}`, async ({ page }) => {
     let riskPage1Reads = 0;
     let riskPage2Reads = 0;
 
@@ -269,7 +269,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     await expect(table).toContainText(sampleRisk.title);
     expect(riskPage1Reads).toBe(1);
 
-    await page.getByRole("button", { name: "Load older risks", exact: true }).click();
+    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("link", { name: /next/i }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Risk register unavailable" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);

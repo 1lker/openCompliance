@@ -232,7 +232,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     riskCursors.push(before);
     return route.fulfill({ json: {
       access: operator,
-      risks: before ? [{ ...original, id: "17", title: "Older recorded risk" }] : [original],
+      risks: before ? [{ ...original, id: "17", title: "Older recorded risk" }] : [...(receipt ? [receipt] : []), original],
       nextBefore: before ? null : original.id,
     } });
   });
@@ -290,10 +290,14 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await expect(saved).toContainText("Medium");
   await expect(saved).toContainText("Mitigate");
   await expect(table.getByRole("row").filter({ hasText: original.title })).toContainText("No longer an operator");
-  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
+  const pages = page.getByRole("navigation", { name: "Risk pages" });
+  await pages.getByRole("link", { name: /next/i }).click();
   await expect(table).toContainText("Older recorded risk");
+  await expect(saved).toHaveCount(0);
   expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
+  await pages.getByRole("link", { name: /previous/i }).click();
   await expect(saved).toBeVisible();
+  await expect(table).not.toContainText("Older recorded risk");
 });
 
 test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", async ({ page }) => {
@@ -393,14 +397,13 @@ test("loses old risks when the next page lacks authority and makes no public or 
       ? route.fulfill({ status: 200, contentType: "text/html", body: "<p>Unexpected response</p>" })
       : route.fulfill({ json: { access: { ...operator, memberId: "different-operator" }, risks: [], nextBefore: null } });
   });
-  await page.goto("/?view=risk-register");
   for (const unreadable of [true, false]) {
     malformed = unreadable;
+    await page.goto("/?view=risk-register");
     await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(original.title);
-    await page.getByRole("button", { name: "Load older risks", exact: true }).click();
+    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("link", { name: /next/i }).click();
     await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
     await expect(page.getByText(original.title, { exact: true })).toHaveCount(0);
-    if (unreadable) await page.getByRole("button", { name: "Recheck access" }).click();
   }
   const operatorReads = reads;
   active = undefined;
@@ -414,6 +417,50 @@ test("loses old risks when the next page lacks authority and makes no public or 
     await expect(page.getByRole("link", { name: "Risks", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
+});
+
+test("pages the register by number, and a reload or Back keeps the page", async ({ page }) => {
+  await mockSession(page);
+  const older: Risk = { ...original, id: "17", title: "Older recorded risk" };
+  const reads: Array<string | null> = [];
+  await page.route(riskPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    return route.fulfill({ json: before
+      ? { access: operator, risks: [older], nextBefore: null }
+      : { access: operator, risks: [original], nextBefore: original.id } });
+  });
+  await page.goto("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  const pages = page.getByRole("navigation", { name: "Risk pages" });
+  await expect(table).toContainText(original.title);
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(table).toContainText(older.title);
+  await expect(table).not.toContainText(original.title);
+
+  await pages.getByRole("link", { name: /previous/i }).click();
+  await expect(table).toContainText(original.title);
+  await expect(table).not.toContainText(older.title);
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(table).toContainText(older.title);
+  // A reload reads the pages before the second one by their cursors and shows the second page again.
+  reads.length = 0;
+  await page.reload();
+  await expect(table).toContainText(older.title);
+  await expect(table).not.toContainText(original.title);
+  expect(reads).toEqual([null, original.id]);
+
+  // A risk opened from the page keeps the page under it, and Back returns to the same page.
+  await table.getByRole("link", { name: older.title, exact: true }).first().click();
+  await expect(page.getByRole("dialog", { name: older.title, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/page=2/);
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: older.title, exact: true })).toHaveCount(0);
+  await expect(table).toContainText(older.title);
+  await expect(page).toHaveURL(/page=2/);
 });
 
 test("ignores a held risk receipt after an operator changes", async ({ page }) => {
