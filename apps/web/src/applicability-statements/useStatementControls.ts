@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { ControlScopeError } from "../controls/transport";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import type { StatementEntry } from "./transport";
 
@@ -18,5 +18,5 @@ export function useStatementControls(
     }
     return page;
   }, [read]);
-  return useScopeRecords(readPage, onAccessError);
+  return usePagedScopeRecords(readPage, onAccessError);
 }

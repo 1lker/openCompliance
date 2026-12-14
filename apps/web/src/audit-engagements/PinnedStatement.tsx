@@ -6,10 +6,11 @@ import type { WorkspaceAccess } from "../api";
 import StatementControlList from "../applicability-statements/StatementControlList";
 import type { Statement } from "../applicability-statements/transport";
 import { useStatementControls } from "../applicability-statements/useStatementControls";
-import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { ContentStack, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, PageFailure, RecordPages, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { pinnedStatementLabel, type TargetDispositionSummary } from "./helpers";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
@@ -47,7 +48,6 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
     }
   }, [onAuthFailure, onEngagementMissing]);
   const controls = useStatementControls(read, reject);
-  const cursor = controls.page?.nextBefore ?? null;
 
   if (controls.status === "unavailable") {
     return (
@@ -62,8 +62,15 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
   return (
     <ContentStack as="section" aria-label="Pinned statement details">
       {controls.page && <StatementControlList entries={controls.page.items} total={statement.entryCount} />}
-      <ScopePageActions label="statement controls" status={controls.status} hasOlder={cursor !== null}
-        load={() => void controls.load(cursor)} />
+      {!controls.page && controls.status === "loading" && <RegionSkeleton label="Loading statement controls" rows={2} />}
+      {!controls.page && controls.status === "error" && (
+        <PageFailure kind="load" title="Could not load statement controls." onRetry={controls.retry} />
+      )}
+      <RecordPages label="Statement control pages" page={controls.pageNumber} hasMore={controls.hasMore}
+        isDisabled={!controls.settled} onChange={controls.goTo}
+        failure={controls.page && controls.status === "error"
+          ? { title: "Could not load more statement controls.", onRetry: controls.retry }
+          : undefined} />
     </ContentStack>
   );
 }
