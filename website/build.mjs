@@ -1,0 +1,75 @@
+// Builds the public website into website/dist. No dependencies: run `node website/build.mjs`.
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { site } from "./site.config.mjs";
+import { absolute, layout } from "./lib/layout.mjs";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const dist = join(root, "dist");
+
+async function starCount() {
+  if (process.env.OC_SITE_OFFLINE) return null;
+  try {
+    const response = await fetch(site.repoApi, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "open-compliance-website-build" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const count = (await response.json()).stargazers_count;
+    if (typeof count !== "number" || count < site.showStarsFrom) return null;
+    return count >= 1000 ? `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}k` : String(count);
+  } catch {
+    return null;
+  }
+}
+
+function hashed(file) {
+  const content = readFileSync(join(root, "assets", file));
+  const hash = createHash("sha256").update(content).digest("hex").slice(0, 10);
+  const [name, ext] = file.split(".");
+  return { href: `/assets/${name}.${hash}.${ext}`, content };
+}
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(join(dist, "assets"), { recursive: true });
+cpSync(join(root, "assets", "fonts"), join(dist, "assets", "fonts"), { recursive: true });
+cpSync(join(root, "assets", "images"), join(dist, "assets", "images"), { recursive: true });
+cpSync(join(root, "public"), dist, { recursive: true });
+
+const css = hashed("site.css");
+const js = hashed("site.js");
+writeFileSync(join(dist, css.href), css.content);
+writeFileSync(join(dist, js.href), js.content);
+
+const stars = await starCount();
+const pages = [];
+for (const file of readdirSync(join(root, "pages")).sort()) {
+  if (!file.endsWith(".mjs")) continue;
+  const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;
+  pages.push(page);
+  const output = page.output ?? (page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`);
+  writeFileSync(join(dist, output), layout(page, { stars, cssHref: css.href, jsHref: js.href }));
+}
+
+const today = new Date().toISOString().slice(0, 10);
+const indexed = pages.filter((p) => p.sitemap !== false && !p.noindex).sort((a, b) => a.path.localeCompare(b.path));
+writeFileSync(
+  join(dist, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${indexed.map((p) => `  <url><loc>${absolute(p.path)}</loc><lastmod>${p.updated ?? today}</lastmod></url>`).join("\n")}
+</urlset>
+`,
+);
+writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
+
+const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 300).toISOString().replace(/\.\d+Z$/, "Z");
+mkdirSync(join(dist, ".well-known"), { recursive: true });
+writeFileSync(
+  join(dist, ".well-known", "security.txt"),
+  `Contact: ${site.repo}/security/advisories/new\nPolicy: ${site.repo}/blob/main/SECURITY.md\nPreferred-Languages: en, tr\nCanonical: ${site.url}/.well-known/security.txt\nExpires: ${expires}\n`,
+);
+
+console.log(`Built ${pages.length} pages into ${dist}${stars ? ` (stars: ${stars})` : ""}`);

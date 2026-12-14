@@ -1,0 +1,72 @@
+// Checks the built website in website/dist: titles, descriptions, headings, links and images.
+// Run after the build: node website/check.mjs
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const dist = join(dirname(fileURLToPath(import.meta.url)), "dist");
+const problems = [];
+const titles = new Map();
+const descriptions = new Map();
+
+function exists(href) {
+  const path = href.split("#")[0].split("?")[0];
+  if (path === "/" || path === "") return true;
+  const plain = join(dist, path);
+  return existsSync(plain) || existsSync(`${plain}.html`);
+}
+
+const pages = readdirSync(dist).filter((f) => f.endsWith(".html"));
+for (const file of pages) {
+  const text = readFileSync(join(dist, file), "utf8");
+  const say = (message) => problems.push(`${file}: ${message}`);
+  const title = text.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  const description = text.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
+  const plainTitle = title.replaceAll("&amp;", "&");
+  const plainDescription = description.replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+
+  if (!title) say("no <title>");
+  if (plainTitle.length > 80) say(`title is ${plainTitle.length} characters (keep it at 80 or fewer)`);
+  if (plainDescription.length < 70 || plainDescription.length > 170) say(`description is ${plainDescription.length} characters (70 to 170)`);
+  if (titles.has(title)) say(`same title as ${titles.get(title)}`);
+  if (descriptions.has(description)) say(`same description as ${descriptions.get(description)}`);
+  titles.set(title, file);
+  descriptions.set(description, file);
+
+  const h1s = text.match(/<h1[\s>]/g) ?? [];
+  if (h1s.length !== 1) say(`${h1s.length} <h1> elements`);
+  if (file !== "404.html" && !text.includes('<link rel="canonical" href="https://')) say("no canonical URL");
+  if (!text.includes('property="og:image"')) say("no og:image");
+
+  for (const [, img] of text.matchAll(/<img\b([^>]*)>/g)) {
+    if (!/\balt="[^"]+"/.test(img)) say(`image without alt text: ${img.slice(0, 80)}`);
+    if (!/\bwidth="\d+"/.test(img) || !/\bheight="\d+"/.test(img)) say(`image without width and height: ${img.slice(0, 80)}`);
+  }
+  for (const [, href] of text.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) {
+    if (!exists(href)) say(`broken internal link ${href}`);
+  }
+  for (const [, id] of text.matchAll(/href="#([^"]+)"/g)) {
+    if (!text.includes(`id="${id}"`)) say(`link to missing anchor #${id}`);
+  }
+  for (const [, json] of text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try {
+      JSON.parse(json);
+    } catch {
+      say("structured data is not valid JSON");
+    }
+  }
+  if (/\sstyle="/.test(text)) say("inline style attribute (the content security policy blocks it)");
+}
+
+const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
+for (const file of pages) {
+  if (file === "404.html") continue;
+  const path = file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`;
+  if (!sitemap.includes(`${path === "/" ? "/" : path}</loc>`)) problems.push(`sitemap.xml: missing ${path}`);
+}
+
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log(`Checked ${pages.length} pages: no problems.`);
