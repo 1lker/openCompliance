@@ -1,5 +1,6 @@
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { parsePageParam } from "../shared/pageParam";
 
 /** The sections of a risk record page, kept in the URL's `tab` parameter. */
 export type RiskTab = "controls" | "exceptions" | "acceptance" | "details" | "history";
@@ -26,6 +27,8 @@ export interface RiskRoute {
   q: string;
   /** The register list (`list=closed`, open when absent), preserved between the register list and risk record pages. */
   list: RiskList;
+  /** The register's page (`page=<n>`, from 1), kept while a risk is open in the side peek. */
+  page: number;
 }
 
 const RISK_PEEK_PREFIX = "risk:";
@@ -41,6 +44,7 @@ function parsePrefixedId(raw: string | null, prefix: string): string | null {
  * Parses the risk register URL state:
  * - `/risk-register` → register list of open risks
  * - `/risk-register?list=closed` → register list of closed risks
+ * - `/risk-register?page=2` → the register list's second page
  * - `/risk-register?peek=risk:<id>` → register list with side peek open
  * - `/risk-register?risk=<id>&tab=<tab>` → full risk record page
  * - `/risk-register?risk=<id>&peek=control:<id>` → full risk record page with linked control peek open
@@ -56,7 +60,8 @@ export function parseRiskRoute(search: string): RiskRoute {
   const tab: RiskTab = RISK_TABS.includes(rawTab as RiskTab) ? (rawTab as RiskTab) : "controls";
   const q = params.get("q") ?? "";
   const list: RiskList = params.get("list") === "closed" ? "closed" : "open";
-  return { peekId, peekControlId, riskId, tab, q, list };
+  const page = riskId === null ? parsePageParam(params.get("page")) : 1;
+  return { peekId, peekControlId, riskId, tab, q, list, page };
 }
 
 /** Builds a `?view=risk-register&...` search string for `onNavigateSearch`. */
@@ -67,6 +72,7 @@ export function buildRiskSearch(route: {
   tab?: RiskTab;
   q?: string;
   list?: RiskList;
+  page?: number;
 }): string {
   const params = new URLSearchParams({ view: "risk-register" });
   const trimmed = route.q?.trim() ?? "";
@@ -81,6 +87,7 @@ export function buildRiskSearch(route: {
   } else {
     if (trimmed) params.set("q", trimmed);
     if (route.list === "closed") params.set("list", "closed");
+    if (route.page && route.page > 1) params.set("page", String(route.page));
     if (route.peekId) {
       params.set("peek", `${RISK_PEEK_PREFIX}${route.peekId}`);
     }
