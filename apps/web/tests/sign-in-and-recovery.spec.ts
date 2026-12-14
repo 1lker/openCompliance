@@ -574,3 +574,108 @@ test("a pasted sign-in link signs in with the code it carries", async ({ page })
   await codeSection.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect.poll(() => posted).toEqual([{ code }]);
 });
+
+test.describe("first administrator setup", () => {
+  const setupCode = "5e".repeat(32);
+  const invitationCode = "7a".repeat(32);
+
+  test("the setup link creates the first administrator and signs them in", async ({ page }) => {
+    const session = await routeWorkspace(page);
+    await page.route("**/api/setup", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { needed: true } });
+      return route.fallback();
+    });
+    const created: unknown[] = [];
+    await page.route("**/api/setup", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      created.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: { signInMethod: "accessCode", invitationCode, expiresAt: "2026-12-21T10:00:00Z" },
+      });
+    });
+    const posted: unknown[] = [];
+    await page.route("**/api/session", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      posted.push(route.request().postDataJSON());
+      session.access = operator;
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.goto(`/#setup=${setupCode}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).hash).toBe("");
+    await page.getByLabel("Workspace name").fill("Acme");
+    await page.getByLabel("Your name").fill("Ada Admin");
+    await page.getByLabel("Work email").fill("ada@example.com");
+    await page.getByRole("button", { name: "Create administrator" }).click();
+
+    await expect.poll(() => created).toEqual([
+      { setupCode, workspaceName: "Acme", displayName: "Ada Admin", contactEmail: "ada@example.com" },
+    ]);
+    await expect.poll(() => posted).toEqual([{ code: invitationCode }]);
+    await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toHaveCount(0);
+  });
+
+  test("a setup link that no longer works says so and keeps the form", async ({ page }) => {
+    await routeWorkspace(page);
+    await page.route("**/api/setup", (route) => route.request().method() === "GET"
+      ? route.fulfill({ json: { needed: true } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+    await page.goto(`/#setup=${setupCode}`);
+    await page.getByLabel("Your name").fill("Ada Admin");
+    await page.getByRole("button", { name: "Create administrator" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByLabel("Your name")).toHaveValue("Ada Admin");
+  });
+
+  test("without the setup link the page says where to find it, and offers no sign-in", async ({ page }) => {
+    await routeWorkspace(page);
+    await page.route("**/api/setup", (route) => route.fulfill({ json: { needed: true } }));
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toBeVisible();
+    await expect(page.getByLabel("Your name")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Sign in with a link" })).toHaveCount(0);
+  });
+
+  test("a member who opens their sign-in link signs in, even while setup is pending", async ({ page }) => {
+    await routeWorkspace(page);
+    await page.route("**/api/setup", (route) => route.fulfill({ json: { needed: true } }));
+
+    await page.goto(`/#code=${invitationCode}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Set up Open Compliance" })).toHaveCount(0);
+    await expect(page.getByLabel("Sign-in link or code")).toHaveValue(invitationCode);
+  });
+
+  test("the setup form asks for a name before it sends anything", async ({ page }) => {
+    await routeWorkspace(page);
+    const posts: unknown[] = [];
+    await page.route("**/api/setup", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { needed: true } });
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    });
+
+    await page.goto(`/#setup=${setupCode}`);
+    await page.getByRole("button", { name: "Create administrator" }).click();
+    await expect(page.getByLabel("Your name")).toHaveAttribute("aria-invalid", "true");
+    expect(posts).toEqual([]);
+  });
+
+  test("with single sign-on the new administrator continues to their identity provider with their invitation", async ({ page }) => {
+    await routeWorkspace(page);
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true, workspaceId: "default" } }));
+    await page.route("**/api/setup", (route) => route.request().method() === "GET"
+      ? route.fulfill({ json: { needed: true } })
+      : route.fulfill({ json: { signInMethod: "oidc", invitationCode, expiresAt: "2026-12-21T10:00:00Z" } }));
+
+    await page.goto(`/#setup=${setupCode}`);
+    await page.getByLabel("Your name").fill("Ada Admin");
+    await page.getByRole("button", { name: "Create administrator" }).click();
+
+    const sso = page.getByRole("region", { name: "Single sign-on" });
+    await expect(sso.getByRole("button", { name: "Continue with SSO" })).toBeVisible();
+    await expect(sso.locator('input[name="invitation"]')).toHaveValue(invitationCode);
+  });
+});

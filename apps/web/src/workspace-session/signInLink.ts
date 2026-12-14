@@ -11,8 +11,8 @@ export function signInLink(code: string, origin: string = window.location.origin
 }
 
 /** The code in a location fragment such as `#code=…`, when it holds a well-formed one. */
-export function codeFromFragment(hash: string): string | undefined {
-  const value = new URLSearchParams(hash.replace(/^#/, "")).get(FRAGMENT_KEY)?.trim().toLowerCase();
+export function codeFromFragment(hash: string, key: string = FRAGMENT_KEY): string | undefined {
+  const value = new URLSearchParams(hash.replace(/^#/, "")).get(key)?.trim().toLowerCase();
   return value && CODE.test(value) ? value : undefined;
 }
 
@@ -29,8 +29,20 @@ export function codeFromInput(value: string): string {
  * at once, keeping the history entry's state, so the code does not linger in history or on screen.
  */
 export function takeCodeFromLocation(): string | undefined {
+  return takeFromLocation(FRAGMENT_KEY);
+}
+
+/**
+ * Reads the code of the first-administrator setup link (`#setup=…`) the server printed, and takes
+ * it out of the address bar the same way.
+ */
+export function takeSetupCodeFromLocation(): string | undefined {
+  return takeFromLocation("setup");
+}
+
+function takeFromLocation(key: string): string | undefined {
   if (typeof window === "undefined") return undefined;
-  const code = codeFromFragment(window.location.hash);
+  const code = codeFromFragment(window.location.hash, key);
   if (code) {
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
   }

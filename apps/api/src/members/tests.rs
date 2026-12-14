@@ -1712,3 +1712,106 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
     ));
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_setup_link_creates_the_first_administrator_once() {
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &base_url,
+        "oc_setup",
+        |pool| async move {
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+            let app = app(&pool);
+            let needed =
+                |app: Router| async move { call(&app, "GET", "/api/setup", "", None).await };
+            let (status, state) = needed(app.clone()).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(state["needed"], true);
+
+            let link = crate::first_setup::new_link(&pool, ORIGIN)
+                .await
+                .unwrap()
+                .unwrap();
+            let (prefix, code) = link.split_once("#setup=").unwrap();
+            assert_eq!(prefix, format!("{ORIGIN}/"));
+            let body = |code: &str| {
+                json!({
+                    "setupCode": code,
+                    "workspaceName": "Acme",
+                    "displayName": "Ada Admin",
+                    "contactEmail": "ada@example.com",
+                })
+            };
+
+            let wrong = access::random_token().unwrap();
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(&wrong))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+
+            let (status, created) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::OK, "{created}");
+            assert_eq!(created["signInMethod"], "accessCode");
+            let cookie = redeem(&app, created["invitationCode"].as_str().unwrap()).await;
+            assert_eq!(
+                call(&app, "GET", "/api/session", &cookie, None).await.0,
+                StatusCode::OK
+            );
+            let (role, presets, name): (String, Vec<String>, Option<String>) = sqlx::query_as(
+                "SELECT m.role::text, m.presets::text[], w.display_name
+                   FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+                  WHERE m.workspace_id = 'default'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(role, "operator");
+            assert_eq!(presets, ["administrator", "compliance_manager"]);
+            assert_eq!(name.as_deref(), Some("Acme"));
+
+            // The link worked once, and no new one is issued while an administrator exists.
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert_eq!(needed(app.clone()).await.1["needed"], false);
+            assert!(
+                crate::first_setup::new_link(&pool, ORIGIN)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let tokens = || async {
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM first_setup_token")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            };
+            let stale = || async {
+                sqlx::query("INSERT INTO first_setup_token (digest) VALUES ($1)")
+                    .bind(
+                        access::digest_token(&access::random_token().unwrap())
+                            .unwrap()
+                            .as_slice(),
+                    )
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            };
+            // A link left from before an administrator existed ends at the next start, and when
+            // an administrator is made any other way.
+            stale().await;
+            crate::first_setup::new_link(&pool, ORIGIN).await.unwrap();
+            assert_eq!(tokens().await, 0);
+            stale().await;
+            sqlx::query(
+                "UPDATE workspace_members SET role = 'operator' WHERE workspace_id = 'default'",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(tokens().await, 0);
+        },
+    )
+    .await;
+}

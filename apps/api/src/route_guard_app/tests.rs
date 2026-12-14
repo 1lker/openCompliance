@@ -1372,7 +1372,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 16] = [
+const PUBLIC_ROUTES: [(&str, &str); 18] = [
     // Readiness probes run before anyone signs in.
     ("GET", "/health"),
     // Process liveness probes run before anyone signs in.
@@ -1389,6 +1389,10 @@ const PUBLIC_ROUTES: [(&str, &str); 16] = [
     ("POST", "/oidc/start"),
     // The identity provider returns the browser here to finish sign-in.
     ("GET", "/oidc/callback"),
+    // Says whether the deployment still needs its first administrator.
+    ("GET", "/setup"),
+    // Creates the first administrator with the one-time code of the setup link the server printed.
+    ("POST", "/setup"),
     // Says whether the browser has a session, and why it ended.
     ("GET", "/session"),
     // Signs in with an access code.

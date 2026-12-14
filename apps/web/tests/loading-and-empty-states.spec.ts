@@ -447,6 +447,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/evidence-register/EvidenceRegister.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
   "src/example-roles/ExampleRoleNotice.tsx": { count: 1, reason: "Example role switch action error." },
   "src/external-findings/FindingRemediationSection.tsx": { count: 1, reason: "Remediation action mutation error." },
+  "src/first-setup/FirstSetup.tsx": { count: 1, reason: "First administrator form submission error." },
   "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },

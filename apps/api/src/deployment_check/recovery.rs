@@ -120,7 +120,8 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
             "SELECT EXISTS (SELECT FROM sessions)
                  OR EXISTS (SELECT FROM access_codes)
                  OR EXISTS (SELECT FROM oidc_login_attempts)
-                 OR EXISTS (SELECT FROM identity_invitations),
+                 OR EXISTS (SELECT FROM identity_invitations)
+                 OR EXISTS (SELECT FROM first_setup_token),
                  ARRAY(SELECT artifact_digest FROM github_change_captures
                        WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
                        UNION SELECT content_digest FROM evidence_document_versions

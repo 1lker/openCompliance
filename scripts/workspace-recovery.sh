@@ -934,7 +934,8 @@ run_pg_dump() {
                     --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                     --exclude-table-data=public.oidc_login_attempts \
-                    --exclude-table-data=public.identity_invitations
+                    --exclude-table-data=public.identity_invitations \
+                    --exclude-table-data=public.first_setup_token
             '
             ;;
         host)
@@ -942,13 +943,15 @@ run_pg_dump() {
                 pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                     --exclude-table-data=public.oidc_login_attempts \
-                    --exclude-table-data=public.identity_invitations
+                    --exclude-table-data=public.identity_invitations \
+                    --exclude-table-data=public.first_setup_token
             ;;
         docker_postgres)
             pg_docker_exec pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                 --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                 --exclude-table-data=public.oidc_login_attempts \
-                --exclude-table-data=public.identity_invitations
+                --exclude-table-data=public.identity_invitations \
+                --exclude-table-data=public.first_setup_token
             ;;
     esac
 }
@@ -1527,7 +1530,7 @@ EOF
                         exit 1
                     fi
                     contents=$(pg_restore --format=custom --list "$scratch/database.dump")
-                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations) "; then
+                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) "; then
                         printf "%s\n" "Backup contains transient sign-in data." >&2
                         exit 1
                     fi
@@ -1562,7 +1565,7 @@ EOF
                 cp "$archive" "$staged_dump"
                 [ "$(sha256 "$staged_dump")" = "$digest" ] || fail 'Backup checksum does not match database.dump.'
                 contents=$(pg_restore --format=custom --list "$staged_dump")
-                if printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations) '; then
+                if printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) '; then
                     fail 'Backup contains transient sign-in data.'
                 fi
                 if ! printf '%s\n' "$contents" | grep -Eq '^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public _sqlx_migrations '; then
@@ -1595,7 +1598,7 @@ EOF
                         exit 1
                     fi
                     contents=$(pg_restore --format=custom --list "$scratch/database.dump")
-                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations) "; then
+                    if printf "%s\n" "$contents" | grep -Eq "^[0-9]+; +[0-9]+ +[0-9]+ +TABLE DATA public (access_codes|sessions|oidc_login_attempts|identity_invitations|first_setup_token) "; then
                         printf "%s\n" "Backup contains transient sign-in data." >&2
                         exit 1
                     fi

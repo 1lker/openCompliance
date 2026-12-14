@@ -1,17 +1,22 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { changeSession } from "./api";
 import { AccessEndedBanner } from "./access-ended/AccessEndedBanner";
 import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
+import FirstSetup from "./first-setup/FirstSetup";
+import { loadSetupNeeded, type FirstAdministrator } from "./first-setup/transport";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { SignInFrame } from "./ui/layout";
+import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import type { ProtectedView } from "./workspace-session/types";
-import { signInReturnNotice, takeCodeFromLocation } from "./workspace-session/signInLink";
+import { signInReturnNotice, takeCodeFromLocation, takeSetupCodeFromLocation } from "./workspace-session/signInLink";
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 
 const signInHeadings: Record<ProtectedView, string> = {
   overview: "Sign in to Open Compliance",
@@ -89,6 +94,22 @@ const signInHeadings: Record<ProtectedView, string> = {
   audits: "Sign in to view audits",
 };
 
+const SETUP_HEADING = "Set up Open Compliance";
+
+/** Whether the deployment still needs its first administrator; a failed read offers sign-in. */
+function useSetupNeeded(): boolean | "loading" {
+  const [needed, setNeeded] = useState<boolean | "loading">("loading");
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadSetupNeeded(withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS)).then(
+      (value) => { if (!controller.signal.aborted) setNeeded(value); },
+      () => { if (!controller.signal.aborted) setNeeded(false); },
+    );
+    return () => controller.abort();
+  }, []);
+  return needed;
+}
+
 export default function WorkspaceSignIn({
   view,
   notFound = false,
@@ -100,10 +121,17 @@ export default function WorkspaceSignIn({
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
-  const heading = notFound ? signInHeadings.overview : signInHeadings[view];
+  const setupNeeded = useSetupNeeded();
+  const [setupCode] = useState(takeSetupCodeFromLocation);
+  const [administrator, setAdministrator] = useState<FirstAdministrator | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [linkCode] = useState(takeCodeFromLocation);
+  // Someone who opened a sign-in link signs in; only the setup screen needs no code of its own.
+  const settingUp = setupNeeded === true && !administrator && (setupCode !== undefined || linkCode === undefined);
+  const heading = settingUp ? SETUP_HEADING : notFound ? signInHeadings.overview : signInHeadings[view];
   useDocumentTitle(heading);
   const accessEnded = useAccessEndedNotice();
-  const [invitationCode] = useState(takeCodeFromLocation);
+  const invitationCode = administrator?.invitationCode ?? linkCode;
   const [returnNotice] = useState(() => signInReturnNotice(window.location.search));
   const { search, locationHref, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = notFound ? undefined : returnedSessionEnded(view, search);
@@ -114,6 +142,24 @@ export default function WorkspaceSignIn({
     if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
   };
+  const created = (first: FirstAdministrator) => {
+    setAdministrator(first);
+    // With access codes the new administrator is signed in at once; should that fail, the sign-in
+    // form below holds their code.
+    if (first.signInMethod !== "accessCode") return;
+    setSigningIn(true);
+    void changeSession(first.invitationCode).then(signedIn, () => setSigningIn(false));
+  };
+  if (setupNeeded === "loading" || settingUp || signingIn) {
+    return (
+      <SignInFrame appearanceMenu={appearanceMenu}>
+        <Heading level={1}>{heading}</Heading>
+        {settingUp
+          ? <FirstSetup setupCode={setupCode} onCreated={created} />
+          : <RegionSkeleton label="Loading sign-in options" rows={2} />}
+      </SignInFrame>
+    );
+  }
   return (
     <SignInFrame appearanceMenu={appearanceMenu}>
       <Heading level={1}>{heading}</Heading>
