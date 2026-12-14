@@ -35,3 +35,7 @@ Out of scope: a deployment's own configuration (for example a weak password or a
 ## Verify what you run
 
 Release images are built by GitHub Actions from this repository and carry a signed build provenance attestation. See [docs/maintainers.md](docs/maintainers.md#verify-a-release) to check an image before you run it.
+
+## How we scan
+
+Every pull request runs CodeQL, a secret scan, dependency review and a workflow audit. Scheduled workflows also check dependencies and the published image daily, and run Scorecard, a full-history secret scan, Semgrep, a dynamic scan of a running instance and parser fuzzing weekly. See [docs/security-scans.md](docs/security-scans.md).

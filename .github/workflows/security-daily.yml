@@ -1,0 +1,153 @@
+name: Security (daily)
+# Daily checks for newly published vulnerabilities in what we already ship. Nothing here runs for
+# pull requests. Findings land in the Security tab under Code scanning; a failed run means
+# cargo-deny found a new advisory, license or source problem (see the job log).
+# Scheduled scans run only on the public upstream repository, where standard runners are free.
+on:
+  schedule:
+    - cron: "37 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-daily-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependencies:
+    name: Dependency advisories
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install osv-scanner and cargo-deny
+        env:
+          OSV_SCANNER_VERSION: 2.7.1
+          OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+          CARGO_DENY_VERSION: 0.22.3
+          CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl --fail --silent --show-error --location --output "$bin/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $bin/osv-scanner" | sha256sum --check --strict
+          chmod +x "$bin/osv-scanner"
+          archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$archive.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $RUNNER_TEMP/$archive.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/$archive/cargo-deny" "$bin/cargo-deny"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: osv-scanner (Cargo.lock and pnpm-lock.yaml)
+        run: |
+          set -uo pipefail
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Cargo.lock -L apps/web/pnpm-lock.yaml \
+            --format sarif --output-file osv.sarif
+          status=$?
+          # 0 = clean, 1 = vulnerabilities found (reported in the Security tab); anything else is an error.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Cargo.lock -L apps/web/pnpm-lock.yaml --format markdown >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload osv-scanner results
+        if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: osv.sarif
+          category: osv-scanner
+      - name: cargo-deny (advisories, licenses, bans, sources)
+        run: cargo-deny --locked check --hide-inclusion-graph advisories licenses bans sources
+
+  image:
+    name: Container image (${{ matrix.tag }})
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # read the published image from ghcr.io
+      security-events: write # upload SARIF results to the Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        # main = what the next release will ship; latest = what self-hosters run today.
+        tag: [main, latest]
+    env:
+      IMAGE: ghcr.io/1lker/opencompliance:${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Find the published image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$IMAGE is not published yet; skipping the image scan."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Scan OS packages, libraries and baked-in secrets
+        if: steps.image.outputs.found == 'true'
+        env:
+          TRIVY_DISABLE_TELEMETRY: "true"
+        run: |
+          set -euo pipefail
+          trivy image --skip-version-check --image-src remote --platform linux/amd64 \
+            --scanners vuln,secret --ignorefile .trivyignore --ignore-unfixed \
+            --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy-image.sarif "$IMAGE"
+          {
+            echo '### High and critical fixable vulnerabilities in `'"$IMAGE"'`'
+            echo '```'
+            trivy image --skip-version-check --image-src remote --platform linux/amd64 \
+              --scanners vuln --ignorefile .trivyignore --ignore-unfixed \
+              --severity HIGH,CRITICAL --format table --quiet "$IMAGE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Write the SBOM (CycloneDX)
+        if: steps.image.outputs.found == 'true'
+        env:
+          TRIVY_DISABLE_TELEMETRY: "true"
+        run: |
+          trivy image --skip-version-check --image-src remote --platform linux/amd64 \
+            --format cyclonedx --output sbom.cdx.json "$IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.image.outputs.found == 'true'
+        with:
+          name: sbom-${{ matrix.tag }}
+          path: sbom.cdx.json
+          retention-days: 30
+      - name: Upload Trivy results
+        if: steps.image.outputs.found == 'true' && !github.event.repository.private
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.tag }}

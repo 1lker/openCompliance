@@ -1,0 +1,185 @@
+name: Security (weekly)
+# Weekly whole-repository scans that are too slow or too noisy for every pull request:
+# full-history secret scan across all branches, Dockerfile and cloud template misconfigurations,
+# Semgrep security rules, and a zizmor audit of the workflows with online checks.
+# Findings land in the Security tab under Code scanning. Nothing here runs for pull requests.
+# Scheduled scans run only on the public upstream repository, where standard runners are free.
+on:
+  schedule:
+    - cron: "13 3 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-weekly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets-history:
+    name: Secrets in full history
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch every branch
+        run: git fetch --no-tags --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan every commit on every branch
+        id: scan
+        # Reviewed false positives in old commits are listed by fingerprint in .gitleaksignore.
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="--all" --redact --no-banner \
+            --report-format sarif --report-path gitleaks.sarif .
+      - name: Upload gitleaks results
+        if: ${{ always() && steps.scan.outcome != 'skipped' && !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks-history
+
+  iac:
+    name: Dockerfile and cloud templates
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy and hadolint
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          HADOLINT_VERSION: 2.16.1
+          HADOLINT_SHA256: a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin" trivy
+          curl --fail --silent --show-error --location --output "$bin/hadolint" \
+            "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64"
+          echo "${HADOLINT_SHA256}  $bin/hadolint" | sha256sum --check --strict
+          chmod +x "$bin/hadolint"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Trivy misconfiguration scan (Dockerfile, Terraform, CloudFormation)
+        env:
+          TRIVY_DISABLE_TELEMETRY: "true"
+        run: |
+          trivy config --skip-version-check --severity MEDIUM,HIGH,CRITICAL \
+            --skip-dirs apps/web/node_modules,target --format sarif --output trivy-config.sarif .
+      - name: hadolint (Dockerfile)
+        run: |
+          set -uo pipefail
+          hadolint --format sarif Dockerfile > hadolint.sarif
+          status=$?
+          # 1 = rule violations (reported in the Security tab); anything else is an error.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+      - name: Upload Trivy results
+        if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
+      - name: Upload hadolint results
+        if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: hadolint.sarif
+          category: hadolint
+
+  semgrep:
+    name: Semgrep security rules
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the open-source Semgrep rules
+        # Rules are data, read from a fresh clone each week so new rules apply. Only rules filed under
+        # a "security" folder run: the rest are style and i18n checks that would bury real findings.
+        # The clone sits inside the checkout but is untracked, so Semgrep does not scan it.
+        run: git clone --quiet --depth 1 https://github.com/semgrep/semgrep-rules.git semgrep-rules
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+      - name: Run Semgrep (no metrics, no login)
+        env:
+          SEMGREP_VERSION: 1.189.0
+          SEMGREP_SEND_METRICS: "off"
+          SEMGREP_ENABLE_VERSION_CHECK: "0"
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r dir; do args+=(--config "$dir"); done < <(
+            find semgrep-rules/rust semgrep-rules/typescript semgrep-rules/javascript semgrep-rules/html \
+              semgrep-rules/dockerfile semgrep-rules/bash semgrep-rules/terraform -type d -name security | sort
+          )
+          pipx run "semgrep==${SEMGREP_VERSION}" scan --metrics=off --disable-version-check \
+            --jobs 4 "${args[@]}" --sarif --output semgrep.sarif .
+      - name: Upload Semgrep results
+        if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  workflows:
+    name: Workflow audit (zizmor)
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: zizmor with online audits (impostor commits, known-vulnerable actions)
+        env:
+          ZIZMOR_VERSION: 1.33.1
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          pipx run "zizmor==${ZIZMOR_VERSION}" --format=sarif .github > zizmor.sarif
+          status=$?
+          # 10-14 = findings by severity (reported in the Security tab); anything else is an error.
+          if [ "$status" -ne 0 ] && { [ "$status" -lt 10 ] || [ "$status" -gt 14 ]; }; then exit "$status"; fi
+      - name: Upload zizmor results
+        if: ${{ !github.event.repository.private }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
