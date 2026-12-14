@@ -31,7 +31,6 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonFact } from "../ui/Person";
-import { personName } from "../ui/personName";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {

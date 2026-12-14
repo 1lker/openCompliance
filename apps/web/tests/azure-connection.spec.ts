@@ -200,8 +200,9 @@ test("shows each subscription by name with its own results, coverage kept apart 
   await expect(page.getByRole("region", { name: "Access" })).toContainText("Client secret file");
   // Subscriptions read by name; a subscription's ID stands beside its heading as text, with no copy button.
   await expect(page.getByRole("heading", { name: "Northwind Production", level: 3 })).toBeVisible();
-  await expect(page.getByText(production, { exact: true })).toBeVisible();
-  await expect(page.getByText(staging, { exact: true })).toBeVisible();
+  for (const subscriptionId of configured.subscriptions) {
+    await expect(page.getByText(subscriptionId, { exact: true })).toBeVisible();
+  }
   await expect(page.getByRole("button", { name: "Copy subscription ID" })).toHaveCount(0);
   expect(reads()).toBe(1);
   await expectAccessible(page);

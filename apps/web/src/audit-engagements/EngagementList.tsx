@@ -193,7 +193,7 @@ export function EngagementList({
       header: "Audit team",
       width: proportional(1),
       renderCell: (engagement: AuditEngagement) => (
-        <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
+        <InlineFacts tone="body" items={teamFacts(engagement)} />
       ),
     }] : []),
     {
@@ -218,7 +218,7 @@ export function EngagementList({
       renderCell: (engagement) => (
         <TightStack>
           <EngagementLifecycleState engagement={engagement} />
-          <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+          <InlineFacts items={accessEndFacts(engagement)} />
         </TightStack>
       ),
     },
