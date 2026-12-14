@@ -235,10 +235,12 @@ const noPeopleJoins: PeopleJoinsStatus = {
   access: operator,
   health: "not_configured",
   hrRosterSources: null,
+  connectedHrProviders: [],
   latestScreeningImport: null,
   latestTrainingImport: null,
   apiTrainingSnapshots: [],
   latestRun: null,
+  importsAfterLatestRun: [],
   setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
 };
 const peopleJoinsReady: PeopleJoinsStatus = {
@@ -252,6 +254,7 @@ const peopleJoinsReady: PeopleJoinsStatus = {
     peopleCount: 12,
     conflictCount: 0,
   },
+  connectedHrProviders: ["bamboohr", "deel"],
   latestScreeningImport: {
     id: "1",
     sourceKind: "screening_csv",

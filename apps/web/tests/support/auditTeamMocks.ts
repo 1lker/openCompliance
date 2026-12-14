@@ -88,7 +88,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
   await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, documents: [], limits: null, nextBefore: null, total: 0 },
   }));
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       world.writes.push({ path: "/api/audit-engagements", body });
@@ -216,7 +216,7 @@ export async function mockReviewerWorld(page: Page, engagements: Array<Record<st
       latestCheckedAt: null, recentChecks: [],
     },
   }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: priya, engagements, nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-[a-z0-9-]+$/, (route) => {

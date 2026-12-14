@@ -20,9 +20,10 @@ export type ViewTabsProps = {
  * The tabs row of a list page (tabs.md, toolbar.md): plain text tabs that are links (`aria-current="page"` on the
  * current one, a thin ink underline, no rule under the row), with the list's quiet filters and count at the right end
  * of the same row, so a list page has the title row and this row before its first record. Below 640 px the tabs keep
- * their own row and scroll sideways inside it; the end slot goes under them. An end slot that sits beside the tabs stays
- * at the right end; one that has moved under them starts at the left edge, like the filter row of a list with no tabs
- * (the row carries `data-end-wrapped` while that is so).
+ * their own row and scroll sideways inside it; the end slot goes under them. A filter bar in an end slot that sits
+ * beside the tabs stays at the right end; one that has moved under them starts at the left edge, like the filter row of
+ * a list with no tabs (the row carries `data-end-wrapped` while that is so). A count alone is not a filter and stays at
+ * the right end either way.
  */
 export function ViewTabs({ label, tabs, currentId, onSelect, end }: ViewTabsProps) {
   const hasTabs = tabs.length > 1;
@@ -40,12 +41,12 @@ export function ViewTabs({ label, tabs, currentId, onSelect, end }: ViewTabsProp
       else row.removeAttribute("data-end-wrapped");
     };
     markWrapped();
-    const observer = new ResizeObserver(markWrapped);
-    observer.observe(row);
-    observer.observe(nav);
-    observer.observe(slot);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(markWrapped);
+    observer?.observe(row);
+    observer?.observe(nav);
+    observer?.observe(slot);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       row.removeAttribute("data-end-wrapped");
     };
   }, [hasTabs, hasEnd]);

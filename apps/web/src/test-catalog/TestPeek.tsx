@@ -283,7 +283,12 @@ export default function TestPeek({
               <Text color="secondary">
                 {peopleJoinsStatus.data?.setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
               </Text>
-              <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+              {/* A disabled test's Connection fact already links the screen. */}
+              {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
+                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+              ) : (
+                <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+              )}
             </TightStack>
           ) : (
             <Text color="secondary">

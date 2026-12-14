@@ -1,26 +1,32 @@
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
-  <strong>Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 19 more frameworks.</strong><br>
-  Connect your stack, collect evidence automatically, and walk into your audit with everything already in one place.
+  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 19 more frameworks.<br>
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
+  <a href="docs/README.md"><strong>Docs</strong></a>
 </p>
 
 <p align="center">
+  <a href="#quick-start">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
+      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 22 frameworks, 40 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/1lker/openCompliance/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
+  <a href="https://github.com/1lker/openCompliance/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/1lker/openCompliance?style=social"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
-  <a href="docs/self-hosting.md"><img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED"></a>
+  <a href="docs/self-hosting.md"><img alt="Self-hosted with Docker Compose" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a>
   <a href="deploy/cloud/README.md"><img alt="One-step deploy on GCP, AWS and Oracle Cloud" src="https://img.shields.io/badge/deploy-GCP%20%7C%20AWS%20%7C%20Oracle-555"></a>
+  <img alt="Built with Rust and React" src="https://img.shields.io/badge/built%20with-Rust%20%2B%20React-B7410E?logo=rust&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#deploy-to-your-cloud">Deploy</a> ·
-  <a href="#features">Features</a> ·
-  <a href="docs/README.md">Docs</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
-</p>
-
-<p align="center">
-  <img src="docs/images/home.png" alt="Open Compliance home: what needs your attention, framework readiness and recent checks" width="900">
+  <img src="docs/images/tour.gif" alt="A short tour: Home, a failed check with its evidence, a control with its owner and health, Frameworks and Audits" width="100%">
 </p>
 
 ## Why Open Compliance

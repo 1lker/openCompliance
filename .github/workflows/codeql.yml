@@ -5,13 +5,14 @@ on:
     branches: [main]
   schedule:
     - cron: "17 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   analyze:
@@ -39,3 +40,14 @@ jobs:
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
+          output: codeql-results
+      - name: Summary
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          sarif="$(find codeql-results -name '*.sarif' | head -n 1)"
+          python3 scripts/security-summary.py sarif --title "CodeQL ($LANGUAGE)" \
+            --what "Security bugs in our own code: injection, unsafe data flow, broken access checks." \
+            --sarif "${sarif:-codeql-results/missing.sarif}" --category "/language:$LANGUAGE"

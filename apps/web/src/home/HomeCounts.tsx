@@ -55,11 +55,14 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
   return <RegionSkeleton label={label} rows={remembered || 1} />;
 }
 
-/** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
+/**
+ * No check is recorded yet: checks come from a connected source, so setting one up is the next step. Connectors lists
+ * every source, not only GitHub, which a server may not offer.
+ */
 function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState variant="first-use" placement="region">
-      No checks recorded yet.{!isRoleRestricted(access, "github") && <> <Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link></>}
+      No checks recorded yet.{!isRoleRestricted(access, "connectors") && <> <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link></>}
     </EmptyState>
   );
 }
@@ -121,7 +124,7 @@ function FrameworkTile({ pack }: { pack: PackSummary }) {
       {...link}
       linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
       label={label}
-      progress={{ label: "Ready", value: figure.met, max: Math.max(figure.applicable, 1) }}
+      progress={{ label: "Readiness", value: figure.met, max: Math.max(figure.applicable, 1) }}
       facts={readinessFigureFacts(figure)}
     />
   );

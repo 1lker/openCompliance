@@ -178,8 +178,8 @@ impl Example {
         assert!(program::seeded(&self.pool).await.unwrap());
         assert!(program::document_seeded(&self.pool).await.unwrap());
         for (table, expected) in [
-            ("program_risks", 2),
-            ("program_scope_entries", 3),
+            ("program_risks", 5),
+            ("program_scope_entries", 4),
             ("program_applicability_statements", 1),
             ("evidence_documents", 1),
         ] {
@@ -192,13 +192,22 @@ impl Example {
                 "{table}"
             );
         }
-        let soc_2 = library::require_valid()
+        let packs: Vec<(&str, &str)> = std::iter::once((text::FRAMEWORK, text::EDITION))
+            .chain(
+                text::MORE_FRAMEWORKS
+                    .iter()
+                    .map(|(framework, edition, _)| (*framework, *edition)),
+            )
+            .collect();
+        let mapped = library::require_valid()
             .unwrap()
             .entries
             .iter()
             .filter(|entry| {
                 entry.mappings.iter().any(|mapping| {
-                    mapping.framework == text::FRAMEWORK && mapping.edition == text::EDITION
+                    packs.iter().any(|(framework, edition)| {
+                        mapping.framework == *framework && mapping.edition == *edition
+                    })
                 })
             })
             .count();
@@ -208,8 +217,8 @@ impl Example {
                  WHERE workspace_id = $1 AND control_id IS NOT NULL"
             )
             .await,
-            i64::try_from(soc_2).unwrap(),
-            "every SOC 2 starter control is adopted exactly once"
+            i64::try_from(mapped).unwrap(),
+            "every starter control of the example's frameworks is adopted exactly once"
         );
     }
 }
@@ -227,8 +236,8 @@ async fn an_example_whose_operator_already_activated_soc_2_starts_with_the_progr
             example
                 .count("SELECT count(*) FROM framework_pack_activations WHERE workspace_id = $1")
                 .await,
-            1,
-            "the activation stays the operator's own"
+            1 + i64::try_from(text::MORE_FRAMEWORKS.len()).unwrap(),
+            "the SOC 2 activation stays the operator's own"
         );
         assert_eq!(
             sqlx::query_scalar::<_, i64>(

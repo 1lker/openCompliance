@@ -10,8 +10,8 @@ feature-depth = 1
 
 [advisories]
 ignore = [
-    # Reason: Accepted risk (A1-11, reviewed 2026-12-10). Transitive via openidconnect 4.1.0; app uses RSA only for OIDC ID token public-key signature verification, never PKCS#1 v1.5 decryption (Marvin Attack not applicable). Track upstream openidconnect migration to rsa >= 0.10.
-    { id = "RUSTSEC-2023-0071", reason = "Transitive via openidconnect 4.1.0; app performs RSA signature verification only, not PKCS#1 v1.5 decryption" },
+    # Reason: Accepted risk (A1-11, reviewed 2026-12-14). No fixed rsa release exists. rsa 0.9 comes in via openidconnect 4.1 (verifies OIDC ID token signatures with public keys) and rsa 0.10 via jsonwebtoken 12 rust_crypto (signs the JWT assertions connectors send to GitHub, Google, Microsoft, Okta and Snowflake). The app never decrypts with RSA, and it signs only on its own schedule or an operator's run, over TLS to the provider, so an attacker can neither ask for signatures nor time them, which the Marvin Attack needs. Revisit if jsonwebtoken moves to a constant-time backend (ring or aws-lc-rs).
+    { id = "RUSTSEC-2023-0071", reason = "No fix upstream; RSA is used for signature verification and for signing connector JWT assertions the server sends on its own schedule, never for decryption, so the timing oracle is not reachable" },
     # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Informational unmaintained advisory (no CVE); used directly and via sqlx 0.8 / oauth2 5.0. Tracked for future migration to jiff/time.
     { id = "RUSTSEC-2026-0543", reason = "Informational unmaintained advisory (no CVE); transitive via sqlx/oauth2; tracked for migration to jiff/time" },
 ]

@@ -22,22 +22,33 @@ export function usePeopleJoins(access: WorkspaceAccess) {
     queryClient.setQueryData<PeopleJoinsStatus>(statusKey, (current) => (current ? change(current) : current));
   }
 
+  /** Reads the status again for what the server derives from a write: the health, and which files the latest run read. */
+  function rereadStatus() {
+    void queryClient.invalidateQueries({ queryKey: statusKey, exact: true });
+  }
+
   const importScreening = useMutation({
     mutationFn: (upload: PeopleJoinsImportFile) => importPeopleJoinsScreening(access, upload),
-    onSuccess: (latest) => remember((current) => ({ ...current, latestScreeningImport: latest })),
+    onSuccess: (latest) => {
+      remember((current) => ({ ...current, latestScreeningImport: latest }));
+      rereadStatus();
+    },
   });
   const importTraining = useMutation({
     mutationFn: ({ upload, sourceKind }: { upload: PeopleJoinsImportFile; sourceKind: TrainingCsvSource }) =>
       importPeopleJoinsTraining(access, upload, sourceKind),
-    onSuccess: (latest) => remember((current) => ({ ...current, latestTrainingImport: latest })),
+    onSuccess: (latest) => {
+      remember((current) => ({ ...current, latestTrainingImport: latest }));
+      rereadStatus();
+    },
   });
   const run = useMutation({
     mutationFn: () => runPeopleJoinsChecks(access),
     onSuccess: (result) => {
       queryClient.setQueryData(peopleJoinsKeys.lastRun(access), result);
-      remember((current) => ({ ...current, latestRun: result.run }));
-      // The connector's health is derived from the run, so it is read again.
-      void queryClient.invalidateQueries({ queryKey: statusKey, exact: true });
+      // A run reads the latest file of each kind; the status read again confirms it, with the health the run left.
+      remember((current) => ({ ...current, latestRun: result.run, importsAfterLatestRun: [] }));
+      rereadStatus();
     },
   });
 

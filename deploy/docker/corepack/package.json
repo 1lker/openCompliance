@@ -1,0 +1,8 @@
+{
+  "name": "open-compliance-image-corepack",
+  "private": true,
+  "description": "Pins corepack for the image's web build stage (Node 25 and later no longer ship it). npm ci installs it from package-lock.json, checked by hash.",
+  "dependencies": {
+    "corepack": "0.37.0"
+  }
+}

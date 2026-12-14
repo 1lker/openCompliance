@@ -6,7 +6,16 @@ import PresetChoices from "./PresetChoices";
 import { memberRoles, type MemberPreset, type NewMember, type SignInMethod } from "./transport";
 import { emptyDraft, validateDraft, type AddMemberDraft, type MemberFieldErrors } from "./validation";
 
-const roleOptions = Object.entries(memberRoles).map(([value, label]) => ({ value, label }));
+/** What each role is for, so whoever adds a member can tell an internal operator from the external roles. */
+const roleDescriptions: Record<keyof typeof memberRoles, string> = {
+  operator: "Someone on your team. You choose what they can do next.",
+  reviewer: "An external auditor. Sees only what you share in an audit engagement.",
+  tester: "An external penetration tester. Records the findings of their test.",
+  participant: "An employee who acknowledges assigned policies and records changes.",
+};
+
+const roleOptions = (Object.keys(memberRoles) as (keyof typeof memberRoles)[])
+  .map((value) => ({ value, label: memberRoles[value], description: roleDescriptions[value] }));
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;

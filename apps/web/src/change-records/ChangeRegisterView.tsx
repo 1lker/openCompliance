@@ -298,8 +298,8 @@ export default function ChangeRegisterView({
   };
 
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
-  // line, over the change number, type and requester, with the change's one date at the end of that line, under the
-  // status.
+  // line, over the change number, type and requester, with the date the register sorts by at the end of that line, under
+  // the status.
   const columns: TableColumn<ChangeRecord>[] = [{
     key: "change",
     header: "Change",
@@ -317,7 +317,7 @@ export default function ChangeRegisterView({
             ]}
           />
         )}
-        date={changeScheduleFact(record) ?? undefined}
+        date={changeScheduleFact(record)}
       />
     ),
   }];
