@@ -40,7 +40,7 @@ import {
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
-import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "./workspace-session/sessionNames";
+import { useSessionNames } from "./workspace-session/sessionNames";
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
@@ -170,7 +170,7 @@ function WorkspaceRailDock({
         <AccountMenu
           person={person}
           role={roleLabel}
-          workspace={names.workspaceName ?? UNNAMED_WORKSPACE_LABEL}
+          workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
           workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
           layout={compactRail ? "collapsed" : "rail"}

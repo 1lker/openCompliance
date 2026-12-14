@@ -43,7 +43,7 @@ test("the account row names the signed-in member and the workspace, and never th
   await expect(area.getByText(operator.memberId, { exact: true })).toHaveCount(0);
 });
 
-test("a member with no display name reads Name not set and a workspace with no name reads Workspace", { tag: "@narrow" }, async ({ page }) => {
+test("a member with no display name reads Name not set, and a workspace with no name adds nothing to the row", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, {});
   await page.goto("/my-work");
 
@@ -51,7 +51,6 @@ test("a member with no display name reads Name not set and a workspace with no n
   const trigger = area.getByRole("button", { name: /Name not set/ });
   await expect(trigger).toBeVisible();
   await expect(trigger).toContainText("Operator");
-  await expect(trigger).toContainText("Workspace");
   await expect(area.getByText(operator.workspaceId, { exact: true })).toHaveCount(0);
   await expect(area.getByText(operator.memberId, { exact: true })).toHaveCount(0);
 });
