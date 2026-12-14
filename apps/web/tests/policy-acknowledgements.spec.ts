@@ -275,7 +275,7 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
   await page.goto(assignedView);
   const older = page.getByRole("button", { name: assignment.title, exact: true });
   try {
-    await page.getByRole("button", { name: "Load older assignments", exact: true }).press("Enter");
+    await page.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("button", { name: /next/i }).press("Enter");
     await expect.poll(() => heldStarted).toBe(true);
     live = live.filter(({ id }) => id !== revokedDuringPaging.id);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -305,6 +305,37 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
   await expect(revoked).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Assigned policy revisions", exact: true })).toBeFocused();
   await expect(older).toBeVisible();
+});
+
+test("assigned policies page by number: Next and Previous move one page, and a reload keeps the page", async ({ page }) => {
+  await mockSession(page);
+  const live = Array.from({ length: 31 }, (_, index) => ({ ...assignment, id: String(80 - index), title: `Assigned policy ${80 - index}` }));
+  await page.route(listPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const eligible = before ? live.filter(({ id }) => BigInt(id) < BigInt(before)) : live;
+    const assignments = eligible.slice(0, 30);
+    return route.fulfill({ json: { access: participant, assignments, nextBefore: eligible.length > 30 ? assignments.at(-1)!.id : null } });
+  });
+
+  await page.goto(assignedView);
+  const pager = page.getByRole("navigation", { name: "Assigned policy pages" });
+  const newest = page.getByRole("button", { name: "Assigned policy 80", exact: true });
+  const oldest = page.getByRole("button", { name: "Assigned policy 50", exact: true });
+  await expect(newest).toBeVisible();
+  await expect(oldest).toHaveCount(0);
+
+  await pager.getByRole("button", { name: /next/i }).click();
+  await expect(oldest).toBeVisible();
+  await expect(newest).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+
+  await page.reload();
+  await expect(oldest).toBeVisible();
+  await expect(newest).toHaveCount(0);
+
+  await pager.getByRole("button", { name: /previous/i }).click();
+  await expect(newest).toBeVisible();
+  await expect(oldest).toHaveCount(0);
 });
 
 test("rejects an otherwise scoped assigned detail when its literal text does not match the digest", async ({ page }) => {

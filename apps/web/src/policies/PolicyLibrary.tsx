@@ -17,7 +17,7 @@ import { readLibrary } from "../starter-controls/transport";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { Page, PageFailure, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import { Page, PageFailure, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -104,12 +104,26 @@ export default function PolicyLibrary({
   const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
   const hasAnyFilter = activeQuery !== "" || hasFacetFilters;
 
+  // The state, owner and review filters narrow the list in place: a change starts it again on page 1.
+  const routePage = route.kind === "list" ? route.page : 1;
+  const facetKey = JSON.stringify([stateFilter, ownerFilter, reviewFilter]);
+  const [pagedFacets, setPagedFacets] = useState(facetKey);
+  const askedPage = pagedFacets === facetKey ? routePage : 1;
+  useEffect(() => {
+    if (pagedFacets === facetKey) return;
+    setPagedFacets(facetKey);
+    if (routePage > 1) onNavigateSearch(policyListSearch(activeQuery, routeTab), { replace: true, settled: true });
+  }, [activeQuery, facetKey, onNavigateSearch, pagedFacets, routePage, routeTab]);
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(policyListSearch(activeQuery, routeTab, page), { replace: true, settled: true });
+  }, [activeQuery, onNavigateSearch, routeTab]);
+  const paging = useMemo(() => ({ page: askedPage, onPageChange: toPage }), [askedPage, toPage]);
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
     state: stateFilter,
     owner: ownerFilter,
     review: reviewFilter,
-  });
+  }, paging);
   const { records } = vm;
   const canManagePolicies = reachesSection(access, "managePolicies");
   /** The Required view is the policy manager's; anyone else sees every policy. */
@@ -151,7 +165,6 @@ export default function PolicyLibrary({
   const loadedScopeRef = useRef<string | null>(null);
   if (records.page !== undefined) loadedScopeRef.current = scopeKey;
   const hasLoadedOnce = loadedScopeRef.current === scopeKey;
-  const cursor = records.page?.nextBefore ?? null;
   const policies = records.page?.items ?? EMPTY_POLICIES;
 
   // Combine workspace-wide policy owners from the server with owners observed on loaded rows so
@@ -448,7 +461,7 @@ export default function PolicyLibrary({
     && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
   const countText = !records.page
     ? undefined
-    : cursor !== null
+    : records.pageNumber > 1 || records.hasNext
       ? `Showing ${policies.length} policies`
       : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
   const counts = requiredCounts(requiredState);
@@ -683,17 +696,24 @@ export default function PolicyLibrary({
               selectionToolbar={selectionToolbar}
               isAutoHeight={isAutoHeight}
               notice={skippedBanner}
+              pagination={(
+                <RecordPages label="Policy pages" page={records.pageNumber} hasMore={records.hasNext}
+                  isDisabled={records.busy || vm.writing || vm.creating} onChange={records.goTo}
+                  failure={records.pageFailed
+                    ? { title: "Could not load this page of policies.", onRetry: records.retryPage, isRetrying: records.busy }
+                    : undefined} />
+              )}
             />
           )}
           {!(records.status === "loading" && !records.page && (hasAnyFilter || hasLoadedOnce)) && (
             <ScopePageActions
               label="policies"
               status={records.status}
-              hasOlder={cursor !== null}
+              hasOlder={false}
               disabled={vm.writing || vm.creating}
               headingLevel={2}
               description={policiesLoadFailed ? loadFailureDescription : undefined}
-              load={() => void records.load(cursor)}
+              load={() => void records.load()}
             />
           )}
         </>

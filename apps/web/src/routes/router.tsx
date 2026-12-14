@@ -235,7 +235,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const accessReviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["access-reviews"],
-    validateSearch: searchParams("review", "status"),
+    validateSearch: searchParams("review", "status", "page"),
     ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
   });
   const controlsRoute = createRoute({
@@ -262,7 +262,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "page"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -286,7 +286,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "page"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({
@@ -298,7 +298,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const assignedPoliciesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
-    validateSearch: searchParams("assignment"),
+    validateSearch: searchParams("assignment", "page"),
     ...screenOptions("assigned-policies", START_SCREEN_LOADERS["assigned-policies"]),
   });
   const membersRoute = createRoute({

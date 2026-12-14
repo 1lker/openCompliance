@@ -59,6 +59,8 @@ type Props = {
   selectionToolbar?: ReactNode;
   isAutoHeight?: boolean;
   notice?: ReactNode;
+  /** Previous and Next under the rows (`RecordPages`). */
+  pagination?: ReactNode;
 };
 
 function PolicyTitleLink({
@@ -178,6 +180,7 @@ export default function PolicyRegister({
   selectionToolbar,
   isAutoHeight = false,
   notice,
+  pagination,
 }: Props) {
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
@@ -240,6 +243,7 @@ export default function PolicyRegister({
             plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
+            pagination={pagination}
           />
           {isAutoHeight && selectionToolbar}
         </>
