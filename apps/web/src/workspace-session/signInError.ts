@@ -111,7 +111,7 @@ export function signInErrorNotice(failure: unknown, nowMs: number = Date.now()):
   if (failure instanceof ApiError && failure.status === 401) {
     return {
       kind: "error",
-      title: "This access code is invalid or expired. Ask your operator for a new one.",
+      title: "This access code is invalid or expired.",
     };
   }
   return {
