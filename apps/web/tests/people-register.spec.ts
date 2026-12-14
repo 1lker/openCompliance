@@ -99,6 +99,10 @@ test("a participant opens a training from My work and marks it as completed", as
   await expect(notifications(page)).toContainText("Training marked complete.");
   expect(completions).toEqual([{ workspaceId: "northwind", memberId: "jonas-weber" }]);
   await expect(page.getByRole("link", { name: "Security awareness 2027" })).toHaveCount(0);
+  // The peek closes with the item; it does not linger as "Item unavailable".
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Item unavailable")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
 });
 
 test("the People tab lists the directory with what each person owes, filters overdue, and opens a person", async ({ page }) => {
