@@ -233,6 +233,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::SophosCentral,
             Provider::Snowflake,
             Provider::PeopleJoins,
+            Provider::TenableVm,
+            Provider::QualysVmdr,
         ]
     );
     let google_only = assembled(

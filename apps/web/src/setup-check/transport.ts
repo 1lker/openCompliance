@@ -35,6 +35,8 @@ const probeIds = new Set<string>([
   "snyk_connection", "snyk_workspace",
   "sophos_central_connection", "sophos_central_workspace",
   "snowflake_connection", "snowflake_workspace",
+  "tenable_vm_connection", "tenable_vm_workspace",
+  "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

@@ -93,6 +93,10 @@ const probeLabels: Record<ProbeId, string> = {
   sophos_central_workspace: "Sophos Central connector workspace",
   snowflake_connection: "Snowflake connection",
   snowflake_workspace: "Snowflake connector workspace",
+  tenable_vm_connection: "Tenable VM connection",
+  tenable_vm_workspace: "Tenable VM connector workspace",
+  qualys_vmdr_connection: "Qualys VMDR connection",
+  qualys_vmdr_workspace: "Qualys VMDR connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -117,6 +121,8 @@ const connectorIds: readonly ProbeId[] = [
   "snyk_connection", "snyk_workspace",
   "sophos_central_connection", "sophos_central_workspace",
   "snowflake_connection", "snowflake_workspace",
+  "tenable_vm_connection", "tenable_vm_workspace",
+  "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "prowler_workspace",
 ];
 
@@ -192,6 +198,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   sophos_central_workspace: "sophos_central",
   snowflake_connection: "snowflake",
   snowflake_workspace: "snowflake",
+  tenable_vm_connection: "tenable_vm",
+  tenable_vm_workspace: "tenable_vm",
+  qualys_vmdr_connection: "qualys_vmdr",
+  qualys_vmdr_workspace: "qualys_vmdr",
   prowler_workspace: "prowler",
 };
 

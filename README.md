@@ -367,9 +367,13 @@ The interface is built on [Astryx](https://github.com/meta/astryx), an open-sour
 
 Open Compliance is licensed under the [Apache License 2.0](LICENSE). The app serves the same text at `/licenses/open-compliance.txt` and names the license under `About`.
 
+## Support the project
+
+Open Compliance is free to self-host. If it saves your team time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/1lker) with the **Sponsor** button at the top of the repository. Starring the repository, reporting bugs and contributing code help too.
+
 ## Contribute
 
-Get an independent review on each pull request before merging.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: every commit is signed off under the [Developer Certificate of Origin](CONTRIBUTING.md#developer-certificate-of-origin), every pull request needs green checks and an approving review from a [code owner](.github/CODEOWNERS), and security problems go to the private [vulnerability report](SECURITY.md). Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 See the [runtime decision](docs/decisions/0001-runtime.md), [domain terms](CONTEXT.md), [design language](DESIGN.md), and [connector and check plan](docs/connector-and-check-plan.md). Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25.
 
@@ -381,7 +385,7 @@ pnpm --dir apps/web build
 pnpm --dir apps/web lint
 ```
 
-`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. No workflow runs it, so run it before opening a pull request.
+`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. The checks workflow runs it too; run it before opening a pull request.
 
 If `pnpm --dir apps/web ...` from the repository root fails with `ERR_PNPM_BAD_PM_VERSION` when Corepack's global pnpm differs from `apps/web/package.json`'s `pnpm@11.25.0`, run commands from inside `apps/web` (`cd apps/web && pnpm ...`).
 
@@ -437,7 +441,7 @@ CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:
 
 ### CI budget
 
-The hosted workflow is opt-in. Run the checks locally on private drafts and use a hosted run for a specific review or release decision. GitHub requires a dispatchable workflow to exist on the default branch before manual dispatch is available. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+The checks workflow runs on every pull request and every push to `main` while the repository is public. While it is private the full run is opt-in, to save Actions minutes: run the checks locally on drafts and start a hosted run by hand for a specific review or release decision. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 Standard GitHub-hosted runners are free for public repositories. For private work, evaluate OCI Always Free only if we need another machine. Verify capacity, idle reclamation, architecture support for Chromium and WebKit, and storage or network costs before adopting it. A self-hosted runner should run trusted jobs in an isolated environment without production secrets. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [GitHub runner security](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) · [OCI Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
 

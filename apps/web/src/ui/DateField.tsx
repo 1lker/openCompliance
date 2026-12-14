@@ -8,6 +8,17 @@ export function toDateValue(value: string): DateInputProps["value"] {
   return isControlDate(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
+const SAYS_UTC = /\bUTC\b/;
+
+/**
+ * A date the server compares with the current UTC day says so once (DESIGN.md, Dates): in its label, unless the label
+ * or its help already names the zone. A field that opts out with `utcSuffix={false}` keeps its label as given.
+ */
+function utcDateLabel(label: string, description: string | undefined, utcSuffix: boolean): string {
+  if (!utcSuffix || SAYS_UTC.test(label) || (description !== undefined && SAYS_UTC.test(description))) return label;
+  return `${label} (UTC)`;
+}
+
 export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "nativePicker" | "ref"> & {
   /**
    * @deprecated Ignored: every date field uses one responsive presentation, with no per-screen override.
@@ -16,13 +27,20 @@ export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "n
   presentation?: DateInputProps["presentation"];
   /** @deprecated Ignored, as `presentation` is. */
   nativePicker?: DateInputProps["nativePicker"];
+  /**
+   * Adds `(UTC)` after the label unless it is false. Pass false for a date the server never compares with a UTC day:
+   * a plain recorded date, one checked against the person's own today, or one checked against the latest day begun
+   * anywhere (UTC+14, as evidence dates are). Keep it for a due, review or expiry date and
+   * for a date that may not be in the future.
+   */
+  utcSuffix?: boolean;
 };
 
 /**
- * Astryx DateInput with the product's date format and one responsive presentation for every screen: a typed field
- * with a calendar on a fine pointer, the device's picker on a coarse one. A per-screen `presentation` or
- * `nativePicker` is ignored. DateInput shows "February 26, 2027" by default, so forms use this and cannot omit the
- * format.
+ * Astryx DateInput with the product's date format, a label that says the day is UTC (`utcDateLabel`, unless `utcSuffix`
+ * is false), and one responsive presentation for every screen: a typed field with a calendar on a fine pointer, the
+ * device's picker on a coarse one. A per-screen `presentation` or `nativePicker` is ignored. DateInput shows
+ * "February 26, 2027" by default, so forms use this and cannot omit the format.
  *
  * DateInput keeps text it rejects on screen and leaves the caller's last date in place, so a form would submit a day
  * other than the one shown. A caller that passes `onEntryErrorChange` handles that itself. For every other caller, a
@@ -35,6 +53,8 @@ export function DateField({
   nativePicker: _nativePicker,
   onEntryErrorChange,
   status,
+  label,
+  utcSuffix = true,
   ...props
 }: DateFieldProps) {
   void _presentation;
@@ -66,6 +86,7 @@ export function DateField({
   return (
     <DateInput
       {...props}
+      label={utcDateLabel(label, props.description, utcSuffix)}
       ref={input}
       status={showsRejection ? undefined : status}
       onEntryErrorChange={onEntryErrorChange ?? trackRejection}

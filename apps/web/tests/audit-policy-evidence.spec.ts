@@ -413,10 +413,10 @@ test("operator queries policy timeline on a date and during a period and inspect
   await expect(timelineList).not.toContainText("Revision 2");
 
   await page.getByRole("radio", { name: "In period", exact: true }).click();
-  await page.getByLabel("From", { exact: true }).fill("2026-01-01");
-  await page.getByLabel("From", { exact: true }).press("Enter");
-  await page.getByLabel("To", { exact: true }).fill("2026-06-30");
-  await page.getByLabel("To", { exact: true }).press("Enter");
+  await page.getByLabel("From (UTC)", { exact: true }).fill("2026-01-01");
+  await page.getByLabel("From (UTC)", { exact: true }).press("Enter");
+  await page.getByLabel("To (UTC)", { exact: true }).fill("2026-06-30");
+  await page.getByLabel("To (UTC)", { exact: true }).press("Enter");
   await expect
     .poll(() => timelineQueries.some((q) => q.includes("from=2026-01-01") && q.includes("to=2026-06-30")))
     .toBe(true);

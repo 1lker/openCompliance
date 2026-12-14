@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -7,6 +6,7 @@ import type { ReactNode } from "react";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { ContentStack, DividerRows, ItemLines } from "../ui/layout";
 import type { ControlListFormat, ControlListProblem } from "./transport";
+import { Notice } from "../ui/states";
 
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
 const CSV_IMPORT_EXAMPLE = [
@@ -54,9 +54,8 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
   return (
     <ContentStack>
       {problems.length > 0 && (
-        <Banner status="error" role="alert"
-          title={`${problems.length} ${problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
-          collapsible={false}>
+        <Notice status="error"
+          title={`${problems.length} ${problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}>
           <DividerRows kind="log" aria-label="Problems">
             {problems.map((problem, index) => {
               const place = [problemPlace(format, problem), problem.identifier ?? ""].filter(Boolean).join(" · ");
@@ -69,7 +68,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
               );
             })}
           </DividerRows>
-        </Banner>
+        </Notice>
       )}
       <RadioList label="File format" value={format} orientation="horizontal" isDisabled={isBusy}
         onChange={(value) => {

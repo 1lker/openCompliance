@@ -133,6 +133,12 @@ pub struct Sources {
     /// The interval of the Snowflake schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub snowflake_interval_hours: Option<i32>,
+    /// The interval of the Tenable VM schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub tenable_vm_interval_hours: Option<i32>,
+    /// The interval of the Qualys VMDR schedule, when the connector is configured and connected
+    /// and an operator turned the schedule on.
+    pub qualys_vmdr_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -658,6 +664,8 @@ fn entry(
         Provider::Snyk => sources.snyk_interval_hours,
         Provider::SophosCentral => sources.sophos_central_interval_hours,
         Provider::Snowflake => sources.snowflake_interval_hours,
+        Provider::TenableVm => sources.tenable_vm_interval_hours,
+        Provider::QualysVmdr => sources.qualys_vmdr_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack | Provider::PeopleJoins => None,
     };

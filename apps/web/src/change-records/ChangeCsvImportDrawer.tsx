@@ -29,6 +29,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   CHANGE_ACTION_NOT_FOUND_MESSAGES,
+  CHANGE_CATEGORIES,
   CHANGE_CATEGORY_SHORT_LABELS,
   CHANGE_SOURCE_NAME_MAX,
   CHANGE_TYPE_LABELS,
@@ -430,9 +431,7 @@ function ChangeCsvImportDrawerContent({
   return (
     <FormDrawer
       title="Import changes from CSV"
-      subtitle={preview
-        ? "Step 2 of 2 · Review parsed rows before importing into the register."
-        : "Step 1 of 2 · Upload or paste a CSV from your ticketing system to preview rows first."}
+      subtitle={preview ? "Step 2 of 2 · Review rows" : "Step 1 of 2 · Source and file"}
       size="wide"
       onClose={onClose}
       onSubmit={() => {
@@ -451,7 +450,7 @@ function ChangeCsvImportDrawerContent({
         <Button
           type="button"
           label="Back"
-          variant="secondary"
+          variant="ghost"
           isDisabled={busy}
           onClick={() => {
             setPreview(null);
@@ -535,7 +534,7 @@ function ChangeCsvImportDrawerContent({
           >
             <TightStack>
               <Text color="secondary">
-                Required columns: title, category, change_type (standard, normal, or emergency).
+                {`Required columns: title, category (${CHANGE_CATEGORIES.join(", ")}), change_type (standard, normal, or emergency).`}
               </Text>
               <Text color="secondary">
                 Optional columns: external_ref, description, system, planned_at, actual_at, approved_at, outcome (successful, rolled_back, failed), risk_impact_note, testing_note, rollback_plan, linked_ticket_ref.

@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -12,6 +11,7 @@ import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
+import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
 
 export function EvidenceSignIn({
@@ -196,9 +196,9 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
             />
           </FormLayout>
           {error && (
-            <Banner
+            <Notice
               status={throttled ? "warning" : "error"}
-              role={throttled ? "status" : "alert"}
+              announcement={throttled ? "status" : "alert"}
               title={error.title}
             />
           )}
