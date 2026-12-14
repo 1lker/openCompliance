@@ -480,6 +480,7 @@ pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
 pub mod starter_controls;
+pub mod starter_risks;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
