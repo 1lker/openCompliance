@@ -471,12 +471,15 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   await page.goto(`/policies?policy=${POLICY_ID}`);
   await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
 
-  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
   await expect(ackRegion.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   const summaryFacts = ackRegion.getByLabel("Round acknowledgement summary");
   await expect(summaryFacts).toContainText("1 of 3");
   await expect(summaryFacts).toContainText("Overdue");
   await expect(summaryFacts).toContainText("1 recipient");
+  // The round's number is read once, in the round selector under the summary.
+  await expect(summaryFacts).not.toContainText("Round 1");
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toContainText("Round 1");
 
   const recipientsTable = ackRegion.getByRole("table", {
     name: "Policy acknowledgement recipients",
@@ -823,7 +826,7 @@ test("policy distribution overlays restore keyboard focus to their invoking trig
     );
 
     await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
-    const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+    const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
     const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
     await expect(recipientsTable).toContainText("Elena Rostova");
 
@@ -1120,14 +1123,14 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   await page.keyboard.press("Escape");
   await assignDrawer.getByRole("button", { name: "Assign policy", exact: true }).click();
 
-  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
-  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toContainText("Round 1");
 
   // Trigger renewal round -> must stay on Round 2 after overview refresh (not snap back to Round 1).
   await ackRegion.getByRole("status").getByRole("button", { name: "Start renewal round", exact: true }).click();
   const renewalDialog = page.getByRole("alertdialog", { name: `Start renewal round for ${POLICY_TITLE}?` });
   await renewalDialog.getByRole("button", { name: "Start renewal round", exact: true }).click();
-  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 2");
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toContainText("Round 2");
   await expect(
     ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" }),
   ).toContainText("Nadia Patel");
@@ -1365,7 +1368,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   expect(historyCursors).toEqual([null, "702", null]);
 
   // Load older rounds using the overview `nextBefore` cursor and select page-2 Round 1.
-  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
   const loadOlderRoundsButton = ackRegion.getByRole("button", { name: "Load older rounds", exact: true });
   await expect(loadOlderRoundsButton).toBeVisible();
   await loadOlderRoundsButton.click();
@@ -1375,7 +1378,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   const round1Option = page.getByRole("option", { name: /Round 1/ });
   await expect(round1Option).toBeVisible();
   await round1Option.click();
-  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toContainText("Round 1");
   await expect(page.getByRole("table", { name: "Round history" })).toContainText(
     "Issued round 1 initial snapshot",
   );
@@ -1399,7 +1402,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
     renewalIntervalMonths: 72,
   });
   await expect.poll(() => distributionCursors.length).toBeGreaterThanOrEqual(3);
-  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+  await expect(ackRegion.getByRole("combobox", { name: "Distribution round", exact: true })).toContainText("Round 1");
   await expect(page.getByRole("table", { name: "Round history" })).toContainText(
     "Issued round 1 initial snapshot",
   );
@@ -1722,7 +1725,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
   await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
-  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
   const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
   await expect(recipientsTable).toContainText("Elena Rostova");
 
@@ -2006,7 +2009,7 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
   });
 
   await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
-  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const ackRegion = page.getByRole("region", { name: "Distribution", exact: true });
   await expect(ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" })).toContainText(
     "Elena Rostova",
   );

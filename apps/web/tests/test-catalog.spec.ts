@@ -263,7 +263,7 @@ test("a control owner reads a test without links to the screens their presets do
   await mockCatalog(page, controlOwner);
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveCount(0);
   await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
@@ -287,7 +287,7 @@ test("the Okta test links to the Okta screen only for a member whose presets ope
     await mockCatalog(page, access, [github, google, okta]);
     await page.goto("/?view=tests&rule=okta.admin-mfa");
     await expect(page.getByText("Connect Okta to run this test", { exact: true }), access.presets.join(", ")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Okta" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect Okta" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
@@ -308,7 +308,7 @@ test("a JumpCloud test links to the JumpCloud screen only for a member whose pre
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, access, [github, google, jumpcloud]);
     await page.goto("/?view=tests&rule=jumpcloud.admin-mfa");
-    await expect(page.getByRole("link", { name: "Open JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
@@ -352,8 +352,18 @@ test("a disabled test's record sends the operator to connect its source", async 
   const connection = page.getByRole("term").filter({ hasText: /^Connection$/ }).locator("+ dd");
   await expect(connection.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(connection.locator('[data-status-form="plain"]')).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveAttribute("href", "/google-workspace");
   await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  // Details reads the permission by name; the provider's scope string waits behind "Technical details".
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const reads = page.getByRole("region", { name: "What it reads" });
+  const permissions = reads.getByRole("term").filter({ hasText: /^Provider permissions$/ }).locator("+ dd");
+  await expect(permissions.getByText("Read directory users", { exact: true })).toBeVisible();
+  const scope = reads.getByText(/admin\.directory\.user\.readonly/);
+  await expect(scope).toBeHidden();
+  await reads.getByRole("button", { name: "Technical details" }).click();
+  await expect(scope).toBeVisible();
 });
 
 test("a reviewer reads only the tests behind their selections and no controls", async ({ page }) => {

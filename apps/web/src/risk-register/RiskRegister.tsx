@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, Page, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import { ContentStack, FilterBar, Page, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -191,6 +191,22 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       : JSON.stringify([list, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
   );
 
+  // The owner, treatment, status, rating and order narrow the list in place: a change starts it again on page 1.
+  const facetKey = JSON.stringify([ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]);
+  const [pagedFacets, setPagedFacets] = useState(facetKey);
+  const askedPage = pagedFacets === facetKey ? route.page : 1;
+  useEffect(() => {
+    if (pagedFacets === facetKey) return;
+    setPagedFacets(facetKey);
+    if (route.page > 1) {
+      onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list }), { replace: true, settled: true });
+    }
+  }, [activeQuery, facetKey, list, onNavigateSearch, pagedFacets, route.page, route.peekId]);
+  // A page the list corrects keeps the open peek.
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page }), { replace: true, settled: true });
+  }, [activeQuery, list, onNavigateSearch, route.peekId]);
+
   const openerId = useRef<string | undefined>(undefined);
   const vm = useRiskRegister(access, onAccessChange, (riskId, created) => {
     if (route.riskId === null) {
@@ -201,7 +217,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open" }), { replace: false, settled: true });
       }
     }
-  }, listFilters);
+  }, listFilters, { page: askedPage, onPageChange: toPage });
   const { records } = vm;
   const canManage = reachesSection(access, "manageRisks");
   const canBulkReassign = reachesSection(access, "reassignRiskOwners");
@@ -227,8 +243,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const [closureAction, setClosureAction] = useState<{ risk: Risk; mode: RiskClosureMode } | null>(null);
   const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
   const loading = records.status === "loading";
-  const cursor = records.page?.nextBefore ?? null;
-  const hasMore = records.page?.hasMore ?? cursor !== null;
+  // Another page follows the one on screen.
+  const hasMore = records.page?.hasMore ?? false;
   const items = records.page?.items ?? EMPTY_RISKS;
 
   const knownOwnersRef = useRef(new Map<string, string>());
@@ -389,15 +405,15 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   function openPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list }), { replace: route.peekId !== null, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page }), { replace: route.peekId !== null, settled: true });
   }
 
   function stepPeek(riskId: string) {
-    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list }), { replace: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page }), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(buildRiskSearch({ q: activeQuery, list }), { unwindPeek: true, settled: true });
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: route.page }), { unwindPeek: true, settled: true });
   }
 
   function openControlPeek(controlId: string, revision?: number) {
@@ -618,19 +634,28 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <ScopePageActions
       label="risks"
       status={records.status}
-      hasOlder={hasMore}
+      hasOlder={false}
       disabled={formOpen}
       headingLevel={!records.page ? 2 : undefined}
-      load={() => void records.load(cursor ?? (hasMore ? 2 : null))}
+      load={() => void records.load(null)}
     />
+  );
+  // Previous and Next replace the address (DESIGN.md 1.4) inside the verified register, so the list stays mounted and
+  // only the asked page is read; they leave an open peek, as another page holds other risks.
+  const pager = (
+    <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
+      onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target }), { replace: true, settled: true })}
+      failure={records.pageFailed
+        ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }
+        : undefined} />
   );
 
   const showFilterBar = hasLoadedOnce
     && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
   const countText = !records.page
     ? undefined
-    : hasMore
-      ? `Showing ${items.length} risks`
+    : hasMore || records.pageNumber > 1
+      ? `Showing ${items.length} ${items.length === 1 ? "risk" : "risks"}`
       : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
   const secondaryFilterControls = (
@@ -853,7 +878,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             risks={records.page.items}
             currentId={route.peekId}
             onOpenPeek={openPeek}
-            pagination={pageActions}
+            pagination={<>{pageActions}{pager}</>}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             plugins={tablePlugins}
@@ -861,6 +886,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
             ariaBusy={searching}
             searchQuery={activeQuery}
             list={list}
+            page={route.page}
           />
           {isAutoHeight && selectionToolbar}
         </ContentStack>

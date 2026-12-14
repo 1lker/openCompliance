@@ -12,7 +12,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -34,6 +33,7 @@ import {
   scheduleIntuneChecks,
   type IntuneConnection as Connection,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 type Load =
   | { kind: "loading" }
@@ -242,15 +242,17 @@ export default function IntuneConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={INTUNE_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Microsoft Intune"
+        <ConnectorNotSetUp
+          provider="intune"
           labelledBy={headingId}
           access={access}
           consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until the server administrator connects a Microsoft Intune tenant."
-        />
-        <IntuneAccessRegion
-          permissions={connection.permissions}
-          description="The app registration reads Microsoft Graph with these application permissions. Grant them with tenant admin consent when setting up the connection."
+          permissions={(
+            <IntuneAccessRegion
+              permissions={connection.permissions}
+              description="The app registration reads Microsoft Graph with these application permissions. Grant them with tenant admin consent when setting up the connection."
+            />
+          )}
         />
       </Page>
     );

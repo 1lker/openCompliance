@@ -283,7 +283,7 @@ export function useEngagementDetail({
         }
         if (failure.code === "unredacted_export_restricted") {
           setEvidenceLoading(false);
-          setEvidenceError("This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet.");
+          setEvidenceError("This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet.");
           return;
         }
         if (failure.code === "evidence_tombstoned") {

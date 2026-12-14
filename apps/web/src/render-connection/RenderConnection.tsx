@@ -23,7 +23,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -41,6 +40,7 @@ import {
 } from "./rules";
 import type { RenderConnection as Connection, RenderConnectRequest } from "./transport";
 import { useRenderConnection } from "./useRenderConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const RENDER_MARK = { kind: "connector", id: "render" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs read the Render workspace at this interval, in UTC, until you turn the schedule off.";
@@ -206,8 +206,8 @@ export default function RenderConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={RENDER_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Render"
+        <ConnectorNotSetUp
+          provider="render"
           labelledBy={headingId}
           access={access}
           consequence="Render security tests cannot run until the server administrator sets up a read-only Render API key for this workspace."

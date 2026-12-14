@@ -37,7 +37,7 @@ import type {
 
 function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
   return (
-    <Facts placement="stack" aria-label="Redacted derivative details">
+    <Facts placement="stack" aria-label="Redacted copy details">
       <MetadataListItem label="Redacted digest">
         <Identifier value={redaction.redactedDigest} label="redacted digest" />
       </MetadataListItem>
@@ -155,8 +155,8 @@ export function PinnedEvidencePanel({
         </TightStack>
         <Banner
           status="warning"
-          title="Redacted derivative required"
-          description="This engagement restricts connector check receipts to redacted derivatives. A redacted copy has not yet been prepared for this check."
+          title="Redacted copy required"
+          description="This engagement restricts connector check receipts to redacted copies. A redacted copy has not yet been prepared for this check."
         />
       </ContentStack>
     );

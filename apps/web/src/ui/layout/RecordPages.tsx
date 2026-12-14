@@ -20,8 +20,9 @@ export type RecordPagesProps = {
 };
 
 /**
- * Pages a cursor-paged record list inside a record or a drawer by number (DESIGN.md 4.3, pagination.md): Previous and
- * Next under the last row, one page of rows at a time. A list with a single page draws no pager.
+ * Pages a cursor-paged record list by number (DESIGN.md 4.3, pagination.md): Previous and Next under the last row, one
+ * page of rows at a time, inside a record or a drawer, or under a register that keeps its page in the URL. A list with a
+ * single page draws no pager.
  */
 export function RecordPages({ label, page, hasMore, isDisabled, onChange, failure }: RecordPagesProps) {
   const pager = page > 1 || hasMore ? (

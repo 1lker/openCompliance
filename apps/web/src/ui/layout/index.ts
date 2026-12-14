@@ -1,7 +1,7 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
-export { Facts, type FactItem, type FactsProps } from "./Facts";
+export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
@@ -15,6 +15,7 @@ export {
   type ShellHeaderDefaults,
   type ShellPageContextValue,
 } from "./PageContext";
+export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
 export { RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
 export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
