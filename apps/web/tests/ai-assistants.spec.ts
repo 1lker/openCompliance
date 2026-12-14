@@ -181,3 +181,15 @@ test("a sign-in link from an unregistered client keeps the browser here", async 
   await expect(page).toHaveURL(/\/settings\/ai-assistants$/);
   expect(decisions).toEqual([]);
 });
+
+test("on a phone the assistant picker is a dropdown, so no assistant's name is cut @narrow", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockAssistant(page, operator, true);
+  await page.goto("/settings/ai-assistants");
+  const steps = page.getByRole("region", { name: "Connect an assistant" });
+  await expect(steps.getByText(/claude mcp add --transport http open-compliance/)).toBeVisible();
+  await expect(steps.getByRole("radio")).toHaveCount(0);
+  await steps.getByRole("combobox", { name: "Assistant" }).click();
+  await page.getByRole("option", { name: "ChatGPT" }).click();
+  await expect(steps.getByText(/OAuth/)).toBeVisible();
+});
