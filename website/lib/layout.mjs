@@ -152,7 +152,7 @@ ${footer()}
 ${consentBanner()}
 ${analytics}
 <script src="${jsHref}" defer></script>
-${vercelInsightsEnabled() ? '<script src="/_vercel/insights/script.js" defer></script>\n<script src="/_vercel/speed_insights/script.js" defer></script>' : ""}
+${vercelInsightsEnabled() ? '<script src="/_vercel/insights/script.js" defer></script>\n<script src="/_vercel/speed-insights/script.js" defer></script>' : ""}
 </body>
 </html>
 `;
