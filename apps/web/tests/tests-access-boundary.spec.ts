@@ -165,7 +165,7 @@ test("disabled test with runs links to connector setup only for members with con
     const peek = page.getByRole("dialog", { name: "Change approval" });
     await expect(peek).toBeVisible();
     await expect(peek.getByRole("link", { name: "Open full record" })).toBeVisible();
-    const peekSetupLink = peek.getByRole("link", { name: "Open GitHub connection" });
+    const peekSetupLink = peek.getByRole("link", { name: "Connect GitHub" });
     if (expectsSetupLink) {
       await expect(peekSetupLink).toHaveAttribute("href", "/github");
     } else {
@@ -182,7 +182,7 @@ test("disabled test with runs links to connector setup only for members with con
     packReads = 0;
     await page.goto("/tests?rule=github.change-approval");
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-    const setupLink = page.getByRole("link", { name: "Open GitHub connection" });
+    const setupLink = page.getByRole("link", { name: "Connect GitHub" });
     if (expectsSetupLink) {
       await expect(setupLink).toHaveAttribute("href", "/github");
     } else {
