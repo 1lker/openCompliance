@@ -5,6 +5,7 @@ import {
   INCIDENT_STATES,
   type IncidentKind,
   type IncidentSeverity,
+  type IncidentSort,
   type IncidentState,
 } from "./types";
 
@@ -17,7 +18,11 @@ export interface IncidentsRegisterRoute {
   severities: IncidentSeverity[];
   states: IncidentState[];
   mode: IncidentsListMode;
+  sort: IncidentSort;
+  /** Cursor of the newest order; every other order pages by `page` alone. */
   before: string | null;
+  /** Page number (from 1) of every order but newest. */
+  page: number;
   peekId: string | null;
   openCreate: boolean;
 }
@@ -28,6 +33,22 @@ export interface IncidentDetailRoute {
 }
 
 const PEEK_PREFIX = "incident:";
+
+export const INCIDENT_SORT_OPTIONS: { value: IncidentSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "severity_desc", label: "Highest severity" },
+  { value: "severity_asc", label: "Lowest severity" },
+  { value: "deadline_asc", label: "Deadline first" },
+];
+
+function parseSort(raw: string | null): IncidentSort {
+  return INCIDENT_SORT_OPTIONS.find((option) => option.value === raw)?.value ?? "newest";
+}
+
+function parsePage(raw: string | null): number {
+  if (!raw || !/^[1-9][0-9]{0,6}$/.test(raw)) return 1;
+  return Number(raw);
+}
 const INCIDENT_TABS: readonly IncidentTab[] = ["timeline", "breach", "details", "activity"];
 
 function parseMultiEnum<const T extends readonly string[]>(params: URLSearchParams, key: string, allowed: T): T[number][] {
@@ -55,14 +76,17 @@ function parsePeekId(raw: string | null): string | null {
 export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRoute {
   const params = new URLSearchParams(search);
   const modeParam = params.get("mode");
-  const beforeParam = params.get("before")?.trim() || null;
+  const sort = parseSort(params.get("sort"));
+  const beforeParam = sort === "newest" ? params.get("before")?.trim() || null : null;
   return {
     search: params.get("q") ?? "",
     kinds: parseMultiEnum(params, "kind", INCIDENT_KINDS),
     severities: parseMultiEnum(params, "severity", INCIDENT_SEVERITIES),
     states: parseMultiEnum(params, "state", INCIDENT_STATES),
     mode: modeParam === "exercises" ? "exercises" : "incidents",
+    sort,
     before: beforeParam,
+    page: sort === "newest" ? 1 : parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
     openCreate: params.get("new") === "incident",
   };
@@ -77,7 +101,12 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
   for (const severity of route.severities) params.append("severity", severity);
   for (const state of route.states) params.append("state", state);
   if (route.mode === "exercises") params.set("mode", "exercises");
-  if (route.before) params.set("before", route.before);
+  if (route.sort !== "newest") {
+    params.set("sort", route.sort);
+    if (route.page > 1) params.set("page", String(route.page));
+  } else if (route.before) {
+    params.set("before", route.before);
+  }
   if (route.peekId) params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
   if (route.openCreate) params.set("new", "incident");
   return `?${params}`;

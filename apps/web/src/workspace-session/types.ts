@@ -28,6 +28,7 @@ export type WorkspaceView =
   | "engagements"
   | "findings"
   | "internal-audits"
+  | "access-reviews"
   | "controls"
   | "program-scope"
   | "risk-register"

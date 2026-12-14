@@ -386,6 +386,8 @@ pub struct VendorPage {
     pub(super) total: i64,
     #[schema(required = true)]
     pub(super) next_before: Option<String>,
+    /// Whether another page follows under the active view, search, filters and sort.
+    pub(super) has_more: bool,
     /// Every member who owns a vendor in this view, for the owner filter.
     pub(super) owners: Vec<PersonRef>,
 }
@@ -422,6 +424,23 @@ pub struct VendorRevisionPage {
     pub(super) revisions: Vec<Vendor>,
     #[schema(required = true)]
     pub(super) next_before: Option<String>,
+}
+
+/// Sort order of the vendor register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VendorSort {
+    /// Newest vendors first (by vendor ID descending).
+    #[default]
+    Newest,
+    /// Vendor name A to Z (case-insensitive), then newest first.
+    NameAsc,
+    /// Vendor name Z to A (case-insensitive), then newest first.
+    NameDesc,
+    /// Soonest next review first (vendors without a scheduled review last), then newest first.
+    NextReviewAsc,
+    /// Latest next review first (vendors without a scheduled review last), then newest first.
+    NextReviewDesc,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, ToSchema)]

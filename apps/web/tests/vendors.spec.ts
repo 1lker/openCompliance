@@ -54,7 +54,7 @@ const payroll: Vendor = {
 
 function vendorPage(access: WorkspaceAccess, vendors: Vendor[]): VendorPage {
   const owners = [...new Map(vendors.map((vendor) => [vendor.owner.id, vendor.owner])).values()];
-  return { access, tiering, vendors, total: vendors.length, nextBefore: null, owners };
+  return { access, tiering, vendors, total: vendors.length, nextBefore: null, hasMore: false, owners };
 }
 
 function detail(access: WorkspaceAccess, vendor: Vendor): VendorDetail {

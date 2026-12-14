@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::{
-    DataDisposition, DataShared, Draft, ProcessingRole, Tier, VendorStatus, VendorView, catalog,
+    DataDisposition, DataShared, Draft, ProcessingRole, Tier, VendorSort, VendorStatus, VendorView,
+    catalog,
 };
 use crate::{
     AppError, ErrorCode,
@@ -33,6 +34,8 @@ pub struct ListQuery {
     pub(super) status: Option<String>,
     pub(super) tier: Option<String>,
     pub(super) owner: Option<String>,
+    pub(super) sort: Option<VendorSort>,
+    pub(super) page: Option<String>,
 }
 
 /// Comma-separated values of a list filter; an absent or empty filter matches everything.

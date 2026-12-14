@@ -905,6 +905,7 @@ test("VendorPeek keeps its NavigationRoot footer link and primary action on one 
     vendors: [payrollVendor],
     total: 1,
     nextBefore: null,
+    hasMore: false,
     owners: [priya],
   };
   const vendorDetail: VendorDetail = {

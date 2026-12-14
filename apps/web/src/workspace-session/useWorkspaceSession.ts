@@ -49,6 +49,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
   "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
+  "access-reviews": new Set(["status"]),
   controls: new Set(["evidence", "owner", "review", "q", "applicability", "sort", "page"]),
   "program-scope": new Set(["show"]),
   incidents: new Set(["q", "kind", "severity", "state", "mode", "before"]),

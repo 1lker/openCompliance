@@ -374,6 +374,35 @@ impl NamesPeople for ChangeHistoryEvent {
 
 // --- Query & Response wrappers ---
 
+/// Sort order of the change register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeSort {
+    /// Newest change records first (by change ID descending).
+    #[default]
+    Newest,
+    /// Title A to Z (case-insensitive), then newest first.
+    TitleAsc,
+    /// Title Z to A (case-insensitive), then newest first.
+    TitleDesc,
+    /// Latest change date first (actual, else planned, else recorded), then newest first.
+    DateDesc,
+    /// Earliest change date first (actual, else planned, else recorded), then newest first.
+    DateAsc,
+}
+
+impl ChangeSort {
+    pub(super) const fn order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "c.id DESC",
+            Self::TitleAsc => "lower(c.title) ASC, c.title ASC, c.id DESC",
+            Self::TitleDesc => "lower(c.title) DESC, c.title DESC, c.id DESC",
+            Self::DateDesc => "COALESCE(c.actual_at, c.planned_at, c.created_at) DESC, c.id DESC",
+            Self::DateAsc => "COALESCE(c.actual_at, c.planned_at, c.created_at) ASC, c.id DESC",
+        }
+    }
+}
+
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
@@ -392,8 +421,14 @@ pub struct ListChangesQuery {
     #[param(inline)]
     pub source: Option<ChangeSource>,
     pub q: Option<String>,
-    /// Copy nextAfter from the preceding page.
+    /// Copy nextAfter from the preceding page (default newest order only; cannot be combined with
+    /// page).
     pub after: Option<String>,
+    /// Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.
+    #[param(inline)]
+    pub sort: Option<ChangeSort>,
+    /// 1-based page number; cannot be combined with after.
+    pub page: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -420,6 +455,8 @@ pub struct ChangeRecordPage {
     pub total: i64,
     #[schema(required = true)]
     pub next_after: Option<String>,
+    /// Whether another page follows under the active period, filters and sort.
+    pub has_more: bool,
     pub settings: ChangeSettings,
 }
 

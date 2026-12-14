@@ -1,5 +1,5 @@
 import type { ApiError, WorkspaceAccess } from "../api";
-import type { components } from "../generated/schema";
+import type { components, paths } from "../generated/schema";
 
 type Schemas = components["schemas"];
 
@@ -11,6 +11,8 @@ export type VulnerabilityStatus = Schemas["VulnerabilityStatus"];
 export type VulnerabilityEditableStatus = Schemas["EditableVulnerabilityStatus"];
 export type VulnerabilityTimeliness = Schemas["VulnerabilityTimeliness"];
 export type VulnerabilityClosedTimeliness = Schemas["ClosedTimeliness"];
+/** The register's order; every order but `newest` pages by page number instead of the cursor. */
+export type VulnerabilitySort = NonNullable<NonNullable<paths["/api/vulnerabilities"]["get"]["parameters"]["query"]>["sort"]>;
 
 export type VulnerabilityAcceptanceState = Schemas["AcceptanceState"];
 export type VulnerabilityAcceptanceDecisionKind = Schemas["AcceptanceDecisionKind"];
@@ -64,6 +66,10 @@ export interface VulnerabilityListFilters {
   ownerMemberId?: string;
   foundFrom?: string;
   foundTo?: string;
+  /** Any order but the default newest first. */
+  sort?: Exclude<VulnerabilitySort, "newest">;
+  /** Page number (from 1) of a `sort` order; the newest order pages by cursor. */
+  page?: number;
 }
 
 type WriteEnvelope = "workspaceId" | "memberId" | "requestId";

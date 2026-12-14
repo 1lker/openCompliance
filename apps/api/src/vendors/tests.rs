@@ -22,6 +22,7 @@ use crate::{
 };
 
 mod reviewer_reads;
+mod sort;
 
 const VENDORS: &str = "/api/vendors";
 const ATTENTION: &str = "/api/workspace/readiness/needs-attention";

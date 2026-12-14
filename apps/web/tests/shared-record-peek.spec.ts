@@ -583,6 +583,7 @@ async function mockVendors(page: Page) {
       vendors,
       total: vendors.length,
       nextBefore: null,
+      hasMore: false,
       owners: [omar, priya],
     };
     return route.fulfill({ json: pageData });
