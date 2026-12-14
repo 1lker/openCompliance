@@ -1193,6 +1193,103 @@ test("shows retention rule as Not set when unconfigured and pages older audit ev
   await expect(retentionSection).toContainText("Workflow progress updated");
 });
 
+test("after a change on page 2 of the audit timeline, page 2 shows the new count and the event that moved onto it", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const event = (id: string, kind: DsrEventKind, occurredAt: string) => ({ id, kind, actor: priya, occurredAt, detail: null });
+  const workflow = event("ev-3", "workflow_updated", "2026-02-10T10:00:00Z");
+  const edited = event("ev-2", "edited", "2026-02-05T10:00:00Z");
+  const created = event("ev-1", "created", "2026-01-31T09:00:00Z");
+  const ownerChanged = event("ev-4", "owner_changed", "2026-02-12T10:00:00Z");
+  // The first page holds two events here; the API's page size does not matter to the timeline.
+  let current = makeDetail(makeSummary({ id: "211", requesterRef: "DSR-2026-011" }), {
+    events: [workflow, edited],
+    eventsTotal: 3,
+    eventsNextBefore: "ev-2",
+  });
+  const pages: Record<string, { events: unknown[]; total: number; nextBefore: string | null }> = {
+    "ev-2": { events: [created], total: 3, nextBefore: null },
+    "ev-3": { events: [edited, created], total: 4, nextBefore: null },
+  };
+  const eventQueries: string[] = [];
+  await page.route("**/api/data-subject-requests/211", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+  );
+  await page.route(/\/api\/data-subject-requests\/211\/events(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before") ?? "";
+    eventQueries.push(before);
+    return route.fulfill({ json: { access: privacyOperator, ...pages[before]! } });
+  });
+  await page.route("**/api/data-subject-requests/211/owner", (route) => {
+    current = { ...current, ownerMemberId: omar.id, owner: omar, events: [ownerChanged, workflow], eventsTotal: 4, eventsNextBefore: "ev-3" };
+    return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+  });
+
+  await page.goto("/data-subject-requests?request=211");
+  const retention = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  const timeline = retention.getByRole("list", { name: "Request audit trail" });
+  const pagination = retention.getByRole("navigation", { name: "Audit trail pages" });
+  await pagination.getByRole("button", { name: /Next/i }).click();
+  await expect(timeline).toContainText("Request logged");
+  await expect(retention).toContainText("3 events");
+
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+
+  // Still page 2, now counted from the new first page: the edit event moved onto it.
+  await expect(retention).toContainText("4 events");
+  await expect(timeline).toContainText("Request details edited");
+  await expect(timeline).toContainText("Request logged");
+  await expect(timeline).not.toContainText("Owner changed");
+  expect(eventQueries).toEqual(["ev-2", "ev-3"]);
+
+  await pagination.getByRole("button", { name: /Previous/i }).click();
+  await expect(timeline).toContainText("Owner changed");
+  await expect(timeline).toContainText("Workflow progress updated");
+});
+
+test("a later audit timeline page that fails shows its error and Retry, never the first page's events", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const record = makeDetail(makeSummary({ id: "212", requesterRef: "DSR-2026-012" }), {
+    events: [{ id: "ev-20", kind: "workflow_updated", actor: priya, occurredAt: "2026-02-10T10:00:00Z", detail: null }],
+    eventsTotal: 2,
+    eventsNextBefore: "ev-20",
+  });
+  let failing = true;
+  await page.route("**/api/data-subject-requests/212", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, record, true, true) }),
+  );
+  await page.route(/\/api\/data-subject-requests\/212\/events(?:\?|$)/, (route) => (failing
+    ? route.fulfill({ status: 500, json: { error: "database_unavailable" } })
+    : route.fulfill({
+      json: {
+        access: privacyOperator,
+        events: [{ id: "ev-10", kind: "created", actor: priya, occurredAt: "2026-01-31T09:00:00Z", detail: null }],
+        total: 2,
+        nextBefore: null,
+      },
+    })));
+
+  await page.goto("/data-subject-requests?request=212");
+  const retention = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  await expect(retention).toContainText("Workflow progress updated");
+  await retention.getByRole("navigation", { name: "Audit trail pages" }).getByRole("button", { name: /Next/i }).click();
+
+  const failure = retention.getByRole("alert").filter({ hasText: "Could not load older audit events" });
+  await expect(failure).toBeVisible();
+  await expect(retention).not.toContainText("Workflow progress updated");
+
+  failing = false;
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(retention.getByRole("list", { name: "Request audit trail" })).toContainText("Request logged");
+  await expect(failure).toHaveCount(0);
+});
+
 test("scope picker follows nextBefore pages, retries on error, and formats off-page kinds", async ({ page }) => {
   await routeBaseSession(page, privacyOperator);
   const record = makeDetail(
