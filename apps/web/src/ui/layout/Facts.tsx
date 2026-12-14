@@ -71,6 +71,20 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
   return facts;
 }
 
+/** A record or connection page's facts strip holds at most this many facts (DESIGN.md 4.1). */
+const STRIP_FACT_LIMIT = 5;
+
+/**
+ * A record's facts in reading order, split where its strip ends. `strip` is the first `STRIP_FACT_LIMIT` facts that
+ * have a value, for the page's `facts`; `details` is every fact after them, for the record's Details tab or section, so
+ * no fact is lost. Empty facts are left out before the split, so the strip is as full as the record allows. Each child
+ * is one fact: a `MetadataListItem`, or a component that draws one.
+ */
+export function splitFacts(facts: ReactNode): { strip: ReactElement[]; details: ReactElement[] } {
+  const filled = filledFacts(facts);
+  return { strip: filled.slice(0, STRIP_FACT_LIMIT), details: filled.slice(STRIP_FACT_LIMIT) };
+}
+
 /** True when `rects`, the boxes of one run of content, stand on more than one line. */
 function onSeveralLines(rects: DOMRect[]): boolean {
   rects.sort((a, b) => a.top - b.top);
