@@ -52,7 +52,7 @@ test.describe("command menu", () => {
     await expect(page).toHaveURL(/\/controls$/);
   });
 
-  test("opens from the Search button, switches the theme, and closes with Escape back to the button", async ({ page }) => {
+  test("opens from the Search button, switches the theme, and closes with Escape back to the button", { tag: "@webkit" }, async ({ page }) => {
     await openTrustCenter(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
@@ -102,5 +102,27 @@ test.describe("command menu on a narrow screen", () => {
     await menu.getByRole("option", { name: /Controls/ }).click();
     await expect(menu).toBeHidden();
     await expect(page).toHaveURL(/\/controls$/);
+  });
+});
+
+test.describe("command menu on a tablet", () => {
+  test.skip(({ viewport }) => {
+    const width = viewport?.width ?? 0;
+    return width < 640 || width >= 1024;
+  }, "The navigation drawer exists from 640 to 1023 px only.");
+
+  test("closes the navigation drawer it was opened from and goes to the chosen page", { tag: "@tablet" }, async ({ page }) => {
+    await openTrustCenter(page);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawerSearch = page.getByRole("button", { name: "Search", exact: true });
+    await drawerSearch.click();
+    const menu = page.getByRole("dialog", { name: "Search and go to" });
+    await expect(menu).toBeVisible();
+    await expect(drawerSearch).toBeHidden();
+    await menu.getByRole("combobox", { name: "Search pages and commands" }).fill("controls");
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/\/controls$/);
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toBeHidden();
   });
 });

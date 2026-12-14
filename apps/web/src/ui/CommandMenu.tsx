@@ -61,19 +61,32 @@ function isModalOpen(): boolean {
   });
 }
 
-/** `Mod+K` toggles the menu. While another modal (a form drawer, a dialog) holds focus, the shortcut does nothing. */
-export function useCommandMenuShortcut(isOpen: boolean, onOpenChange: (isOpen: boolean) => void) {
+function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
+    ?? navigator.platform;
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+
+/**
+ * `Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) opens the menu while `enabled`. It does nothing, and leaves the key
+ * to the browser and the focused field, while the menu is open (Escape closes it) or another modal holds focus.
+ */
+export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void) {
   useEffect(() => {
+    if (!enabled) return;
+    const apple = isApplePlatform();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
-      if (!isOpen && isModalOpen()) return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "k" && event.code !== "KeyK") return;
+      if (apple ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
+      if (isModalOpen()) return;
       event.preventDefault();
-      onOpenChange(!isOpen);
+      onOpen();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onOpenChange]);
+  }, [enabled, onOpen]);
 }
 
 function CommandRow({ item }: { item: CommandItem }) {
@@ -113,7 +126,8 @@ export function CommandMenu({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || event.isComposing || event.defaultPrevented) return;
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const input = event.target;
       if (!(input instanceof HTMLInputElement) || !input.closest(".oc-command-menu")) return;
       if (input.getAttribute("aria-activedescendant")) return;
@@ -156,10 +170,11 @@ export function CommandMenu({
  * when the rail is collapsed), and a full-width search row with its shortcut in the navigation drawer and sheet.
  */
 function shortcutText(): string {
-  const platform = typeof navigator === "undefined"
-    ? ""
-    : (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform;
-  return /mac|iphone|ipad|ipod/i.test(platform) ? "⌘K" : "Ctrl K";
+  return isApplePlatform() ? "⌘K" : "Ctrl K";
+}
+
+function shortcutAria(): string {
+  return isApplePlatform() ? "Meta+K" : "Control+K";
 }
 
 export function CommandMenuTrigger({ compact, onOpen }: { compact: boolean; onOpen: () => void }): ReactNode {
@@ -172,7 +187,7 @@ export function CommandMenuTrigger({ compact, onOpen }: { compact: boolean; onOp
         isIconOnly
         icon={<Icon icon="search" size="sm" />}
         tooltip={`Search and go to (${shortcutText()})`}
-        aria-keyshortcuts="Meta+K Control+K"
+        aria-keyshortcuts={shortcutAria()}
         className="oc-command-trigger-icon"
         onClick={onOpen}
       />
@@ -187,7 +202,7 @@ export function CommandMenuTrigger({ compact, onOpen }: { compact: boolean; onOp
       icon={<Icon icon="search" size="sm" />}
       endContent={<span className="oc-command-shortcut" aria-hidden="true"><Kbd keys="mod+k" /></span>}
       className="oc-command-trigger"
-      aria-keyshortcuts="Meta+K Control+K"
+      aria-keyshortcuts={shortcutAria()}
       onClick={onOpen}
     />
   );

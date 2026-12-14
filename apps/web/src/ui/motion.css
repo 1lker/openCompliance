@@ -50,6 +50,11 @@ dialog[data-oc-drawer-closing="true"] {
 }
 
 html[data-oc-theme-transition]::view-transition-old(root),
+/* The reveal is decoration: clicks during it reach the page. */
+html[data-oc-theme-transition]::view-transition {
+  pointer-events: none;
+}
+
 html[data-oc-theme-transition]::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;

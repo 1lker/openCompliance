@@ -1,4 +1,4 @@
-import { AppShell } from "@astryxdesign/core/AppShell";
+import { AppShell, useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -70,8 +70,6 @@ function SidebarToggleIcon({ isCollapsed }: { isCollapsed: boolean }) {
 }
 
 const railCollapsedKey = "open-compliance.rail-collapsed";
-
-function noop() {}
 
 function readRailCollapsed(): boolean {
   try {
@@ -171,6 +169,7 @@ function RailTopContent({
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
+  const { closeMobileNav } = useAppShellMobile();
   const compactRail = !isCompact && isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
   if (compactRail) {
     return (
@@ -189,7 +188,14 @@ function RailTopContent({
   if (!onOpenCommandMenu || (!isCompact && renderMode !== "drawer" && renderMode !== "drawer-content")) return null;
   return (
     <div className="oc-rail-search">
-      <CommandMenuTrigger compact={false} onOpen={onOpenCommandMenu} />
+      <CommandMenuTrigger
+        compact={false}
+        onOpen={() => {
+          // The palette replaces the navigation drawer, so a chosen page is not left under it.
+          closeMobileNav();
+          onOpenCommandMenu();
+        }}
+      />
     </div>
   );
 }
@@ -706,7 +712,10 @@ export function WorkspaceShellFrame({
     if (open) setMoreOpen(false);
     setCommandMenuOpen(open);
   }, []);
-  useCommandMenuShortcut(hasCommandMenu && commandMenuOpen, hasCommandMenu ? handleCommandMenuOpenChange : noop);
+  useCommandMenuShortcut(hasCommandMenu && !commandMenuOpen, openCommandMenu);
+  useEffect(() => {
+    if (!hasCommandMenu) setCommandMenuOpen(false);
+  }, [hasCommandMenu]);
 
   const allCommands = useMemo<readonly ShellCommand[]>(() => {
     if (!commands) return [];
@@ -729,7 +738,17 @@ export function WorkspaceShellFrame({
       group: "Layout",
       icon: "oc:sidebar",
       keywords: ["sidebar", "navigation", "rail"],
-      run: () => handleRailCollapsedChange(!isRailCollapsed),
+      run: () => {
+        // The Search button the palette hands focus back to changes place with the rail, so focus follows the toggle.
+        if (isRailCollapsed) {
+          expandFocusPendingRef.current = true;
+        } else {
+          window.requestAnimationFrame(() => {
+            sideNavRef.current?.querySelector<HTMLElement>(".rail-collapsed-expand .rail-collapse-btn")?.focus();
+          });
+        }
+        handleRailCollapsedChange(!isRailCollapsed);
+      },
     }];
     return [...pages, ...commands, ...layout];
   }, [commands, publicLinks, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);

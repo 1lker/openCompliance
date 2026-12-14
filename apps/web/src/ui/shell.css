@@ -114,11 +114,6 @@
   color: var(--color-icon-secondary);
 }
 
-/* The query field sits in the palette's own header row; the caret marks focus there, so it draws no second ring. */
-.oc-command-menu input:focus-visible {
-  outline: none;
-}
-
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
 dialog.oc-command-menu {
   margin-block: min(14vh, var(--spacing-24, 6rem)) auto;
@@ -505,7 +500,7 @@ dialog.oc-command-menu {
  */
 @media (width >= 64rem) and (height >= 40rem) {
   .signed-workspace .astryx-app-shell-sidenav {
-    border-inline-end-color: transparent;
+    border-inline-end-width: 0;
   }
 
   .signed-workspace .astryx-layout-content[role="main"] {
@@ -515,11 +510,11 @@ dialog.oc-command-menu {
     margin-inline-end: var(--spacing-2);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-container);
-    box-shadow: 0 1px 2px var(--color-shadow);
+    box-shadow: var(--shadow-low);
   }
 }
 
-/* Scrollbars inside the app follow the theme: thin, on the border colour, with no track. */
+/* Scrollbars inside the app follow the theme: on the emphasized border colour, with no track. */
 .signed-workspace,
 .signed-workspace * {
   scrollbar-color: var(--color-border-emphasized) transparent;

@@ -379,7 +379,7 @@ function setSharedPublicMode(next: Mode) {
   const current = getPublicModeSnapshot();
   if (current === next) return;
   publicModeSnapshot = next;
-  commitThemeChange(() => persistPublicMode(next));
+  commitThemeChange(() => persistPublicMode(getPublicModeSnapshot()));
 }
 
 function getAppearanceSnapshot(): Appearance {
@@ -410,7 +410,8 @@ function setSharedAppearance(update: Appearance | ((current: Appearance) => Appe
   const next = typeof update === "function" ? update(current) : update;
   if (current.mode === next.mode && current.accent === next.accent) return;
   appearanceSnapshot = next;
-  commitThemeChange(() => persistAppearance(next));
+  // The write reads the newest choice, so a change made while this one waited for its transition is never undone.
+  commitThemeChange(() => persistAppearance(getAppearanceSnapshot()));
 }
 
 function subscribeAppearance(listener: () => void) {
