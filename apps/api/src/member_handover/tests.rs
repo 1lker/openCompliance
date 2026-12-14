@@ -852,6 +852,47 @@ async fn corrective_actions_and_policies_are_handed_over_and_each_items_history_
     assert_eq!(foreign_item.0, StatusCode::NOT_FOUND);
     assert_eq!(foreign_item, missing_item);
 
+    // Another workspace's corrective action reads exactly like one the workspace never had.
+    let (status, created) = call(
+        &app,
+        "/api/nonconformities",
+        Some(&foreign),
+        Some(json!({
+            "workspaceId": other, "memberId": "foreign-op", "requestId": "nc-foreign",
+            "sourceKind": "incident", "title": "Foreign backups not tested",
+            "description": "Synthetic nonconformity of another workspace.", "severity": "high",
+            "ownerMemberId": "foreign-op", "discoveredOn": day, "dueOn": day,
+            "dueReason": "Initial test due date.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let foreign_nc = created["nonconformity"]["id"].as_str().unwrap().to_owned();
+    let foreign_item = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "foreign-corrective-action",
+            json!([{"kind": "corrective_action", "id": foreign_nc, "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    let missing_item = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "missing-corrective-action",
+            json!([{"kind": "corrective_action", "id": "999999999", "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    assert_eq!(foreign_item.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_item, missing_item);
+
     // Groups go to Marcus; the policy, chosen on its own for a participant, stays with the leaver.
     let (status, moved) = call(
         &app,
