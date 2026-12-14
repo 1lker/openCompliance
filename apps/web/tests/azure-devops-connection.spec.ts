@@ -1008,6 +1008,16 @@ test("the connect, decision, approval and setting forms open without a complaint
   const connectButton = connect.getByRole("button", { name: "Connect and verify" });
   await expect(connectButton).toBeEnabled();
   await expect(connect.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // A field is judged when the person leaves it, not while it is typed in or before it is reached.
+  const organisation = connect.getByLabel("Organisation", { exact: true });
+  await organisation.fill("-northwind");
+  await expect(organisation).not.toHaveAttribute("aria-invalid", "true");
+  await organisation.press("Tab");
+  await expect(organisation).toHaveAttribute("aria-invalid", "true");
+  await expect(connect.getByLabel("Microsoft Entra tenant ID")).not.toHaveAttribute("aria-invalid", "true");
+  await organisation.fill("");
+
   await connectButton.click();
   await expect(connect.getByLabel("Organisation", { exact: true })).toHaveAttribute("aria-invalid", "true");
   expect(writes).toEqual([]);
@@ -1070,6 +1080,9 @@ test("the repository decision, retrospective approval and emergency setting form
   await expect(setting.getByRole("button", { name: "Save setting" })).toBeEnabled();
   await expect(setting.locator('[aria-invalid="true"]')).toHaveCount(0);
   await setting.getByLabel("Days").fill("abc");
+  await expect(setting.getByLabel("Days")).not.toHaveAttribute("aria-invalid", "true");
+  await setting.getByLabel("Days").press("Tab");
+  await expect(setting.getByLabel("Days")).toHaveAttribute("aria-invalid", "true");
   await setting.getByRole("button", { name: "Save setting" }).click();
   await expect(setting.getByLabel("Days")).toHaveAttribute("aria-invalid", "true");
   await expect(setting.getByLabel("Days")).toBeFocused();

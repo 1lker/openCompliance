@@ -11,6 +11,7 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, type ParameterValue, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
+import { useLeftFields } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -82,6 +83,8 @@ export function ConnectDrawer({
   const [intervalText, setIntervalText] = useState(initialInterval);
   const [auditingOff, setAuditingOff] = useState(initialAuditingOff);
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"organization" | "tenant" | "client" | "interval">();
+  const shows = (field: "organization" | "tenant" | "client" | "interval") => submitted || left.has(field);
 
   const trimmedOrg = organization.trim();
   const trimmedTenant = tenantId.trim();
@@ -148,8 +151,9 @@ export function ConnectDrawer({
         description="The Azure DevOps Services organisation name from dev.azure.com/{organisation}."
         value={organization}
         onChange={setOrganization}
+        onBlur={() => leave("organization")}
         isDisabled={busy}
-        status={submitted && !orgValid
+        status={shows("organization") && !orgValid
           ? {
             type: "error",
             message: trimmedOrg
@@ -166,8 +170,9 @@ export function ConnectDrawer({
             description="Tenant GUID or verified domain name (for example contoso.onmicrosoft.com)."
             value={tenantId}
             onChange={setTenantId}
+            onBlur={() => leave("tenant")}
             isDisabled={busy}
-            status={submitted && !tenantValid
+            status={shows("tenant") && !tenantValid
               ? { type: "error", message: trimmedTenant ? "Enter a valid tenant GUID or verified domain." : "Enter the tenant GUID or verified domain." }
               : undefined}
           />
@@ -176,8 +181,9 @@ export function ConnectDrawer({
             description="Application (client) ID GUID of the service principal registered in Microsoft Entra ID."
             value={clientId}
             onChange={setClientId}
+            onBlur={() => leave("client")}
             isDisabled={busy}
-            status={submitted && !clientValid
+            status={shows("client") && !clientValid
               ? { type: "error", message: trimmedClient ? "Enter a valid application (client) ID GUID." : "Enter the application (client) ID." }
               : undefined}
           />
@@ -206,8 +212,9 @@ export function ConnectDrawer({
           description={INTERVAL_RULE}
           value={intervalText}
           onChange={setIntervalText}
+          onBlur={() => leave("interval")}
           isDisabled={busy}
-          status={submitted && !intervalValid ? { type: "error", message: INTERVAL_RULE } : undefined}
+          status={shows("interval") && !intervalValid ? { type: "error", message: INTERVAL_RULE } : undefined}
         />
       )}
 
@@ -250,6 +257,7 @@ export function RepositoryDecisionDrawer({
   const [branch, setBranch] = useState(initialBranch);
   const [reason, setReason] = useState(initialReason);
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"reason">();
 
   const trimmedBranch = branch.trim();
   const trimmedReason = reason.trim();
@@ -359,10 +367,11 @@ export function RepositoryDecisionDrawer({
           description={`Up to ${TEXT_MAX.toLocaleString("en-US")} characters.`}
           value={reason}
           onChange={setReason}
+          onBlur={() => leave("reason")}
           rows={3}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={submitted && reasonProblem ? { type: "error", message: reasonProblem } : undefined}
+          status={(submitted || left.has("reason")) && reasonProblem ? { type: "error", message: reasonProblem } : undefined}
         />
       )}
     </FormDrawer>
@@ -400,6 +409,8 @@ export function RetrospectiveApprovalDrawer({
   const [approverAdoId, setApproverAdoId] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"pullRequest" | "approver" | "reason">();
+  const shows = (field: "pullRequest" | "approver" | "reason") => submitted || left.has(field);
 
   const trimmedPr = pullRequestIdText.trim();
   const parsedPr = /^[1-9][0-9]*$/.test(trimmedPr) ? Number(trimmedPr) : null;
@@ -421,7 +432,7 @@ export function RetrospectiveApprovalDrawer({
   const bannerError = error && !error.field ? error.message : undefined;
   const approverStatus = error?.field === "approverAdoId"
     ? { type: "error" as const, message: error.message }
-    : submitted && !approverValid
+    : shows("approver") && !approverValid
       ? {
         type: "error" as const,
         message: trimmedApprover
@@ -431,12 +442,12 @@ export function RetrospectiveApprovalDrawer({
       : undefined;
   const prStatus = error?.field === "pullRequestId"
     ? { type: "error" as const, message: error.message }
-    : submitted && !prValid
+    : shows("pullRequest") && !prValid
       ? { type: "error" as const, message: "Enter a positive pull request number." }
       : undefined;
   const reasonStatus = error?.field === "reason"
     ? { type: "error" as const, message: error.message }
-    : submitted && !reasonValid
+    : shows("reason") && !reasonValid
       ? { type: "error" as const, message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` }
       : undefined;
   const repositoryStatus = submitted && !repositoryId ? { type: "error" as const, message: "Choose a repository." } : undefined;
@@ -487,6 +498,7 @@ export function RetrospectiveApprovalDrawer({
         description="The Azure DevOps pull request ID (positive integer)."
         value={pullRequestIdText}
         onChange={setPullRequestIdText}
+        onBlur={() => leave("pullRequest")}
         isDisabled={busy}
         status={prStatus}
       />
@@ -496,6 +508,7 @@ export function RetrospectiveApprovalDrawer({
         description="GUID or email/UPN of an identity read from this organisation, distinct from the pull request author."
         value={approverAdoId}
         onChange={setApproverAdoId}
+        onBlur={() => leave("approver")}
         isDisabled={busy}
         status={approverStatus}
       />
@@ -505,6 +518,7 @@ export function RetrospectiveApprovalDrawer({
         description={`Why this emergency change was approved retrospectively (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
         value={reason}
         onChange={setReason}
+        onBlur={() => leave("reason")}
         rows={3}
         maxLength={TEXT_MAX}
         isDisabled={busy}
@@ -544,13 +558,14 @@ export function EmergencySettingDialog({
       : null;
 
   const [submitted, setSubmitted] = useState(false);
+  const { left, leave } = useLeftFields<"value">();
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusInvalid]);
 
-  const problem = submitted && parsedValue === null
+  const problem = (submitted || left.has("value")) && parsedValue === null
     ? { type: "error" as const, message: setting.kind === "label" ? "Enter a pull request label." : DAYS_RULE }
     : undefined;
 
@@ -580,6 +595,7 @@ export function EmergencySettingDialog({
           description={setting.nameHint || "Pull request label name in Azure DevOps."}
           value={label}
           onChange={setLabel}
+          onBlur={() => leave("value")}
           isDisabled={busy}
           status={problem}
         />
@@ -592,6 +608,7 @@ export function EmergencySettingDialog({
           description={DAYS_RULE}
           value={daysText}
           onChange={setDaysText}
+          onBlur={() => leave("value")}
           isDisabled={busy}
           status={problem}
         />

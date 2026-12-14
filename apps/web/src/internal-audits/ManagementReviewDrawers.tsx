@@ -894,7 +894,7 @@ export function AddReviewDecisionDrawer({
 
 type ReviewActionField = "title" | "owner" | "dueOn";
 
-/** What the action still needs, by field: nothing is said until the person submits. */
+/** What the action still needs, by field. The form says it for a field once the person leaves it, and for every field on submit. */
 function reviewActionProblems(title: string, ownerMemberId: string, dueOn: string): FieldProblems<ReviewActionField> {
   const problems: FieldProblems<ReviewActionField> = {};
   if (!title.trim()) problems.title = "Enter an action title.";
@@ -933,6 +933,11 @@ export function AddReviewActionDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const clear = (field: ReviewActionField) => setProblems((current) => clearFieldProblem(current, field));
+  /** The person left the title: say what it still needs. */
+  const checkTitle = () => {
+    const found = reviewActionProblems(title, ownerMemberId, dueOn).title;
+    setProblems((current) => (found ? { ...current, title: found } : clearFieldProblem(current, "title")));
+  };
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
 
   const isDirty = title !== ""
@@ -994,6 +999,7 @@ export function AddReviewActionDrawer({
         label="Action title"
         value={title}
         onChange={(value) => { setTitle(value); clear("title"); }}
+        onBlur={checkTitle}
         status={fieldStatus(problems, "title")
           ?? (titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined)}
         isDisabled={busy}

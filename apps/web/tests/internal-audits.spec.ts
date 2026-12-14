@@ -2825,6 +2825,14 @@ test("Add review action and Set review cadences open without a complaint and say
   await expect(actionDrawer.locator('[aria-invalid="true"]')).toHaveCount(0);
   await expect(reasons(actionDrawer)).toHaveCount(0);
 
+  // The title is judged when the person leaves it, not while it is typed in.
+  const actionTitle = actionDrawer.getByLabel("Action title");
+  await actionTitle.fill("x");
+  await actionTitle.fill("");
+  await expect(actionTitle).not.toHaveAttribute("aria-invalid", "true");
+  await actionTitle.press("Tab");
+  await expect(actionTitle).toHaveAttribute("aria-invalid", "true");
+
   await addAction.click();
   await expect(actionDrawer.getByLabel("Action title")).toHaveAttribute("aria-invalid", "true");
   expect(actionPosts).toHaveLength(0);
