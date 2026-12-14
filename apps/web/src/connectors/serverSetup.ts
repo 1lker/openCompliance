@@ -1,14 +1,29 @@
 import type { ConnectorProvider } from "./transport";
 
 /**
- * Connectors without a Compose overlay of their own: Email domains needs no setting at all, and People joins reads what
- * the HR connectors and uploads record. Every other connector's overlay is `deploy/compose/<provider with dashes>.yaml`.
+ * Connectors that keep a token the server encrypts at rest (an OAuth grant or a stored API token), so the server also
+ * needs its encryption secret, which `compose.encryption-secret.yaml` mounts.
  */
-const NO_OVERLAY: ReadonlySet<ConnectorProvider> = new Set(["email_domain", "people_joins"]);
+const NEEDS_ENCRYPTION_SECRET: ReadonlySet<ConnectorProvider> = new Set([
+  "azure_devops",
+  "bitbucket",
+  "digitalocean",
+  "gitlab",
+  "google_workspace",
+  "heroku",
+  "jumpcloud",
+  "mongodb_atlas",
+  "render",
+  "slack",
+]);
 
-/** The Compose overlay that mounts a connector's secret file and points the app at it, or null when it has none. */
-export function connectorOverlay(provider: ConnectorProvider): string | null {
-  return NO_OVERLAY.has(provider) ? null : `deploy/compose/${provider.replaceAll("_", "-")}.yaml`;
+/**
+ * The Compose files a server adds to the ones it already starts with to turn a connector on: the connector's overlay,
+ * which mounts its secret file and points the app at it, and the encryption secret's overlay where the connector needs it.
+ */
+export function connectorComposeFiles(provider: ConnectorProvider): string[] {
+  const overlay = `deploy/compose/${provider.replaceAll("_", "-")}.yaml`;
+  return NEEDS_ENCRYPTION_SECRET.has(provider) ? [overlay, "compose.encryption-secret.yaml"] : [overlay];
 }
 
 /**

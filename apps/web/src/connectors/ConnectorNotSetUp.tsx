@@ -44,7 +44,7 @@ export function ConnectorNotSetUp({
   /** The connector's scope, role or policy sections, shown folded. */
   permissions?: ReactNode;
 }) {
-  const { isExampleWorkspace } = useExampleIdentity(access);
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>
@@ -56,7 +56,7 @@ export function ConnectorNotSetUp({
         setupGuideHref={setupGuideHref(provider)}
         guideAdvice={isExampleWorkspace ? EXAMPLE_ADVICE : SERVER_ADVICE}
       />
-      {isOperator && !isExampleWorkspace && <ConnectorTurnOnSteps provider={provider} access={access} />}
+      {isOperator && settled && !isExampleWorkspace && <ConnectorTurnOnSteps provider={provider} access={access} />}
       {permissions && (
         <FoldedRows label={CONNECTOR_PERMISSIONS_LABEL}>
           <ContentStack>{permissions}</ContentStack>

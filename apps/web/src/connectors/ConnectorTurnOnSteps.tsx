@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { Region, Rows } from "../ui/layout";
 import { providerDisplay } from "./providerDisplay";
-import { connectorOverlay, connectorRedirectPath } from "./serverSetup";
+import { connectorComposeFiles, connectorRedirectPath } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
 
 /** The heading of the steps a server administrator follows to turn a connector on. */
@@ -25,13 +25,14 @@ function Step({ label, detail }: { label: string; detail?: ReactNode }) {
 /**
  * The steps that turn a connector on, for an operator of a private workspace whose server does not have it yet:
  * shared sign-in when the server lacks it, the provider's read-only credentials, the redirect address this server
- * answers on where the provider asks for one, the settings file and the Compose overlay, then the state the page reads
- * once the server restarts. The setting names stay in the setup guide; this page names only what a person copies.
+ * answers on where the provider asks for one, the settings, and the Compose files to add to the ones the server already
+ * starts with (never a whole command, which would drop the files it uses today), then finishing the connection on this
+ * page. The setting names stay in the setup guide; this page names only what a person copies.
  */
 export function ConnectorTurnOnSteps({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
   const label = providerDisplay[provider].label;
   const authentication = useQuery(authenticationQueryOptions(access));
-  const overlay = connectorOverlay(provider);
+  const composeFiles = connectorComposeFiles(provider).map((file) => `-f ${file}`).join(" ");
   const redirectPath = connectorRedirectPath(provider);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
@@ -48,16 +49,12 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
             detail={<CodeBlock code={`${origin}${redirectPath}`} isWrapped />}
           />
         )}
-        <Step label={`Add the ${label} settings the setup guide lists to the server's .env file, and keep the secret in a file outside the checkout.`} />
-        {overlay === null ? (
-          <Step label="Restart Open Compliance." />
-        ) : (
-          <Step
-            label="Restart Open Compliance with its Compose overlay, next to the files you already use:"
-            detail={<CodeBlock code={`docker compose -f compose.yaml -f ${overlay} up -d`} isWrapped />}
-          />
-        )}
-        <Step label="Reload this page. It then reads Connected · Not checked yet." />
+        <Step label={`Add the ${label} settings the setup guide lists to the server's settings, and keep each secret in a file outside the checkout.`} />
+        <Step
+          label="Add these Compose files to the ones the server already starts with, then restart it:"
+          detail={<CodeBlock code={composeFiles} isWrapped />}
+        />
+        <Step label="Reload this page, then finish connecting here." />
       </Rows>
     </Region>
   );
