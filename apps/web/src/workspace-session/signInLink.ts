@@ -36,3 +36,23 @@ export function takeCodeFromLocation(): string | undefined {
   }
   return code;
 }
+
+/** Why an identity sign-in came back to the sign-in screen without a session. */
+export type SignInReturn = "not_a_member" | "invitation_invalid";
+
+const RETURNS: Record<SignInReturn, { title: string; description: string }> = {
+  not_a_member: {
+    title: "Your account is not a member of this workspace",
+    description: "Ask an administrator for an invitation link, then sign in from it.",
+  },
+  invitation_invalid: {
+    title: "This invitation link no longer works",
+    description: "It has expired, was already used, or a newer link replaced it. Ask an administrator for a new one.",
+  },
+};
+
+/** The notice for the `signIn` reason the identity sign-in redirect carries, if it is one of these. */
+export function signInReturnNotice(search: string): { title: string; description: string } | undefined {
+  const reason = new URLSearchParams(search).get("signIn");
+  return reason === "not_a_member" || reason === "invitation_invalid" ? RETURNS[reason] : undefined;
+}

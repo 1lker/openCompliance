@@ -34,7 +34,7 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   if (member.role === null) return "Not available";
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
   }
   return signInLinkSummary(member);
 }
@@ -132,7 +132,7 @@ function MemberPeekBody({
         ...(member.role === "operator"
           ? [{ label: "Change permissions", onClick: () => onAction(member, "presets", true) }]
           : []),
-        ...(method === "accessCode"
+        ...(method === "accessCode" || !member.identityLinked
           ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code", true) }]
           : []),
         ...(isSelf
@@ -205,7 +205,7 @@ function MemberPeekBody({
           <MetadataListItem label="Sign-in">
             <Text>{signInSummary(member, method)}</Text>
           </MetadataListItem>
-          {member.role !== null && !member.exampleRoster && method === "accessCode" && member.codeExpiresAt && (
+          {member.role !== null && !member.exampleRoster && member.codeExpiresAt && (
             <MetadataListItem label={member.lastSignedInAt === null ? "Invitation" : "Unused sign-in link"}>
               <Text hasTabularNumbers>Expires <CheckTimestamp value={member.codeExpiresAt} /></Text>
             </MetadataListItem>

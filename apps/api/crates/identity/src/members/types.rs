@@ -76,6 +76,9 @@ impl From<MemberError> for AppError {
 
 pub enum SignInSetup<'a> {
     AccessCode,
+    /// An identity sign-in workspace, and no subject given: the member gets an invitation whose
+    /// first identity sign-in links their identity.
+    IdentityInvitation,
     Identity { issuer: &'a str, subject: &'a str },
 }
 
@@ -206,7 +209,9 @@ pub struct AddMember {
     /// before presets existed. Refused for an external role.
     #[serde(default)]
     pub presets: Vec<Preset>,
-    /// Required when the workspace signs in with OIDC; refused in access-code mode.
+    /// The member's subject at the identity provider, when the workspace signs in with OIDC and it
+    /// is known; refused in access-code mode. Left out in OIDC mode, the member gets an
+    /// invitation link instead, and their first identity sign-in links their identity.
     #[schema(min_length = 1, max_length = 255)]
     pub oidc_subject: Option<String>,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]

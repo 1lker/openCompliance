@@ -1617,3 +1617,56 @@ async fn an_invitation_lasts_a_week_until_the_member_first_signs_in() {
     let left = (command_code.expires_at - chrono::Utc::now()).num_seconds();
     assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_linked() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let input = NewMember {
+        workspace_id: workspace.clone(),
+        member_id: "noor".into(),
+        display_name: "Noor".into(),
+        contact_email: Some("noor@example.test".into()),
+        role: Role::Reviewer,
+        presets: Vec::new(),
+    };
+    let invitation = store::add(&mut tx, &input, "owner", SignInSetup::IdentityInvitation)
+        .await
+        .unwrap()
+        .expect("an invitation code");
+    tx.commit().await.unwrap();
+    let left = (invitation.expires_at - chrono::Utc::now()).num_seconds();
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    let mut tx = pool.begin().await.unwrap();
+    let row = store::row(&mut tx, &workspace, "noor").await.unwrap();
+    let row = serde_json::to_value(&row).unwrap();
+    assert!(row["codeExpiresAt"].is_string(), "the directory shows the pending invitation: {row}");
+    // A new invitation replaces the first.
+    let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
+        .await
+        .unwrap();
+    assert_ne!(second.code, invitation.code);
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(stored, 1);
+    store::link_identity(&mut tx, &workspace, "noor", "https://issuer.example.test", "s-noor", None, None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner").await,
+        Err(super::types::MemberError::IdentityTaken)
+    ));
+    tx.commit().await.unwrap();
+}

@@ -1224,3 +1224,24 @@ test("an item can take its own new owner beside its group's, and only the items 
     memberChange: { action: "deactivate" },
   });
 });
+
+test("with identity sign-in, a member added without a subject gets an invitation link", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() === "POST") return route.fallback();
+    return route.fulfill({ json: { access: operator, signInMethod: "oidc", members: [owner, tester], nextAfter: null } });
+  });
+  await page.goto("/?view=members");
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Iris Identity");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+
+  const linkDialog = page.getByRole("alertdialog", { name: "Invitation link for Iris Identity" });
+  await expect(linkDialog.getByText(code)).toBeVisible();
+  expect(writes.at(-1)?.body).toMatchObject({ displayName: "Iris Identity", oidcSubject: null });
+});

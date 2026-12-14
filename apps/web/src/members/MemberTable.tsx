@@ -38,7 +38,7 @@ function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
   if (member.role === null) return null;
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
   }
   return (
     <>
@@ -169,7 +169,7 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
   if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
   if (method === "oidc") {
-    return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
+    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked"}</Text>;
   }
   return (
     <TightStack>
@@ -220,7 +220,7 @@ export default function MemberTable({
           items={[
             { label: "Change role", onClick: () => onAction(member, "role") },
             ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
-            ...(method === "accessCode"
+            ...(method === "accessCode" || !member.identityLinked
               ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),
             ...(member.memberId === selfId ? [] : [

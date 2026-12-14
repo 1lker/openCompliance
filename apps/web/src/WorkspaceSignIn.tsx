@@ -10,7 +10,7 @@ import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { SignInFrame } from "./ui/layout";
 import type { ProtectedView } from "./workspace-session/types";
-import { takeCodeFromLocation } from "./workspace-session/signInLink";
+import { signInReturnNotice, takeCodeFromLocation } from "./workspace-session/signInLink";
 import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 
 const signInHeadings: Record<ProtectedView, string> = {
@@ -104,6 +104,7 @@ export default function WorkspaceSignIn({
   useDocumentTitle(heading);
   const accessEnded = useAccessEndedNotice();
   const [invitationCode] = useState(takeCodeFromLocation);
+  const [returnNotice] = useState(() => signInReturnNotice(window.location.search));
   const { search, locationHref, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = notFound ? undefined : returnedSessionEnded(view, search);
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
@@ -117,7 +118,9 @@ export default function WorkspaceSignIn({
       <Heading level={1}>{heading}</Heading>
       {accessEnded
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
-        : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
+        : sessionEnded
+          ? <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />
+          : returnNotice && <Banner status="warning" role="alert" {...returnNotice} />}
       <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
       <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
         invitationCode={invitationCode} />

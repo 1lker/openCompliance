@@ -495,6 +495,23 @@ export async function loadAuthentication(signal?: AbortSignal): Promise<boolean>
   return configuration.oidc;
 }
 
+/** How this deployment signs people in, and its one workspace's ID when identity sign-in can name it. */
+export type SignInOptions = { oidc: boolean; workspaceId: string | null };
+
+export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOptions> {
+  const response = await fetch("/api/authentication", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+
+  const configuration: unknown = await response.json();
+  if (!isRecord(configuration) || typeof configuration.oidc !== "boolean") {
+    throw new Error("Invalid authentication configuration");
+  }
+  const workspaceId = typeof configuration.workspaceId === "string" && configuration.workspaceId.trim()
+    ? configuration.workspaceId
+    : null;
+  return { oidc: configuration.oidc, workspaceId };
+}
+
 export async function changeSession(code?: string): Promise<void> {
   const response = await fetch("/api/session", code === undefined
     ? { method: "DELETE" }
