@@ -121,6 +121,17 @@ test("lists every request with counts that add up and filters overdue requests t
   expect(queries.at(-1)!.get("owner")).toBe("none");
 });
 
+test("a request nobody owns says No owner as something to act on, and an owned one names its owner plainly", async ({ page }) => {
+  await mockRegister(page);
+  await page.goto("/evidence?section=requests");
+  const unowned = table(page).getByRole("row", { name: new RegExp(rows[0]!.prompt) });
+  await expect(unowned.locator('[data-status-form="attention"]', { hasText: "No owner" })).toHaveCount(1);
+  const owned = table(page).getByRole("row", { name: new RegExp(rows[1]!.prompt) });
+  await expect(owned).toContainText("Dana Lee");
+  await expect(owned.locator('[data-status-form="attention"]', { hasText: "Dana Lee" })).toHaveCount(0);
+  await expect(owned.getByText("No owner")).toHaveCount(0);
+});
+
 test("reassigns three selected requests in one step, then reads the register again", async ({ page }) => {
   let reassigned = false;
   const queries = await mockRegister(page, () => reassigned

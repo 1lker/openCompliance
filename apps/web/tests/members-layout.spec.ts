@@ -168,7 +168,8 @@ test(
 
     // Single-fact supporting line: Olivia Operator (olivia@example.test).
     const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });
-    const oliviaLine = oliviaRow.locator(".oc-facts-line");
+    // Olivia is the signed-in member: You follows her name on its own line, and the address line is the one under it.
+    const oliviaLine = oliviaRow.locator(".oc-facts-line", { hasText: "olivia@example.test" });
     const oliviaFact = oliviaLine.locator(".oc-fact");
     await expect(oliviaFact).toHaveCount(1);
     expect((await oliviaFact.textContent())?.trim()).toBe("olivia@example.test");

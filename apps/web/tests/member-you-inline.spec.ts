@@ -982,6 +982,13 @@ test(
       "Priya Shah",
       ["Lead", "Invited, not signed in yet"],
     );
+    // The reviewer's facts are separate items: copying or reading the row gives no "·" between them.
+    const invitedTeamPerson = invitedTeamRow.locator(".oc-person").first();
+    const teamCopy = await selectElementText(invitedTeamPerson);
+    expect(teamCopy).toContain("Lead");
+    expect(teamCopy).toContain("Invited, not signed in yet");
+    expect(teamCopy).not.toContain("·");
+    expect(await invitedTeamPerson.ariaSnapshot()).not.toContain("·");
     const removedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Mina Kaya" });
     await expectPersonAndSecondaryUnclipped(
       removedTeamRow.locator(".oc-person"),
@@ -1026,6 +1033,13 @@ test(
     expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );
+    // Copying the author's line gives the role, the time and the item without a "·" of its own.
+    const feedbackPerson = feedbackRow.locator(".oc-person").first();
+    const feedbackCopy = await selectElementText(feedbackPerson);
+    expect(feedbackCopy).toContain("Reviewer");
+    expect(feedbackCopy).toContain("Production change approval");
+    expect(feedbackCopy).not.toContain("·");
+    expect(await feedbackPerson.ariaSnapshot()).not.toContain("·");
     await expectNoHorizontalOverflow();
   },
 );
