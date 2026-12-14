@@ -24,6 +24,7 @@ export type PeopleJoinsRunOutcomes = components["schemas"]["PeopleJoinsRunOutcom
 export type PeopleJoinsCheckCoverage = components["schemas"]["PeopleJoinsCheckCoverageSummary"];
 export type PeopleJoinsRunResult = components["schemas"]["PeopleJoinsRunChecksResponse"];
 export type PeopleJoinsImportReason = components["schemas"]["PeopleJoinsImportErrorReason"]["reason"];
+export type PeopleJoinsImportKind = components["schemas"]["PeopleJoinsImportKind"];
 
 export const PEOPLE_JOINS_PATH = "/api/people-joins";
 const SCREENING_IMPORTS_PATH = `${PEOPLE_JOINS_PATH}/screening-imports`;
@@ -54,6 +55,8 @@ const SCREENING_SOURCE_KINDS = [
   "screening_csv",
   "hris_fields",
 ] as const satisfies readonly components["schemas"]["PeopleJoinsScreeningSourceKind"][];
+
+const IMPORT_KINDS = ["screening", "training"] as const satisfies readonly PeopleJoinsImportKind[];
 
 const TRAINING_SOURCE_KINDS = [
   "knowbe4_csv",
@@ -163,11 +166,15 @@ function decodeStatus(payload: Record<string, unknown>): PeopleJoinsStatus {
     !isRecord(payload.access)
     || !isOneOf(HEALTH_STATES, payload.health)
     || !(payload.hrRosterSources === null || isHrRosterSources(payload.hrRosterSources))
+    || !Array.isArray(payload.connectedHrProviders)
+    || !payload.connectedHrProviders.every(isConnectorProvider)
     || !(payload.latestScreeningImport === null || isScreeningImport(payload.latestScreeningImport))
     || !(payload.latestTrainingImport === null || isTrainingImport(payload.latestTrainingImport))
     || !Array.isArray(payload.apiTrainingSnapshots)
     || !payload.apiTrainingSnapshots.every(isApiTrainingSnapshot)
     || !(payload.latestRun === null || isRunSummary(payload.latestRun))
+    || !Array.isArray(payload.importsAfterLatestRun)
+    || !payload.importsAfterLatestRun.every((kind) => isOneOf(IMPORT_KINDS, kind))
     || typeof payload.setupNote !== "string"
   ) {
     throw new Error("Invalid people joins status");

@@ -25841,6 +25841,11 @@ export interface components {
             reason: "field_too_long";
             row: number;
         };
+        /**
+         * @description The two kinds of file an operator imports for the people-joins checks.
+         * @enum {string}
+         */
+        PeopleJoinsImportKind: "screening" | "training";
         /** @description Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`. */
         PeopleJoinsRawScreeningRecord: {
             candidateId?: string | null;
@@ -25932,8 +25937,18 @@ export interface components {
         PeopleJoinsStatus: {
             access: components["schemas"]["Member"];
             apiTrainingSnapshots: components["schemas"]["PeopleJoinsApiTrainingSnapshotSummary"][];
+            /**
+             * @description Each HR system connected or configured for the workspace, whether or not it has recorded a
+             *     roster yet, in provider order; empty when none is, also once the last one is disconnected.
+             */
+            connectedHrProviders: components["schemas"]["ConnectorProvider"][];
             health: components["schemas"]["ConnectorHealth"];
             hrRosterSources: components["schemas"]["PeopleJoinsHrRosterSourcesSummary"] | null;
+            /**
+             * @description Each kind whose latest import the latest run did not read, because it was imported after
+             *     the run; empty before the first run and once a run has read the latest import of each kind.
+             */
+            importsAfterLatestRun: components["schemas"]["PeopleJoinsImportKind"][];
             latestRun: components["schemas"]["PeopleJoinsRunSummary"] | null;
             latestScreeningImport: components["schemas"]["PeopleJoinsScreeningImportSummary"] | null;
             latestTrainingImport: components["schemas"]["PeopleJoinsTrainingImportSummary"] | null;

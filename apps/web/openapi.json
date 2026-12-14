@@ -124908,6 +124908,14 @@
         ],
         "description": "Structural parse failure. Carries only a machine-readable reason code and 1-based row number —\nnever raw cell values or CSV fragments."
       },
+      "PeopleJoinsImportKind": {
+        "type": "string",
+        "description": "The two kinds of file an operator imports for the people-joins checks.",
+        "enum": [
+          "screening",
+          "training"
+        ]
+      },
       "PeopleJoinsRawScreeningRecord": {
         "type": "object",
         "description": "Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`.",
@@ -125245,10 +125253,12 @@
           "access",
           "health",
           "hrRosterSources",
+          "connectedHrProviders",
           "latestScreeningImport",
           "latestTrainingImport",
           "apiTrainingSnapshots",
           "latestRun",
+          "importsAfterLatestRun",
           "setupNote"
         ],
         "properties": {
@@ -125260,6 +125270,13 @@
             "items": {
               "$ref": "#/components/schemas/PeopleJoinsApiTrainingSnapshotSummary"
             }
+          },
+          "connectedHrProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Each HR system connected or configured for the workspace, whether or not it has recorded a\nroster yet, in provider order; empty when none is, also once the last one is disconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -125273,6 +125290,13 @@
                 "type": "null"
               }
             ]
+          },
+          "importsAfterLatestRun": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsImportKind"
+            },
+            "description": "Each kind whose latest import the latest run did not read, because it was imported after\nthe run; empty before the first run and once a run has read the latest import of each kind."
           },
           "latestRun": {
             "oneOf": [
