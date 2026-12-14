@@ -291,7 +291,7 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("DSR-2026-002");
 });
 
-test("a search that hits a request's summary shows the sentence it hit on that row", async ({ page }) => {
+test("a search that hits a request's summary shows the summary from the match on that row", async ({ page }) => {
   await mockSession(page, privacyOperator);
   const marketingRow = makeSummary({
     id: "105",
@@ -338,7 +338,7 @@ test("a search that hits a request's summary shows the sentence it hit on that r
 
 test(
   "a search term late in a long summary is on the row's note line, inside the row",
-  { tag: "@matrix" },
+  { tag: ["@narrow", "@webkit"] },
   async ({ page }) => {
     await mockSession(page, privacyOperator);
     const term = "retention schedule";
@@ -414,7 +414,7 @@ test("a summary with a capital that lower-cases to two characters still shows it
 
   // The server lower-cases a character at a time, so "istanbul" finds "İstanbul" and the text after it is not shifted.
   await searchBox.fill("istanbul");
-  await expect(line).toContainText("İstanbul office asks us to stop marketing emails to this address.");
+  await expect(line.getByText("İstanbul office asks us to stop marketing emails to this address.", { exact: true })).toBeVisible();
   await searchBox.fill("marketing");
   await expect(line).toContainText("…marketing emails to this address.");
 });
