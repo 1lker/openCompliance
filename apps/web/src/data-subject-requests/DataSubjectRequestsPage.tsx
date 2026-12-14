@@ -31,7 +31,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { NO_OWNER_LABEL, personFact } from "../ui/Person";
+import { PersonFact } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -368,7 +368,7 @@ export function DataSubjectRequestsPage({
         meta={(
           <InlineFacts
             items={[
-              row.owner ? personFact(row.owner) : NO_OWNER_LABEL,
+              <PersonFact key="owner" person={row.owner} />,
               isIdentityVerifiedForAcceptance(row.identityVerificationStatus)
                 ? null
                 : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} closed={isDsrClosed(row)} />,

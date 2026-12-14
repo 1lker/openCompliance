@@ -136,6 +136,7 @@ export default function CadenceDialog({
   return (
     <FormDrawer
       title="Set review cadences"
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}

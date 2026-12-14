@@ -1086,7 +1086,7 @@ export default function AudienceDirectoryDrawer({
                           label={
                             <Person
                               person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
-                              secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
+                              secondary={[person.email, person.department]}
                             />
                           }
                           endContent={

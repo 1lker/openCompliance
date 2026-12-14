@@ -155,7 +155,9 @@ export async function deactivateMember(access: WorkspaceAccess, memberId: string
   return decodeChange(await post(access, memberPath(memberId, "deactivate"), { requestId }, signal), memberId);
 }
 
-const OWNED_KINDS: readonly OwnedKind[] = ["control", "risk", "evidence_request", "remediation_task"];
+const OWNED_KINDS: readonly OwnedKind[] = [
+  "control", "risk", "evidence_request", "remediation_task", "corrective_action", "policy",
+];
 
 function isOwnedKind(value: unknown): value is OwnedKind {
   return typeof value === "string" && (OWNED_KINDS as readonly string[]).includes(value);
@@ -172,7 +174,7 @@ function isOwnedWorkGroup(value: unknown): value is OwnedWorkGroup {
     && (value.nextAfter === null || isValidId(value.nextAfter));
 }
 
-/** The controls, open risks, waiting evidence requests and open remediation tasks a member owns, and whether they may own each kind (after `change`, when given). */
+/** The controls, open risks, waiting evidence requests, open remediation tasks, open corrective actions and policies a member owns, and whether they may own each kind (after `change`, when given). */
 export async function listOwnedWork(access: WorkspaceAccess, memberId: string, change: RoleChange | null, signal: AbortSignal): Promise<OwnedWork> {
   const params = new URLSearchParams();
   if (change) {

@@ -76,11 +76,13 @@ export function PersonNameText({ name }: { name: string }) {
 
 function InlinePersonText({
   name,
+  nameContent,
   markers,
   secondary,
   size,
 }: {
   name: string;
+  nameContent?: ReactNode;
   markers: readonly ReactNode[];
   secondary: readonly ReactNode[];
   size: "body" | "supporting";
@@ -89,6 +91,7 @@ function InlinePersonText({
   const hasMarkers = markers.length > 0;
   const hasSecondary = secondary.length > 0;
   if (!hasMarkers && !hasSecondary) {
+    if (nameContent !== undefined) return <Text type={size} className="oc-person-text">{nameContent}</Text>;
     if (inWideRegister && !ADDRESS_NAME.test(name)) {
       return (
         <Text type={size} maxLines={1} wordBreak="break-word" className="oc-person-text oc-person-name">
@@ -109,7 +112,7 @@ function InlinePersonText({
   if (!hasMarkers) {
     return (
       <Text type={size} className="oc-person-text oc-facts-line oc-person-inline">
-        <PersonNameText name={name} />
+        {nameContent ?? <PersonNameText name={name} />}
         {secondaryNodes}
       </Text>
     );
@@ -121,7 +124,7 @@ function InlinePersonText({
       wordBreak="break-word"
       className="oc-person-name"
     >
-      {name}
+      {nameContent ?? name}
     </Text>
   );
   const markerNodes = markers.map((part, index) => (
@@ -167,7 +170,12 @@ const PLAIN_EMPTY_PERSON_LABELS = new Set<string>([
  * "You" or a relationship label) on the same line as the name (truncating a
  * long name with an ellipsis instead of wrapping the marker) and puts
  * `secondary` metadata beside the name where it wraps cleanly under it when
- * space is tight; when `inline` is false, supporting text stands under the name.
+ * space is tight; when `inline` is false, `markers` still follow the name on
+ * its line and `secondary` stands under it. `nameContent` draws the name as
+ * something else of the same text, such as a link to the person's record, and
+ * `lines` are further lines under the supporting line, for a row whose subject
+ * is the person. The initials sit on the name's first line however many lines
+ * follow.
  */
 export function Person({
   person,
@@ -178,6 +186,8 @@ export function Person({
   emptyLabel = NO_OWNER_LABEL,
   inline = false,
   size = "body",
+  nameContent,
+  lines,
 }: {
   person: PersonRecord | null;
   markers?: PersonSecondary;
@@ -187,6 +197,8 @@ export function Person({
   emptyLabel?: string;
   inline?: boolean;
   size?: "body" | "supporting";
+  nameContent?: ReactNode;
+  lines?: ReactNode;
 }) {
   if (!person) {
     if (PLAIN_EMPTY_PERSON_LABELS.has(emptyLabel)) {
@@ -210,30 +222,66 @@ export function Person({
     personStatus(person, operator),
     showId || !displayName ? person.id : null,
   );
+  const avatar = <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />;
   if (inline) {
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
-        <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        <InlinePersonText name={name} markers={markerFacts} secondary={wrappingFacts} size={size} />
+        {avatar}
+        <InlinePersonText
+          name={name}
+          nameContent={nameContent}
+          markers={markerFacts}
+          secondary={wrappingFacts}
+          size={size}
+        />
       </HStack>
     );
   }
-  const supporting = [...markerFacts, ...wrappingFacts];
+  const below = wrappingFacts.length > 0 || Boolean(lines);
   return (
-    <HStack gap={2} vAlign="center" className="oc-person">
-      <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-      <VStack gap={0} className="oc-person-text">
-        <Text type={size}><PersonNameText name={name} /></Text>
-        {supporting.length > 0 && (
+    <HStack gap={2} vAlign={below ? "start" : "center"} className="oc-person">
+      {below ? <span className="oc-person-avatar" data-person-size={size}>{avatar}</span> : avatar}
+      {/* A person who is the row's subject reads as an item, its lines one step apart like `ItemLines`. */}
+      <VStack gap={lines ? 1 : 0} className="oc-person-text">
+        {markerFacts.length > 0
+          ? <InlinePersonText name={name} nameContent={nameContent} markers={markerFacts} secondary={[]} size={size} />
+          : <Text type={size}>{nameContent ?? <PersonNameText name={name} />}</Text>}
+        {wrappingFacts.length > 0 && (
           <>
             {/* The space keeps the name apart from the facts in the row's text, as a control named by it is read and checked. */}
             {" "}
-            <InlineFacts items={supporting} />
+            <InlineFacts items={wrappingFacts} />
           </>
         )}
+        {lines}
       </VStack>
     </HStack>
   );
+}
+
+/**
+ * A person as one fact of a row's muted meta line: the name, with how they relate to the record and whether they left
+ * (`personFact`). A record nobody owns says `No owner` (or `emptyLabel`) in the Attention form, its warning mark beside
+ * the words in ink, so it does not read like the facts around it. Only an `open` record asks someone to act: a record
+ * that is finished (collected, retired, closed) says it in plain text, like the facts around it.
+ */
+export function PersonFact({
+  person,
+  notes,
+  operator,
+  emptyLabel = NO_OWNER_LABEL,
+  open = true,
+}: {
+  person: PersonRecord | null | undefined;
+  notes?: readonly string[];
+  operator?: boolean;
+  emptyLabel?: string;
+  open?: boolean;
+}) {
+  if (!person) {
+    return open ? <StatusMark form="attention" label={emptyLabel} size="supporting" appearance="plain" /> : emptyLabel;
+  }
+  return personFact(person, notes, operator);
 }
 
 /**
@@ -265,11 +313,12 @@ export function UnknownPerson({
       />
     );
   }
-  const supporting = [...markerFacts, ...wrappingFacts];
   return (
     <VStack gap={0} className="oc-person-text">
-      <Text type={size}><PersonNameText name={UNKNOWN_MEMBER_LABEL} /></Text>
-      {supporting.length > 0 && <InlineFacts items={supporting} />}
+      {markerFacts.length > 0
+        ? <InlinePersonText name={UNKNOWN_MEMBER_LABEL} markers={markerFacts} secondary={[]} size={size} />
+        : <Text type={size}><PersonNameText name={UNKNOWN_MEMBER_LABEL} /></Text>}
+      {wrappingFacts.length > 0 && <InlineFacts items={wrappingFacts} />}
     </VStack>
   );
 }

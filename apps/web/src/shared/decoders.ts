@@ -39,6 +39,11 @@ export function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+/** Whether `value` is a handover note: the reason an administrator gave for handing a record over. */
+export function isHandoverNote(value: unknown): value is Record<string, unknown> & { reason: string } {
+  return isRecord(value) && isNonEmptyString(value.reason);
+}
+
 /** Whether `value` is a string with at least one non-whitespace character (`trim().length > 0`). */
 export function isNonBlankString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;

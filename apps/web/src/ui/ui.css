@@ -806,6 +806,21 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   white-space: nowrap;
 }
 
+/* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
+.oc-person-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+.oc-person-avatar[data-person-size="supporting"] {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
 /* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
 .oc-status-mark {
   display: flex;
