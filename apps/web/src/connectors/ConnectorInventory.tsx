@@ -311,7 +311,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const retry = () => {
     if (vm.status === "error") void vm.reload();
     retryOwn();
-    if (canReadCoverage && coverageFailed) void coverageQuery.refetch();
+    if (canReadCoverage && coverageFailed && !coverageQuery.isFetching) void coverageQuery.refetch();
   };
   if (!vm.connectors) {
     return (
