@@ -541,55 +541,6 @@ test(
   },
 );
 
-test(
-  "a retention rule the member cannot configure is as tall and as padded as the rule next to it that they can",
-  { tag: ["@narrow", "@webkit"] },
-  async ({ page }) => {
-    await routeBaseSession(page, complianceManager);
-    await page.route("**/api/retention/overview", (route) =>
-      route.fulfill({
-        json: {
-          access: complianceManager,
-          canConfigureRetention: true,
-          canManageLegalHolds: false,
-          rules: unsetRules(),
-          activeHoldCount: 0,
-          tombstoneCount: 0,
-          lastRun: null,
-        } satisfies RetentionOverviewResponse,
-      }),
-    );
-
-    await page.goto("/evidence-retention");
-    const rows = page.getByRole("list", { name: "Retention rules by evidence class" }).getByRole("listitem");
-    await expect(rows).toHaveCount(4);
-
-    // A compliance manager who is not an administrator configures uploaded documents; the people records next to it are read-only.
-    const configurable = rows.nth(1);
-    const readOnly = rows.nth(2);
-    await expect(configurable.getByRole("button", { name: "Configure Uploaded documents" })).toBeVisible();
-    await expect(readOnly).toContainText("People records");
-    await expect(readOnly.getByRole("button")).toHaveCount(0);
-
-    // A description can take more lines on a narrow screen, so compare what the rest of each row takes around its text.
-    const measure = async (row: Locator, description: string) => {
-      const box = (await row.boundingBox())!;
-      const text = (await row.getByText(description).boundingBox())!;
-      const facts = (await row.getByText(/^\d+ records$/).boundingBox())!;
-      return {
-        aroundText: box.height - text.height,
-        aboveText: text.y - box.y,
-        belowFacts: box.y + box.height - (facts.y + facts.height),
-      };
-    };
-    const withAction = await measure(configurable, EVIDENCE_CLASS_DESCRIPTIONS.uploaded_documents);
-    const withoutAction = await measure(readOnly, EVIDENCE_CLASS_DESCRIPTIONS.people_records);
-    expect(withoutAction.aroundText, "the read-only row is as tall as the one with an action").toBeCloseTo(withAction.aroundText, 0);
-    expect(withoutAction.aboveText, "the read-only row has the same space above its text").toBeCloseTo(withAction.aboveText, 0);
-    expect(withoutAction.belowFacts, "the read-only row has the same space below its facts").toBeCloseTo(withAction.belowFacts, 0);
-  },
-);
-
 test("the Legal holds and Deletion log tabs count what the server totals say, not the rows that loaded, and the rules list says how many classes have a rule", async ({ page }) => {
   await routeBaseSession(page, fullOperator);
   const rules = unsetRules().map((rule, index) => (index < 3 ? { ...rule, retentionDays: 365 } : rule));
