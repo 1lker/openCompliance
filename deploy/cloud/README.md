@@ -208,7 +208,9 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 `deploy/cloud/test/host-e2e.sh` runs its steps against a real Docker with an image built from the
 commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
 deployment and a second run. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
-runs both, with `terraform validate` for every cloud and `cfn-lint`.
+runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
+the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
+Run workflow), to save Actions minutes.
 
 ## For maintainers
 
