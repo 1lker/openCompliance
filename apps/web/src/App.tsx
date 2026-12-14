@@ -244,6 +244,7 @@ function WorkspaceApp({
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
+        || (view === "people" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "frameworks" && access?.role === "operator")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))

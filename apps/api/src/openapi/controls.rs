@@ -2,8 +2,8 @@
 
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
-    evidence_documents, evidence_upload, external_findings, framework_packs, prowler_imports,
-    restore_drills, vulnerabilities,
+    evidence_documents, evidence_upload, external_findings, framework_packs, people_register,
+    prowler_imports, restore_drills, training, vulnerabilities,
 };
 
 define_openapi! {
@@ -263,6 +263,16 @@ define_openapi! {
         control_register::program_risks::snapshots::list,
         control_register::program_risks::snapshots::create,
         control_register::program_risks::snapshots::detail,
-        control_register::program_risks::snapshots::export_download
+        control_register::program_risks::snapshots::export_download,
+        people_register::list,
+        training::list,
+        training::create,
+        training::detail,
+        training::update,
+        training::archive,
+        training::record_completion,
+        training::withdraw_completion,
+        training::list_mine,
+        training::complete_mine
     )
 }
