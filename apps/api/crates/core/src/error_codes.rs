@@ -479,6 +479,8 @@ define_error_codes! {
     NotificationDeliveryNotFailed => "notification_delivery_not_failed",
     NotificationDestinationNotWebhook => "notification_destination_not_webhook",
     NotificationsNotConfigured => "notifications_not_configured",
+    OauthClientUnknown => "oauth_client_unknown",
+    OauthRedirectUnregistered => "oauth_redirect_unregistered",
     OktaRunInProgress => "okta_run_in_progress",
     OnepasswordRunInProgress => "onepassword_run_in_progress",
     OperatorRequired => "operator_required",

@@ -1,0 +1,446 @@
+//! Sign-in for AI assistants (OAuth 2.1), driven through the router as ChatGPT drives it.
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use url::Url;
+
+use super::{rpc, sign_in, turn};
+use crate::{
+    access::{self, Role},
+    api_tokens::tests::{Answer, Credentials, app, database, send},
+    capabilities::Preset,
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const RESOURCE: &str = "http://127.0.0.1:3000/api/v1/mcp";
+const REDIRECT: &str = "https://chatgpt.com/connector_platform_oauth_redirect";
+// RFC 7636 appendix B.
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+async fn answer(app: &Router, request: Request<Body>) -> Answer {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    Answer {
+        status,
+        headers,
+        body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        text,
+    }
+}
+
+async fn get(app: &Router, path: &str) -> Answer {
+    answer(app, Request::get(path).body(Body::empty()).unwrap()).await
+}
+
+/// A server-to-server call as ChatGPT makes it: no Origin, no cookie.
+async fn token_request(app: &Router, form: &[(&str, &str)]) -> Answer {
+    let body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(form)
+        .finish();
+    answer(
+        app,
+        Request::post("/api/oauth/token")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap(),
+    )
+    .await
+}
+
+fn authorization(client: &str, redirect: &str) -> Value {
+    json!({
+        "client_id": client,
+        "redirect_uri": redirect,
+        "response_type": "code",
+        "code_challenge": CHALLENGE,
+        "code_challenge_method": "S256",
+        "state": "opaque-state",
+        "resource": RESOURCE,
+        "scope": "read",
+    })
+}
+
+fn query(request: &Value) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in request.as_object().unwrap() {
+        query.append_pair(key, value.as_str().unwrap());
+    }
+    format!("/api/oauth/authorize?{}", query.finish())
+}
+
+fn returned(answer: &Answer) -> Vec<(String, String)> {
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let url = Url::parse(answer.body["redirectTo"].as_str().unwrap()).unwrap();
+    assert_eq!(url.as_str().split('?').next().unwrap(), REDIRECT);
+    url.query_pairs().into_owned().collect()
+}
+
+fn pair<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    pairs
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.as_str())
+}
+
+async fn allowed_code(app: &Router, cookie: &str, client: &str) -> String {
+    let decided = send(
+        app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(cookie),
+        Some(json!({"request": authorization(client, REDIRECT), "allow": true})),
+    )
+    .await;
+    let pairs = returned(&decided);
+    assert_eq!(pair(&pairs, "state"), Some("opaque-state"));
+    assert_eq!(pair(&pairs, "iss"), Some(ORIGIN));
+    pair(&pairs, "code").unwrap().to_owned()
+}
+
+async fn trade(app: &Router, client: &str, code: &str, verifier: &str) -> Answer {
+    token_request(
+        app,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", client),
+            ("code", code),
+            ("code_verifier", verifier),
+            ("redirect_uri", REDIRECT),
+            ("resource", RESOURCE),
+        ],
+    )
+    .await
+}
+
+async fn refresh(app: &Router, client: &str, refresh_token: &str) -> Answer {
+    token_request(
+        app,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", client),
+            ("refresh_token", refresh_token),
+            ("resource", RESOURCE),
+        ],
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access_on_revoke() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let participant = sign_in(&pool, &app, &workspace, "nina", Role::Participant, &[]).await;
+
+    // Discovery at the root, as the MCP authorization spec reads it.
+    let resource = get(&app, "/.well-known/oauth-protected-resource/api/v1/mcp").await;
+    assert_eq!(resource.status, StatusCode::OK, "{}", resource.text);
+    assert_eq!(resource.body["resource"], RESOURCE);
+    assert_eq!(resource.body["authorization_servers"], json!([ORIGIN]));
+    let server = get(&app, "/.well-known/oauth-authorization-server").await;
+    assert_eq!(server.body["issuer"], ORIGIN);
+    assert_eq!(
+        server.body["authorization_endpoint"],
+        format!("{ORIGIN}/settings/ai-assistants")
+    );
+    assert_eq!(
+        server.body["code_challenge_methods_supported"],
+        json!(["S256"])
+    );
+    assert_eq!(
+        server.body["authorization_response_iss_parameter_supported"],
+        true
+    );
+    assert_eq!(
+        get(&app, "/.well-known/security.txt").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // The MCP server tells a client without a token where to sign in.
+    let unsigned = answer(
+        &app,
+        Request::post("/api/v1/mcp")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(unsigned.status, StatusCode::UNAUTHORIZED);
+    let challenge = unsigned.headers[header::WWW_AUTHENTICATE].to_str().unwrap();
+    assert!(
+        challenge.contains(&format!(
+            "resource_metadata=\"{ORIGIN}/.well-known/oauth-protected-resource/api/v1/mcp\""
+        )),
+        "{challenge}"
+    );
+
+    // ChatGPT registers itself; a script or file address is refused.
+    let refused = send(
+        &app,
+        Method::POST,
+        "/api/oauth/register",
+        Credentials::None,
+        Some(json!({"redirect_uris": ["javascript:alert(1)"], "client_name": "X"})),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.error(), "invalid_redirect_uri");
+    let registered = send(
+        &app,
+        Method::POST,
+        "/api/oauth/register",
+        Credentials::None,
+        Some(json!({
+            "redirect_uris": [REDIRECT],
+            "client_name": "ChatGPT",
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+        })),
+    )
+    .await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.text
+    );
+    assert_eq!(registered.body["token_endpoint_auth_method"], "none");
+    let client = registered.body["client_id"].as_str().unwrap().to_owned();
+
+    // The page that asks the member: an unknown client or return address keeps the browser here.
+    let unknown = send(
+        &app,
+        Method::GET,
+        &query(&authorization(
+            "occ_00000000000000000000000000000000",
+            REDIRECT,
+        )),
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    assert_eq!(unknown.error(), "oauth_client_unknown");
+    let elsewhere = send(
+        &app,
+        Method::GET,
+        &query(&authorization(&client, "https://attacker.example/cb")),
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(elsewhere.error(), "oauth_redirect_unregistered");
+    let prompt = send(
+        &app,
+        Method::GET,
+        &query(&authorization(&client, REDIRECT)),
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(prompt.status, StatusCode::OK, "{}", prompt.text);
+    assert_eq!(prompt.body["clientName"], "ChatGPT");
+    assert_eq!(prompt.body["returnsTo"], "https://chatgpt.com");
+    assert_eq!(prompt.body["enabled"], false);
+    assert_eq!(prompt.body["problem"], Value::Null);
+
+    // While the server is off the member cannot allow it; refusing returns access_denied.
+    let off = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&participant),
+        Some(json!({"request": authorization(&client, REDIRECT), "allow": true})),
+    )
+    .await;
+    assert_eq!(off.status, StatusCode::CONFLICT);
+    assert_eq!(off.error(), "ai_assistant_access_off");
+    let denied = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&participant),
+        Some(json!({"request": authorization(&client, REDIRECT), "allow": false})),
+    )
+    .await;
+    let pairs = returned(&denied);
+    assert_eq!(pair(&pairs, "error"), Some("access_denied"));
+    assert_eq!(pair(&pairs, "iss"), Some(ORIGIN));
+    let mut plain = authorization(&client, REDIRECT);
+    plain["code_challenge_method"] = json!("plain");
+    let not_s256 = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&participant),
+        Some(json!({"request": plain, "allow": true})),
+    )
+    .await;
+    assert_eq!(pair(&returned(&not_s256), "error"), Some("invalid_request"));
+
+    assert_eq!(turn(&app, &admin, true).await.status, StatusCode::OK);
+    let code = allowed_code(&app, &participant, &client).await;
+
+    // A wrong verifier or client does not spend the code; the right one trades it once.
+    let wrong = trade(&app, &client, &code, &VERIFIER.replace('d', "e")).await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST);
+    assert_eq!(wrong.error(), "invalid_grant");
+    let traded = trade(&app, &client, &code, VERIFIER).await;
+    assert_eq!(traded.status, StatusCode::OK, "{}", traded.text);
+    assert_eq!(traded.body["token_type"], "Bearer");
+    assert_eq!(traded.body["expires_in"], 3600);
+    let access_token = traded.body["access_token"].as_str().unwrap().to_owned();
+    let refresh_token = traded.body["refresh_token"].as_str().unwrap().to_owned();
+
+    // The connection reads as the participant: their own work, nothing their role cannot open.
+    let initialized = rpc(&app, &access_token, 1, "initialize", json!({})).await;
+    assert_eq!(initialized.status, StatusCode::OK, "{}", initialized.text);
+    let call = rpc(
+        &app,
+        &access_token,
+        2,
+        "tools/call",
+        json!({"name": "list_controls", "arguments": {}}),
+    )
+    .await;
+    assert_eq!(call.body["result"]["isError"], true, "{}", call.text);
+
+    // It is one of the participant's AI assistant tokens, recorded as one they created.
+    let settings = send(
+        &app,
+        Method::GET,
+        "/api/ai-assistant",
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    let tokens = settings.body["tokens"].as_array().unwrap();
+    assert_eq!(tokens.len(), 1);
+    assert_eq!(tokens[0]["name"], "ChatGPT");
+    let token_id = tokens[0]["id"].as_str().unwrap().to_owned();
+    let created: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND member_id = 'nina' AND kind = 'api_token_created'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(created, 1);
+
+    // A refresh replaces both tokens: the old ones stop working.
+    let refreshed = refresh(&app, &client, &refresh_token).await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text);
+    let next_access = refreshed.body["access_token"].as_str().unwrap().to_owned();
+    let next_refresh = refreshed.body["refresh_token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        rpc(&app, &access_token, 3, "ping", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        rpc(&app, &next_access, 4, "ping", json!({})).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        refresh(&app, &client, &refresh_token).await.error(),
+        "invalid_grant"
+    );
+    assert_eq!(
+        refresh(&app, "occ_00000000000000000000000000000000", &next_refresh)
+            .await
+            .error(),
+        "invalid_grant"
+    );
+
+    // An access token past its hour is answered like an unknown one, and not recorded.
+    sqlx::query(
+        "UPDATE api_tokens SET secret_expires_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let lapsed = rpc(&app, &next_access, 5, "ping", json!({})).await;
+    assert_eq!(lapsed.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        lapsed.headers[header::WWW_AUTHENTICATE]
+            .to_str()
+            .unwrap()
+            .contains("error=\"invalid_token\"")
+    );
+    let refusals: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'api_token_refused'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refusals, 0);
+    let after_lapse = refresh(&app, &client, &next_refresh).await;
+    assert_eq!(after_lapse.status, StatusCode::OK, "{}", after_lapse.text);
+    let live_access = after_lapse.body["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let live_refresh = after_lapse.body["refresh_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The member revokes the connection in Settings: reads and refreshes stop.
+    let revoked = send(
+        &app,
+        Method::POST,
+        &format!("/api/ai-assistant/tokens/{token_id}/revoke"),
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+    assert_eq!(
+        rpc(&app, &live_access, 6, "ping", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        refresh(&app, &client, &live_refresh).await.error(),
+        "invalid_grant"
+    );
+
+    // A code traded twice revokes the token it bought.
+    let second = allowed_code(&app, &participant, &client).await;
+    let bought = trade(&app, &client, &second, VERIFIER).await;
+    assert_eq!(bought.status, StatusCode::OK, "{}", bought.text);
+    let bought_access = bought.body["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        rpc(&app, &bought_access, 7, "ping", json!({})).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        trade(&app, &client, &second, VERIFIER).await.error(),
+        "invalid_grant"
+    );
+    assert_eq!(
+        rpc(&app, &bought_access, 8, "ping", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}

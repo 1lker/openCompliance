@@ -1374,7 +1374,15 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 18] = [
+const PUBLIC_ROUTES: [(&str, &str); 22] = [
+    // An AI assistant reads where to sign in before it holds a token.
+    ("GET", "/oauth/protected-resource"),
+    // An AI assistant reads how to sign in before it holds a token.
+    ("GET", "/oauth/authorization-server"),
+    // An AI assistant registers itself before any member allows it.
+    ("POST", "/oauth/register"),
+    // An AI assistant trades a code or a refresh token; each proves itself.
+    ("POST", "/oauth/token"),
     // Readiness probes run before anyone signs in.
     ("GET", "/health"),
     // Process liveness probes run before anyone signs in.

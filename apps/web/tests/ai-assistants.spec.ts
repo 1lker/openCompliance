@@ -81,7 +81,7 @@ test("an administrator turns on the MCP server, creates a token once and revokes
   await expect.poll(() => writes.at(-1)?.path).toBe("/api/ai-assistant/tokens/21/revoke");
 });
 
-test("setup steps show the server address for each assistant and say ChatGPT is not supported yet", async ({ page }) => {
+test("setup steps show the server address for each assistant, and ChatGPT signs in with OAuth", async ({ page }) => {
   await mockAssistant(page);
   await page.goto("/settings/ai-assistants");
   await page.getByRole("button", { name: "Turn on", exact: true }).click();
@@ -112,3 +112,72 @@ for (const role of ["reviewer", "tester", "participant"] as const) {
     await expect(page.getByRole("alertdialog", { name: "New AI assistant token" })).toBeVisible();
   });
 }
+
+const signIn = new URLSearchParams({
+  response_type: "code",
+  client_id: "occ_0123456789abcdef0123456789abcdef",
+  redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect",
+  code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+  code_challenge_method: "S256",
+  state: "xyz",
+  resource: "http://127.0.0.1:4173/api/v1/mcp",
+  scope: "read",
+}).toString();
+
+async function mockSignIn(page: Page, access: WorkspaceAccess, prompt: { enabled: boolean; problem?: string | null } | { error: string }) {
+  const decisions: Array<{ allow: boolean; request: Record<string, string> }> = [];
+  await page.route(/\/api\/oauth\/authorize/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { allow: boolean; request: Record<string, string> };
+      decisions.push(body);
+      const outcome = body.allow ? "code=abc" : "error=access_denied";
+      return route.fulfill({ json: { access, redirectTo: `${new URL(page.url()).origin}/returned?${outcome}&state=xyz` } });
+    }
+    if ("error" in prompt) return route.fulfill({ status: 400, json: { error: prompt.error } });
+    return route.fulfill({
+      json: { access, clientName: "ChatGPT", returnsTo: "https://chatgpt.com", enabled: prompt.enabled, problem: prompt.problem ?? null },
+    });
+  });
+  await page.route("**/returned*", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Back at the assistant</h1>" }));
+  return decisions;
+}
+
+test("an assistant's sign-in asks the member to allow it and returns the browser with the answer", async ({ page }) => {
+  const reviewer = { workspaceId: "assistant-fixture", memberId: "daniel", role: "reviewer" } satisfies WorkspaceAccess;
+  await mockAssistant(page, reviewer, true);
+  const decisions = await mockSignIn(page, reviewer, { enabled: true });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("alertdialog", { name: "Connect ChatGPT?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("https://chatgpt.com")).toBeVisible();
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  await expect(page).toHaveURL(/\/returned\?code=abc&state=xyz$/);
+  expect(decisions).toEqual([{ allow: true, request: Object.fromEntries(new URLSearchParams(signIn)) }]);
+});
+
+test("refusing an assistant's sign-in returns access_denied, and an administrator can turn access on to allow it", async ({ page }) => {
+  const writes = await mockAssistant(page);
+  const decisions = await mockSignIn(page, operator, { enabled: false });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("alertdialog", { name: "Connect ChatGPT?" });
+  await expect(dialog.getByText("AI assistant access is off")).toBeVisible();
+  await dialog.getByRole("button", { name: "Turn on and allow" }).click();
+  await expect(page).toHaveURL(/code=abc/);
+  expect(writes[0]).toEqual({ method: "PUT", path: "/api/ai-assistant", body: { enabled: true } });
+  expect(decisions.map((decision) => decision.allow)).toEqual([true]);
+
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  await page.getByRole("alertdialog", { name: "Connect ChatGPT?" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/error=access_denied/);
+});
+
+test("a sign-in link from an unregistered client keeps the browser here", async ({ page }) => {
+  await mockAssistant(page, operator, true);
+  const decisions = await mockSignIn(page, operator, { error: "oauth_client_unknown" });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("dialog", { name: "This sign-in link is not valid" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).first().click();
+  await expect(page).toHaveURL(/\/settings\/ai-assistants$/);
+  expect(decisions).toEqual([]);
+});

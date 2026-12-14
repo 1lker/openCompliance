@@ -72,7 +72,44 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/v1/mcp",
             route_guard::post(Token(Scope::AiAssistant), ai_assistant::mcp::serve)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K))
+                .layer(axum::middleware::from_fn(ai_assistant::oauth::challenge)),
+        )
+        .route(
+            "/oauth/protected-resource",
+            route_guard::get(
+                Public("an AI assistant reads where to sign in before it holds a token"),
+                ai_assistant::oauth::protected_resource,
+            ),
+        )
+        .route(
+            "/oauth/authorization-server",
+            route_guard::get(
+                Public("an AI assistant reads how to sign in before it holds a token"),
+                ai_assistant::oauth::authorization_server,
+            ),
+        )
+        .route(
+            "/oauth/register",
+            route_guard::post(
+                Public("an AI assistant registers itself before any member allows it"),
+                ai_assistant::oauth::register,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/oauth/token",
+            route_guard::post(
+                Public("an AI assistant trades a code or a refresh token; each proves itself"),
+                ai_assistant::oauth::token,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/oauth/authorize",
+            route_guard::get(Members(ANY_MEMBER), ai_assistant::oauth::read_authorization)
+                .post(Members(ANY_MEMBER), ai_assistant::oauth::decide_authorization)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/authentication",

@@ -830,9 +830,11 @@ impl ApiRoutes {
         let security_headers = crate::security_headers::Policy::for_state(&state);
         let page = page_service(state.clone(), web_dist, Surface::App, pages);
         let api = self.api_router(state);
+        let well_known = well_known_service(api.clone());
 
         Router::new()
             .nest("/api", api)
+            .nest_service("/.well-known", well_known)
             .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
             .fallback_service(ServeDir::new(web_dist).fallback(page))
             .layer(middleware::from_fn(app_robots))
@@ -1104,6 +1106,50 @@ fn compressible() -> impl Predicate + Send + Sync + 'static {
 
 async fn api_not_found() -> AppError {
     crate::errors::not_found()
+}
+
+/// The documents an OAuth client reads at the deployment's root (RFC 8414, RFC 9728) before it
+/// knows any other address, each answered by the public API route beside it. Every other
+/// `/.well-known/` path answers 404.
+pub const WELL_KNOWN: [(&str, &str); 3] = [
+    // The MCP server's protected resource metadata, at the root and under the server's path.
+    ("/oauth-protected-resource", "/oauth/protected-resource"),
+    (
+        "/oauth-protected-resource/api/v1/mcp",
+        "/oauth/protected-resource",
+    ),
+    // The authorization server metadata of the deployment, which is its own issuer.
+    ("/oauth-authorization-server", "/oauth/authorization-server"),
+];
+
+/// Serves [`WELL_KNOWN`] under `/.well-known` from the API's own routes, guards included.
+fn well_known_service(
+    api: Router,
+) -> impl tower::Service<
+    Request,
+    Response = Response,
+    Error = std::convert::Infallible,
+    Future = impl Send + 'static,
+> + Clone
++ Send
++ Sync
++ 'static {
+    tower::service_fn(move |mut request: Request| {
+        let api = api.clone();
+        async move {
+            use tower::ServiceExt;
+
+            let target = WELL_KNOWN
+                .iter()
+                .find(|(path, _)| *path == request.uri().path())
+                .map(|(_, target)| *target);
+            let Some(target) = target else {
+                return Ok(api_not_found().await.into_response());
+            };
+            *request.uri_mut() = axum::http::Uri::from_static(target);
+            api.oneshot(request).await
+        }
+    })
 }
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the

@@ -95,3 +95,62 @@ export async function revokeAiAssistantToken(access: WorkspaceAccess, id: string
   }
   return token;
 }
+
+/** The parameters an AI assistant's sign-in (OAuth) puts in the address of Settings, AI assistants. */
+export const AUTHORIZATION_KEYS = [
+  "client_id",
+  "redirect_uri",
+  "response_type",
+  "code_challenge",
+  "code_challenge_method",
+  "state",
+  "resource",
+  "scope",
+] as const;
+export type AuthorizationRequest = Partial<Record<(typeof AUTHORIZATION_KEYS)[number], string>>;
+
+/** The sign-in request the address carries, when an assistant sent the member here to allow it. */
+export function authorizationRequest(search: string): AuthorizationRequest | undefined {
+  const params = new URLSearchParams(search);
+  if (!params.has("client_id") && !params.has("response_type")) return undefined;
+  const request: AuthorizationRequest = {};
+  for (const key of AUTHORIZATION_KEYS) {
+    const value = params.get(key);
+    if (value !== null) request[key] = value;
+  }
+  return request;
+}
+
+/** What the member is asked to allow. */
+export type AuthorizationPrompt = {
+  clientName: string;
+  /** Where the browser returns: the client's scheme and host. */
+  returnsTo: string;
+  enabled: boolean;
+  /** The error the client is sent back with, when its request cannot be allowed. */
+  problem: string | null;
+};
+
+export async function readAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest,
+  signal: AbortSignal): Promise<AuthorizationPrompt> {
+  const query = new URLSearchParams(authorization as Record<string, string>).toString();
+  const { clientName, returnsTo, enabled, problem } = await request(`/api/oauth/authorize?${query}`, access, { signal });
+  if (typeof clientName !== "string" || typeof returnsTo !== "string" || typeof enabled !== "boolean"
+    || (problem !== null && typeof problem !== "string")) {
+    throw new Error("Invalid AI assistant sign-in request");
+  }
+  return { clientName, returnsTo, enabled, problem };
+}
+
+/** Allows or refuses the assistant; answers where the browser goes next. */
+export async function decideAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest, allow: boolean,
+  signal: AbortSignal): Promise<string> {
+  const { redirectTo } = await request("/api/oauth/authorize", access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request: authorization, allow }),
+    signal,
+  });
+  if (typeof redirectTo !== "string") throw new Error("Invalid AI assistant sign-in answer");
+  return redirectTo;
+}
