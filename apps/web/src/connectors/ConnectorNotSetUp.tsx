@@ -12,6 +12,10 @@ import type { ConnectorProvider } from "./transport";
 /** The plain trigger over what a connector's credentials must be allowed to read (scopes, roles, policies). */
 export const CONNECTOR_PERMISSIONS_LABEL = "Permissions it needs";
 
+/** Where a connector is turned on, and why there: the steps follow under the state. */
+const SERVER_ADVICE =
+  "Your server administrator turns it on on the server, not on this page, so its credentials never pass through the browser.";
+
 /** Why the example workspace offers no steps: its server signs in with the example roster, which no connector accepts. */
 const EXAMPLE_ADVICE =
   "The example workspace cannot connect a real account. Turn it on in your own workspace, on a server that uses single sign-on.";
@@ -50,7 +54,7 @@ export function ConnectorNotSetUp({
         access={access}
         consequence={consequence}
         setupGuideHref={setupGuideHref(provider)}
-        guideAdvice={isExampleWorkspace ? EXAMPLE_ADVICE : undefined}
+        guideAdvice={isExampleWorkspace ? EXAMPLE_ADVICE : SERVER_ADVICE}
       />
       {isOperator && !isExampleWorkspace && <ConnectorTurnOnSteps provider={provider} access={access} />}
       {permissions && (
