@@ -102,7 +102,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   });
 
   const section = await openTreatmentControls(page);
-  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   const controlLink = linked.getByRole("link", { name: historical.title, exact: true });
   await expect(controlLink).toHaveAttribute("href", "/controls/12?revision=1");
   // Raw control IDs do not appear in the treatment control row.
@@ -135,7 +135,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   });
   expect(unlinkWrites[1]).toEqual(unlinkWrites[0]);
 
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toHaveCount(0);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toHaveCount(0);
   await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toBeVisible();
   const earlier = page.getByRole("list", { name: "Unlinked treatment controls" });
   await expect(earlier).toContainText(historical.title);
@@ -175,7 +175,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   });
 
   const section = await openTreatmentControls(page);
-  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
@@ -254,7 +254,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
-  const list = section.getByRole("list", { name: "Linked treatment controls" });
+  const list = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 1" })).toContainText(historical.title);
   await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 3" })).toContainText("Control revision 3");
   expect(writes.map(({ expectedRiskRevision, controlRevision }) => ({ expectedRiskRevision, controlRevision }))).toEqual([
@@ -370,7 +370,7 @@ test("finds a control past the newest controls by typing and links that control"
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: risk.revision,
     controlId: incidentPlan.id, controlRevision: 1,
   }]);
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(incidentPlan.title);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toContainText(incidentPlan.title);
 });
 
 test("Retry after a failed control search asks the server again and finds the control", async ({ page }) => {
@@ -434,7 +434,7 @@ test("a refused link leaves the treatment control form open to close or retry", 
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(form).toBeHidden();
   expect(writes).toHaveLength(2);
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(current.title);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toContainText(current.title);
 });
 
 /** Whether `second` comes after `first` in the page. */
@@ -461,7 +461,7 @@ test("paged links count the risk's active links, claim none on no page while som
 
   const section = await openTreatmentControls(page);
   const count = section.locator(".oc-region-title-group").first();
-  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   const earlier = section.getByRole("list", { name: "Unlinked treatment controls" });
   const pager = section.getByRole("navigation", { name: "Treatment control pages" });
   const next = section.getByRole("button", { name: "Go to next page" });
