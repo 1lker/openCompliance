@@ -1,7 +1,9 @@
+import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { POLICY_OWNER_FILTER_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { isPolicyRecipientState, type PolicyRecipientState } from "./transport";
+import { isPolicyRecipientState, type PolicyRecipientState, type PolicyReviewFilter, type PolicyState } from "./transport";
 
 export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history", "comments"] as const;
 export type PolicyRecordTab = (typeof POLICY_RECORD_TABS)[number];
@@ -27,8 +29,36 @@ export type PolicyRecordTarget = {
 /** The register's two views: every policy, or the policies the active frameworks ask for (`?tab=required`). */
 export type PolicyListTab = "all" | "required";
 
+/**
+ * The states, owners and review dates that narrow the All policies list, kept in the URL beside its page as repeated
+ * `state`, `owner` and `review` keys (DESIGN.md 1.4).
+ */
+export type PolicyFacets = {
+  state: PolicyState[];
+  owner: string[];
+  review: PolicyReviewFilter[];
+};
+
+export const NO_POLICY_FACETS: PolicyFacets = { state: [], owner: [], review: [] };
+
+const POLICY_STATES: readonly PolicyState[] = ["draft", "in_review", "changes_requested", "approved", "in_force", "superseded", "retired"];
+const POLICY_REVIEWS: readonly PolicyReviewFilter[] = ["overdue", "scheduled", "none"];
+
+function chosen<T extends string>(params: URLSearchParams, key: string, accepts: (value: string) => value is T): T[] {
+  return [...new Set(params.getAll(key))].filter(accepts);
+}
+
+function parsePolicyFacets(params: URLSearchParams): PolicyFacets {
+  return {
+    state: chosen(params, "state", (value): value is PolicyState => (POLICY_STATES as readonly string[]).includes(value)),
+    // The server refuses a list read that names more owners than it takes, so the first ones are kept.
+    owner: chosen(params, "owner", (value): value is string => isValidMemberId(value)).slice(0, POLICY_OWNER_FILTER_MAX),
+    review: chosen(params, "review", (value): value is PolicyReviewFilter => (POLICY_REVIEWS as readonly string[]).includes(value)),
+  };
+}
+
 export type PoliciesRoute =
-  | { kind: "list"; q: string; tab: PolicyListTab; page: number }
+  | { kind: "list"; q: string; tab: PolicyListTab; page: number; facets: PolicyFacets }
   | { kind: "record"; target: PolicyRecordTarget };
 
 /** Parses canonical `/policies/$policyId` and legacy `/policies?policy=<id>` view searches. */
@@ -42,6 +72,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
       q: params.get("q") ?? "",
       tab: params.get("tab") === "required" ? "required" : "all",
       page: parsePageParam(params.get("page")),
+      facets: parsePolicyFacets(params),
     };
   }
   const canonicalPath = policyIds.length === 1 && legacyPolicies.length === 0;
@@ -66,12 +97,18 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
   };
 }
 
-/** View search string for the Policies register (`/policies`), preserving an active search query, the view and the page. */
-export function policyListSearch(q?: string, tab: PolicyListTab = "all", page = 1): string {
+/**
+ * View search string for the Policies register (`/policies`), preserving an active search query, the view, the facets
+ * and the page.
+ */
+export function policyListSearch(q?: string, tab: PolicyListTab = "all", page = 1, facets: PolicyFacets = NO_POLICY_FACETS): string {
   const params = new URLSearchParams({ view: "policies" });
   const trimmed = q?.trim() ?? "";
   if (trimmed) params.set("q", trimmed);
   if (tab === "required") params.set("tab", "required");
+  for (const state of facets.state) params.append("state", state);
+  for (const owner of facets.owner) params.append("owner", owner);
+  for (const review of facets.review) params.append("review", review);
   if (page > 1) params.set("page", String(page));
   return `?${params}`;
 }

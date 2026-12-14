@@ -5,7 +5,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { riskPeekHref, riskRecordHref, type RiskList } from "./route";
+import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
 import type { Risk } from "./transport";
 
@@ -44,6 +44,7 @@ export default function RiskRegisterTable({
   searchQuery,
   list,
   page,
+  facets,
 }: {
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
@@ -60,6 +61,8 @@ export default function RiskRegisterTable({
   list?: RiskList;
   /** The register's page, kept in the peek links. */
   page?: number;
+  /** What narrows the register list, kept in the peek links. */
+  facets?: RiskFacets;
 }) {
   const narrow = useIsNarrow();
   const titleLink = (risk: Risk) => (narrow ? (
@@ -68,7 +71,7 @@ export default function RiskRegisterTable({
     </Link>
   ) : (
     <Link
-      href={riskPeekHref(risk.id, searchQuery, list, page)}
+      href={riskPeekHref(risk.id, searchQuery, list, page, facets)}
       aria-current={currentId === risk.id ? "true" : undefined}
       onClick={onOpenPeek ? (event) => {
         if (!isPlainLinkClick(event)) return;

@@ -604,6 +604,7 @@ export default function MembersView({
       <OverlayPresence value={codeTask}>
         {(active) => (
           <OneTimeCodeDialog
+            access={access}
             member={active.member}
             code={active.code}
             onClose={() => closeTask(active.returnTo)}

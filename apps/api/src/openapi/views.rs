@@ -25,6 +25,8 @@ define_openapi! {
         open_compliance_views::api_status::read,
         open_compliance_views::custom_rule_view::catalog,
         open_compliance_views::custom_rule_view::read,
+        open_compliance_views::invitation_email::read,
+        open_compliance_views::invitation_email::send,
         workspace_activity::list,
         workspace_activity::export,
         policy_reminders::remind_round,

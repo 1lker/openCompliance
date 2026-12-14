@@ -27,16 +27,18 @@ function DocumentTitleLink({
   document,
   selectedId,
   searchQuery,
+  classification,
   page,
 }: {
   document: EvidenceDocument;
   selectedId: string | null;
   searchQuery: string;
+  classification: Classification | null;
   page: number;
 }) {
   return (
     <Link
-      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id, page))}
+      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id, page, classification))}
       color="inherit"
       aria-current={document.id === selectedId ? "true" : undefined}
     >
@@ -51,10 +53,11 @@ function currentFile(version: DocumentVersion) {
   return isTombstoned ? "Tombstoned" : <bdi key="file">{version.fileName}</bdi>;
 }
 
-function DocumentList({ documents, selectedId, searchQuery, page, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
+function DocumentList({ documents, selectedId, searchQuery, classification, page, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
   documents: EvidenceDocument[];
   selectedId: string | null;
   searchQuery: string;
+  classification: Classification | null;
   page: number;
   pagination: ReactNode;
   recentlySavedRowId?: string | number | null;
@@ -69,7 +72,10 @@ function DocumentList({ documents, selectedId, searchQuery, page, pagination, re
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
         <RowSummary
-          title={<DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} page={page} />}
+          title={(
+            <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} classification={classification}
+              page={page} />
+          )}
           meta={(
             <InlineFacts
               items={[
@@ -144,7 +150,11 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         title="Document unavailable"
         description="This document could not be found in the current workspace."
         headingLevel={2}
-        actions={<Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null))} hasUnderline>Back to documents</Link>}
+        actions={(
+          <Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))} hasUnderline>
+            Back to documents
+          </Link>
+        )}
       />
     );
   } else if (list.kind === "loading") {
@@ -195,6 +205,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             documents={value.documents}
             selectedId={vm.selectedId}
             searchQuery={vm.filters.search}
+            classification={vm.filters.classification}
             page={vm.pageNumber}
             pagination={(
               <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}

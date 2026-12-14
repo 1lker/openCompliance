@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
 import { person } from "./support/people";
 
 type Policy = components["schemas"]["PolicySummary"];
@@ -232,8 +233,93 @@ test("policy row triggers disable while the next page of policies is loading", a
     releaseOlder();
   }
 
-  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  // Once the next page is in, its row triggers are enabled again, and so are the first page's on the way back.
+  const nextTrigger = table.getByRole("link", { name: inForcePolicy.title, exact: true });
+  await expect(nextTrigger).toBeVisible();
+  await expect(nextTrigger).not.toHaveAttribute("aria-disabled", "true");
   await expect(trigger).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Policy pages" }).getByRole("button", { name: /previous/i }).click();
+  await expect(trigger).toBeVisible();
+  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a policy filter chosen on a later page starts the list again on page 1, and a reload keeps the filter and the page", async ({ page }) => {
+  await fixture(page);
+  const encryptionPolicy: Policy = { ...inForcePolicy, id: "60", title: "Encryption policy" };
+  const reads: Array<{ state: string | null; before: string | null }> = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const state = params.get("state");
+    const before = params.get("before");
+    reads.push({ state, before });
+    const [newest, oldest] = state === "in_force" ? [encryptionPolicy, inForcePolicy] : [draftPolicy, inReviewPolicy];
+    return route.fulfill({ json: before
+      ? { access: actor, policies: [oldest], nextBefore: null }
+      : { access: actor, policies: [newest], nextBefore: newest.id } });
+  });
+
+  await page.goto("/policies?page=2");
+  const table = policiesTable(page);
+  const pages = page.getByRole("navigation", { name: "Policy pages" });
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toBeVisible();
+
+  const stateTrigger = page.getByRole("combobox", { name: "State" });
+  await stateTrigger.click();
+  await page.getByRole("option", { name: "In force" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toHaveCount(0);
+
+  await pages.getByRole("button", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+
+  reads.length = 0;
+  await page.reload();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toHaveCount(0);
+  await expect(stateTrigger).toContainText("In force");
+  expect(reads.filter(({ state }) => state !== null)).toEqual([
+    { state: "in_force", before: null },
+    { state: "in_force", before: encryptionPolicy.id },
+  ]);
+});
+
+test("an owner the link names that the workspace does not list is not shown as a member ID", async ({ page }) => {
+  await fixture(page);
+  const unlisted = "zz-anything";
+  const requested: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push(new URL(route.request().url()).searchParams.get("owner") ?? "");
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?owner=${unlisted}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
+  await expect(ownerTrigger).toBeVisible();
+  await expect(ownerTrigger).not.toContainText(unlisted);
+  expect(requested).toContain(unlisted);
+});
+
+test("a link that names more owners than the server takes keeps the first ones", async ({ page }) => {
+  await fixture(page);
+  const owners = Array.from({ length: POLICY_OWNER_FILTER_MAX + 2 }, (_, index) => `member-${String(index + 1).padStart(2, "0")}`);
+  const requested: string[][] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push((new URL(route.request().url()).searchParams.get("owner") ?? "").split(",").filter(Boolean));
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?${owners.map((owner) => `owner=${owner}`).join("&")}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  // The list also reads without a filter, for the workspace's owners; every read that names owners names the first ones.
+  const narrowed = requested.filter((read) => read.length > 0);
+  expect(narrowed.length).toBeGreaterThan(0);
+  for (const read of narrowed) expect(read).toEqual(owners.slice(0, POLICY_OWNER_FILTER_MAX));
 });
 
 test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {

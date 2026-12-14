@@ -205,7 +205,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -262,7 +262,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "sort", "page"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -286,7 +286,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status", "page"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({

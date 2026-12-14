@@ -23,10 +23,12 @@ use crate::{
     evidence_documents,
     limits::{BODY_LIMIT_16K, TEXT_MAX, TITLE_MAX},
     people::{PersonRef, person_json},
-    valid_id,
+    route_guard, valid_id,
     validation::{optional_text, positive_id, text},
     vendors::{ProcessingRole, VendorStatus},
 };
+
+pub mod pages;
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
 pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
@@ -53,6 +55,9 @@ pub(crate) enum TrustCenterDocumentStatus {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TrustCenterSettings {
     slug: String,
+    /// The public page's address: the Trust Center site's origin when this workspace is the one
+    /// `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
+    public_url: String,
     title: String,
     #[schema(required = true)]
     summary: Option<String>,
@@ -333,6 +338,14 @@ fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<()
     Ok(())
 }
 
+/// The public page's canonical address for `workspace_id`.
+pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
+    match &access.trust_center {
+        Some(site) if site.workspace() == workspace_id => site.page_url(),
+        _ => format!("{}/trust/{workspace_id}", access.origin()),
+    }
+}
+
 fn public_download_path(slug: &str, id: &str) -> String {
     format!("/api/public/trust-center/{slug}/documents/{id}/download")
 }
@@ -360,8 +373,10 @@ fn document_select_sql() -> String {
 
 async fn load_settings(
     connection: &mut PgConnection,
+    access: &access::AccessPolicy,
     workspace_id: &str,
 ) -> Result<TrustCenterSettings, AppError> {
+    let public_url = public_url(access, workspace_id);
     let statement = format!(
         "SELECT s.title, s.summary, s.subprocessors_enabled, s.updated_at,
                 {updated_by} AS updated_by
@@ -377,6 +392,7 @@ async fn load_settings(
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
+            public_url,
             title: row.title,
             summary: row.summary,
             subprocessors_enabled: row.subprocessors_enabled,
@@ -385,6 +401,7 @@ async fn load_settings(
         },
         None => TrustCenterSettings {
             slug: workspace_id.to_owned(),
+            public_url,
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
             subprocessors_enabled: false,
@@ -462,7 +479,7 @@ pub async fn overview(
     headers: HeaderMap,
 ) -> Result<Json<TrustCenterOverview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let settings = load_settings(&mut tx, &member.workspace_id).await?;
+    let settings = load_settings(&mut tx, &state.access, &member.workspace_id).await?;
     let (published_count, withdrawn_count): (i64, i64) = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE withdrawn_at IS NULL),
                 count(*) FILTER (WHERE withdrawn_at IS NOT NULL)
@@ -567,7 +584,7 @@ pub async fn update_settings(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let settings = load_settings(&mut tx, &member.workspace_id).await?;
+    let settings = load_settings(&mut tx, &state.access, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterSettingsResponse {
         access: member,
@@ -1192,9 +1209,27 @@ pub async fn public_view(
     Path(slug): Path<String>,
 ) -> Result<Json<PublicTrustCenter>, AppError> {
     state.access.require_private_mode()?;
-    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
-        return Err(not_found());
+    load_public(&state, &slug)
+        .await?
+        .map(|page| Json(page.payload))
+        .ok_or_else(not_found)
+}
+
+/// A workspace's public Trust Center as anonymous visitors see it.
+pub(crate) struct PublicPage {
+    payload: PublicTrustCenter,
+    /// Whether the operator has written settings or published a document. An untouched Trust
+    /// Center still answers, with the default title and nothing published, but is not offered
+    /// to crawlers.
+    has_content: bool,
+}
+
+/// The public Trust Center of `slug`, or `None` when no workspace of that ID serves one.
+async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>, AppError> {
+    if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
+        return Ok(None);
     }
+    let slug = slug.to_owned();
     let mut tx = state
         .pool
         .begin()
@@ -1208,7 +1243,7 @@ pub async fn public_view(
             .await
             .map_err(errors::database_unavailable)?;
     if workspace_exists.is_none() {
-        return Err(not_found());
+        return Ok(None);
     }
 
     let settings_row: Option<(String, Option<String>, bool, DateTime<Utc>)> = sqlx::query_as(
@@ -1221,6 +1256,7 @@ pub async fn public_view(
     .await
     .map_err(errors::database_unavailable)?;
 
+    let has_settings = settings_row.is_some();
     let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
         Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
         None => (DEFAULT_TITLE.to_owned(), None, false, None),
@@ -1271,14 +1307,18 @@ pub async fn public_view(
     };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(PublicTrustCenter {
-        slug,
-        title,
-        summary,
-        updated_at,
-        documents,
-        subprocessors_enabled,
-        subprocessors,
+    let has_content = has_settings || !documents.is_empty();
+    Ok(Some(PublicPage {
+        payload: PublicTrustCenter {
+            slug,
+            title,
+            summary,
+            updated_at,
+            documents,
+            subprocessors_enabled,
+            subprocessors,
+        },
+        has_content,
     }))
 }
 
@@ -1328,11 +1368,14 @@ pub async fn public_download(
         tracing::error!("Published Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    Ok(evidence_documents::attachment(
-        &stored.content_type,
-        &stored.file_name,
-        bytes,
-    ))
+    let mut response =
+        evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
+    // The Trust Center page is what search results lead to; its files are reached from there.
+    response.headers_mut().insert(
+        route_guard::X_ROBOTS_TAG,
+        axum::http::HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
 }
 
 #[cfg(test)]

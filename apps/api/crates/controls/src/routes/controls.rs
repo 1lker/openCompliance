@@ -295,6 +295,21 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/starter-risks",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::starter_risks::list,
+            ),
+        )
+        .route(
+            "/starter-risks/adoptions",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::starter_risks::adopt,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
             "/starter-controls/imports",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

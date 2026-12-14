@@ -41,15 +41,6 @@ export const CHANGE_TYPE_DESCRIPTIONS: Record<ChangeType, string> = {
   emergency: "Urgent change approved after running.",
 };
 
-export const CHANGE_CATEGORIES: readonly ChangeCategory[] = [
-  "cloud-console-and-iam",
-  "idp-and-sso-policies",
-  "saas-security-configuration",
-  "dns-tls-and-email-auth",
-  "production-database-manual",
-  "endpoint-mdm-and-edr-policies",
-];
-
 /** Exact category titles from the 5 Dec non-code change management playbook. */
 export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
   "cloud-console-and-iam": "Cloud console, IAM, KMS, and network/firewall edits",
@@ -59,6 +50,9 @@ export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
   "production-database-manual": "Manual production database schema or data updates",
   "endpoint-mdm-and-edr-policies": "MDM, EDR, and endpoint security policy changes",
 };
+
+/** Every category, in the order of its labels: `CHANGE_CATEGORY_LABELS` has to name each category of the generated type, so this list cannot drift from the API. */
+export const CHANGE_CATEGORIES: readonly ChangeCategory[] = Object.keys(CHANGE_CATEGORY_LABELS) as ChangeCategory[];
 
 /** Concise column labels for dense register tables so rows stay scannable. */
 export const CHANGE_CATEGORY_SHORT_LABELS: Record<ChangeCategory, string> = {

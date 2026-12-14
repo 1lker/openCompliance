@@ -14,7 +14,25 @@ use crate::route_guard::{ADMISSION, Admission, Requirement, writes};
 /// The application's router. Every API route in it comes from `api_routes`, so each one has a
 /// declared requirement; no other code builds a router.
 pub fn app(state: AppState, web_dist: &Path) -> Router {
-    crate::api_routes(&state.access).into_app(state, web_dist)
+    crate::api_routes(&state.access).into_app_with_pages(
+        state,
+        web_dist,
+        Some(open_compliance_audit::trust_center::pages::renderer()),
+    )
+}
+
+/// The public Trust Center site's router, for the workspace `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`
+/// serves: its anonymous Trust Center routes, the web app's assets and its pages, nothing else.
+pub fn trust_center_site(state: AppState, web_dist: &Path) -> Option<Router> {
+    let site = state.access.trust_center.clone()?;
+    Some(
+        open_compliance_audit::trust_center_site_routes().into_trust_center_site(
+            state,
+            web_dist,
+            open_compliance_audit::trust_center::pages::renderer(),
+            &site,
+        ),
+    )
 }
 
 /// Runs `future` as the handler of a declared route, for a test that calls a handler's

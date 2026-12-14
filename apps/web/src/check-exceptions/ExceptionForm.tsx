@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblems } from "../ui/feedback";
+import { toDateValue } from "../ui/DateField";
 import { DateTimeField, emptyDateTimeDraft, parseUtcDateTime, type UtcDateTimeDraft } from "../ui/DateTimeField";
 import { formatDateTime } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -155,9 +156,12 @@ export default function ExceptionForm({
         }}
         rows={3} isDisabled={busy} status={fieldStatus(problems, "rationale")} />
       <DateTimeField label="Expiry" value={expiry} isDisabled={busy}
+        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
         onChange={(next) => {
-          if (next.date !== expiry.date) clear("expiryDate");
-          if (next.time !== expiry.time) clear("expiryTime");
+          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
+          if (next.date !== expiry.date || next.time !== expiry.time) {
+            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
+          }
           setExpiry(next);
         }}
         error={problems.expiryDate ? { part: "date", message: problems.expiryDate }

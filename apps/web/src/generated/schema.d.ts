@@ -6069,6 +6069,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInvitationEmail"];
+        put?: never;
+        post: operations["sendInvitationEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/iso-27001/objectives": {
         parameters: {
             query?: never;
@@ -8893,6 +8909,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/starter-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStarterRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-risks/adoptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adoptStarterRisks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog": {
         parameters: {
             query?: never;
@@ -9896,7 +9944,7 @@ export interface components {
             revokedCount: number;
             /** Format: date-time */
             signedOffAt: string | null;
-            signedOffBy: null | components["schemas"]["PersonRef"];
+            signedOffBy: components["schemas"]["PersonRef"] | null;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Which export a pasted list came from; null for workspace members. */
             sourceNote: string | null;
@@ -9910,8 +9958,8 @@ export interface components {
             account: string;
             /** Format: date-time */
             decidedAt: string | null;
-            decidedBy: null | components["schemas"]["PersonRef"];
-            decision: null | components["schemas"]["AccessDecision"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            decision: components["schemas"]["AccessDecision"] | null;
             displayName: string | null;
             id: string;
             /** @description Whether the account belongs to a member of this workspace. */
@@ -9921,7 +9969,7 @@ export interface components {
             reason: string | null;
             /** Format: date-time */
             removalRecordedAt: string | null;
-            removalRecordedBy: null | components["schemas"]["PersonRef"];
+            removalRecordedBy: components["schemas"]["PersonRef"] | null;
             /** @description The ticket or change that removed it. */
             removalReference: string | null;
             /**
@@ -10003,7 +10051,7 @@ export interface components {
              * @description New last UTC date of audit team access, for an extension.
              */
             accessEndsOn?: string | null;
-            actor: null | components["schemas"]["PersonRef"];
+            actor: components["schemas"]["PersonRef"] | null;
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
             /**
@@ -10035,7 +10083,7 @@ export interface components {
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
             customRuleTitle?: string | null;
-            disclosureAcknowledgement?: null | components["schemas"]["ActivityDisclosureAcknowledgement"];
+            disclosureAcknowledgement?: components["schemas"]["ActivityDisclosureAcknowledgement"] | null;
             documentId?: string | null;
             /** @description Title of the evidence document or Trust Center publication the event is about. */
             documentTitle?: string | null;
@@ -10066,10 +10114,10 @@ export interface components {
             entraRosterReason?: string | null;
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
-            exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
+            exceptionDecision?: components["schemas"]["ActivityExceptionDecision"] | null;
             /** @description Free-text rationale recorded on a check exception proposal or decision. */
             exceptionReason?: string | null;
-            exceptionReasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
+            exceptionReasonCode?: components["schemas"]["RiskAcceptanceReason"] | null;
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
@@ -10097,7 +10145,7 @@ export interface components {
             /** @description Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about. */
             iso27001SoaTitle?: string | null;
             kind: string;
-            lifecycleEvent?: null | components["schemas"]["LifecycleEventDetail"];
+            lifecycleEvent?: components["schemas"]["LifecycleEventDetail"] | null;
             managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
             member: components["schemas"]["PersonRef"];
@@ -10133,23 +10181,23 @@ export interface components {
              * @description The first in-scope UTC day before a first-day correction.
              */
             previousInScopeFrom?: string | null;
-            previousMember: null | components["schemas"]["PersonRef"];
+            previousMember: components["schemas"]["PersonRef"] | null;
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
-            previousRole?: null | components["schemas"]["Role"];
+            previousRole?: components["schemas"]["Role"] | null;
             /** Format: date-time */
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
-            restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
+            restoreDrill?: components["schemas"]["ActivityRestoreDrill"] | null;
             /**
              * Format: date-time
              * @description Scheduled deletion date for this activity event when an `activity_log` retention rule is
              *     configured.
              */
             retentionDueAt?: string | null;
-            reviewer: null | components["schemas"]["PersonRef"];
-            riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
+            reviewer: components["schemas"]["PersonRef"] | null;
+            riskAcceptance?: components["schemas"]["ActivityRiskAcceptance"] | null;
             /** @description The risk a risk acceptance event is about. */
             riskId?: string | null;
             /** @description Written reason recorded when closing or reopening a risk. */
@@ -10160,25 +10208,25 @@ export interface components {
             riskTitle?: string | null;
             /** @description Title of the risk treatment plan item an event is about. */
             riskTreatmentItemTitle?: string | null;
-            role?: null | components["schemas"]["Role"];
+            role?: components["schemas"]["Role"] | null;
             /** @description Program scope entry ID and current name when the event concerns a scope entry. */
             scopeEntryId?: string | null;
             scopeEntryName?: string | null;
             /** @description The written reason recorded with a scope entry first-day correction. */
             scopeFirstDayReason?: string | null;
-            signInThrottle?: null | components["schemas"]["ActivitySignInThrottle"];
+            signInThrottle?: components["schemas"]["ActivitySignInThrottle"] | null;
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
             testSetting?: string | null;
-            testSettingAfter?: null | components["schemas"]["TestSettingState"];
-            testSettingBefore?: null | components["schemas"]["TestSettingState"];
+            testSettingAfter?: components["schemas"]["TestSettingState"] | null;
+            testSettingBefore?: components["schemas"]["TestSettingState"] | null;
             testSettingLabel?: string | null;
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
-            trustCenterDocumentUpdate?: null | components["schemas"]["ActivityTrustCenterDocumentUpdate"];
+            trustCenterDocumentUpdate?: components["schemas"]["ActivityTrustCenterDocumentUpdate"] | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
             /** @description Vulnerability ID and title when the event concerns a vulnerability. */
@@ -10349,10 +10397,31 @@ export interface components {
              */
             shownEntryIds?: string[] | null;
         };
+        AdoptStarterRisks: components["schemas"]["WriteBinding"] & {
+            /** @description Entries to create draft risks from; up to the whole library. */
+            entryIds: string[];
+            /**
+             * Format: int32
+             * @description The library version the operator was shown.
+             */
+            libraryVersion: number;
+            /** @description An operator who owns every created risk. */
+            ownerMemberId: string;
+        };
         AdoptedControl: {
             controlId: string;
             /** @description The library entry the control came from; absent for imported controls. */
             entryId: string | null;
+            title: string;
+        };
+        AdoptedRisk: {
+            entryId: string;
+            /**
+             * Format: int64
+             * @description Controls in the register linked to the new risk as treatment controls.
+             */
+            linkedControls: number;
+            riskId: string;
             title: string;
         };
         Adoption: {
@@ -10561,7 +10630,7 @@ export interface components {
             name: string;
             /** Format: date-time */
             revokedAt: string | null;
-            revokedBy: null | components["schemas"]["PersonRef"];
+            revokedBy: components["schemas"]["PersonRef"] | null;
             /** @description What the token may do, least first. */
             scopes: components["schemas"]["ApiTokenScope"][];
             state: components["schemas"]["ApiTokenState"];
@@ -10579,7 +10648,7 @@ export interface components {
         AppendTimelineEntry: {
             body: string;
             correctionOfEntryId?: string | null;
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             entryKind: components["schemas"]["TimelineEntryKind"];
             memberId: string;
             /** Format: date-time */
@@ -10594,7 +10663,7 @@ export interface components {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
-            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus?: components["schemas"]["ImplementationStatus"] | null;
             /** @description Optional statement rationale, up to 1,000 characters after trimming. */
             rationale?: string | null;
         };
@@ -10692,7 +10761,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
             /** @description The failed check, the check with the noted exception, the finding, or the vendor finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -10761,7 +10830,7 @@ export interface components {
         AssuranceValues: {
             assuranceType: components["schemas"]["AssuranceType"];
             auditorFirm: string | null;
-            frameworkPack: null | components["schemas"]["FrameworkPackRef"];
+            frameworkPack: components["schemas"]["FrameworkPackRef"] | null;
             scopeEntries: components["schemas"]["ScopeEntryRef"][];
         };
         AttachEvidence: {
@@ -10884,7 +10953,7 @@ export interface components {
             label: string;
             /** @description The nonconformity a remediation task was opened for. */
             nonconformityId?: string | null;
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             /** @description Whether the owner is a current operator of this workspace. */
             ownerActive: boolean;
             /** @description Owner recorded on the record; null when the record has no owner. */
@@ -10897,7 +10966,7 @@ export interface components {
             since: string | null;
             /** @description The check or finding a remediation task was opened from. */
             sourceId?: string | null;
-            sourceKind?: null | components["schemas"]["SourceKind"];
+            sourceKind?: components["schemas"]["SourceKind"] | null;
             /** @description The vendor whose review finding a remediation task was opened from. */
             vendorId?: string | null;
         };
@@ -10907,11 +10976,11 @@ export interface components {
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
             access: components["schemas"]["Member"];
-            coveredBy: null | components["schemas"]["CoveringException"];
-            exception: null | components["schemas"]["CheckException"];
+            coveredBy: components["schemas"]["CoveringException"] | null;
+            exception: components["schemas"]["CheckException"] | null;
             /** @description True when the returned receipt payload is an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
@@ -10956,11 +11025,11 @@ export interface components {
             auditorFirm?: string | null;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy?: null | components["schemas"]["PersonRef"];
+            completedBy?: components["schemas"]["PersonRef"] | null;
             completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
-            createdBy?: null | components["schemas"]["PersonRef"];
+            createdBy?: components["schemas"]["PersonRef"] | null;
             createdByDisplayName: string | null;
             createdByMemberId: string;
             /**
@@ -10969,7 +11038,7 @@ export interface components {
              *     Left out of the handoff export, which keeps its format.
              */
             flaggedItems?: number | null;
-            frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
+            frameworkPack?: components["schemas"]["FrameworkPackRef"] | null;
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
             invitedByDisplayName: string | null;
@@ -10979,7 +11048,7 @@ export interface components {
              *     Applicability, and frozen risk assessment snapshots with no disposition yet.
              */
             itemsToReview: number;
-            lifecycle?: null | components["schemas"]["Lifecycle"];
+            lifecycle?: components["schemas"]["Lifecycle"] | null;
             /**
              * Format: int64
              * @description Follow-up threads on this engagement that have not been resolved yet. Left out of the
@@ -11018,7 +11087,7 @@ export interface components {
             reviewedItems?: number | null;
             /** Format: date-time */
             revokedAt?: string | null;
-            revokedBy?: null | components["schemas"]["PersonRef"];
+            revokedBy?: components["schemas"]["PersonRef"] | null;
             revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
             scopeEntries?: components["schemas"]["ScopeEntryRef"][] | null;
@@ -11029,13 +11098,13 @@ export interface components {
         };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
-            applicabilityStatement?: null | components["schemas"]["StatementHeader"];
+            applicabilityStatement?: components["schemas"]["StatementHeader"] | null;
             /** @description Control register records pinned at their exact revision when added. */
             controls?: components["schemas"]["SelectedControl"][];
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
-            frameworkReadiness?: null | components["schemas"]["EngagementFrameworkReadiness"];
-            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
+            githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             /**
              * @description True when at least one reviewer disposition, follow-up, response, or resolution is recorded
              *     in this engagement's feedback ledger.
@@ -11043,7 +11112,7 @@ export interface components {
             hasFeedback?: boolean;
             /** @description Internal audits pinned at the revision current when each was added. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
-            iso27001Soa?: null | components["schemas"]["Iso27001SoaHeader"];
+            iso27001Soa?: components["schemas"]["Iso27001SoaHeader"] | null;
             /** @description Management reviews pinned at the revision current when each was added. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
@@ -11097,7 +11166,7 @@ export interface components {
         } | {
             /** @enum {string} */
             action: "response";
-            attachment?: null | components["schemas"]["FeedbackDocumentAttachmentInput"];
+            attachment?: components["schemas"]["FeedbackDocumentAttachmentInput"] | null;
             followUpId: string;
             note: string;
             sourceReference?: string | null;
@@ -11108,13 +11177,13 @@ export interface components {
             note?: string | null;
         };
         AuditFeedbackEvent: {
-            attachment?: null | components["schemas"]["FeedbackDocumentAttachment"];
-            author?: null | components["schemas"]["PersonRef"];
+            attachment?: components["schemas"]["FeedbackDocumentAttachment"] | null;
+            author?: components["schemas"]["PersonRef"] | null;
             /** @description Display name of the member who recorded the entry, when their profile has one. */
             authorDisplayName: string | null;
             authorMemberId: string;
             authorRole: components["schemas"]["Role"];
-            disposition?: null | components["schemas"]["RecordedDisposition"];
+            disposition?: components["schemas"]["RecordedDisposition"] | null;
             followUpId?: string | null;
             id: string;
             kind: components["schemas"]["AuditFeedbackKind"];
@@ -11224,13 +11293,13 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["AwsRun"];
+            latestRun: components["schemas"]["AwsRun"] | null;
             /** @description The selected Regions; empty means every Region enabled for the account. */
             regions: string[];
             roleName: string | null;
             /** @description Whether a run is in progress; its results replace the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["AwsSchedule"];
+            schedule: components["schemas"]["AwsSchedule"] | null;
             tests: components["schemas"]["AwsTest"][];
         };
         AwsNotCheckedPermission: {
@@ -11248,7 +11317,7 @@ export interface components {
         };
         AwsRun: {
             complete: boolean;
-            failure: null | components["schemas"]["AwsRunFailure"];
+            failure: components["schemas"]["AwsRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             regions: string[];
@@ -11294,7 +11363,7 @@ export interface components {
         };
         /** @description One shipped AWS test and the check its latest run recorded. */
         AwsTest: {
-            latest: null | components["schemas"]["AwsRunCheck"];
+            latest: components["schemas"]["AwsRunCheck"] | null;
             ruleId: string;
             statement: string;
             title: string;
@@ -11323,15 +11392,15 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["AzureCredentialSource"];
+            credentialSource: components["schemas"]["AzureCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["AzureRun"];
+            lastRun: components["schemas"]["AzureRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             results: components["schemas"]["AzureSubscription"][];
-            schedule: null | components["schemas"]["AzureSchedule"];
+            schedule: components["schemas"]["AzureSchedule"] | null;
             /** @description The configured subscription IDs. */
             subscriptions: string[];
             tenantId: string | null;
@@ -11380,16 +11449,16 @@ export interface components {
             nextRunAt: string | null;
             organization: string;
             running: boolean;
-            schedule: null | components["schemas"]["AzureDevopsSchedule"];
+            schedule: components["schemas"]["AzureDevopsSchedule"] | null;
             tenantId: string | null;
         };
         AzureDevopsConnectionView: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            configuredAuthKind: null | components["schemas"]["AzureDevopsAuthKind"];
-            connection: null | components["schemas"]["AzureDevopsConnectionDetails"];
+            configuredAuthKind: components["schemas"]["AzureDevopsAuthKind"] | null;
+            connection: components["schemas"]["AzureDevopsConnectionDetails"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["AzureDevopsRun"];
+            latestRun: components["schemas"]["AzureDevopsRun"] | null;
             notCovered: components["schemas"]["AzureDevopsNotCoveredRepository"][];
             repositories: components["schemas"]["AzureDevopsRepository"][];
             scopes: components["schemas"]["AzureDevopsScopePurpose"][];
@@ -11427,7 +11496,7 @@ export interface components {
             pullRequestId: number;
             repositoryId: string;
             repositoryName: string;
-            retrospectiveApproval?: null | components["schemas"]["AzureDevopsRetrospectiveApproval"];
+            retrospectiveApproval?: components["schemas"]["AzureDevopsRetrospectiveApproval"] | null;
             /** Format: int32 */
             retrospectiveApprovalDays?: number | null;
             /** Format: date-time */
@@ -11676,20 +11745,20 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Whether this workspace has a BambooHR company configured in the deployment settings. */
             configured: boolean;
-            credentialSource: null | components["schemas"]["BamboohrCredentialSource"];
+            credentialSource: components["schemas"]["BamboohrCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["BamboohrRun"];
+            latestRun: components["schemas"]["BamboohrRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["BamboohrSchedule"];
+            schedule: components["schemas"]["BamboohrSchedule"] | null;
             scopes: components["schemas"]["BamboohrScope"][];
             /** @description Configured BambooHR company subdomain; null when unconfigured. */
             subdomain: string | null;
@@ -11733,7 +11802,7 @@ export interface components {
         BamboohrRun: {
             assessment: components["schemas"]["BamboohrAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["BamboohrRunFailure"];
+            failure: components["schemas"]["BamboohrRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["BamboohrOutcome"];
@@ -11814,7 +11883,7 @@ export interface components {
             connectedBy: components["schemas"]["PersonRef"];
             /** Format: date-time */
             disconnectedAt: string | null;
-            disconnectedBy: null | components["schemas"]["PersonRef"];
+            disconnectedBy: components["schemas"]["PersonRef"] | null;
             /** Format: int32 */
             intervalHours: number | null;
             /** Format: date-time */
@@ -11825,10 +11894,10 @@ export interface components {
         BitbucketConnectionView: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["BitbucketConnectionDetails"];
+            connection: components["schemas"]["BitbucketConnectionDetails"] | null;
             encryptionConfigured: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["BitbucketRunSummary"];
+            latestRun: components["schemas"]["BitbucketRunSummary"] | null;
             manualEvidence: components["schemas"]["BitbucketManualEvidenceRecord"][];
             notCovered: components["schemas"]["BitbucketRepositoryNotCovered"][];
             repositories: components["schemas"]["BitbucketRepositoryView"][];
@@ -11929,9 +11998,9 @@ export interface components {
             accessible: boolean;
             /** Format: date-time */
             decidedAt: string | null;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             decidedName: string | null;
-            decision: null | components["schemas"]["BitbucketRepositoryDecision"];
+            decision: components["schemas"]["BitbucketRepositoryDecision"] | null;
             fullName: string;
             isPrivate: boolean | null;
             /** Format: date-time */
@@ -11990,7 +12059,7 @@ export interface components {
             bbWorkspace: string;
             checks: components["schemas"]["BitbucketTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["BitbucketRunFailure"];
+            failure: components["schemas"]["BitbucketRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: int64 */
@@ -12043,7 +12112,7 @@ export interface components {
             art34Checklist: string[];
             /** Format: date-time */
             authorityDecidedAt: string | null;
-            authorityDecidedBy: null | components["schemas"]["PersonRef"];
+            authorityDecidedBy: components["schemas"]["PersonRef"] | null;
             authorityDecisionReasoning: string | null;
             authorityNotificationDecision: components["schemas"]["NotificationDecision"];
             authorityNotificationRef: string | null;
@@ -12056,9 +12125,9 @@ export interface components {
             dataSubjectCategories: string[];
             /** Format: date-time */
             dataSubjectsDecidedAt: string | null;
-            dataSubjectsDecidedBy: null | components["schemas"]["PersonRef"];
+            dataSubjectsDecidedBy: components["schemas"]["PersonRef"] | null;
             dataSubjectsDecisionReasoning: string | null;
-            dataSubjectsExemptionBasis: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsExemptionBasis: components["schemas"]["Art34ExemptionBasis"] | null;
             dataSubjectsNotificationDecision: components["schemas"]["NotificationDecision"];
             /** Format: date-time */
             dataSubjectsNotifiedAt: string | null;
@@ -12075,7 +12144,7 @@ export interface components {
             /** Format: date-time */
             processorControllerInformedAt: string | null;
             restrictedFieldsRedacted: boolean;
-            riskToIndividuals: null | components["schemas"]["BreachRiskLevel"];
+            riskToIndividuals: components["schemas"]["BreachRiskLevel"] | null;
         };
         /** @enum {string} */
         BreachCiaType: "confidentiality" | "integrity" | "availability";
@@ -12127,7 +12196,7 @@ export interface components {
         BulkDueDate: {
             /** Format: date */
             dueOn: string;
-            matching?: null | components["schemas"]["MatchingRequests"];
+            matching?: components["schemas"]["MatchingRequests"] | null;
             memberId: string;
             reason: string;
             requestId: string;
@@ -12151,7 +12220,7 @@ export interface components {
         };
         BulkOutcome: {
             access: components["schemas"]["Member"];
-            nextAfter: null | components["schemas"]["RegisterRequestKey"];
+            nextAfter: components["schemas"]["RegisterRequestKey"] | null;
             /**
              * Format: int64
              * @description With `matching`: the matching requests after this call's, still to act on. While it is above
@@ -12169,7 +12238,7 @@ export interface components {
         BulkReassign: {
             /** @description An active operator or participant. */
             assigneeMemberId: string;
-            matching?: null | components["schemas"]["MatchingRequests"];
+            matching?: components["schemas"]["MatchingRequests"] | null;
             memberId: string;
             reason: string;
             requestId: string;
@@ -12268,7 +12337,7 @@ export interface components {
         };
         /** @description One certification or assurance claim stated by the vendor on a public source page. */
         CatalogCertification: {
-            access: null | components["schemas"]["CertificationAccess"];
+            access: components["schemas"]["CertificationAccess"] | null;
             /** @description Always `stated_by_vendor`; never independently verified. */
             basis: components["schemas"]["CertificationBasis"];
             /** Format: date */
@@ -12306,7 +12375,7 @@ export interface components {
             category: components["schemas"]["VendorCategory"];
             certifications: components["schemas"]["CatalogCertification"][];
             dpaUrl: string | null;
-            hosting: null | components["schemas"]["CatalogHosting"];
+            hosting: components["schemas"]["CatalogHosting"] | null;
             id: string;
             /** Format: date */
             lastChecked: string;
@@ -12328,7 +12397,7 @@ export interface components {
             website: string;
         };
         CertificateInput: {
-            document?: null | components["schemas"]["DocumentVersionRef"];
+            document?: components["schemas"]["DocumentVersionRef"] | null;
             /** Format: date */
             expiresOn: string;
             /** @description Certificate name, such as the standard and certifying body, up to 160 characters. */
@@ -12399,7 +12468,7 @@ export interface components {
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
-            fromState: null | components["schemas"]["ChangeState"];
+            fromState: components["schemas"]["ChangeState"] | null;
             id: string;
             note: string | null;
             /** Format: date-time */
@@ -12425,7 +12494,7 @@ export interface components {
             workspaceId: string;
         };
         ChangeIncidentState: {
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             memberId: string;
             reason?: string | null;
             requestId: string;
@@ -12447,13 +12516,13 @@ export interface components {
             approvalNote: string | null;
             /** Format: date-time */
             approvedAt: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             category: components["schemas"]["ChangeCategory"];
             changeType: components["schemas"]["ChangeType"];
             checklist: boolean[];
             /** Format: date-time */
             closedAt: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             closureNote: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -12470,17 +12539,17 @@ export interface components {
             implementationNotes: string | null;
             /** Format: date-time */
             implementedAt: string | null;
-            implementedBy: null | components["schemas"]["PersonRef"];
+            implementedBy: components["schemas"]["PersonRef"] | null;
             implementedWithoutApproval: boolean;
             /** Format: date-time */
             importedAt: string | null;
             linkedTicketRef: string | null;
-            outcome: null | components["schemas"]["ChangeOutcome"];
+            outcome: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
             plannedAt: string | null;
             /** Format: date-time */
             rejectedAt: string | null;
-            rejectedBy: null | components["schemas"]["PersonRef"];
+            rejectedBy: components["schemas"]["PersonRef"] | null;
             rejectionReason: string | null;
             requester: components["schemas"]["PersonRef"];
             requesterMemberId: string;
@@ -12491,8 +12560,8 @@ export interface components {
             state: components["schemas"]["ChangeState"];
             /** Format: date-time */
             submittedAt: string | null;
-            submittedBy: null | components["schemas"]["PersonRef"];
-            systemKind: null | components["schemas"]["ChangeSystemKind"];
+            submittedBy: components["schemas"]["PersonRef"] | null;
+            systemKind: components["schemas"]["ChangeSystemKind"] | null;
             systemName: string | null;
             systemScopeEntryId: string | null;
             testingNote: string;
@@ -12538,7 +12607,7 @@ export interface components {
             emergencyApprovalWindowHours: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         ChangeSettingsResponse: {
             access: components["schemas"]["Member"];
@@ -12608,8 +12677,8 @@ export interface components {
             observations: components["schemas"]["Observation"][];
             repository: string;
             rule: string;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
-            source?: null | components["schemas"]["CheckSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
+            source?: components["schemas"]["CheckSource"] | null;
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -12644,7 +12713,7 @@ export interface components {
             id: string;
         };
         CheckDetail: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             /**
              * @description Active holders blocking deletion of this check's receipts; present only for members who
              *     may read record retention status.
@@ -12679,7 +12748,7 @@ export interface components {
             version: number;
         };
         CheckDraftState: {
-            draft: null | components["schemas"]["CheckDraft"];
+            draft: components["schemas"]["CheckDraft"] | null;
             drafting: components["schemas"]["Drafting"];
             /** @description Older drafts of this check, approved or dismissed, newest first. */
             earlier: components["schemas"]["CheckDraft"][];
@@ -12690,8 +12759,8 @@ export interface components {
              *     run of the same rule and target.
              */
             checkId: string;
-            compensatingControl?: null | components["schemas"]["CompensatingControl"];
-            decision: null | components["schemas"]["ExceptionDecision"];
+            compensatingControl?: components["schemas"]["CompensatingControl"] | null;
+            decision: components["schemas"]["ExceptionDecision"] | null;
             /** Format: date-time */
             expiresAt: string;
             id: string;
@@ -12702,7 +12771,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
-            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"] | null;
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -12710,8 +12779,8 @@ export interface components {
             /** @description Current title of that risk. */
             riskTitle?: string | null;
             state: components["schemas"]["ExceptionState"];
-            verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
-            withdrawal?: null | components["schemas"]["ExceptionWithdrawal"];
+            verifiedRetest?: components["schemas"]["VerifiedRetest"] | null;
+            withdrawal?: components["schemas"]["ExceptionWithdrawal"] | null;
         };
         /**
          * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
@@ -12730,7 +12799,7 @@ export interface components {
             notReported: boolean;
             requirements: string[];
             result: components["schemas"]["CheckStatus"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
             title: string;
         };
         CheckPart: {
@@ -12756,7 +12825,7 @@ export interface components {
         };
         CheckReview: {
             checkId: string;
-            currentDisposition?: null | components["schemas"]["DispositionRevision"];
+            currentDisposition?: components["schemas"]["DispositionRevision"] | null;
             disposition: components["schemas"]["ReviewDisposition"];
             dispositionHistory: components["schemas"]["DispositionRevision"][];
             /**
@@ -12773,7 +12842,7 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            health: null | components["schemas"]["ConnectorHealth"];
+            health: components["schemas"]["ConnectorHealth"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
@@ -12791,22 +12860,22 @@ export interface components {
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         CheckSummaries: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             checks: components["schemas"]["CheckSummary"][];
-            nextCursor: null | components["schemas"]["CheckCursor"];
+            nextCursor: components["schemas"]["CheckCursor"] | null;
         };
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
             id: string;
-            provider?: null | components["schemas"]["ConnectorProvider"];
+            provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
              * Format: date-time
              * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
              */
             retentionDueAt?: string | null;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -12922,7 +12991,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["CloudflareRun"];
+            latestRun: components["schemas"]["CloudflareRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -12931,7 +13000,7 @@ export interface components {
             permissions: components["schemas"]["CloudflarePermission"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["CloudflareSchedule"];
+            schedule: components["schemas"]["CloudflareSchedule"] | null;
             /** @description Configured Cloudflare Account ID; null when not configured. */
             target: string | null;
         };
@@ -12953,7 +13022,7 @@ export interface components {
         CloudflareRun: {
             checks: components["schemas"]["CloudflareCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["CloudflareRunFailure"];
+            failure: components["schemas"]["CloudflareRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -12998,7 +13067,7 @@ export interface components {
              * @description Exclusive end of the last complete collection window, when recorded.
              */
             checkpoint: string | null;
-            lastWindow: null | components["schemas"]["CoverageWindow"];
+            lastWindow: components["schemas"]["CoverageWindow"] | null;
         };
         /**
          * @description Paused-collection state exposed to internal workspace members on Home so non-administrators can
@@ -13312,11 +13381,11 @@ export interface components {
         ConnectorInventoryHealth: "unchecked" | "healthy" | "degraded" | "failing" | "disconnected";
         ConnectorInventoryItem: {
             actions: components["schemas"]["ConnectorActions"];
-            collectedResource: null | components["schemas"]["ConnectorCollectedResource"];
+            collectedResource: components["schemas"]["ConnectorCollectedResource"] | null;
             collection: components["schemas"]["ConnectorCollectionState"];
-            disconnected: null | components["schemas"]["ConnectorDisconnection"];
+            disconnected: components["schemas"]["ConnectorDisconnection"] | null;
             health: components["schemas"]["ConnectorInventoryHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** Format: date-time */
             lastAttemptAt: string | null;
             /**
@@ -13324,7 +13393,7 @@ export interface components {
              * @description Only a run with complete coverage advances this time.
              */
             lastCompleteRunAt: string | null;
-            lastRunCoverage: null | components["schemas"]["ConnectorRunCoverage"];
+            lastRunCoverage: components["schemas"]["ConnectorRunCoverage"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
@@ -13334,7 +13403,7 @@ export interface components {
             resources: string[];
             /** Format: date-time */
             rotatedAt: string | null;
-            secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
+            secretProblem: components["schemas"]["ConnectorSecretProblem"] | null;
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
@@ -13342,7 +13411,7 @@ export interface components {
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
-            problem: null | components["schemas"]["ConnectorResourceProblem"];
+            problem: components["schemas"]["ConnectorResourceProblem"] | null;
             reachable: boolean;
             resource: string;
         };
@@ -13381,7 +13450,7 @@ export interface components {
         ContinuityInterval: {
             /** Format: date-time */
             from: string;
-            reason?: null | components["schemas"]["ConnectorCoverageReason"];
+            reason?: components["schemas"]["ConnectorCoverageReason"] | null;
             state: components["schemas"]["ContinuityState"];
             /** Format: date-time */
             until: string;
@@ -13392,15 +13461,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            evidenceAssignee?: null | components["schemas"]["PersonRef"];
+            evidenceAssignee?: components["schemas"]["PersonRef"] | null;
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
             /** @description Active framework packs mapped to the current revision; empty on older revisions. */
             frameworks?: components["schemas"]["ControlFramework"][];
-            freshness?: null | components["schemas"]["Freshness"];
-            health?: null | components["schemas"]["ControlHealth"];
+            freshness?: components["schemas"]["Freshness"] | null;
+            health?: components["schemas"]["ControlHealth"] | null;
             id: string;
-            latestCheck?: null | components["schemas"]["ControlLatestCheck"];
+            latestCheck?: components["schemas"]["ControlLatestCheck"] | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
@@ -13410,7 +13479,7 @@ export interface components {
              *     framework then requirement position (`CC6.1`); empty on older revisions.
              */
             requirementRefs?: string[];
-            retirement?: null | components["schemas"]["ControlRetirement"];
+            retirement?: components["schemas"]["ControlRetirement"] | null;
             /**
              * Format: date
              * @description UTC day the next review is due: with a review interval, the latest review's day plus the
@@ -13425,7 +13494,7 @@ export interface components {
              *     older legacy revision written before review intervals were stored in each revision.
              */
             reviewIntervalMonths?: number | null;
-            reviewState?: null | components["schemas"]["ReviewState"];
+            reviewState?: components["schemas"]["ReviewState"] | null;
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -13433,7 +13502,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
-            sectionCounts?: null | components["schemas"]["ControlSectionCounts"];
+            sectionCounts?: components["schemas"]["ControlSectionCounts"] | null;
         };
         ControlDefinition: components["schemas"]["EvidenceSchedule"] & {
             applicability: components["schemas"]["Applicability"];
@@ -13512,8 +13581,8 @@ export interface components {
             /** @enum {string} */
             field: "next_review_on";
         } | {
-            after: null | components["schemas"]["EvidenceCadence"];
-            before: null | components["schemas"]["EvidenceCadence"];
+            after: components["schemas"]["EvidenceCadence"] | null;
+            before: components["schemas"]["EvidenceCadence"] | null;
             /** @enum {string} */
             field: "evidence_cadence";
         } | {
@@ -13522,8 +13591,8 @@ export interface components {
             /** @enum {string} */
             field: "automated_rule";
         } | {
-            after: null | components["schemas"]["EvidenceInterval"];
-            before: null | components["schemas"]["EvidenceInterval"];
+            after: components["schemas"]["EvidenceInterval"] | null;
+            before: components["schemas"]["EvidenceInterval"] | null;
             /** @enum {string} */
             field: "evidence_interval";
         } | {
@@ -13534,8 +13603,8 @@ export interface components {
             /** @enum {string} */
             field: "evidence_grace_days";
         } | {
-            after: null | components["schemas"]["PersonRef"];
-            before: null | components["schemas"]["PersonRef"];
+            after: components["schemas"]["PersonRef"] | null;
+            before: components["schemas"]["PersonRef"] | null;
             /** @enum {string} */
             field: "evidence_assignee";
         } | {
@@ -13565,7 +13634,7 @@ export interface components {
              */
             evidenceNotDefined?: boolean;
             freshness: components["schemas"]["Freshness"];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             /** @description Identifiers of the requirements the control is mapped to, in pack order. */
             requirements: string[];
             title: string;
@@ -13593,7 +13662,7 @@ export interface components {
              * @description Timestamp of that newest pinned check.
              */
             latestCheckAt: string | null;
-            latestCheckResult: null | components["schemas"]["CheckStatus"];
+            latestCheckResult: components["schemas"]["CheckStatus"] | null;
             /**
              * Format: date-time
              * @description Timestamp of the newest pinned failing check on the current revision, if any.
@@ -13722,7 +13791,7 @@ export interface components {
             controlRevision: number;
             edition: string;
             framework: string;
-            legacyFramework: null | components["schemas"]["Framework"];
+            legacyFramework: components["schemas"]["Framework"] | null;
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
@@ -13806,7 +13875,7 @@ export interface components {
         };
         /** @description The review fields every outcome shares. The review route adds what opens a remediation task. */
         ControlReviewInput: {
-            definition?: null | components["schemas"]["ControlDefinition"];
+            definition?: components["schemas"]["ControlDefinition"] | null;
             /**
              * Format: int32
              * @description The current revision, the one reviewed.
@@ -13875,7 +13944,7 @@ export interface components {
              * @description The current revision, which a review confirms or changes.
              */
             revision: number;
-            state: null | components["schemas"]["ControlReviewState"];
+            state: components["schemas"]["ControlReviewState"] | null;
         };
         ControlReviewScheduleResponse: {
             access: components["schemas"]["Member"];
@@ -13896,7 +13965,7 @@ export interface components {
         ControlRevision: components["schemas"]["Control"] & {
             /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
             changes: components["schemas"]["ControlFieldChange"][];
-            handover?: null | components["schemas"]["HandoverNote"];
+            handover?: components["schemas"]["HandoverNote"] | null;
         };
         /** @description Live section counts for a control's current revision. */
         ControlSectionCounts: {
@@ -14041,7 +14110,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
-            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"] | null;
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -14119,8 +14188,8 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit. */
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
-            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
-            githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
+            frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
+            githubWindowSample?: components["schemas"]["PinGitHubWindowSample"] | null;
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
             internalAuditIds?: string[];
             /**
@@ -14251,7 +14320,7 @@ export interface components {
             receivedOn: string;
             requestId: string;
             requestTypes: components["schemas"]["DsrRightType"][];
-            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterDetails?: components["schemas"]["RequesterDetailsInput"] | null;
             requesterRef?: string | null;
             requesterType: components["schemas"]["DsrRequesterType"];
             summary: string;
@@ -14306,7 +14375,7 @@ export interface components {
              * @description Optional initial awareness time (UTC) when `kind` is `personal_data_breach` or `both`.
              */
             awareAt?: string | null;
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -14317,7 +14386,7 @@ export interface components {
             linkedRiskIds?: string[];
             memberId: string;
             ownerMemberId: string;
-            processingRole?: null | components["schemas"]["BreachProcessingRole"];
+            processingRole?: components["schemas"]["BreachProcessingRole"] | null;
             /** Format: date-time */
             reportedAt?: string | null;
             reporterMemberId?: string | null;
@@ -14345,7 +14414,7 @@ export interface components {
             requestId: string;
             scope: string;
             scopeEntryIds?: string[];
-            status?: null | components["schemas"]["InternalAuditStatus"];
+            status?: components["schemas"]["InternalAuditStatus"] | null;
             summary?: string | null;
             testingGuardrails?: string | null;
             title: string;
@@ -14511,7 +14580,7 @@ export interface components {
             largeScale?: boolean;
             /** Format: date */
             lastReviewedOn?: string | null;
-            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis?: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes?: string | null;
             memberId: string;
             name: string;
@@ -14542,20 +14611,20 @@ export interface components {
         CreateProgramRisk: {
             /** @description Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`). */
             annexACodes?: string[];
-            impact?: null | components["schemas"]["RiskLevel"];
-            likelihood?: null | components["schemas"]["RiskLevel"];
+            impact?: components["schemas"]["RiskLevel"] | null;
+            likelihood?: components["schemas"]["RiskLevel"] | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
             title: string;
-            treatment?: null | components["schemas"]["RiskTreatment"];
+            treatment?: components["schemas"]["RiskTreatment"] | null;
             workspaceId: string;
         };
         CreateRiskAssessmentSnapshot: {
@@ -14622,7 +14691,7 @@ export interface components {
             requestId: string;
             scannerName?: string | null;
             severity: components["schemas"]["VulnerabilitySeverity"];
-            severityScale?: null | components["schemas"]["SeverityScale"];
+            severityScale?: components["schemas"]["SeverityScale"] | null;
             source: components["schemas"]["VulnerabilitySource"];
             /** @description Up to 160 characters after trimming. */
             title: string;
@@ -14703,7 +14772,7 @@ export interface components {
             hostname: string | null;
             /** Format: date-time */
             lastSeen: string | null;
-            matchedBy: null | components["schemas"]["CrowdstrikeFalconMatchedBy"];
+            matchedBy: components["schemas"]["CrowdstrikeFalconMatchedBy"] | null;
             matchedFalconDeviceId: string | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             reason: string;
@@ -14724,7 +14793,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["CrowdstrikeFalconRun"];
+            latestRun: components["schemas"]["CrowdstrikeFalconRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -14734,7 +14803,7 @@ export interface components {
             parameters: components["schemas"]["CrowdstrikeFalconParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["CrowdstrikeFalconSchedule"];
+            schedule: components["schemas"]["CrowdstrikeFalconSchedule"] | null;
             scopes: components["schemas"]["CrowdstrikeFalconScope"][];
         };
         /**
@@ -14766,7 +14835,7 @@ export interface components {
         CrowdstrikeFalconRun: {
             assessment: components["schemas"]["CrowdstrikeFalconAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["CrowdstrikeFalconRunFailure"];
+            failure: components["schemas"]["CrowdstrikeFalconRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
@@ -14845,8 +14914,8 @@ export interface components {
             summary: components["schemas"]["CsvPreviewSummary"];
         };
         CsvPreviewRow: {
-            category: null | components["schemas"]["ChangeCategory"];
-            changeType: null | components["schemas"]["ChangeType"];
+            category: components["schemas"]["ChangeCategory"] | null;
+            changeType: components["schemas"]["ChangeType"] | null;
             error: string | null;
             existingChangeId: string | null;
             externalRef: string | null;
@@ -14948,7 +15017,7 @@ export interface components {
             /** @description The identifier a script names the rule by. */
             id: string;
             passesWhen: string;
-            retirement: null | components["schemas"]["CustomRuleRetirement"];
+            retirement: components["schemas"]["CustomRuleRetirement"] | null;
             title: string;
             /**
              * Format: int32
@@ -15023,14 +15092,14 @@ export interface components {
         DataSubjectRequestDetail: components["schemas"]["DataSubjectRequestSummary"] & {
             /** Format: date-time */
             acceptedAt?: string | null;
-            acceptedBy?: null | components["schemas"]["PersonRef"];
-            activePause: null | components["schemas"]["DsrClockPause"];
+            acceptedBy?: components["schemas"]["PersonRef"] | null;
+            activePause: components["schemas"]["DsrClockPause"] | null;
             affectedSystems: components["schemas"]["DsrAffectedSystem"][];
-            anonymisedBy: null | components["schemas"]["PersonRef"];
+            anonymisedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date */
             art19NotifiedOn: string | null;
             art19RecipientsNote: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             createdBy: components["schemas"]["PersonRef"];
             deadlineRuleSummary: string;
             /** Format: date */
@@ -15060,7 +15129,7 @@ export interface components {
             pauses: components["schemas"]["DsrClockPause"][];
             refusalLegalBasis: string | null;
             refusalReason: string | null;
-            requesterDetails?: null | components["schemas"]["RequesterDetails"];
+            requesterDetails?: components["schemas"]["RequesterDetails"] | null;
             responseEvidenceRef: string | null;
             selectedEngagementIds: string[];
             steps: components["schemas"]["DsrWorkflowSteps"];
@@ -15116,7 +15185,7 @@ export interface components {
             /** Format: date */
             initialDueOn: string;
             intakeChannel: components["schemas"]["DsrIntakeChannel"];
-            outcome: null | components["schemas"]["DsrOutcome"];
+            outcome: components["schemas"]["DsrOutcome"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             processingRole: components["schemas"]["DsrProcessingRole"];
@@ -15195,7 +15264,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DatadogRun"];
+            latestRun: components["schemas"]["DatadogRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -15206,7 +15275,7 @@ export interface components {
             permissions: components["schemas"]["DatadogPermission"][];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["DatadogSchedule"];
+            schedule: components["schemas"]["DatadogSchedule"] | null;
             /** @description The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`. */
             site: string | null;
         };
@@ -15285,7 +15354,7 @@ export interface components {
             assessment: components["schemas"]["DatadogAssessment"];
             checkId: string;
             endpointStatus: components["schemas"]["DatadogEndpointStatuses"];
-            failure: null | components["schemas"]["DatadogRunFailure"];
+            failure: components["schemas"]["DatadogRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["DatadogOutcome"];
@@ -15374,7 +15443,7 @@ export interface components {
             memberId: string;
             packEdition?: string | null;
             packFramework?: string | null;
-            packOrigin?: null | components["schemas"]["Origin"];
+            packOrigin?: components["schemas"]["Origin"] | null;
             requestId: string;
             requirementIdentifier?: string | null;
             workspaceId: string;
@@ -15443,16 +15512,16 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DeelRun"];
+            latestRun: components["schemas"]["DeelRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["DeelSchedule"];
+            schedule: components["schemas"]["DeelSchedule"] | null;
             scopes: components["schemas"]["DeelScope"][];
         };
         /** @description The joiners and leavers of a period, for the member who asked. */
@@ -15489,7 +15558,7 @@ export interface components {
         DeelRun: {
             assessment: components["schemas"]["DeelAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["DeelRunFailure"];
+            failure: components["schemas"]["DeelRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["DeelOutcome"];
@@ -15654,21 +15723,21 @@ export interface components {
          *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
          */
         DigitaloceanConnectRequest: {
-            parameters?: null | components["schemas"]["DigitaloceanParameters"];
-            plan?: null | components["schemas"]["DigitaloceanPlan"];
+            parameters?: components["schemas"]["DigitaloceanParameters"] | null;
+            plan?: components["schemas"]["DigitaloceanPlan"] | null;
         };
         DigitaloceanConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["DigitaloceanConnectionDetails"];
+            connection: components["schemas"]["DigitaloceanConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DigitaloceanRun"];
+            latestRun: components["schemas"]["DigitaloceanRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["DigitaloceanSchedule"];
+            schedule: components["schemas"]["DigitaloceanSchedule"] | null;
             scopes: components["schemas"]["DigitaloceanScope"][];
             secretReference: string | null;
         };
@@ -15715,17 +15784,17 @@ export interface components {
         };
         DigitaloceanDatabaseCluster: {
             backups: components["schemas"]["DigitaloceanDatabaseBackup"][] | null;
-            backupsError: null | components["schemas"]["DigitaloceanSourceError"];
-            configError: null | components["schemas"]["DigitaloceanSourceError"];
+            backupsError: components["schemas"]["DigitaloceanSourceError"] | null;
+            configError: components["schemas"]["DigitaloceanSourceError"] | null;
             connectionSsl: boolean | null;
             /** Format: date-time */
             createdAt: string | null;
             engine: string;
-            firewallError: null | components["schemas"]["DigitaloceanSourceError"];
+            firewallError: components["schemas"]["DigitaloceanSourceError"] | null;
             firewallRules: components["schemas"]["DigitaloceanDatabaseFirewallRule"][] | null;
             hasStandbyConnection: boolean;
             id: string;
-            logsinkError: null | components["schemas"]["DigitaloceanSourceError"];
+            logsinkError: components["schemas"]["DigitaloceanSourceError"] | null;
             logsinks: components["schemas"]["DigitaloceanDatabaseLogsink"][] | null;
             maintenanceWindowDay: string | null;
             maintenanceWindowHour: string | null;
@@ -15773,7 +15842,7 @@ export interface components {
         DigitaloceanDoksCluster: {
             autoUpgrade: boolean;
             availableUpgradeVersions: string[];
-            controlPlaneFirewall: null | components["schemas"]["DigitaloceanDoksControlPlaneFirewall"];
+            controlPlaneFirewall: components["schemas"]["DigitaloceanDoksControlPlaneFirewall"] | null;
             ha: boolean;
             id: string;
             isolatedWorkers: boolean;
@@ -15781,7 +15850,7 @@ export interface components {
             maintenancePolicyStartTime: string | null;
             name: string;
             region: string;
-            sso: null | components["schemas"]["DigitaloceanDoksSso"];
+            sso: components["schemas"]["DigitaloceanDoksSso"] | null;
             surgeUpgrade: boolean;
             tags: string[];
             version: string;
@@ -15840,23 +15909,23 @@ export interface components {
          *     Contains ZERO tokens, ZERO passwords, ZERO App Platform env var values, and ZERO secret values.
          */
         DigitaloceanInputs: {
-            accountError: null | components["schemas"]["DigitaloceanSourceError"];
+            accountError: components["schemas"]["DigitaloceanSourceError"] | null;
             apps?: components["schemas"]["DigitaloceanAppPlatformApp"][];
-            appsError: null | components["schemas"]["DigitaloceanSourceError"];
+            appsError: components["schemas"]["DigitaloceanSourceError"] | null;
             cdnEndpoints?: components["schemas"]["DigitaloceanCdnEndpoint"][];
-            cdnEndpointsError: null | components["schemas"]["DigitaloceanSourceError"];
+            cdnEndpointsError: components["schemas"]["DigitaloceanSourceError"] | null;
             certificates?: components["schemas"]["DigitaloceanCertificate"][];
-            certificatesError: null | components["schemas"]["DigitaloceanSourceError"];
+            certificatesError: components["schemas"]["DigitaloceanSourceError"] | null;
             cspmCriticalHighFindings?: components["schemas"]["DigitaloceanCspmFinding"][];
-            cspmFindingsError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmLatestScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmPriorCompletedScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmScanError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmScansError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmSettings: null | components["schemas"]["DigitaloceanCspmSettings"];
-            cspmSettingsError: null | components["schemas"]["DigitaloceanSourceError"];
+            cspmFindingsError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmLatestScan: components["schemas"]["DigitaloceanCspmScan"] | null;
+            cspmPriorCompletedScan: components["schemas"]["DigitaloceanCspmScan"] | null;
+            cspmScanError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmScansError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmSettings: components["schemas"]["DigitaloceanCspmSettings"] | null;
+            cspmSettingsError: components["schemas"]["DigitaloceanSourceError"] | null;
             databaseOptions?: components["schemas"]["DigitaloceanDatabaseVersionOption"][];
-            databaseOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
+            databaseOptionsError: components["schemas"]["DigitaloceanSourceError"] | null;
             /**
              * @description Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).
              *     Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
@@ -15865,54 +15934,54 @@ export interface components {
                 [key: string]: string[];
             };
             databases?: components["schemas"]["DigitaloceanDatabaseCluster"][];
-            databasesError: null | components["schemas"]["DigitaloceanSourceError"];
+            databasesError: components["schemas"]["DigitaloceanSourceError"] | null;
             doksClusters?: components["schemas"]["DigitaloceanDoksCluster"][];
-            doksError: null | components["schemas"]["DigitaloceanSourceError"];
-            doksOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
+            doksError: components["schemas"]["DigitaloceanSourceError"] | null;
+            doksOptionsError: components["schemas"]["DigitaloceanSourceError"] | null;
             doksSupportedVersions?: string[];
             dropletBackupPolicies?: components["schemas"]["DigitaloceanDropletBackupPolicy"][];
-            dropletBackupPoliciesError: null | components["schemas"]["DigitaloceanSourceError"];
-            dropletBackupsError: null | components["schemas"]["DigitaloceanSourceError"];
+            dropletBackupPoliciesError: components["schemas"]["DigitaloceanSourceError"] | null;
+            dropletBackupsError: components["schemas"]["DigitaloceanSourceError"] | null;
             droplets?: components["schemas"]["DigitaloceanDroplet"][];
-            dropletsError: null | components["schemas"]["DigitaloceanSourceError"];
+            dropletsError: components["schemas"]["DigitaloceanSourceError"] | null;
             /** @description Whether `droplet:read` / `tag:read` attachment enrichment was available. */
             firewallAttachmentsEnriched?: boolean;
             firewalls?: components["schemas"]["DigitaloceanFirewall"][];
-            firewallsError: null | components["schemas"]["DigitaloceanSourceError"];
+            firewallsError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsAlertRules?: components["schemas"]["DigitaloceanInsightsAlertRule"][];
-            insightsAlertRulesError: null | components["schemas"]["DigitaloceanSourceError"];
+            insightsAlertRulesError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsLogDestinations?: components["schemas"]["DigitaloceanInsightsLogDestination"][];
-            insightsLogExportError: null | components["schemas"]["DigitaloceanSourceError"];
+            insightsLogExportError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsLogPolicies?: components["schemas"]["DigitaloceanInsightsLogPolicy"][];
             loadBalancers?: components["schemas"]["DigitaloceanLoadBalancer"][];
-            loadBalancersError: null | components["schemas"]["DigitaloceanSourceError"];
-            microvmTokensError: null | components["schemas"]["DigitaloceanSourceError"];
+            loadBalancersError: components["schemas"]["DigitaloceanSourceError"] | null;
+            microvmTokensError: components["schemas"]["DigitaloceanSourceError"] | null;
             microvms?: components["schemas"]["DigitaloceanMicroVm"][];
-            microvmsError: null | components["schemas"]["DigitaloceanSourceError"];
+            microvmsError: components["schemas"]["DigitaloceanSourceError"] | null;
             monitoringAlerts?: components["schemas"]["DigitaloceanMonitoringAlertPolicy"][];
-            monitoringAlertsError: null | components["schemas"]["DigitaloceanSourceError"];
+            monitoringAlertsError: components["schemas"]["DigitaloceanSourceError"] | null;
             monitoringSinks?: components["schemas"]["DigitaloceanMonitoringSink"][];
-            monitoringSinksError: null | components["schemas"]["DigitaloceanSourceError"];
+            monitoringSinksError: components["schemas"]["DigitaloceanSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
             parameters?: components["schemas"]["DigitaloceanParameters"];
-            secretsError: null | components["schemas"]["DigitaloceanSourceError"];
+            secretsError: components["schemas"]["DigitaloceanSourceError"] | null;
             secretsMetadata?: components["schemas"]["DigitaloceanSecretMetadata"][];
             secretsUnavailableRegions?: string[];
             spacesKeys?: components["schemas"]["DigitaloceanSpacesKey"][];
-            spacesKeysError: null | components["schemas"]["DigitaloceanSourceError"];
+            spacesKeysError: components["schemas"]["DigitaloceanSourceError"] | null;
             sshKeys?: components["schemas"]["DigitaloceanSshKey"][];
-            sshKeysError: null | components["schemas"]["DigitaloceanSourceError"];
+            sshKeysError: components["schemas"]["DigitaloceanSourceError"] | null;
             targetId: string;
-            targetMismatch?: null | components["schemas"]["DigitaloceanTargetMismatch"];
+            targetMismatch?: components["schemas"]["DigitaloceanTargetMismatch"] | null;
             targetName: string;
             volumeSnapshots?: components["schemas"]["DigitaloceanVolumeSnapshot"][];
-            volumeSnapshotsError: null | components["schemas"]["DigitaloceanSourceError"];
+            volumeSnapshotsError: components["schemas"]["DigitaloceanSourceError"] | null;
             volumes?: components["schemas"]["DigitaloceanVolume"][];
-            volumesError: null | components["schemas"]["DigitaloceanSourceError"];
-            vpcMembersError: null | components["schemas"]["DigitaloceanSourceError"];
+            volumesError: components["schemas"]["DigitaloceanSourceError"] | null;
+            vpcMembersError: components["schemas"]["DigitaloceanSourceError"] | null;
             vpcs?: components["schemas"]["DigitaloceanVpc"][];
-            vpcsError: null | components["schemas"]["DigitaloceanSourceError"];
+            vpcsError: components["schemas"]["DigitaloceanSourceError"] | null;
         };
         DigitaloceanInsightsAlertRule: {
             alertType: string;
@@ -16077,7 +16146,7 @@ export interface components {
         DigitaloceanRun: {
             checks: components["schemas"]["DigitaloceanRunCheck"][];
             complete: boolean;
-            failure: null | components["schemas"]["DigitaloceanRunFailure"];
+            failure: components["schemas"]["DigitaloceanRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: int64 */
@@ -16225,7 +16294,7 @@ export interface components {
         DocumentDetail: {
             access: components["schemas"]["Member"];
             document: components["schemas"]["Document"];
-            limits: null | components["schemas"]["DocumentLimits"];
+            limits: components["schemas"]["DocumentLimits"] | null;
             nextBefore: string | null;
             /** @description Newest first. */
             versions: components["schemas"]["DocumentVersion"][];
@@ -16258,7 +16327,7 @@ export interface components {
         DocumentPage: {
             access: components["schemas"]["Member"];
             documents: components["schemas"]["Document"][];
-            limits: null | components["schemas"]["DocumentLimits"];
+            limits: components["schemas"]["DocumentLimits"] | null;
             nextBefore: string | null;
             /**
              * Format: int64
@@ -16431,7 +16500,7 @@ export interface components {
             /** Format: int32 */
             activityRevision: number;
             answers: components["schemas"]["DpiaScreeningAnswers"];
-            approver: null | components["schemas"]["PersonRef"];
+            approver: components["schemas"]["PersonRef"] | null;
             approverMemberId: string | null;
             id: string;
             outcome: components["schemas"]["DpiaScreeningOutcome"];
@@ -16523,7 +16592,7 @@ export interface components {
             kind: string;
             name: string;
             note: string | null;
-            remediationTask?: null | components["schemas"]["FindingRemediation"];
+            remediationTask?: components["schemas"]["FindingRemediation"] | null;
             scopeEntryId: string;
         };
         /** @enum {string} */
@@ -16547,7 +16616,7 @@ export interface components {
             /** Format: date */
             pausedOn: string;
             reason: components["schemas"]["DsrPauseReason"];
-            resumedBy: null | components["schemas"]["PersonRef"];
+            resumedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date */
             resumedOn: string | null;
         };
@@ -16609,7 +16678,7 @@ export interface components {
             /** Format: date */
             initialDueOn: string;
             intakeChannel: components["schemas"]["DsrIntakeChannel"];
-            outcome: null | components["schemas"]["DsrOutcome"];
+            outcome: components["schemas"]["DsrOutcome"] | null;
             processingRole: components["schemas"]["DsrProcessingRole"];
             queueState: components["schemas"]["DsrQueueState"];
             /** Format: date */
@@ -16795,7 +16864,7 @@ export interface components {
         /** @enum {string} */
         EffectivenessOutcome: "effective" | "not_effective";
         EffectivenessReview: {
-            evidenceDocument: null | components["schemas"]["EffectivenessEvidenceDocument"];
+            evidenceDocument: components["schemas"]["EffectivenessEvidenceDocument"] | null;
             id: string;
             nonconformityId: string;
             /** Format: int32 */
@@ -16860,12 +16929,12 @@ export interface components {
         EmailDomains: {
             access: components["schemas"]["Member"];
             domains: components["schemas"]["EmailDomain"][];
-            lastRun?: null | components["schemas"]["EmailDomainRun"];
+            lastRun?: components["schemas"]["EmailDomainRun"] | null;
             /** @description The resolver the records are read through. */
             resolver: string;
             /** @description True while a run, scheduled or started with Run now, is reading the domains. */
             running: boolean;
-            schedule?: null | components["schemas"]["EmailDomainSchedule"];
+            schedule?: components["schemas"]["EmailDomainSchedule"] | null;
         };
         /** @enum {string} */
         EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
@@ -16898,7 +16967,7 @@ export interface components {
             turnState: components["schemas"]["FollowUpTurnState"];
         };
         EngagementCheckReview: {
-            disposition?: null | components["schemas"]["EngagementCheckDisposition"];
+            disposition?: components["schemas"]["EngagementCheckDisposition"] | null;
             engagementId: string;
             engagementTitle: string;
             evidenceRevisionDigest: string;
@@ -16931,7 +17000,7 @@ export interface components {
             rationale: string | null;
             /** Format: date-time */
             recordedAt: string;
-            selection: null | components["schemas"]["EngagementItemSelection"];
+            selection: components["schemas"]["EngagementItemSelection"] | null;
         };
         /** @description Response for `PUT /api/audit-engagements/{id}/export-restrictions`. */
         EngagementExportRestrictionsResponse: {
@@ -17016,11 +17085,11 @@ export interface components {
             displayName: string | null;
             /** @description Null when the account could not be read. */
             enabled: boolean | null;
-            enforcedBy: null | components["schemas"]["EntraEnforcementSource"];
+            enforcedBy: components["schemas"]["EntraEnforcementSource"] | null;
             enforcement: components["schemas"]["EntraEnforcement"];
             /** Format: date-time */
             enforcementObservedAt: string;
-            excluded: null | components["schemas"]["EntraExclusion"];
+            excluded: components["schemas"]["EntraExclusion"] | null;
             methods: string[];
             objectId: string;
             outcome: components["schemas"]["EntraAccountOutcome"];
@@ -17050,11 +17119,11 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["EntraCredentialSource"];
+            credentialSource: components["schemas"]["EntraCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["EntraRun"];
+            lastRun: components["schemas"]["EntraRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             /** @description Every application permission the rule reads with, the fact it unlocks and its licence. */
@@ -17064,9 +17133,9 @@ export interface components {
              * @description How far registration details can lag behind a change, as Microsoft documents it.
              */
             registrationLagHours: number;
-            result: null | components["schemas"]["EntraResult"];
+            result: components["schemas"]["EntraResult"] | null;
             roster: components["schemas"]["EntraRosterEntry"][];
-            schedule: null | components["schemas"]["EntraSchedule"];
+            schedule: components["schemas"]["EntraSchedule"] | null;
             /** @description How many accounts are confirmed in the administrator roster. */
             selectedAccounts: number;
             tenantId: string | null;
@@ -17118,7 +17187,7 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            evidence: null | components["schemas"]["EntraEvidence"];
+            evidence: components["schemas"]["EntraEvidence"] | null;
             result: components["schemas"]["CheckStatus"];
         };
         /**
@@ -17132,7 +17201,7 @@ export interface components {
          */
         EntraRoleHolder: {
             displayName: string | null;
-            exclusion: null | components["schemas"]["EntraRosterExclusion"];
+            exclusion: components["schemas"]["EntraRosterExclusion"] | null;
             kind: components["schemas"]["EntraHolderKind"];
             objectId: string;
             roles: components["schemas"]["EntraRoleHolding"][];
@@ -17167,7 +17236,7 @@ export interface components {
         EntraRosterEntry: {
             /** Format: date-time */
             decidedAt: string;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["EntraRosterDecision"];
             displayName: string | null;
             /** Format: date */
@@ -17199,14 +17268,14 @@ export interface components {
         EntraRun: {
             /** @description Whether every part of the tenant was read in full. Empty while running. */
             complete: boolean | null;
-            coverage: null | components["schemas"]["ConnectorCoverage"];
+            coverage: components["schemas"]["ConnectorCoverage"] | null;
             /** Format: date-time */
             finishedAt: string | null;
             /** @description True when an operator chose Run now. */
             requested: boolean;
             /** @description True while the run is unfinished and its lease has not expired. */
             running: boolean;
-            signInFailure: null | components["schemas"]["EntraSignInFailure"];
+            signInFailure: components["schemas"]["EntraSignInFailure"] | null;
             /** Format: date-time */
             startedAt: string;
         };
@@ -17264,7 +17333,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -17424,16 +17493,16 @@ export interface components {
             /** Format: date-time */
             retiredAt: string | null;
         } | {
-            impact: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
             /** @enum {string} */
             kind: "risk";
-            likelihood: null | components["schemas"]["RiskLevel"];
+            likelihood: components["schemas"]["RiskLevel"] | null;
             /** Format: date-time */
             revisedAt: string;
             /** Format: int32 */
             revision: number;
             riskId: string;
-            treatmentStrategy: null | components["schemas"]["RiskTreatmentStrategy"];
+            treatmentStrategy: components["schemas"]["RiskTreatmentStrategy"] | null;
         } | {
             /** Format: date */
             auditDate: string | null;
@@ -17489,7 +17558,7 @@ export interface components {
         EvidenceCandidatePage: {
             access: components["schemas"]["Member"];
             items: components["schemas"]["EvidenceCandidate"][];
-            nextCursor: null | components["schemas"]["EvidenceCandidateCursor"];
+            nextCursor: components["schemas"]["EvidenceCandidateCursor"] | null;
         };
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
@@ -17541,8 +17610,8 @@ export interface components {
              * @description Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
              */
             insufficientCheckCount?: number;
-            latestCheck: null | components["schemas"]["LinkedEvidenceCheck"];
-            latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
+            latestCheck: components["schemas"]["LinkedEvidenceCheck"] | null;
+            latestDocument: components["schemas"]["LinkedEvidenceDocument"] | null;
             /**
              * Format: date-time
              * @description Timestamp of the newest covering check whose pinned outcome is failed, if any.
@@ -17578,7 +17647,7 @@ export interface components {
             cadence: components["schemas"]["EvidenceItemCadence"];
             /** @description One line on what the evidence shows. */
             description: string;
-            interval: null | components["schemas"]["EvidenceInterval"];
+            interval: components["schemas"]["EvidenceInterval"] | null;
             name: string;
             need: components["schemas"]["EvidenceItemNeed"];
             /** @description The role that usually provides the evidence, such as HR or Engineering. */
@@ -17591,7 +17660,7 @@ export interface components {
         };
         /** @description One difference between the shipped item set and an adopted control's items. */
         EvidenceItemLibraryChange: {
-            adopted: null | components["schemas"]["EvidenceItemDefinition"];
+            adopted: components["schemas"]["EvidenceItemDefinition"] | null;
             change: components["schemas"]["EvidenceItemChangeKind"];
             /** @description The control's item a change applies to; absent for an added item. */
             itemId: string | null;
@@ -17699,7 +17768,7 @@ export interface components {
             linkedByMemberId: string;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
         };
         EvidenceLinkPage: {
             access: components["schemas"]["Member"];
@@ -17725,7 +17794,7 @@ export interface components {
             evidenceCount: number;
             /** @description Records on revisions other than the period's that cover it, oldest revision first. */
             otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
-            request: null | components["schemas"]["PeriodRequest"];
+            request: components["schemas"]["PeriodRequest"] | null;
             /**
              * Format: int32
              * @description The control revision the period is judged by: the one in force on its last day. The
@@ -17741,8 +17810,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
-            evidenceCadence: null | components["schemas"]["EvidenceCadence"];
-            evidenceInterval: null | components["schemas"]["EvidenceInterval"];
+            evidenceCadence: components["schemas"]["EvidenceCadence"] | null;
+            evidenceInterval: components["schemas"]["EvidenceInterval"] | null;
             /**
              * Format: date
              * @description Pass as `before` to read older periods.
@@ -17781,7 +17850,7 @@ export interface components {
              * @description Requests that match every filter, the state filter included, independent of paging.
              */
             matching: number;
-            nextAfter: null | components["schemas"]["RegisterCursor"];
+            nextAfter: components["schemas"]["RegisterCursor"] | null;
             /**
              * @description Every active member who holds a request, for the owner filter. A request whose assignee is
              *     no longer active is found with `owner=none`.
@@ -17804,12 +17873,12 @@ export interface components {
             dueDateChanges: components["schemas"]["EvidenceRequestDueDateChange"][];
             /** Format: date */
             dueOn: string;
-            followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
+            followsUpOn?: components["schemas"]["EvidenceRequestParent"] | null;
             /** @description Earlier submissions the reviewer returned, oldest first, each with its review. */
             history: components["schemas"]["EvidenceRequestAttempt"][];
             id: string;
             overdue: boolean;
-            period?: null | components["schemas"]["RequestPeriod"];
+            period?: components["schemas"]["RequestPeriod"] | null;
             prompt: string;
             /** @description Each change of assignee, oldest first. */
             reassignments: components["schemas"]["EvidenceRequestReassignment"][];
@@ -17818,9 +17887,9 @@ export interface components {
             /** @description The requester by display name. */
             requestedBy: components["schemas"]["PersonRef"];
             requestedByMemberId: string;
-            review?: null | components["schemas"]["EvidenceRequestReview"];
+            review?: components["schemas"]["EvidenceRequestReview"] | null;
             status: components["schemas"]["EvidenceRequestStatus"];
-            submission: null | components["schemas"]["EvidenceRequestSubmission"];
+            submission: components["schemas"]["EvidenceRequestSubmission"] | null;
         };
         /** @description An earlier submission of the request and the review that returned it. */
         EvidenceRequestAttempt: {
@@ -17884,7 +17953,7 @@ export interface components {
              * @description 1 for the first submission, one more for each after a return.
              */
             attempt: number;
-            document: null | components["schemas"]["StoredEvidenceFile"];
+            document: components["schemas"]["StoredEvidenceFile"] | null;
             evidence: components["schemas"]["SubmittedEvidence"];
             /**
              * @description The control evidence this submission is: recorded when a reviewer accepted it, or the
@@ -17967,14 +18036,14 @@ export interface components {
             automatedRule?: string | null;
             /** @description Operator asked for each period's evidence; the control owner when absent. */
             evidenceAssigneeMemberId?: string | null;
-            evidenceCadence?: null | components["schemas"]["EvidenceCadence"];
+            evidenceCadence?: components["schemas"]["EvidenceCadence"] | null;
             /**
              * Format: int32
              * @description Days after a period starts during which the previous period's evidence still keeps the
              *     control due soon rather than stale. Absent means no grace window.
              */
             evidenceGraceDays?: number | null;
-            evidenceInterval?: null | components["schemas"]["EvidenceInterval"];
+            evidenceInterval?: components["schemas"]["EvidenceInterval"] | null;
         };
         /** @enum {string} */
         EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
@@ -18060,13 +18129,13 @@ export interface components {
             /** @description Operational state totals across both scopes and all pages at asOf. */
             counts: components["schemas"]["ExceptionReadinessCounts"];
             exceptions: components["schemas"]["ExceptionReadinessRow"][];
-            nextAfter: null | components["schemas"]["ExceptionReadinessCursor"];
+            nextAfter: components["schemas"]["ExceptionReadinessCursor"] | null;
             scope: components["schemas"]["ExceptionReadinessScope"];
         };
         ExceptionReadinessRow: {
             checkId: string;
             checkTitle: string;
-            decidedAs: null | components["schemas"]["Role"];
+            decidedAs: components["schemas"]["Role"] | null;
             evidenceRevisionDigest: string;
             exceptionId: string;
             /** Format: date-time */
@@ -18080,7 +18149,7 @@ export interface components {
             ownerActive: boolean;
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
-            recordedDecision: null | components["schemas"]["ExceptionDecisionKind"];
+            recordedDecision: components["schemas"]["ExceptionDecisionKind"] | null;
             /** @description The proposer or an owner approved it without an independent approver. */
             singleOperator: boolean;
             state: components["schemas"]["ExceptionState"];
@@ -18090,7 +18159,7 @@ export interface components {
         ExceptionResponse: {
             access: components["schemas"]["Member"];
             checkId: string;
-            coveredBy: null | components["schemas"]["CoveringException"];
+            coveredBy: components["schemas"]["CoveringException"] | null;
             /**
              * @description The newest page of earlier exceptions of the check's subject, newest first: the renewal
              *     chain of `exception`, or for a check with none of its own, the exceptions of earlier runs
@@ -18105,7 +18174,7 @@ export interface components {
             /** @description Whether this is the current eligible failed GitHub check revision. */
             eligible: boolean;
             evidenceRevisionDigest: string;
-            exception: null | components["schemas"]["CheckException"];
+            exception: components["schemas"]["CheckException"] | null;
             /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
@@ -18196,7 +18265,7 @@ export interface components {
         /** @enum {string} */
         FalsePositiveDecisionKind: "confirmed" | "rejected";
         FalsePositiveProposal: {
-            decision: null | components["schemas"]["FalsePositiveDecision"];
+            decision: components["schemas"]["FalsePositiveDecision"] | null;
             id: string;
             /** Format: date-time */
             proposedAt: string;
@@ -18224,7 +18293,7 @@ export interface components {
             redacted?: boolean;
             redactedDigest?: string | null;
             redactedFields?: string[];
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             redactionMissing?: boolean;
             /** Format: int64 */
             sizeBytes: number;
@@ -18260,7 +18329,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
-            latestOutcome?: null | components["schemas"]["ReportOutcome"];
+            latestOutcome?: components["schemas"]["ReportOutcome"] | null;
             /** @description The remediation owner by display name. */
             remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
@@ -18274,7 +18343,7 @@ export interface components {
         FindingDetails: components["schemas"]["Finding"] & {
             /** Format: int32 */
             nextBeforeRevision?: number | null;
-            reportFileLimits: null | components["schemas"]["DocumentLimits"];
+            reportFileLimits: components["schemas"]["DocumentLimits"] | null;
             reports: components["schemas"]["Report"][];
         };
         FindingInput: {
@@ -18297,8 +18366,8 @@ export interface components {
             dueOn: string | null;
             id: string;
             overdue: boolean;
-            owner: null | components["schemas"]["PersonRef"];
-            severity: null | components["schemas"]["Severity"];
+            owner: components["schemas"]["PersonRef"] | null;
+            severity: components["schemas"]["Severity"] | null;
             status: components["schemas"]["FindingRemediationStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
             unowned: boolean;
@@ -18512,23 +18581,23 @@ export interface components {
             controlTitle: string;
         };
         FrozenRiskEntry: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes: string[];
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             linkedControls: components["schemas"]["FrozenLinkedControl"][];
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["FrozenRiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["FrozenRiskOwnerAcceptance"] | null;
             ownerMemberId: string;
-            residualImpact: null | components["schemas"]["RiskLevel"];
-            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            residualImpact: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood: components["schemas"]["RiskLevel"] | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
             riskStatement: string;
             scopeEntries: components["schemas"]["FrozenScopeEntry"][];
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
             treatmentItems: components["schemas"]["FrozenTreatmentItem"][];
         };
         /**
@@ -18625,23 +18694,23 @@ export interface components {
              * @description Exclusive end of the last complete collection window.
              */
             checkpoint: string | null;
-            coverage: null | components["schemas"]["GitHubRepositoryCoverage"];
+            coverage: components["schemas"]["GitHubRepositoryCoverage"] | null;
             /** Format: date-time */
             decidedAt: string | null;
             /** @description Selected when the deployment was upgraded from one configured repository. */
             decidedAtUpgrade: boolean;
-            decidedBy: null | components["schemas"]["PersonRef"];
-            decision: null | components["schemas"]["GitHubRepositoryDecisionState"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            decision: components["schemas"]["GitHubRepositoryDecisionState"] | null;
             /** @description The current `owner/name`. */
             fullName: string;
-            health: null | components["schemas"]["ConnectorInventoryHealth"];
-            lastWindow: null | components["schemas"]["GitHubRepositoryWindow"];
+            health: components["schemas"]["ConnectorInventoryHealth"] | null;
+            lastWindow: components["schemas"]["GitHubRepositoryWindow"] | null;
             /** @description Earlier names of the same repository, oldest first. */
             previousNames: string[];
             reason: string | null;
             /** @description GitHub's immutable repository ID, as a decimal string. */
             repositoryId: string;
-            scopeEntry: null | components["schemas"]["GitHubRepositoryScopeEntry"];
+            scopeEntry: components["schemas"]["GitHubRepositoryScopeEntry"] | null;
         };
         /**
          * @description What changed for a repository that is not covered.
@@ -18717,7 +18786,7 @@ export interface components {
             /** Format: date-time */
             lastRunAt: string | null;
             missingPermissions: components["schemas"]["GitHubMissingPermission"][];
-            organization: null | components["schemas"]["GitHubSettingsTarget"];
+            organization: components["schemas"]["GitHubSettingsTarget"] | null;
             /** @description Every selected repository, with the latest result of each repository rule. */
             repositories: components["schemas"]["GitHubSettingsTarget"][];
         };
@@ -18808,7 +18877,7 @@ export interface components {
             scheduleEnabled: boolean;
             /** Format: date-time */
             tokenExpiresAt: string | null;
-            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            tokenExpiryWarning: components["schemas"]["GitlabTokenExpiryWarning"] | null;
             /** Format: int32 */
             tokenExpiryWarningDays: number | null;
             tokenName: string | null;
@@ -18819,10 +18888,10 @@ export interface components {
             access: components["schemas"]["Member"];
             configured: boolean;
             connected: boolean;
-            connection: null | components["schemas"]["GitlabConnectionDetails"];
+            connection: components["schemas"]["GitlabConnectionDetails"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
-            latestRun: null | components["schemas"]["GitlabRunSummary"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            latestRun: components["schemas"]["GitlabRunSummary"] | null;
             projects: components["schemas"]["GitlabProjectRecord"][];
             requiredScopes: string[];
         };
@@ -18926,7 +18995,7 @@ export interface components {
             requestedByMemberId: string | null;
             /** Format: date-time */
             startedAt: string;
-            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            tokenExpiryWarning: components["schemas"]["GitlabTokenExpiryWarning"] | null;
             trigger: string;
         };
         /**
@@ -18990,8 +19059,8 @@ export interface components {
             ruleVersion: string;
         };
         GoogleAdminRunErrors: {
-            accounts: null | components["schemas"]["GoogleDirectorySourceError"];
-            discovery: null | components["schemas"]["GoogleDirectorySourceError"];
+            accounts: components["schemas"]["GoogleDirectorySourceError"] | null;
+            discovery: components["schemas"]["GoogleDirectorySourceError"] | null;
         };
         /** @description The roles an administrator holds, as an exclusion records them. */
         GoogleAdministratorRoles: {
@@ -19006,9 +19075,9 @@ export interface components {
         GoogleCloudConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            credentialSource: null | components["schemas"]["GoogleCloudCredentialSource"];
+            credentialSource: components["schemas"]["GoogleCloudCredentialSource"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["GoogleCloudRun"];
+            lastRun: components["schemas"]["GoogleCloudRun"] | null;
             /**
              * @description In projects scope only the configured projects; in organization scope the projects the
              *     latest complete walk listed, so a project that was deleted or moved out of the
@@ -19016,10 +19085,10 @@ export interface components {
              *     has recorded.
              */
             projects: components["schemas"]["GoogleCloudProject"][];
-            schedule: null | components["schemas"]["GoogleCloudSchedule"];
+            schedule: components["schemas"]["GoogleCloudSchedule"] | null;
             /** @description The configured project IDs, or the organization ID. */
             scope: string[];
-            scopeKind: null | components["schemas"]["GoogleCloudScopeKind"];
+            scopeKind: components["schemas"]["GoogleCloudScopeKind"] | null;
             serviceAccount: string | null;
             tests: components["schemas"]["GoogleCloudTest"][];
         };
@@ -19130,7 +19199,7 @@ export interface components {
             customerId: string;
             observations: components["schemas"]["GoogleDirectoryObservation"][];
             selectedUserIds: string[];
-            sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
+            sourceError: components["schemas"]["GoogleDirectorySourceError"] | null;
         };
         GoogleDirectoryExportV1: {
             format: string;
@@ -19147,7 +19216,7 @@ export interface components {
             isAdmin: boolean;
             isEnforcedIn2Sv: boolean;
             isEnrolledIn2Sv: boolean;
-            name?: null | components["schemas"]["GoogleDirectoryAccountName"];
+            name?: components["schemas"]["GoogleDirectoryAccountName"] | null;
             /**
              * @description The account's primary email, so operators recognise the person. Receipts recorded before
              *     it was read have none.
@@ -19176,7 +19245,7 @@ export interface components {
         GoogleLatestRun: {
             /** @description Connection health, recorded separately from every check outcome. */
             health: components["schemas"]["ConnectorHealth"];
-            latest: null | components["schemas"]["GoogleRecordedRun"];
+            latest: components["schemas"]["GoogleRecordedRun"] | null;
         };
         /**
          * @description Why an administrator is a new difference.
@@ -19229,7 +19298,7 @@ export interface components {
             decision: components["schemas"]["GoogleRosterDecision"];
             /** @description Why, as Activity and the roster record it. */
             reason: string;
-            shownRoles?: null | components["schemas"]["GoogleAdministratorRoles"];
+            shownRoles?: components["schemas"]["GoogleAdministratorRoles"] | null;
         };
         GoogleRosterDifference: {
             kind: components["schemas"]["GoogleRosterDifferenceKind"];
@@ -19241,13 +19310,13 @@ export interface components {
          */
         GoogleRosterDifferenceKind: "new" | "removed" | "unexpected";
         GoogleRosterDifferenceView: {
-            administrator: null | components["schemas"]["GoogleDirectoryAdministrator"];
-            cause: null | components["schemas"]["GoogleNewAdministratorCause"];
+            administrator: components["schemas"]["GoogleDirectoryAdministrator"] | null;
+            cause: components["schemas"]["GoogleNewAdministratorCause"] | null;
             /** @description Every decision kept for this account, newest first. */
             decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
             /** @description The primary email the latest account read returned. */
             email: string | null;
-            exclusion: null | components["schemas"]["GoogleRosterEntry"];
+            exclusion: components["schemas"]["GoogleRosterEntry"] | null;
             kind: components["schemas"]["GoogleRosterDifferenceKind"];
             /** @description The name the latest account read returned. */
             name: string | null;
@@ -19257,12 +19326,12 @@ export interface components {
         GoogleRosterEntry: {
             /** Format: date-time */
             decidedAt: string;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             /** @description Every decision kept for this account, newest first. */
             decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
             /** @description The primary email the latest account read returned. */
             email: string | null;
-            excludedRoles: null | components["schemas"]["GoogleAdministratorRoles"];
+            excludedRoles: components["schemas"]["GoogleAdministratorRoles"] | null;
             /** @description The name the latest account read returned. */
             name: string | null;
             reason: string | null;
@@ -19320,7 +19389,7 @@ export interface components {
             nextRunAt: string | null;
         };
         GoogleWorkspaceStatus: {
-            grant: null | components["schemas"]["GoogleWorkspaceGrant"];
+            grant: components["schemas"]["GoogleWorkspaceGrant"] | null;
             /** @description Connection health, separate from coverage and every check result. */
             health: components["schemas"]["ConnectorHealth"];
             /** @description Requested scopes the stored grant lacks. */
@@ -19328,7 +19397,7 @@ export interface components {
             /** @description The read-only scopes consent asks for. */
             requestedScopes: string[];
             roster: components["schemas"]["GoogleRoster"];
-            schedule: null | components["schemas"]["GoogleWorkspaceSchedule"];
+            schedule: components["schemas"]["GoogleWorkspaceSchedule"] | null;
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
         GovernanceCadence: {
@@ -19342,7 +19411,7 @@ export interface components {
             managementReview: components["schemas"]["ScheduleCadence"];
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         GovernanceCadenceResponse: {
             access: components["schemas"]["Member"];
@@ -19366,7 +19435,7 @@ export interface components {
             parentId?: string | null;
         };
         Handoff: {
-            applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
+            applicabilityStatement?: components["schemas"]["ApplicabilityStatementExport"] | null;
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
             auditTeam: components["schemas"]["EngagementReviewer"][];
             checks: components["schemas"]["HandoffCheck"][];
@@ -19381,11 +19450,11 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
-            githubRepositories?: null | components["schemas"]["GitHubRepositoryReport"];
-            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
+            githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             /** @description Selected internal audits at their pinned revisions. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
-            iso27001Soa?: null | components["schemas"]["Iso27001SoaExport"];
+            iso27001Soa?: components["schemas"]["Iso27001SoaExport"] | null;
             /** @description Selected management reviews at their pinned revisions. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
@@ -19638,21 +19707,21 @@ export interface components {
          *     the server-side `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and never accepted in HTTP payloads.
          */
         HerokuConnectRequest: {
-            parameters?: null | components["schemas"]["HerokuParameters"];
-            plan?: null | components["schemas"]["HerokuPlan"];
+            parameters?: components["schemas"]["HerokuParameters"] | null;
+            plan?: components["schemas"]["HerokuPlan"] | null;
         };
         HerokuConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["HerokuConnectionDetails"];
+            connection: components["schemas"]["HerokuConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["HerokuRun"];
+            latestRun: components["schemas"]["HerokuRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["HerokuSchedule"];
+            schedule: components["schemas"]["HerokuSchedule"] | null;
             scopes: components["schemas"]["HerokuScope"][];
         };
         HerokuConnectionDetails: {
@@ -19778,7 +19847,7 @@ export interface components {
         HerokuRun: {
             checks: components["schemas"]["HerokuTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["HerokuRunFailure"];
+            failure: components["schemas"]["HerokuRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -19806,7 +19875,7 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             intervalHours: number;
-            parameters?: null | components["schemas"]["HerokuParameters"];
+            parameters?: components["schemas"]["HerokuParameters"] | null;
         };
         HerokuScope: {
             purpose: string;
@@ -19823,7 +19892,7 @@ export interface components {
             actor: components["schemas"]["PersonRef"];
             actorMemberId: string;
             kind: components["schemas"]["HistoryKind"];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             ownerMemberId?: string | null;
             proofCheckId?: string | null;
             proofRunId?: string | null;
@@ -19853,7 +19922,7 @@ export interface components {
             id: string;
             /** @description The HR system's ID of the person's manager. */
             managerId: string | null;
-            screening?: null | components["schemas"]["HrPersonScreening"];
+            screening?: components["schemas"]["HrPersonScreening"] | null;
             /** @description The status exactly as the HR system named it. */
             sourceStatus: string;
             /**
@@ -19898,7 +19967,7 @@ export interface components {
             endDate?: string | null;
             personId: string;
             provider: components["schemas"]["ConnectorProvider"];
-            screening?: null | components["schemas"]["HrPersonScreening"];
+            screening?: components["schemas"]["HrPersonScreening"] | null;
             sourceStatus: string;
             /** Format: date */
             startDate?: string | null;
@@ -20032,8 +20101,8 @@ export interface components {
             affectedSystems: components["schemas"]["IncidentScopeEntry"][];
             /** Format: int64 */
             affectedSystemsCount: number;
-            breach: null | components["schemas"]["IncidentBreachSummary"];
-            breachAssessment: null | components["schemas"]["BreachAssessment"];
+            breach: components["schemas"]["IncidentBreachSummary"] | null;
+            breachAssessment: components["schemas"]["BreachAssessment"] | null;
             /** Format: date-time */
             closedAt: string | null;
             /** Format: date-time */
@@ -20042,7 +20111,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -20104,7 +20173,7 @@ export interface components {
         IncidentFollowUp: {
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             completionNote: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -20192,14 +20261,14 @@ export interface components {
         IncidentSummary: {
             /** Format: int64 */
             affectedSystemsCount: number;
-            breach: null | components["schemas"]["IncidentBreachSummary"];
+            breach: components["schemas"]["IncidentBreachSummary"] | null;
             /** Format: date-time */
             closedAt: string | null;
             /** Format: date-time */
             containedAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -20234,7 +20303,7 @@ export interface components {
             /** @description Omitted (`null`) when `redacted` is true for an external reviewer. */
             body: string | null;
             correctionOfEntryId: string | null;
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             entryKind: components["schemas"]["TimelineEntryKind"];
             id: string;
             incidentId: string;
@@ -20300,13 +20369,13 @@ export interface components {
             /** Format: date */
             auditDate: string | null;
             auditedControls: components["schemas"]["AuditedControlRef"][];
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -20317,7 +20386,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -20385,13 +20454,13 @@ export interface components {
             /** Format: date */
             auditDate: string | null;
             auditedControlIds: string[];
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -20403,7 +20472,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -20442,7 +20511,7 @@ export interface components {
             lastSyncDateTime: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             policyStatus: string | null;
             reason: string;
             serialNumber: string | null;
@@ -20483,16 +20552,16 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["IntuneCredentialSource"];
+            credentialSource: components["schemas"]["IntuneCredentialSource"] | null;
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["IntuneRun"];
+            latestRun: components["schemas"]["IntuneRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             parameters: components["schemas"]["IntuneAllParameters"];
             permissions: components["schemas"]["IntunePermissionStatus"][];
             running: boolean;
-            schedule: null | components["schemas"]["IntuneSchedule"];
+            schedule: components["schemas"]["IntuneSchedule"] | null;
             tenantId: string | null;
             tests: components["schemas"]["IntuneTestView"][];
         };
@@ -20509,7 +20578,7 @@ export interface components {
             malwareProtectionEnabled: boolean | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             productStatus: string | null;
             quickScanOverdue: boolean | null;
             realTimeProtectionEnabled: boolean | null;
@@ -20579,7 +20648,7 @@ export interface components {
             lastSyncDateTime: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["IntuneDefenderStanding"];
@@ -20623,7 +20692,7 @@ export interface components {
             managedDeviceOwnerType: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["IntuneDiskEncryptionStanding"];
@@ -20678,9 +20747,9 @@ export interface components {
             checkId: string;
             complete: boolean;
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
-            defenderTamperProtection: null | components["schemas"]["IntuneDefenderTamperAssessment"];
+            defenderTamperProtection: components["schemas"]["IntuneDefenderTamperAssessment"] | null;
             diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
-            failure: null | components["schemas"]["IntuneRunFailure"];
+            failure: components["schemas"]["IntuneRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["IntuneOutcome"];
@@ -20724,6 +20793,10 @@ export interface components {
             error: components["schemas"]["ErrorCode"];
             problems: components["schemas"]["PackProblem"][];
         };
+        InvitationEmailState: {
+            /** @description The server can email invitation and sign-in links. */
+            available: boolean;
+        };
         InviteReviewer: {
             /** @description Make this reviewer the lead. The first reviewer of an engagement is always the lead. */
             lead?: boolean;
@@ -20746,14 +20819,14 @@ export interface components {
         };
         InvitedReviewer: {
             access: components["schemas"]["Member"];
-            accessCode?: null | components["schemas"]["OneTimeCode"];
+            accessCode?: components["schemas"]["OneTimeCode"] | null;
             reviewer: components["schemas"]["EngagementReviewer"];
         };
         IsmsClauseStatus: {
             clause: string;
             links: components["schemas"]["ClauseRegisterLink"][];
             metrics: components["schemas"]["ClauseMetric"][];
-            readinessState: null | components["schemas"]["RequirementReadiness"];
+            readinessState: components["schemas"]["RequirementReadiness"] | null;
             title: string;
         };
         IsmsGap: {
@@ -20834,7 +20907,7 @@ export interface components {
             clauses: components["schemas"]["IsmsClauseStatus"][];
             gaps: components["schemas"]["IsmsGap"][];
             packActivated: boolean;
-            readiness: null | components["schemas"]["Iso27001ReadinessMetrics"];
+            readiness: components["schemas"]["Iso27001ReadinessMetrics"] | null;
             reviewerDispositions: components["schemas"]["IsmsReviewerDisposition"][];
             riskSummary: components["schemas"]["Iso27001RiskSummary"];
             soaSummary: components["schemas"]["Iso27001SoaSummary"];
@@ -20854,7 +20927,7 @@ export interface components {
         Iso27001RiskSummary: {
             /** Format: int64 */
             acceptedWithoutApprovalCount: number;
-            latestSnapshot: null | components["schemas"]["RiskAssessmentSnapshotHeader"];
+            latestSnapshot: components["schemas"]["RiskAssessmentSnapshotHeader"] | null;
             methodDocumented: boolean;
             /** Format: date-time */
             methodUpdatedAt: string | null;
@@ -20877,19 +20950,19 @@ export interface components {
             annexATitle: string;
             applicable: boolean;
             domain: string;
-            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus: components["schemas"]["ImplementationStatus"] | null;
             justification: string | null;
             linkedControls: components["schemas"]["SoaLinkedControl"][];
             /** Format: int32 */
             position: number;
-            suggestedExclusion: null | components["schemas"]["SuggestedExclusion"];
+            suggestedExclusion: components["schemas"]["SuggestedExclusion"] | null;
         };
         Iso27001SoaEntryPatch: {
             annexACode: string;
             applicable: boolean;
             /** @description When true (or whenever `applicable` is false), clears any attached suggested exclusion. */
             clearSuggestedExclusion?: boolean;
-            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus?: components["schemas"]["ImplementationStatus"] | null;
             /** @description Optional rationale/justification (up to 1,000 chars after trimming; whitespace normalized to null). */
             justification?: string | null;
             /** @description When present, replaces the row's linked controls with these workspace control IDs (up to 30). */
@@ -20907,7 +20980,7 @@ export interface components {
             approvalNote: string | null;
             /** Format: date-time */
             approvedAt: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             approvedByMemberId: string | null;
             contentDigest: string | null;
             /** Format: date-time */
@@ -20950,13 +21023,13 @@ export interface components {
         Iso27001SoaStatus: "draft" | "approved";
         /** @description Summary of the workspace's ISO 27001 Statements of Applicability for the ISMS overview. */
         Iso27001SoaSummary: {
-            activeDraft: null | components["schemas"]["Iso27001SoaHeader"];
+            activeDraft: components["schemas"]["Iso27001SoaHeader"] | null;
             /** Format: int64 */
             adoptedIsoControlCount: number;
             /** Format: int64 */
             approvedCount: number;
             canSeedFromAdopted: boolean;
-            latestApproved: null | components["schemas"]["Iso27001SoaHeader"];
+            latestApproved: components["schemas"]["Iso27001SoaHeader"] | null;
         };
         JamfProAntimalwareAssessment: {
             computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
@@ -20977,9 +21050,9 @@ export interface components {
         /** @description Per-computer anti-malware receipt record. */
         JamfProAntimalwareComputerResult: {
             computerId: string;
-            matchedApplication: null | components["schemas"]["JamfProApplication"];
+            matchedApplication: components["schemas"]["JamfProApplication"] | null;
             name: string | null;
-            outcome: null | components["schemas"]["JamfProOutcome"];
+            outcome: components["schemas"]["JamfProOutcome"] | null;
             reason: string;
             /** Format: date-time */
             reportDate: string | null;
@@ -21027,7 +21100,7 @@ export interface components {
              *     11.30.0); null otherwise.
              */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["JamfProRun"];
+            latestRun: components["schemas"]["JamfProRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21036,7 +21109,7 @@ export interface components {
             privileges: components["schemas"]["JamfProPrivilege"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["JamfProSchedule"];
+            schedule: components["schemas"]["JamfProSchedule"] | null;
             /** @description The Jamf Pro server hostname, such as `northwind.jamfcloud.com`. */
             serverHost: string | null;
         };
@@ -21064,7 +21137,7 @@ export interface components {
             filevaultPercent: number | null;
             filevaultState: string | null;
             name: string | null;
-            outcome: null | components["schemas"]["JamfProOutcome"];
+            outcome: components["schemas"]["JamfProOutcome"] | null;
             partitionName: string | null;
             reason: string;
             /** Format: date-time */
@@ -21102,7 +21175,7 @@ export interface components {
         JamfProRun: {
             antimalware: components["schemas"]["JamfProAntimalwareAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["JamfProRunFailure"];
+            failure: components["schemas"]["JamfProRunFailure"] | null;
             filevault: components["schemas"]["JamfProFileVaultAssessment"];
             /** Format: date-time */
             finishedAt: string;
@@ -21227,7 +21300,7 @@ export interface components {
              *     where unset.
              */
             accessRequestParameters: components["schemas"]["JiraAccessParameters"];
-            authMode: null | components["schemas"]["JiraAuthMode"];
+            authMode: components["schemas"]["JiraAuthMode"] | null;
             /** @description Canonical lowercase Atlassian Cloud ID UUID. */
             cloudId: string | null;
             /** @description Whether this workspace has a Jira Cloud site connected in deployment settings. */
@@ -21235,7 +21308,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["JiraRun"];
+            latestRun: components["schemas"]["JiraRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21248,7 +21321,7 @@ export interface components {
             parameters: components["schemas"]["JiraParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["JiraSchedule"];
+            schedule: components["schemas"]["JiraSchedule"] | null;
             scopes: components["schemas"]["JiraScope"][];
             /** @description Optional display-only Jira Cloud site URL (`https://<subdomain>.atlassian.net`). */
             siteUrl: string | null;
@@ -21298,10 +21371,10 @@ export interface components {
             retrospectiveApprovalDays: number | null;
         };
         JiraRun: {
-            accessRequests: null | components["schemas"]["JiraAccessRequestRun"];
+            accessRequests: components["schemas"]["JiraAccessRequestRun"] | null;
             assessment: components["schemas"]["JiraAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["JiraRunFailure"];
+            failure: components["schemas"]["JiraRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["JiraOutcome"];
@@ -21346,7 +21419,7 @@ export interface components {
         };
         /** @description One status transition read from `GET /rest/api/3/issue/{key}/changelog`. */
         JiraStatusTransition: {
-            author: null | components["schemas"]["JiraActor"];
+            author: components["schemas"]["JiraActor"] | null;
             /** Format: date-time */
             createdAt: string;
             fromStatus: string | null;
@@ -21356,8 +21429,8 @@ export interface components {
         JiraTicketResult: {
             /** Format: date-time */
             approvalAt: string | null;
-            approvalRule: null | components["schemas"]["JiraApprovalRule"];
-            approver: null | components["schemas"]["JiraActor"];
+            approvalRule: components["schemas"]["JiraApprovalRule"] | null;
+            approver: components["schemas"]["JiraActor"] | null;
             currentStatus: string;
             /** @description Configured emergency label matched on this ticket, if any. */
             emergencyLabelMatched: string | null;
@@ -21370,7 +21443,7 @@ export interface components {
             linkedPullRequests: components["schemas"]["JiraLinkedPullRequest"][];
             projectKey: string;
             reason: string;
-            requester: null | components["schemas"]["JiraActor"];
+            requester: components["schemas"]["JiraActor"] | null;
             /**
              * Format: date-time
              * @description Retrospective approval deadline applied to this emergency ticket, if any.
@@ -21401,8 +21474,8 @@ export interface components {
         JumpcloudAssessment: {
             adminMfa: components["schemas"]["JumpcloudRuleSummary"];
             directoryInsights: components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryption?: null | components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryptionDetail?: null | components["schemas"]["JumpcloudDiskEncryptionAssessment"];
+            diskEncryption?: components["schemas"]["JumpcloudRuleSummary"] | null;
+            diskEncryptionDetail?: components["schemas"]["JumpcloudDiskEncryptionAssessment"] | null;
             leavers: components["schemas"]["JumpcloudRuleSummary"];
             usersMfa: components["schemas"]["JumpcloudRuleSummary"];
         };
@@ -21446,11 +21519,11 @@ export interface components {
         };
         JumpcloudConnection: {
             configured: boolean;
-            connection: null | components["schemas"]["JumpcloudConnectionDetails"];
+            connection: components["schemas"]["JumpcloudConnectionDetails"] | null;
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["JumpcloudRun"];
-            region: null | components["schemas"]["JumpcloudRegion"];
+            latestRun: components["schemas"]["JumpcloudRun"] | null;
+            region: components["schemas"]["JumpcloudRegion"] | null;
             scopes: components["schemas"]["JumpcloudScope"][];
         };
         JumpcloudConnectionDetails: {
@@ -21463,7 +21536,7 @@ export interface components {
             orgName: string;
             providerId: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["JumpcloudSchedule"];
+            schedule: components["schemas"]["JumpcloudSchedule"] | null;
             sendOrgHeader: boolean;
         };
         /** @description Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`. */
@@ -21512,7 +21585,7 @@ export interface components {
             lastContact: string | null;
             os: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["JumpcloudOutcome"];
+            outcome: components["schemas"]["JumpcloudOutcome"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             reason: string;
             serialNumber: string | null;
@@ -21540,7 +21613,7 @@ export interface components {
             /** @description Agent online indicator (telemetry/display only; never excludes sleeping laptops). */
             active: boolean | null;
             displayName: string | null;
-            fde: null | components["schemas"]["JumpcloudSystemFde"];
+            fde: components["schemas"]["JumpcloudSystemFde"] | null;
             hostname: string | null;
             id: string;
             /** Format: date-time */
@@ -21568,19 +21641,19 @@ export interface components {
              *     tenants or when the listing did not start.
              */
             administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
-            administratorsError: null | components["schemas"]["JumpcloudSourceError"];
-            bitlockerError?: null | components["schemas"]["JumpcloudSourceError"];
+            administratorsError: components["schemas"]["JumpcloudSourceError"] | null;
+            bitlockerError?: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Windows BitLocker rows returned by `GET /api/v2/systeminsights/bitlocker_info`. */
             bitlockerVolumes?: components["schemas"]["JumpcloudBitlockerVolume"][];
-            diskEncryptionError?: null | components["schemas"]["JumpcloudSourceError"];
+            diskEncryptionError?: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Snapshot of `jumpcloud.disk-encryption` operator settings at run start. */
             diskEncryptionSettings?: components["schemas"]["TestSetting"][];
             /** @description macOS / Linux disk encryption rows returned by `GET /api/v2/systeminsights/disk_encryption`. */
             diskEncryptionVolumes?: components["schemas"]["JumpcloudDiskEncryptionVolume"][];
-            hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            hrRoster: components["schemas"]["JumpcloudPeopleRoster"] | null;
             /** @description Conflicting active HR providers when two or more non-disconnected HR sources had rosters. */
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            insightsError: null | components["schemas"]["JumpcloudSourceError"];
+            insightsError: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
             insightsEventCount: number | null;
             /** @description Snapshot of `jumpcloud.leavers-suspended` operator settings at run start. */
@@ -21591,23 +21664,23 @@ export interface components {
             observedAt: string;
             orgId: string;
             orgName: string;
-            organization: null | components["schemas"]["JumpcloudOrganization"];
-            organizationError: null | components["schemas"]["JumpcloudSourceError"];
+            organization: components["schemas"]["JumpcloudOrganization"] | null;
+            organizationError: components["schemas"]["JumpcloudSourceError"] | null;
             providerId: string | null;
             /** Format: date-time */
             startedAt: string;
             /** @description Managed systems returned by `GET /api/systems`. Empty on pre-MDM receipts. */
             systems?: components["schemas"]["JumpcloudManagedSystem"][];
-            systemsError?: null | components["schemas"]["JumpcloudSourceError"];
+            systemsError?: components["schemas"]["JumpcloudSourceError"] | null;
             users: components["schemas"]["JumpcloudSystemUser"][];
-            usersError: null | components["schemas"]["JumpcloudSourceError"];
+            usersError: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start. */
             usersMfaSettings: components["schemas"]["TestSetting"][];
         };
         /** @description Organisation settings observed from `GET /api/organizations/{id}`. */
         JumpcloudOrganization: {
-            directoryInsights: null | components["schemas"]["JumpcloudDirectoryInsightsStatus"];
-            directoryInsightsPremium: null | components["schemas"]["JumpcloudDirectoryInsightsPremium"];
+            directoryInsights: components["schemas"]["JumpcloudDirectoryInsightsStatus"] | null;
+            directoryInsightsPremium: components["schemas"]["JumpcloudDirectoryInsightsPremium"] | null;
             displayName: string;
             id: string;
             requireAdminMfa: boolean | null;
@@ -21654,7 +21727,7 @@ export interface components {
         JumpcloudRun: {
             checks: components["schemas"]["JumpcloudTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["JumpcloudRunFailure"];
+            failure: components["schemas"]["JumpcloudRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["JumpcloudReceipt"];
@@ -21711,8 +21784,8 @@ export interface components {
             email: string | null;
             enableUserPortalMultifactor: boolean | null;
             id: string;
-            mfa: null | components["schemas"]["JumpcloudUserMfa"];
-            mfaEnrollment: null | components["schemas"]["JumpcloudMfaEnrollment"];
+            mfa: components["schemas"]["JumpcloudUserMfa"] | null;
+            mfaEnrollment: components["schemas"]["JumpcloudMfaEnrollment"] | null;
             state: string | null;
             suspended: boolean;
             totpEnabled: boolean | null;
@@ -21747,7 +21820,7 @@ export interface components {
             health: components["schemas"]["ConnectorHealth"];
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["KandjiRun"];
+            latestRun: components["schemas"]["KandjiRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21757,7 +21830,7 @@ export interface components {
             permissions: components["schemas"]["KandjiPermission"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["KandjiSchedule"];
+            schedule: components["schemas"]["KandjiSchedule"] | null;
         };
         KandjiFileVaultAssessment: {
             computers: components["schemas"]["KandjiFileVaultComputerResult"][];
@@ -21794,7 +21867,7 @@ export interface components {
             lastCheckin: string | null;
             name: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["KandjiOutcome"];
+            outcome: components["schemas"]["KandjiOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["KandjiFileVaultStanding"];
@@ -21828,7 +21901,7 @@ export interface components {
         };
         KandjiRun: {
             checkId: string;
-            failure: null | components["schemas"]["KandjiRunFailure"];
+            failure: components["schemas"]["KandjiRunFailure"] | null;
             filevault: components["schemas"]["KandjiFileVaultAssessment"];
             /** Format: date-time */
             finishedAt: string;
@@ -21894,7 +21967,7 @@ export interface components {
             rosterComplete: boolean;
             /** @description Human-readable name of the HR connector that supplied the people roster, if any. */
             rosterSource: string | null;
-            sourceError: null | components["schemas"]["Knowbe4SourceError"];
+            sourceError: components["schemas"]["Knowbe4SourceError"] | null;
             subscriptionLevel: string | null;
             /** Format: int32 */
             undecided: number;
@@ -21912,7 +21985,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["Knowbe4Run"];
+            latestRun: components["schemas"]["Knowbe4Run"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21924,7 +21997,7 @@ export interface components {
             regionLabel: string | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["Knowbe4Schedule"];
+            schedule: components["schemas"]["Knowbe4Schedule"] | null;
             scopes: components["schemas"]["Knowbe4Scope"][];
         };
         Knowbe4OperatorRequest: {
@@ -21979,7 +22052,7 @@ export interface components {
         Knowbe4Run: {
             assessment: components["schemas"]["Knowbe4Assessment"];
             checkId: string;
-            failure: null | components["schemas"]["Knowbe4RunFailure"];
+            failure: components["schemas"]["Knowbe4RunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["Knowbe4Outcome"];
@@ -22045,7 +22118,7 @@ export interface components {
         Knowbe4UnmatchedUser: {
             department: string | null;
             email: string | null;
-            hrRosterStatus: null | components["schemas"]["HrPersonStatus"];
+            hrRosterStatus: components["schemas"]["HrPersonStatus"] | null;
             status: string | null;
             /** Format: int64 */
             userId: number;
@@ -22063,7 +22136,7 @@ export interface components {
             releaseReason: string | null;
             /** Format: date-time */
             releasedAt: string | null;
-            releasedBy: null | components["schemas"]["PersonRef"];
+            releasedBy: components["schemas"]["PersonRef"] | null;
             title: string;
         };
         /** @description Response for `GET /api/retention/legal-holds`. */
@@ -22220,7 +22293,7 @@ export interface components {
              *     where unset.
              */
             accessRequestParameters: components["schemas"]["LinearAccessParameters"];
-            authMode: null | components["schemas"]["LinearAuthMode"];
+            authMode: components["schemas"]["LinearAuthMode"] | null;
             /** @description Whether this workspace has a Linear organization connected in deployment settings. */
             configured: boolean;
             /**
@@ -22231,7 +22304,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["LinearRun"];
+            latestRun: components["schemas"]["LinearRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -22246,7 +22319,7 @@ export interface components {
             parameters: components["schemas"]["LinearParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["LinearSchedule"];
+            schedule: components["schemas"]["LinearSchedule"] | null;
             scopes: components["schemas"]["LinearScope"][];
         };
         /** @description Sanitized HTTPS link to a pull or merge request read from Linear `attachments`. */
@@ -22291,10 +22364,10 @@ export interface components {
             ticketLabels: string[] | null;
         };
         LinearRun: {
-            accessRequests: null | components["schemas"]["LinearAccessRequestRun"];
+            accessRequests: components["schemas"]["LinearAccessRequestRun"] | null;
             assessment: components["schemas"]["LinearAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["LinearRunFailure"];
+            failure: components["schemas"]["LinearRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["LinearOutcome"];
@@ -22339,7 +22412,7 @@ export interface components {
         };
         /** @description One workflow state transition read from Linear `IssueHistory`. */
         LinearStateTransition: {
-            actor: null | components["schemas"]["LinearActor"];
+            actor: components["schemas"]["LinearActor"] | null;
             /** Format: date-time */
             createdAt: string;
             fromState: string | null;
@@ -22349,7 +22422,7 @@ export interface components {
         LinearTicketResult: {
             /** Format: date-time */
             approvalAt: string | null;
-            approver: null | components["schemas"]["LinearActor"];
+            approver: components["schemas"]["LinearActor"] | null;
             currentState: string;
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;
@@ -22360,7 +22433,7 @@ export interface components {
             labels: string[];
             linkedPullRequests: components["schemas"]["LinearLinkedPullRequest"][];
             reason: string;
-            requester: null | components["schemas"]["LinearActor"];
+            requester: components["schemas"]["LinearActor"] | null;
             /**
              * Format: date-time
              * @description Retrospective approval deadline applied to this emergency issue, if any.
@@ -22513,7 +22586,7 @@ export interface components {
         ManagementReviewAction: {
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -22540,7 +22613,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -22604,7 +22677,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -22633,10 +22706,10 @@ export interface components {
             title: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
-            acceptance: null | components["schemas"]["EvidenceAcceptance"];
+            acceptance: components["schemas"]["EvidenceAcceptance"] | null;
             /** Format: int32 */
             controlRevision: number;
-            document: null | components["schemas"]["StoredEvidenceFile"];
+            document: components["schemas"]["StoredEvidenceFile"] | null;
             documentDigest: string | null;
             documentReference: string;
             /** Format: date */
@@ -22648,7 +22721,7 @@ export interface components {
              *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
-            submittedBy?: null | components["schemas"]["PersonRef"];
+            submittedBy?: components["schemas"]["PersonRef"] | null;
             submittedByMemberId: string;
             title: string;
         };
@@ -22686,11 +22759,11 @@ export interface components {
              * @description Control revision that was current when the mapping was recorded.
              */
             controlRevision: number;
-            evidence?: null | components["schemas"]["ControlEvidence"];
+            evidence?: components["schemas"]["ControlEvidence"] | null;
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
-            owner?: null | components["schemas"]["PersonRef"];
+            owner?: components["schemas"]["PersonRef"] | null;
             ownerMemberId: string;
             title: string;
         };
@@ -22736,7 +22809,7 @@ export interface components {
          *     and `nextAfter` name the next call.
          */
         MatchingRequests: {
-            after?: null | components["schemas"]["RegisterRequestKey"];
+            after?: components["schemas"]["RegisterRequestKey"] | null;
             control?: string | null;
             /**
              * Format: int64
@@ -22774,7 +22847,7 @@ export interface components {
         };
         MemberChange: {
             access: components["schemas"]["Member"];
-            accessCode: null | components["schemas"]["OneTimeCode"];
+            accessCode: components["schemas"]["OneTimeCode"] | null;
             member: components["schemas"]["MemberRow"];
         };
         /**
@@ -22800,7 +22873,7 @@ export interface components {
         /** @description Hands a member's owned work to new owners in one transaction. */
         MemberHandover: {
             assignments: components["schemas"]["HandoverAssignment"][];
-            memberChange?: null | components["schemas"]["MemberChangeAfterHandover"];
+            memberChange?: components["schemas"]["MemberChangeAfterHandover"] | null;
             memberId: string;
             /** @description Recorded on every item handed over (1 to 2000 characters). */
             reason: string;
@@ -22811,7 +22884,7 @@ export interface components {
         MemberHandoverOutcome: {
             access: components["schemas"]["Member"];
             handedOver: components["schemas"]["HandedOverItem"][];
-            member: null | components["schemas"]["MemberRow"];
+            member: components["schemas"]["MemberRow"] | null;
             skipped: components["schemas"]["SkippedHandoverItem"][];
         };
         MemberPage: {
@@ -22844,7 +22917,7 @@ export interface components {
              * @description Scheduled deletion date under the `people_records` retention rule for a deactivated member.
              */
             retentionDueAt?: string | null;
-            role: null | components["schemas"]["Role"];
+            role: components["schemas"]["Role"] | null;
             /**
              * Format: date-time
              * @description When personal profile fields were scrubbed to a retention tombstone.
@@ -22889,7 +22962,7 @@ export interface components {
             healthStatus: string | null;
             /** Format: date-time */
             lastSeen: string | null;
-            matchedBy: null | components["schemas"]["MicrosoftDefenderEndpointMatchedBy"];
+            matchedBy: components["schemas"]["MicrosoftDefenderEndpointMatchedBy"] | null;
             matchedMachineId: string | null;
             name: string | null;
             onboardingStatus: string | null;
@@ -22908,14 +22981,14 @@ export interface components {
             clientId: string | null;
             /** @description Whether this workspace has a Microsoft Defender for Endpoint tenant configured. */
             configured: boolean;
-            credentialSource: null | components["schemas"]["MicrosoftDefenderEndpointCredentialSource"];
+            credentialSource: components["schemas"]["MicrosoftDefenderEndpointCredentialSource"] | null;
             /**
              * @description True when disconnected in the connector inventory: scheduled runs stop and Run now is
              *     refused until reconnected.
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MicrosoftDefenderEndpointRun"];
+            latestRun: components["schemas"]["MicrosoftDefenderEndpointRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -22924,7 +22997,7 @@ export interface components {
             permissions: components["schemas"]["MicrosoftDefenderEndpointPermission"][];
             /** @description True while a run currently holds the workspace lease. */
             running: boolean;
-            schedule: null | components["schemas"]["MicrosoftDefenderEndpointSchedule"];
+            schedule: components["schemas"]["MicrosoftDefenderEndpointSchedule"] | null;
             /** @description Current resolved settings for the sensor coverage rule. */
             settings: components["schemas"]["MicrosoftDefenderEndpointSettings"];
             tenantId: string | null;
@@ -22962,11 +23035,11 @@ export interface components {
         MicrosoftDefenderEndpointRun: {
             assessment: components["schemas"]["MicrosoftDefenderEndpointAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
+            failure: components["schemas"]["MicrosoftDefenderEndpointRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
-            graphFailure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
-            machinesError: null | components["schemas"]["MicrosoftDefenderEndpointSourceError"];
+            graphFailure: components["schemas"]["MicrosoftDefenderEndpointRunFailure"] | null;
+            machinesError: components["schemas"]["MicrosoftDefenderEndpointSourceError"] | null;
             outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
             /** Format: date-time */
             startedAt: string;
@@ -23129,7 +23202,7 @@ export interface components {
             importedBy: components["schemas"]["PersonRef"];
             importedByMemberId: string;
             includeOutsidePeriodEvidence: boolean;
-            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            observationPeriod: components["schemas"]["MigrationObservationPeriod"] | null;
             sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
             sourceWorkspaceId: string;
             sourceWorkspaceName: string | null;
@@ -23184,7 +23257,7 @@ export interface components {
             existingImportId: string | null;
             includeOutsidePeriodEvidence: boolean;
             missingLinks: components["schemas"]["MigrationFindingItem"][];
-            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            observationPeriod: components["schemas"]["MigrationObservationPeriod"] | null;
             outsidePeriodEvidence: components["schemas"]["MigrationFindingItem"][];
             preservedRecords: components["schemas"]["MigrationPreviewPreservedItem"][];
             provenanceOnlyItems: components["schemas"]["MigrationFindingItem"][];
@@ -23305,7 +23378,7 @@ export interface components {
         };
         MongodbAtlasApiKey: {
             accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            accessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             atlasRoles?: components["schemas"]["MongodbAtlasRoleAssignment"][];
             desc?: string | null;
             id: string;
@@ -23367,15 +23440,15 @@ export interface components {
         };
         MongodbAtlasCluster: {
             backupEnabled?: boolean | null;
-            backupSchedule?: null | components["schemas"]["MongodbAtlasBackupSchedule"];
-            backupScheduleError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSchedule?: components["schemas"]["MongodbAtlasBackupSchedule"] | null;
+            backupScheduleError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSnapshotsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
             cloudProviders?: string[];
             clusterType?: string;
             effectiveDatabaseEdition?: string | null;
-            employeeAccessGrant?: null | components["schemas"]["MongodbAtlasSupportGrant"];
+            employeeAccessGrant?: components["schemas"]["MongodbAtlasSupportGrant"] | null;
             encryptionAtRestProvider?: string | null;
             featureCompatibilityVersion?: string | null;
             id?: string;
@@ -23389,8 +23462,8 @@ export interface components {
              *     where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
              */
             primaryRegionNames?: string[];
-            processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
-            processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            processArgs?: components["schemas"]["MongodbAtlasProcessArgs"] | null;
+            processArgsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
             providerNames?: string[];
             redactClientLogData?: boolean | null;
@@ -23403,7 +23476,7 @@ export interface components {
              */
             replicationZones?: components["schemas"]["MongodbAtlasReplicationZone"][];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            restoreJobsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             rootCertType?: string | null;
             tags?: {
                 [key: string]: string;
@@ -23423,22 +23496,22 @@ export interface components {
             clientId?: string | null;
             /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
             orgId?: string | null;
-            parameters?: null | components["schemas"]["MongodbAtlasParameters"];
+            parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
         MongodbAtlasConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["MongodbAtlasConnectionDetails"];
+            connection: components["schemas"]["MongodbAtlasConnectionDetails"] | null;
             defaultOrgId: string | null;
             disconnected: boolean;
             hasSecretFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MongodbAtlasRun"];
+            latestRun: components["schemas"]["MongodbAtlasRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
-            schedule: null | components["schemas"]["MongodbAtlasSchedule"];
+            schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -23481,15 +23554,15 @@ export interface components {
             scopeType?: string;
         };
         MongodbAtlasEncryptionAtRest: {
-            awsKms?: null | components["schemas"]["MongodbAtlasAwsKms"];
-            azureKeyVault?: null | components["schemas"]["MongodbAtlasAzureKeyVault"];
+            awsKms?: components["schemas"]["MongodbAtlasAwsKms"] | null;
+            azureKeyVault?: components["schemas"]["MongodbAtlasAzureKeyVault"] | null;
             enabledForSearchNodes?: boolean | null;
-            googleCloudKms?: null | components["schemas"]["MongodbAtlasGcpKms"];
+            googleCloudKms?: components["schemas"]["MongodbAtlasGcpKms"] | null;
         };
         MongodbAtlasFlexCluster: {
             backupEnabled?: boolean | null;
             backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSnapshotsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             cloudProvider?: string | null;
             /** Format: date-time */
             createDate?: string | null;
@@ -23498,7 +23571,7 @@ export interface components {
             name: string;
             regionName?: string | null;
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            restoreJobsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             tags?: {
                 [key: string]: string;
             };
@@ -23512,35 +23585,35 @@ export interface components {
         };
         MongodbAtlasGroupData: {
             alertConfigs?: components["schemas"]["MongodbAtlasAlertConfig"][];
-            alertConfigsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            alertConfigsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             clusters?: components["schemas"]["MongodbAtlasCluster"][];
-            clustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            clustersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             customDbRoles?: components["schemas"]["MongodbAtlasCustomDbRole"][];
-            customDbRolesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            customDbRolesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             databaseUsers?: components["schemas"]["MongodbAtlasDatabaseUser"][];
-            databaseUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            encryptionAtRest?: null | components["schemas"]["MongodbAtlasEncryptionAtRest"];
-            encryptionAtRestError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            databaseUsersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            encryptionAtRest?: components["schemas"]["MongodbAtlasEncryptionAtRest"] | null;
+            encryptionAtRestError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             events?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            eventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            eventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             flexClusters?: components["schemas"]["MongodbAtlasFlexCluster"][];
-            flexClustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            flexClustersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             id: string;
             ipAccessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            ipAccessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            ipAccessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             name: string;
             networkPeers?: components["schemas"]["MongodbAtlasNetworkPeer"][];
-            networkPeersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            networkPeersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             openAlerts?: components["schemas"]["MongodbAtlasAlert"][];
-            openAlertsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            openAlertsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             privateEndpoints?: components["schemas"]["MongodbAtlasPrivateEndpointService"][];
-            privateEndpointsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            privateEndpointsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             serviceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            serviceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            settings?: null | components["schemas"]["MongodbAtlasGroupSettings"];
-            settingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            serviceAccountsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            settings?: components["schemas"]["MongodbAtlasGroupSettings"] | null;
+            settingsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             supportedMongodbVersions?: string[];
-            supportedMongodbVersionsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            supportedMongodbVersionsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             userCerts?: {
                 [key: string]: components["schemas"]["MongodbAtlasX509Cert"][];
             };
@@ -23548,7 +23621,7 @@ export interface components {
                 [key: string]: components["schemas"]["MongodbAtlasSourceError"];
             };
             users?: components["schemas"]["MongodbAtlasGroupUser"][];
-            usersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            usersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
         };
         MongodbAtlasGroupSettings: {
             isAtlasHomePageAiAssistantEnabled?: boolean | null;
@@ -23574,31 +23647,31 @@ export interface components {
          */
         MongodbAtlasInputs: {
             groups?: components["schemas"]["MongodbAtlasGroupData"][];
-            groupsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            hrRoster?: null | components["schemas"]["HrRoster"];
+            groupsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            hrRoster?: components["schemas"]["HrRoster"] | null;
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
+            hrRosterProvider?: components["schemas"]["ConnectorProvider"] | null;
             mfaEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            mfaEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            mfaEventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             nonCompliantResources?: components["schemas"]["MongodbAtlasNonCompliantResource"][];
-            nonCompliantResourcesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            nonCompliantResourcesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
             orgApiKeys?: components["schemas"]["MongodbAtlasApiKey"][];
-            orgApiKeysError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgApiKeysError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgId: string;
             orgName: string;
             orgSecurityEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            orgSecurityEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgSecurityEventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgServiceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            orgServiceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgSettings?: null | components["schemas"]["MongodbAtlasOrgSettings"];
-            orgSettingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgServiceAccountsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            orgSettings?: components["schemas"]["MongodbAtlasOrgSettings"] | null;
+            orgSettingsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgUsers?: components["schemas"]["MongodbAtlasOrgUser"][];
-            orgUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgUsersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"];
             resourcePolicies?: components["schemas"]["MongodbAtlasResourcePolicy"][];
-            resourcePoliciesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            resourcePoliciesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
         };
         MongodbAtlasNetworkPeer: {
             id: string;
@@ -23618,7 +23691,7 @@ export interface components {
         };
         MongodbAtlasOrgSettings: {
             apiAccessListRequired?: boolean | null;
-            customSessionTimeouts?: null | components["schemas"]["MongodbAtlasSessionTimeouts"];
+            customSessionTimeouts?: components["schemas"]["MongodbAtlasSessionTimeouts"] | null;
             genAIFeaturesEnabled?: boolean | null;
             /** Format: int32 */
             maxServiceAccountSecretValidityInHours?: number | null;
@@ -23711,7 +23784,7 @@ export interface components {
             requireRestrictEmployeeAccess?: boolean | null;
             requireSearchNodeCmk?: boolean | null;
             requiredAlertEventTypes?: string[] | null;
-            scopeLevel?: null | components["schemas"]["MongodbAtlasRestoreScopeLevel"];
+            scopeLevel?: components["schemas"]["MongodbAtlasRestoreScopeLevel"] | null;
         };
         MongodbAtlasPermissionPurpose: {
             purpose: string;
@@ -23800,7 +23873,7 @@ export interface components {
         MongodbAtlasRun: {
             checks: components["schemas"]["MongodbAtlasTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["MongodbAtlasRunFailure"];
+            failure: components["schemas"]["MongodbAtlasRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["MongodbAtlasReceipt"];
@@ -23830,7 +23903,7 @@ export interface components {
         };
         MongodbAtlasServiceAccount: {
             accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            accessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             atlasRoles?: string[];
             clientId: string;
             /** Format: date-time */
@@ -23923,7 +23996,7 @@ export interface components {
             /** @description True when the connector is disconnected in the Connectors inventory. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["NetlifyRun"];
+            latestRun: components["schemas"]["NetlifyRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is disabled or the connector is disconnected.
@@ -23934,7 +24007,7 @@ export interface components {
             readOnlyWarning: string;
             /** @description Whether a run currently holds the workspace lease. */
             running: boolean;
-            schedule: null | components["schemas"]["NetlifySchedule"];
+            schedule: components["schemas"]["NetlifySchedule"] | null;
             /** @description The configured Netlify team `account_slug`, or null when unconfigured. */
             target: string | null;
         };
@@ -23960,7 +24033,7 @@ export interface components {
         NetlifyRun: {
             checks: components["schemas"]["NetlifyCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["NetlifyRunFailure"];
+            failure: components["schemas"]["NetlifyRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -24032,7 +24105,7 @@ export interface components {
             title: string;
         };
         NonconformityDetail: {
-            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            checkSource: components["schemas"]["NonconformityCheckSource"] | null;
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;
@@ -24049,10 +24122,10 @@ export interface components {
             dueOn: string;
             dueReason: string | null;
             effectivenessReviews: components["schemas"]["EffectivenessReview"][];
-            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            engagementSource: components["schemas"]["EngagementExceptionSource"] | null;
             id: string;
-            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
-            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            internalAuditSource: components["schemas"]["InternalAuditSource"] | null;
+            managementReviewSource: components["schemas"]["ManagementReviewSource"] | null;
             overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
@@ -24084,7 +24157,7 @@ export interface components {
         };
         /** @description A nonconformity as one of its revisions recorded it. */
         NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
-            handover?: null | components["schemas"]["HandoverNote"];
+            handover?: components["schemas"]["HandoverNote"] | null;
         };
         NonconformityRevisionPage: {
             access: components["schemas"]["Member"];
@@ -24230,7 +24303,7 @@ export interface components {
             encryptionConfigured?: boolean;
             /** @description Pass as `after` for older deliveries; null on the last page. */
             nextAfter: string | null;
-            settings: null | components["schemas"]["NotificationSettings"];
+            settings: components["schemas"]["NotificationSettings"] | null;
             /** @description Effective workspace reminder defaults (schedule and due-soon window). */
             workspaceSettings?: components["schemas"]["WorkspaceNotificationSettings"];
         };
@@ -24265,6 +24338,19 @@ export interface components {
             evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
         };
+        OfferedRisk: {
+            category: string;
+            /** @description The starter controls that treat this risk, and whether each is in the register. */
+            controls: components["schemas"]["StarterRiskControl"][];
+            id: string;
+            impact: components["schemas"]["RiskLevel"];
+            likelihood: components["schemas"]["RiskLevel"];
+            /** @description The risk adopted from this entry; null until adopted. */
+            riskId: string | null;
+            riskStatement: string;
+            title: string;
+            treatment: components["schemas"]["RiskTreatment"];
+        };
         /** @description One account's facts as the run read them. */
         OktaAccountObservation: {
             /**
@@ -24288,12 +24374,12 @@ export interface components {
              */
             appliedRuleId: string | null;
             appliedRuleName: string | null;
-            enforcement: null | components["schemas"]["OktaEnforcement"];
-            enrollment: null | components["schemas"]["OktaEnrollment"];
-            exclusion: null | components["schemas"]["OktaExclusion"];
+            enforcement: components["schemas"]["OktaEnforcement"] | null;
+            enrollment: components["schemas"]["OktaEnrollment"] | null;
+            exclusion: components["schemas"]["OktaExclusion"] | null;
             factorTypes: string[];
             login: string | null;
-            outcome: null | components["schemas"]["OktaOutcome"];
+            outcome: components["schemas"]["OktaOutcome"] | null;
             roles: components["schemas"]["OktaRoleGrant"][];
             /** @description Enrolled, and every factor that counts reaches the person by SMS or voice call. */
             smsOrVoiceOnly: boolean;
@@ -24352,7 +24438,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["OktaRun"];
+            latestRun: components["schemas"]["OktaRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -24363,7 +24449,7 @@ export interface components {
             roster: components["schemas"]["OktaRosterEntry"][];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["OktaSchedule"];
+            schedule: components["schemas"]["OktaSchedule"] | null;
             scopes: components["schemas"]["OktaScope"][];
         };
         /** @enum {string} */
@@ -24398,11 +24484,11 @@ export interface components {
         OktaObservedInputs: {
             /** @description Accounts read: the roster, every administrator found and every excluded account. */
             accounts: components["schemas"]["OktaAccountObservation"][];
-            accountsError: null | components["schemas"]["OktaSourceError"];
+            accountsError: components["schemas"]["OktaSourceError"] | null;
             /** @description Administrators role assignments named; null when discovery did not finish. */
             administrators: components["schemas"]["OktaAdministrator"][] | null;
-            discoveryError: null | components["schemas"]["OktaSourceError"];
-            engine: null | components["schemas"]["OktaEngine"];
+            discoveryError: components["schemas"]["OktaSourceError"] | null;
+            engine: components["schemas"]["OktaEngine"] | null;
             exclusions: components["schemas"]["OktaExclusion"][];
             /** @description Scopes the token endpoint did not grant. */
             missingScopes: string[];
@@ -24412,8 +24498,8 @@ export interface components {
              */
             observedAt: string;
             org: string;
-            policy: null | components["schemas"]["OktaAdminConsolePolicy"];
-            policyError: null | components["schemas"]["OktaSourceError"];
+            policy: components["schemas"]["OktaAdminConsolePolicy"] | null;
+            policyError: components["schemas"]["OktaSourceError"] | null;
             /** @description The confirmed roster: Okta user IDs. */
             rosterUserIds: string[];
         };
@@ -24487,7 +24573,7 @@ export interface components {
         };
         OktaRun: {
             checkId: string;
-            failure: null | components["schemas"]["OktaRunFailure"];
+            failure: components["schemas"]["OktaRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["OktaOutcome"];
@@ -24616,7 +24702,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["OnepasswordRun"];
+            latestRun: components["schemas"]["OnepasswordRun"] | null;
             /** @description Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset. */
             mfaParameters: components["schemas"]["OnepasswordMfaParameters"];
             /**
@@ -24628,7 +24714,7 @@ export interface components {
             parameters: components["schemas"]["OnepasswordParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["OnepasswordSchedule"];
+            schedule: components["schemas"]["OnepasswordSchedule"] | null;
             scopes: components["schemas"]["OnepasswordScope"][];
         };
         /**
@@ -24729,7 +24815,7 @@ export interface components {
             vaultDisplayName: string | null;
             vaultEmail: string | null;
             vaultRawState: string | null;
-            vaultState: null | components["schemas"]["OnepasswordVaultState"];
+            vaultState: components["schemas"]["OnepasswordVaultState"] | null;
             workEmail: string | null;
         };
         /**
@@ -24740,10 +24826,10 @@ export interface components {
         OnepasswordRun: {
             assessment: components["schemas"]["OnepasswordAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["OnepasswordFailure"];
+            failure: components["schemas"]["OnepasswordFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
-            mfaAssessment: null | components["schemas"]["OnepasswordMfaAssessment"];
+            mfaAssessment: components["schemas"]["OnepasswordMfaAssessment"] | null;
             /** @description Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs. */
             mfaCheckId: string | null;
             outcome: components["schemas"]["OnepasswordOutcome"];
@@ -24884,7 +24970,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date */
             asOf: string;
-            nextAfter: null | components["schemas"]["OverdueCursor"];
+            nextAfter: components["schemas"]["OverdueCursor"] | null;
             requests: components["schemas"]["OverdueEvidenceRequest"][];
             scope: components["schemas"]["OverdueScope"];
             /**
@@ -24896,15 +24982,15 @@ export interface components {
         /** @enum {string} */
         OverdueScope: "mine" | "all";
         Overview: {
-            access?: null | components["schemas"]["Member"];
-            collectionPause?: null | components["schemas"]["CollectionPauseNotice"];
+            access?: components["schemas"]["Member"] | null;
+            collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
             /** Format: int64 */
             failed: number;
             /** Format: int64 */
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
-            nextAuditMilestone?: null | components["schemas"]["NextAuditMilestone"];
+            nextAuditMilestone?: components["schemas"]["NextAuditMilestone"] | null;
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
@@ -24985,7 +25071,7 @@ export interface components {
             pack: components["schemas"]["PackSummary"];
         };
         PackSummary: {
-            activation: null | components["schemas"]["Activation"];
+            activation: components["schemas"]["Activation"] | null;
             active: boolean;
             /**
              * @description `true` for a shipped pack whose identifiers this project assigned, because its source does
@@ -25002,8 +25088,8 @@ export interface components {
             mappedRequirementCount: number;
             name: string;
             origin: components["schemas"]["Origin"];
-            readiness?: null | components["schemas"]["ReadinessFigure"];
-            recorded: null | components["schemas"]["Recorded"];
+            readiness?: components["schemas"]["ReadinessFigure"] | null;
+            recorded: components["schemas"]["Recorded"] | null;
             /** Format: int64 */
             requirementCount: number;
             /** @description The edition as the source names it, when the pack gives it apart from `edition`. */
@@ -25030,7 +25116,7 @@ export interface components {
         PagerdutyAuthMode: "api_key" | "oauth_app";
         PagerdutyConnection: {
             access: components["schemas"]["Member"];
-            authMode: null | components["schemas"]["PagerdutyAuthMode"];
+            authMode: components["schemas"]["PagerdutyAuthMode"] | null;
             /** @description Whether this workspace has a PagerDuty account connected in deployment settings. */
             configured: boolean;
             /**
@@ -25041,18 +25127,18 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
-            latestRun: null | components["schemas"]["PagerdutyRun"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            latestRun: components["schemas"]["PagerdutyRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
             parameters: components["schemas"]["PagerdutyParameters"];
-            region: null | components["schemas"]["PagerdutyRegion"];
+            region: components["schemas"]["PagerdutyRegion"] | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["PagerdutySchedule"];
+            schedule: components["schemas"]["PagerdutySchedule"] | null;
             scopes: components["schemas"]["PagerdutyScope"][];
             subdomain: string | null;
             targetId: string | null;
@@ -25080,14 +25166,14 @@ export interface components {
             resolvedAt: string | null;
             /** Format: date-time */
             reviewCompletedAt: string | null;
-            reviewStatus: null | components["schemas"]["PagerdutyReviewCheckStatus"];
+            reviewStatus: components["schemas"]["PagerdutyReviewCheckStatus"] | null;
             serviceName: string | null;
             status: string;
             /** Format: int64 */
             timeToAcknowledgeSeconds: number | null;
             /** Format: int64 */
             timeToResolveSeconds: number | null;
-            timingStatus: null | components["schemas"]["PagerdutyIncidentTimingStatus"];
+            timingStatus: components["schemas"]["PagerdutyIncidentTimingStatus"] | null;
             title: string;
             urgency: string;
         };
@@ -25232,7 +25318,7 @@ export interface components {
             auditTrail: components["schemas"]["PagerdutyAuditTrailAssessment"];
             auditTrailCheckId: string | null;
             complete: boolean;
-            failure: null | components["schemas"]["PagerdutyRunFailure"];
+            failure: components["schemas"]["PagerdutyRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             incidentTimings: components["schemas"]["PagerdutyIncidentTimingsAssessment"];
@@ -25537,10 +25623,10 @@ export interface components {
             access: components["schemas"]["Member"];
             apiTrainingSnapshots: components["schemas"]["PeopleJoinsApiTrainingSnapshotSummary"][];
             health: components["schemas"]["ConnectorHealth"];
-            hrRosterSources: null | components["schemas"]["PeopleJoinsHrRosterSourcesSummary"];
-            latestRun: null | components["schemas"]["PeopleJoinsRunSummary"];
-            latestScreeningImport: null | components["schemas"]["PeopleJoinsScreeningImportSummary"];
-            latestTrainingImport: null | components["schemas"]["PeopleJoinsTrainingImportSummary"];
+            hrRosterSources: components["schemas"]["PeopleJoinsHrRosterSourcesSummary"] | null;
+            latestRun: components["schemas"]["PeopleJoinsRunSummary"] | null;
+            latestScreeningImport: components["schemas"]["PeopleJoinsScreeningImportSummary"] | null;
+            latestTrainingImport: components["schemas"]["PeopleJoinsTrainingImportSummary"] | null;
             setupNote: string;
         };
         /** @description JSON request payload accepted by `POST /api/people-joins/training-imports`. */
@@ -25674,7 +25760,7 @@ export interface components {
              *     due date, by the same rule as every other overdue list.
              */
             overdue: boolean;
-            reassignedFrom: null | components["schemas"]["PersonRef"];
+            reassignedFrom: components["schemas"]["PersonRef"] | null;
             submitted: boolean;
         };
         PeriodRequestResponse: {
@@ -25759,13 +25845,13 @@ export interface components {
             originalDigest?: string | null;
             /** @description True when this check resolves to an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /** @description True when restricted export requires a redacted derivative and none exists yet. */
             redactionMissing?: boolean;
             /** @description The check's repository in the pinned revision (omitted when unavailable to the viewer). */
             repository?: string | null;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
-            status?: null | components["schemas"]["CheckStatus"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
+            status?: components["schemas"]["CheckStatus"] | null;
             /** @description The check's title in the pinned revision (or redacted payload when restricted). */
             title: string;
             /**
@@ -25775,7 +25861,7 @@ export interface components {
             tombstonedAt?: string | null;
             /** Format: date-time */
             withdrawnAt?: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -25790,7 +25876,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             withdrawnAt?: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -25878,7 +25964,7 @@ export interface components {
             decision: components["schemas"]["PolicyReviewDecision"];
             /** Format: date-time */
             publishedAt: string | null;
-            publishedBy: null | components["schemas"]["PersonRef"];
+            publishedBy: components["schemas"]["PersonRef"] | null;
             publishedByMemberId: string | null;
             reason: string;
             /** Format: date-time */
@@ -25990,7 +26076,7 @@ export interface components {
              * @description Set once the link is ended; the link is kept as history.
              */
             unlinkedAt: string | null;
-            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedBy: components["schemas"]["PersonRef"] | null;
             unlinkedByMemberId: string | null;
         };
         PolicyControlLinkPage: {
@@ -26010,15 +26096,15 @@ export interface components {
         PolicyDetail: {
             access: components["schemas"]["Member"];
             currentRevision: components["schemas"]["PolicyRevision"];
-            inForceRevision: null | components["schemas"]["PolicyRevision"];
-            lastPublishedRevision: null | components["schemas"]["PolicyRevision"];
+            inForceRevision: components["schemas"]["PolicyRevision"] | null;
+            lastPublishedRevision: components["schemas"]["PolicyRevision"] | null;
             policy: components["schemas"]["PolicySummary"];
         };
         PolicyDirectoryExclusion: {
             active: boolean;
             /** Format: date-time */
             endedAt: string | null;
-            endedBy: null | components["schemas"]["PersonRef"];
+            endedBy: components["schemas"]["PersonRef"] | null;
             endedByMemberId: string | null;
             /** Format: date-time */
             excludedAt: string;
@@ -26070,7 +26156,7 @@ export interface components {
         /** @description One person in the policy audience directory. */
         PolicyDirectoryPerson: {
             active: boolean;
-            activeWorkspaceExclusion: null | components["schemas"]["PolicyDirectoryExclusionSummary"];
+            activeWorkspaceExclusion: components["schemas"]["PolicyDirectoryExclusionSummary"] | null;
             department: string | null;
             displayName: string;
             email: string | null;
@@ -26084,7 +26170,7 @@ export interface components {
             /** Format: date */
             leftOn: string | null;
             memberId: string | null;
-            memberRole: null | components["schemas"]["Role"];
+            memberRole: components["schemas"]["Role"] | null;
         };
         PolicyDirectoryPersonResponse: {
             access: components["schemas"]["Member"];
@@ -26106,7 +26192,7 @@ export interface components {
             updatedCount: number;
         };
         PolicyDistributionEvent: {
-            actor: null | components["schemas"]["PersonRef"];
+            actor: components["schemas"]["PersonRef"] | null;
             actorMemberId: string | null;
             detail: string | null;
             id: string;
@@ -26131,7 +26217,7 @@ export interface components {
             audienceRules: components["schemas"]["PolicyAudienceRules"];
             /** Format: int32 */
             inForceRevision: number | null;
-            latestOpenCounts: null | components["schemas"]["PolicyRosterCounts"];
+            latestOpenCounts: components["schemas"]["PolicyRosterCounts"] | null;
             latestOpenRoundId: string | null;
             /** Format: int64 */
             legacyAcknowledgedCount: number;
@@ -26216,7 +26302,7 @@ export interface components {
             renewalIntervalMonths: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
             updatedByMemberId: string | null;
         };
         /**
@@ -26245,7 +26331,7 @@ export interface components {
              *     linked to.
              */
             controls: components["schemas"]["ControlName"][];
-            policy: null | components["schemas"]["PolicyStanding"];
+            policy: components["schemas"]["PolicyStanding"] | null;
             /** @description True when the framework lists it among its required policies. */
             required: boolean;
             /** @description Requirements it holds back, in pack order. */
@@ -26264,7 +26350,7 @@ export interface components {
             changedAt: string;
             changedBy: components["schemas"]["PersonRef"];
             changedByMemberId: string;
-            handover?: null | components["schemas"]["HandoverNote"];
+            handover?: components["schemas"]["HandoverNote"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             policyId: string;
@@ -26358,7 +26444,7 @@ export interface components {
         /** @enum {string} */
         PolicyReviewDecision: "approved" | "changes_requested";
         PolicyRevision: {
-            change: null | components["schemas"]["PolicyChange"];
+            change: components["schemas"]["PolicyChange"] | null;
             content: string;
             /** Format: date-time */
             createdAt: string;
@@ -26368,12 +26454,12 @@ export interface components {
             /** @description Members who edited this draft revision in place, in addition to the original author. */
             editedByMemberIds?: string[];
             policyId: string;
-            publication: null | components["schemas"]["PolicyPublication"];
-            review: null | components["schemas"]["PolicyReview"];
+            publication: components["schemas"]["PolicyPublication"] | null;
+            review: components["schemas"]["PolicyReview"] | null;
             /** Format: int32 */
             revision: number;
             state: components["schemas"]["PolicyLifecycleState"];
-            submission: null | components["schemas"]["PolicySubmission"];
+            submission: components["schemas"]["PolicySubmission"] | null;
             title: string;
         };
         PolicyRevisionPage: {
@@ -26567,8 +26653,8 @@ export interface components {
         };
         /** @description One revision entry on a policy's timeline. */
         PolicyTimelineVersion: {
-            approval: null | components["schemas"]["PolicyApprovalRecord"];
-            change: null | components["schemas"]["PolicyChange"];
+            approval: components["schemas"]["PolicyApprovalRecord"] | null;
+            change: components["schemas"]["PolicyChange"] | null;
             /** Format: date */
             effectiveFrom: string | null;
             inForceForQuery: boolean;
@@ -26654,7 +26740,7 @@ export interface components {
             lastReviewedAt: string | null;
             /** Format: date */
             lastReviewedOn: string | null;
-            legalBasis: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes: string | null;
             name: string;
             /** Format: date */
@@ -26693,8 +26779,8 @@ export interface components {
         ProcessingActivityDetail: {
             access: components["schemas"]["Member"];
             activity: components["schemas"]["ProcessingActivity"];
-            latestDpia: null | components["schemas"]["DpiaRecord"];
-            latestScreening: null | components["schemas"]["DpiaScreening"];
+            latestDpia: components["schemas"]["DpiaRecord"] | null;
+            latestScreening: components["schemas"]["DpiaScreening"] | null;
         };
         ProcessingActivityExportPage: {
             access: components["schemas"]["Member"];
@@ -26791,25 +26877,31 @@ export interface components {
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes?: string[];
-            closure?: null | components["schemas"]["RiskClosure"];
+            closure?: components["schemas"]["RiskClosure"] | null;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /**
+             * @description Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+             *     impact and treatment are the library's suggestions until the team reassesses it. A revision
+             *     that only changes the owner does not end the draft.
+             */
+            draft?: boolean;
             /** @description Check exceptions that name this risk as the one they accept, newest first. */
             exceptions: components["schemas"]["RiskException"][];
             id: string;
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerActive: boolean;
             ownerMemberId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -26819,7 +26911,7 @@ export interface components {
             riskStatement: string;
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
             /**
              * Format: int64
              * @description Active (non-unlinked) treatment controls linked to this risk.
@@ -26856,7 +26948,7 @@ export interface components {
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
-            compensatingControl?: null | components["schemas"]["CompensatingControlInput"];
+            compensatingControl?: components["schemas"]["CompensatingControlInput"] | null;
             evidenceRevisionDigest: string;
             /** Format: date-time */
             expiresAt: string;
@@ -26993,7 +27085,7 @@ export interface components {
             resourceId: string;
             scannerVersion: string;
             sourceDigest: string;
-            submittedBy?: null | components["schemas"]["PersonRef"];
+            submittedBy?: components["schemas"]["PersonRef"] | null;
             submittedByMemberId: string;
         };
         ProwlerEvidencePage: {
@@ -27173,7 +27265,7 @@ export interface components {
         ProwlerScopeAssessmentView: {
             assessmentState: components["schemas"]["ProwlerAssessmentState"];
             catalogRuleId: string | null;
-            effectiveVerdict: null | components["schemas"]["ProwlerEffectiveVerdict"];
+            effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"] | null;
             /** Format: int32 */
             exceptedCount: number;
             /** Format: int32 */
@@ -27188,7 +27280,7 @@ export interface components {
             mutedCount: number;
             /** Format: int32 */
             passedCount: number;
-            verdict: null | components["schemas"]["ProwlerScopeVerdict"];
+            verdict: components["schemas"]["ProwlerScopeVerdict"] | null;
         };
         /**
          * @description Dimension of an expected-scope assessment row.
@@ -27290,7 +27382,7 @@ export interface components {
             workspaceId: string;
         };
         PushResult: {
-            coverage?: null | components["schemas"]["CustomCoverageStatement"];
+            coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];
             /**
              * Format: date-time
@@ -27335,10 +27427,10 @@ export interface components {
             /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["QualysVmdrRun"];
+            latestRun: components["schemas"]["QualysVmdrRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -27346,10 +27438,10 @@ export interface components {
             nextRunAt: string | null;
             parameters: components["schemas"]["QualysVmdrParametersView"];
             permissions: components["schemas"]["QualysVmdrPermission"][];
-            platform: null | components["schemas"]["QualysVmdrPlatform"];
+            platform: components["schemas"]["QualysVmdrPlatform"] | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["QualysVmdrSchedule"];
+            schedule: components["schemas"]["QualysVmdrSchedule"] | null;
             scopeId: string | null;
         };
         /**
@@ -27459,7 +27551,7 @@ export interface components {
          */
         QualysVmdrRun: {
             complete: boolean;
-            failure: null | components["schemas"]["QualysVmdrRunFailure"];
+            failure: components["schemas"]["QualysVmdrRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["QualysVmdrOutcome"];
@@ -27471,7 +27563,7 @@ export interface components {
             startedAt: string;
             tests: components["schemas"]["QualysVmdrTestSummary"][];
             trigger: components["schemas"]["QualysVmdrRunTrigger"];
-            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
         };
         /**
          * @description Why a Qualys VMDR collection run could not authenticate or reach Qualys.
@@ -27667,7 +27759,7 @@ export interface components {
              */
             evidencePeriods: components["schemas"]["ControlPeriods"][];
             pack: components["schemas"]["PackSummary"];
-            period: null | components["schemas"]["AuditPeriod"];
+            period: components["schemas"]["AuditPeriod"] | null;
             /** @description Every closed audit period of the framework, latest first, to read the figure as of. */
             periods: components["schemas"]["AuditPeriod"][];
             readiness: components["schemas"]["FrameworkReadiness"];
@@ -27765,7 +27857,7 @@ export interface components {
             externalRef?: string | null;
             implementationNotes?: string | null;
             linkedTicketRef?: string | null;
-            outcome?: null | components["schemas"]["ChangeOutcome"];
+            outcome?: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
             plannedAt?: string | null;
             riskImpactNote?: string | null;
@@ -27777,7 +27869,7 @@ export interface components {
             title: string;
         };
         RecordControlReview: components["schemas"]["ControlReviewInput"] & {
-            remediation?: null | components["schemas"]["ControlReviewRemediation"];
+            remediation?: components["schemas"]["ControlReviewRemediation"] | null;
         };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -27817,7 +27909,7 @@ export interface components {
             workspaceId: string;
         };
         RecordDsrResponse: {
-            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            art19NoticeStatus?: components["schemas"]["DsrArt19Status"] | null;
             /** Format: date */
             art19NotifiedOn?: string | null;
             art19RecipientsNote?: string | null;
@@ -27869,7 +27961,7 @@ export interface components {
         RecordPeriod: {
             /** Format: date */
             governingDate?: string | null;
-            governingDateKind?: null | components["schemas"]["GoverningDateKind"];
+            governingDateKind?: components["schemas"]["GoverningDateKind"] | null;
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
         };
@@ -27941,14 +28033,14 @@ export interface components {
             tombstonedAt: string | null;
         };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
-            certificate?: null | components["schemas"]["CertificateInput"];
+            certificate?: components["schemas"]["CertificateInput"] | null;
             decision: components["schemas"]["VendorReviewDecision"];
             /** @description Findings of the review; the request body limit bounds how many fit. */
             findings?: components["schemas"]["FindingInput"][];
             /** @description Up to 2,000 characters. */
             notes?: string | null;
-            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
-            report?: null | components["schemas"]["DocumentVersionRef"];
+            questionnaire?: components["schemas"]["DocumentVersionRef"] | null;
+            report?: components["schemas"]["DocumentVersionRef"] | null;
             /** Format: date */
             reviewedOn: string;
             /**
@@ -27971,14 +28063,14 @@ export interface components {
              * @description Exclusive end of the last complete collection window, when recorded.
              */
             checkpoint: string | null;
-            lastWindow: null | components["schemas"]["RecordedCoverageWindow"];
+            lastWindow: components["schemas"]["RecordedCoverageWindow"] | null;
         };
         RecordedConnectionCoverage: {
             /** Format: date-time */
             asOf: string;
-            cadence: null | components["schemas"]["CollectionCadence"];
+            cadence: components["schemas"]["CollectionCadence"] | null;
             configured: boolean;
-            coverage: null | components["schemas"]["RecordedCollectionCoverage"];
+            coverage: components["schemas"]["RecordedCollectionCoverage"] | null;
             freshness: components["schemas"]["CoverageFreshness"];
             /** Format: date-time */
             lastVerifiedAt: string | null;
@@ -28026,7 +28118,7 @@ export interface components {
          */
         RecoveryVerificationReport: {
             database: components["schemas"]["RecoveryDatabaseState"];
-            encryptionSecret?: null | components["schemas"]["RecoveryEncryptionSecret"];
+            encryptionSecret?: components["schemas"]["RecoveryEncryptionSecret"] | null;
             privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
             transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
         };
@@ -28204,21 +28296,21 @@ export interface components {
             reason: string;
         };
         RemediationHistoryEntry: {
-            actor?: null | components["schemas"]["RemediationPerson"];
+            actor?: components["schemas"]["RemediationPerson"] | null;
             /** Format: date */
             defaultDueOn?: string | null;
             /** Format: date */
             dueOn?: string | null;
             dueReason?: string | null;
-            fixDocument?: null | components["schemas"]["FixDocument"];
-            handover?: null | components["schemas"]["RemediationHandover"];
+            fixDocument?: components["schemas"]["FixDocument"] | null;
+            handover?: components["schemas"]["RemediationHandover"] | null;
             kind: components["schemas"]["HistoryKind"];
             /** @description On a returned fix or a closure by decision: the reason or note recorded with it. */
             note?: string | null;
-            owner?: null | components["schemas"]["RemediationPerson"];
+            owner?: components["schemas"]["RemediationPerson"] | null;
             /** Format: date-time */
             recordedAt: string;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
         };
         /**
          * @description Optional status filter on `GET /api/remediations`.
@@ -28238,10 +28330,10 @@ export interface components {
             workspaceId: string;
         };
         RemediationTask: {
-            checkDetail: null | components["schemas"]["TaskCheck"];
+            checkDetail: components["schemas"]["TaskCheck"] | null;
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
-            closedBy?: null | components["schemas"]["ClosedBy"];
+            closedBy?: components["schemas"]["ClosedBy"] | null;
             /**
              * Format: date-time
              * @description For a task closed without proof while its connector was disconnected, the disconnect
@@ -28260,8 +28352,8 @@ export interface components {
              * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
              */
             connectorDisconnectedAt?: string | null;
-            controlReview?: null | components["schemas"]["ControlReviewSource"];
-            dataSubjectRequest?: null | components["schemas"]["DataSubjectRequestSource"];
+            controlReview?: components["schemas"]["ControlReviewSource"] | null;
+            dataSubjectRequest?: components["schemas"]["DataSubjectRequestSource"] | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -28276,13 +28368,13 @@ export interface components {
             dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
-            fixDocument?: null | components["schemas"]["FixDocument"];
+            fixDocument?: components["schemas"]["FixDocument"] | null;
             /**
              * Format: date-time
              * @description When the assignee recorded the fix with its document; absent until then.
              */
             fixedAt?: string | null;
-            fixedBy?: null | components["schemas"]["RemediationPerson"];
+            fixedBy?: components["schemas"]["RemediationPerson"] | null;
             /**
              * @description Whether the member who recorded the fix may verify it, because no other member holds
              *     program management; false before a fix is recorded.
@@ -28292,7 +28384,7 @@ export interface components {
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
             overdue: boolean;
-            owner?: null | components["schemas"]["RemediationPerson"];
+            owner?: components["schemas"]["RemediationPerson"] | null;
             proofCheckId?: string | null;
             /** Format: date-time */
             proofCheckedAt?: string | null;
@@ -28314,7 +28406,7 @@ export interface components {
              *     separately reads the same way.
              */
             selfVerified: boolean;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -28327,10 +28419,10 @@ export interface components {
             targetName?: string | null;
             title: string;
             unowned: boolean;
-            vendor: null | components["schemas"]["VendorSource"];
+            vendor: components["schemas"]["VendorSource"] | null;
             /** Format: date-time */
             verifiedAt?: string | null;
-            verifiedBy?: null | components["schemas"]["RemediationPerson"];
+            verifiedBy?: components["schemas"]["RemediationPerson"] | null;
         };
         RemediationTaskPage: {
             memberId: string;
@@ -28407,22 +28499,22 @@ export interface components {
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
             ownerId?: string | null;
-            parameters?: null | components["schemas"]["RenderParameters"];
-            plan?: null | components["schemas"]["RenderPlan"];
+            parameters?: components["schemas"]["RenderParameters"] | null;
+            plan?: components["schemas"]["RenderPlan"] | null;
         };
         /** @description Render connector state as returned by operator endpoints. */
         RenderConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["RenderConnectionDetails"];
+            connection: components["schemas"]["RenderConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["RenderRun"];
+            latestRun: components["schemas"]["RenderRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["RenderSchedule"];
+            schedule: components["schemas"]["RenderSchedule"] | null;
             scopes: components["schemas"]["RenderScope"][];
             secretReference: string | null;
         };
@@ -28449,7 +28541,7 @@ export interface components {
         };
         RenderCustomDomainsRead: {
             domains?: components["schemas"]["RenderCustomDomain"][];
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderDisk: {
             /** Format: date-time */
@@ -28468,7 +28560,7 @@ export interface components {
             snapshotKey?: string | null;
         };
         RenderDiskSnapshotsRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
             snapshots?: components["schemas"]["RenderDiskSnapshot"][];
         };
         /**
@@ -28509,7 +28601,7 @@ export interface components {
             value: string;
         };
         RenderHeadersRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
             headers?: components["schemas"]["RenderHeaderRule"][];
         };
         /**
@@ -28521,28 +28613,28 @@ export interface components {
                 [key: string]: components["schemas"]["RenderDiskSnapshotsRead"];
             };
             disks?: components["schemas"]["RenderDisk"][];
-            disksError?: null | components["schemas"]["RenderSourceError"];
+            disksError?: components["schemas"]["RenderSourceError"] | null;
             envGroups?: components["schemas"]["RenderEnvGroup"][];
-            envGroupsError?: null | components["schemas"]["RenderSourceError"];
+            envGroupsError?: components["schemas"]["RenderSourceError"] | null;
             environments?: components["schemas"]["RenderEnvironment"][];
-            environmentsError?: null | components["schemas"]["RenderSourceError"];
+            environmentsError?: components["schemas"]["RenderSourceError"] | null;
             /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
             expectedOwnerId?: string | null;
-            hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRoster?: components["schemas"]["HrRoster"] | null;
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
+            hrRosterProvider?: components["schemas"]["ConnectorProvider"] | null;
             keyValue?: components["schemas"]["RenderKeyValueInstance"][];
-            keyValueError?: null | components["schemas"]["RenderSourceError"];
+            keyValueError?: components["schemas"]["RenderSourceError"] | null;
             members?: components["schemas"]["RenderTeamMember"][];
-            membersError?: null | components["schemas"]["RenderSourceError"];
+            membersError?: components["schemas"]["RenderSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
-            orgAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            orgAuditLogsError?: null | components["schemas"]["RenderSourceError"];
+            orgAuditLogs?: components["schemas"]["RenderAuditLogWindow"] | null;
+            orgAuditLogsError?: components["schemas"]["RenderSourceError"] | null;
             orgAuditTokenConfigured?: boolean;
             orgId?: string | null;
-            owner?: null | components["schemas"]["RenderOwner"];
-            ownerError?: null | components["schemas"]["RenderSourceError"];
+            owner?: components["schemas"]["RenderOwner"] | null;
+            ownerError?: components["schemas"]["RenderSourceError"] | null;
             ownerLogStream?: components["schemas"]["RenderOwnerLogStream"];
             /** @description True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped. */
             ownerNotFound?: boolean;
@@ -28552,14 +28644,14 @@ export interface components {
             postgresCredentials?: {
                 [key: string]: components["schemas"]["RenderPostgresCredentialsRead"];
             };
-            postgresError?: null | components["schemas"]["RenderSourceError"];
+            postgresError?: components["schemas"]["RenderSourceError"] | null;
             postgresRecovery?: {
                 [key: string]: components["schemas"]["RenderPostgresRecoveryRead"];
             };
             projects?: components["schemas"]["RenderProject"][];
-            projectsError?: null | components["schemas"]["RenderSourceError"];
+            projectsError?: components["schemas"]["RenderSourceError"] | null;
             resourceLogStreams?: components["schemas"]["RenderResourceLogStream"][];
-            resourceLogStreamsError?: null | components["schemas"]["RenderSourceError"];
+            resourceLogStreamsError?: components["schemas"]["RenderSourceError"] | null;
             serviceCustomDomains?: {
                 [key: string]: components["schemas"]["RenderCustomDomainsRead"];
             };
@@ -28567,9 +28659,9 @@ export interface components {
                 [key: string]: components["schemas"]["RenderHeadersRead"];
             };
             services?: components["schemas"]["RenderService"][];
-            servicesError?: null | components["schemas"]["RenderSourceError"];
-            workspaceAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            workspaceAuditLogsError?: null | components["schemas"]["RenderSourceError"];
+            servicesError?: components["schemas"]["RenderSourceError"] | null;
+            workspaceAuditLogs?: components["schemas"]["RenderAuditLogWindow"] | null;
+            workspaceAuditLogsError?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderKeyValueInstance: {
             environmentId?: string | null;
@@ -28747,7 +28839,7 @@ export interface components {
         };
         RenderPostgresCredentialsRead: {
             credentials?: components["schemas"]["RenderPostgresCredential"][];
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderPostgresInstance: {
             /** Format: date-time */
@@ -28779,8 +28871,8 @@ export interface components {
             startsAt?: string | null;
         };
         RenderPostgresRecoveryRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
-            recovery?: null | components["schemas"]["RenderPostgresRecovery"];
+            error?: components["schemas"]["RenderSourceError"] | null;
+            recovery?: components["schemas"]["RenderPostgresRecovery"] | null;
         };
         RenderProject: {
             environmentIds?: string[];
@@ -28816,7 +28908,7 @@ export interface components {
         RenderRun: {
             checks: components["schemas"]["RenderTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["RenderRunFailure"];
+            failure: components["schemas"]["RenderRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["RenderReceipt"];
@@ -28933,7 +29025,7 @@ export interface components {
             documentDigest: string;
             /** @description Custodian reference of a report that stays with the custodian; absent when the file is stored. */
             documentReference?: string | null;
-            file?: null | components["schemas"]["ReportFile"];
+            file?: components["schemas"]["ReportFile"] | null;
             findingId: string;
             id: string;
             outcome: components["schemas"]["ReportOutcome"];
@@ -29004,7 +29096,7 @@ export interface components {
             periodEnd: string;
             /** Format: date */
             periodStart: string;
-            reassignedFrom: null | components["schemas"]["PersonRef"];
+            reassignedFrom: components["schemas"]["PersonRef"] | null;
         };
         /**
          * @description Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`
@@ -29029,7 +29121,7 @@ export interface components {
             /** Format: date-time */
             anonymisedAt: string | null;
             dsrId: string;
-            requesterDetails: null | components["schemas"]["RequesterDetails"];
+            requesterDetails: components["schemas"]["RequesterDetails"] | null;
             requesterRef: string;
         };
         /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
@@ -29049,7 +29141,7 @@ export interface components {
             title: string;
         };
         RequiredPolicyLink: {
-            acknowledgements: null | components["schemas"]["AcknowledgementCounts"];
+            acknowledgements: components["schemas"]["AcknowledgementCounts"] | null;
             linkId: string;
             /** Format: date-time */
             linkedAt: string;
@@ -29087,7 +29179,7 @@ export interface components {
             parent: string | null;
             /** @description Policies currently linked to the mapped controls, each once. */
             policies: components["schemas"]["PolicyStanding"][];
-            readiness?: null | components["schemas"]["RequirementReadiness"];
+            readiness?: components["schemas"]["RequirementReadiness"] | null;
             /**
              * Format: int64
              * @description Number of retired controls still mapped to this requirement when no active control is mapped.
@@ -29288,7 +29380,7 @@ export interface components {
             activeHoldCount: number;
             canConfigureRetention: boolean;
             canManageLegalHolds: boolean;
-            lastRun: null | components["schemas"]["RetentionRunSummary"];
+            lastRun: components["schemas"]["RetentionRunSummary"] | null;
             rules: components["schemas"]["RetentionRuleSummary"][];
             /** Format: int64 */
             tombstoneCount: number;
@@ -29343,7 +29435,7 @@ export interface components {
             retentionDays: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description Response for `POST /api/retention/run`. */
         RetentionRunResponse: {
@@ -29473,7 +29565,7 @@ export interface components {
             resolutionNote?: string | null;
             /** Format: date-time */
             resolvedAt?: string | null;
-            resolvedBy: null | components["schemas"]["PersonRef"];
+            resolvedBy: components["schemas"]["PersonRef"] | null;
             resolvedByMemberId?: string | null;
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
@@ -29542,7 +29634,7 @@ export interface components {
         };
         ReviewQuestion: {
             answerType: components["schemas"]["AnswerType"];
-            conditionalOn: null | components["schemas"]["QuestionCondition"];
+            conditionalOn: components["schemas"]["QuestionCondition"] | null;
             domain: string;
             evidenceExpected: string;
             /** @description Concise finding title prefilled when this question triggers a finding. */
@@ -29673,7 +29765,7 @@ export interface components {
             workspaceId: string;
         };
         RevisePolicy: {
-            changeClass?: null | components["schemas"]["PolicyChangeClass"];
+            changeClass?: components["schemas"]["PolicyChangeClass"] | null;
             changeReason?: string | null;
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
@@ -29693,7 +29785,7 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             largeScale?: boolean;
-            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis?: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes?: string | null;
             memberId: string;
             name: string;
@@ -29708,7 +29800,7 @@ export interface components {
             role: components["schemas"]["ProcessingActivityRole"];
             securityControlIds?: string[];
             specialCategories?: boolean;
-            status?: null | components["schemas"]["ProcessingActivityStatus"];
+            status?: components["schemas"]["ProcessingActivityStatus"] | null;
             systemScopeEntryIds?: string[];
             thirdCountryTransfers?: string | null;
             transferSafeguard?: string | null;
@@ -29718,20 +29810,20 @@ export interface components {
             annexACodes?: string[];
             /** Format: int32 */
             expectedRevision: number;
-            impact?: null | components["schemas"]["RiskLevel"];
-            likelihood?: null | components["schemas"]["RiskLevel"];
+            impact?: components["schemas"]["RiskLevel"] | null;
+            likelihood?: components["schemas"]["RiskLevel"] | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
             title: string;
-            treatment?: null | components["schemas"]["RiskTreatment"];
+            treatment?: components["schemas"]["RiskTreatment"] | null;
             workspaceId: string;
         };
         ReviseScopeEntry: {
@@ -29782,7 +29874,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["RipplingRun"];
+            latestRun: components["schemas"]["RipplingRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -29790,10 +29882,10 @@ export interface components {
             nextRunAt: string | null;
             /** @description The check's operator parameters from the test's settings; null where unset. */
             parameters: components["schemas"]["RipplingParameters"];
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["RipplingSchedule"];
+            schedule: components["schemas"]["RipplingSchedule"] | null;
             scopes: components["schemas"]["RipplingScope"][];
         };
         RipplingDeviceResult: {
@@ -29849,7 +29941,7 @@ export interface components {
         RipplingRun: {
             assessment: components["schemas"]["RipplingAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["RipplingRunFailure"];
+            failure: components["schemas"]["RipplingRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["RipplingOutcome"];
@@ -29894,7 +29986,7 @@ export interface components {
         };
         /** @description The newest acceptance of a risk: the proposal and, once decided or withdrawn, that outcome. */
         RiskAcceptance: {
-            decision: null | components["schemas"]["RiskAcceptanceDecision"];
+            decision: components["schemas"]["RiskAcceptanceDecision"] | null;
             id: string;
             /** Format: date-time */
             proposedAt: string;
@@ -29914,7 +30006,7 @@ export interface components {
              */
             riskRevision: number;
             state: components["schemas"]["RiskAcceptanceState"];
-            withdrawal?: null | components["schemas"]["RiskAcceptanceWithdrawal"];
+            withdrawal?: components["schemas"]["RiskAcceptanceWithdrawal"] | null;
         };
         RiskAcceptanceDecision: {
             /** Format: date-time */
@@ -29947,6 +30039,20 @@ export interface components {
             withdrawnBy: components["schemas"]["PersonRef"];
             withdrawnByMemberId: string;
         };
+        RiskAdoption: {
+            created: components["schemas"]["AdoptedRisk"][];
+            id: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            ownerMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
+        RiskAdoptionResponse: {
+            access: components["schemas"]["Member"];
+            adoption: components["schemas"]["RiskAdoption"];
+        };
         RiskAssessmentMethod: {
             acceptanceCriteria: string;
             impactCriteria: components["schemas"]["RiskScaleCriteria"];
@@ -29963,10 +30069,10 @@ export interface components {
         };
         RiskAssessmentMethodResponse: {
             access: components["schemas"]["Member"];
-            method: null | components["schemas"]["RiskAssessmentMethod"];
+            method: components["schemas"]["RiskAssessmentMethod"] | null;
         };
         RiskAssessmentSnapshot: components["schemas"]["RiskAssessmentSnapshotHeader"] & {
-            method: null | components["schemas"]["RiskAssessmentMethod"];
+            method: components["schemas"]["RiskAssessmentMethod"] | null;
             risks: components["schemas"]["FrozenRiskEntry"][];
         };
         RiskAssessmentSnapshotExport: {
@@ -29997,6 +30103,10 @@ export interface components {
         RiskAssessmentSnapshotResponse: {
             access: components["schemas"]["Member"];
             snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
+        RiskCategory: {
+            id: string;
+            name: string;
         };
         /** @description Current closure recorded on a closed risk. */
         RiskClosure: {
@@ -30080,7 +30190,7 @@ export interface components {
              * @description Set once the item is cancelled; cancelled items stay in history and are excluded from open counts.
              */
             cancelledAt: string | null;
-            cancelledBy: null | components["schemas"]["PersonRef"];
+            cancelledBy: components["schemas"]["PersonRef"] | null;
             cancelledByMemberId: string | null;
             /** Format: date-time */
             completedAt: string | null;
@@ -30163,7 +30273,7 @@ export interface components {
         };
         /** @description Request body for `POST /api/retention/run`. */
         RunRetentionRequest: {
-            evidenceClass?: null | components["schemas"]["EvidenceRetentionClass"];
+            evidenceClass?: components["schemas"]["EvidenceRetentionClass"] | null;
             memberId: string;
             reason?: string | null;
             requestId: string;
@@ -30176,7 +30286,7 @@ export interface components {
             };
             excludedRuleIds?: string[];
             memberId: string;
-            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
+            questionnaire?: components["schemas"]["DocumentVersionRef"] | null;
             workspaceId: string;
         };
         SavedCustomRule: {
@@ -30212,13 +30322,13 @@ export interface components {
         };
         ScheduleResponse: {
             configured: boolean;
-            coverage: null | components["schemas"]["CoverageLag"];
+            coverage: components["schemas"]["CoverageLag"] | null;
             memberId: string;
             nextBefore?: string | null;
-            repositories: null | components["schemas"]["GitHubRepositoryRollUp"];
+            repositories: components["schemas"]["GitHubRepositoryRollUp"] | null;
             requiresScopeRefresh: boolean;
             runs: components["schemas"]["ScheduleRun"][];
-            schedule?: null | components["schemas"]["ScheduleSettings"];
+            schedule?: components["schemas"]["ScheduleSettings"] | null;
             workspaceId: string;
         };
         ScheduleRun: {
@@ -30234,7 +30344,7 @@ export interface components {
             reason?: string | null;
             result: components["schemas"]["Outcome"];
             ruleVersion: string;
-            sourceScope?: null | components["schemas"]["ScheduledSourceScope"];
+            sourceScope?: components["schemas"]["ScheduledSourceScope"] | null;
             /** Format: date-time */
             windowFrom: string;
             /** Format: date-time */
@@ -30451,7 +30561,7 @@ export interface components {
             inScopeFrom: string;
             /** Format: date-time */
             retiredAt: string | null;
-            retiredBy: null | components["schemas"]["PersonRef"];
+            retiredBy: components["schemas"]["PersonRef"] | null;
             retiredByMemberId: string | null;
             /** Format: date */
             retiredOn: string | null;
@@ -30526,13 +30636,13 @@ export interface components {
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
-            coveredBy?: null | components["schemas"]["CoveringException"];
-            exception?: null | components["schemas"]["CheckException"];
+            coveredBy?: components["schemas"]["CoveringException"] | null;
+            exception?: components["schemas"]["CheckException"] | null;
             originalDigest?: string | null;
             redacted?: boolean;
             redactedDigest?: string | null;
             redactedFields?: string[];
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
@@ -30595,7 +30705,7 @@ export interface components {
             pinId?: string;
             /** @description True when this selection resolves to an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /** @description True when restricted export requires a redacted derivative and none exists yet. */
             redactionMissing?: boolean;
             /** Format: int64 */
@@ -30627,7 +30737,7 @@ export interface components {
              * @description Set once an operator withdraws the reviewer's access to this version.
              */
             withdrawnAt: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string | null;
             withdrawnByName: string | null;
             /** @description Operator-supplied reason for withdrawing access to this version, if provided. */
@@ -30638,13 +30748,13 @@ export interface components {
             areasCovered: string | null;
             /** Format: date */
             auditDate: string | null;
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             criteria: string;
             evidenceReviewed: string | null;
             findings: components["schemas"]["InternalAuditFinding"][];
@@ -30652,7 +30762,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -30675,7 +30785,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
@@ -30698,7 +30808,7 @@ export interface components {
         };
         /** @description Pinned nonconformity snapshot returned inside an audit engagement or handoff package. */
         SelectedNonconformity: {
-            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            checkSource: components["schemas"]["NonconformityCheckSource"] | null;
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;
@@ -30710,10 +30820,10 @@ export interface components {
             dueOn: string;
             dueReason: string | null;
             effectivenessReviews: components["schemas"]["EffectivenessReview"][];
-            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            engagementSource: components["schemas"]["EngagementExceptionSource"] | null;
             id: string;
-            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
-            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            internalAuditSource: components["schemas"]["InternalAuditSource"] | null;
+            managementReviewSource: components["schemas"]["ManagementReviewSource"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             /** Format: date-time */
@@ -30809,12 +30919,12 @@ export interface components {
          *     or an earlier one and the risk owner's residual-risk acceptance for that pinned revision.
          */
         SelectedRisk: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             id: string;
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerMemberId: string;
             /**
              * Format: int32
@@ -30823,7 +30933,7 @@ export interface components {
             revision: number;
             riskStatement: string;
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
         };
         /**
          * @description The custom rule and the API token behind a self-reported check, and the coverage the script
@@ -30842,6 +30952,10 @@ export interface components {
             reason: string;
             workspaceId: string;
         };
+        SendInvitationEmail: {
+            /** @description The one-time code of the invitation or sign-in link just issued. */
+            code: string;
+        };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
@@ -30850,7 +30964,7 @@ export interface components {
             assuranceType: components["schemas"]["AssuranceType"];
             /** @description An omitted firm is cleared. */
             auditorFirm?: string | null;
-            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
+            frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             /**
              * @description Why the assurance changes. Required once the engagement is released to its audit team,
              *     and kept with the values before and after; not asked before release.
@@ -30896,7 +31010,7 @@ export interface components {
         SetupChecklistCount: {
             /** Format: int64 */
             done: number;
-            framework?: null | components["schemas"]["SetupChecklistFramework"];
+            framework?: components["schemas"]["SetupChecklistFramework"] | null;
             /** Format: int64 */
             total: number;
         };
@@ -30984,7 +31098,7 @@ export interface components {
              * @description When the key started signing.
              */
             activatedAt: string;
-            createdBy: null | components["schemas"]["PersonRef"];
+            createdBy: components["schemas"]["PersonRef"] | null;
             /** @description The export the server created the key for, when no operator created it. */
             createdForExportId: string | null;
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
@@ -31051,7 +31165,7 @@ export interface components {
         SlackConnection: {
             /** @description Whether this installation has a Slack connector for this workspace. */
             configured: boolean;
-            connection: null | components["schemas"]["SlackConnectionDetails"];
+            connection: components["schemas"]["SlackConnectionDetails"] | null;
             /**
              * @description An org-level Enterprise install can succeed here: the team ID the server accepts is the
              *     Enterprise organization's. Otherwise the server administrator changes the Slack app and
@@ -31060,8 +31174,8 @@ export interface components {
             enterpriseInstallOffered: boolean;
             /** @description Connection health, recorded separately from every test outcome. */
             health: components["schemas"]["ConnectorHealth"];
-            installMethod: null | components["schemas"]["SlackInstallMethod"];
-            latestRun: null | components["schemas"]["SlackRun"];
+            installMethod: components["schemas"]["SlackInstallMethod"] | null;
+            latestRun: components["schemas"]["SlackRun"] | null;
             requiredScopes: string[];
         };
         SlackConnectionDetails: {
@@ -31161,16 +31275,16 @@ export interface components {
             credentialSource: string | null;
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
             healthReason: string | null;
-            latestRun: null | components["schemas"]["SnowflakeRun"];
+            latestRun: components["schemas"]["SnowflakeRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             parameters: components["schemas"]["SnowflakeParametersView"];
             permissions: components["schemas"]["SnowflakePermission"][];
             role: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["SnowflakeSchedule"];
+            schedule: components["schemas"]["SnowflakeSchedule"] | null;
             setupGuide: string;
             user: string | null;
             warehouse: string | null;
@@ -31221,7 +31335,7 @@ export interface components {
             adminHolders: components["schemas"]["SnowflakeAdminHolder"][];
             complete: boolean;
             failingUsers: number;
-            failure: null | components["schemas"]["SnowflakeRunFailure"];
+            failure: components["schemas"]["SnowflakeRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             leaversCheckId: string;
@@ -31283,10 +31397,10 @@ export interface components {
             /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["SnykRun"];
+            latestRun: components["schemas"]["SnykRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -31296,10 +31410,10 @@ export interface components {
             orgId: string | null;
             parameters: components["schemas"]["SnykParametersView"];
             permissions: components["schemas"]["SnykPermission"][];
-            region: null | components["schemas"]["SnykRegion"];
+            region: components["schemas"]["SnykRegion"] | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["SnykSchedule"];
+            schedule: components["schemas"]["SnykSchedule"] | null;
             scopeId: string | null;
         };
         /**
@@ -31338,7 +31452,7 @@ export interface components {
         SnykIgnoredIssue: {
             /** Format: date-time */
             createdAt: string;
-            disposition: null | components["schemas"]["SnykVulnerabilityDisposition"];
+            disposition: components["schemas"]["SnykVulnerabilityDisposition"] | null;
             id: string;
             ignoreId: string | null;
             key: string;
@@ -31455,7 +31569,7 @@ export interface components {
         /** @description Latest recorded Snyk collection run, both rule assessments, and vulnerabilities register sync. */
         SnykRun: {
             complete: boolean;
-            failure: null | components["schemas"]["SnykRunFailure"];
+            failure: components["schemas"]["SnykRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             monitored: components["schemas"]["SnykMonitoredAssessment"];
@@ -31468,7 +31582,7 @@ export interface components {
             startedAt: string;
             tests: components["schemas"]["SnykTestSummary"][];
             trigger: components["schemas"]["SnykRunTrigger"];
-            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
         };
         /**
          * @description Why a Snyk collection run could not authenticate, locate the pinned organization, or reach Snyk.
@@ -31610,7 +31724,7 @@ export interface components {
             hostname: string | null;
             /** Format: date-time */
             lastSeenAt: string | null;
-            matchedBy: null | components["schemas"]["SophosCentralMatchedBy"];
+            matchedBy: components["schemas"]["SophosCentralMatchedBy"] | null;
             matchedEndpointId: string | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             reason: string;
@@ -31639,7 +31753,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["SophosCentralRun"];
+            latestRun: components["schemas"]["SophosCentralRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -31650,7 +31764,7 @@ export interface components {
             roles: components["schemas"]["SophosCentralRoleScope"][];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["SophosCentralSchedule"];
+            schedule: components["schemas"]["SophosCentralSchedule"] | null;
             /** @description Discovered Sophos Central tenant ID from the latest run's `/whoami/v1` response, if known. */
             tenantId: string | null;
         };
@@ -31692,7 +31806,7 @@ export interface components {
         SophosCentralRun: {
             assessment: components["schemas"]["SophosCentralAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["SophosCentralRunFailure"];
+            failure: components["schemas"]["SophosCentralRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["SophosCentralOutcome"];
@@ -31787,6 +31901,22 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        StarterRiskControl: {
+            /** @description The control adopted from that entry in this workspace; null when it is not in the register. */
+            controlId: string | null;
+            /** @description The starter control library entry. */
+            entryId: string;
+            title: string;
+        };
+        StarterRiskLibrary: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["RiskCategory"][];
+            entries: components["schemas"]["OfferedRisk"][];
+            name: string;
+            note: string;
+            /** Format: int32 */
+            version: number;
+        };
         StateCounts: {
             mapped: number;
             noControl: number;
@@ -31807,7 +31937,7 @@ export interface components {
             controlTitle: string;
             /** @description Absent when this historical entry predates citation snapshots. */
             frameworkCitations?: components["schemas"]["StatementFrameworkCitation"][];
-            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus: components["schemas"]["ImplementationStatus"] | null;
             rationale: string | null;
         };
         StatementFrameworkCitation: {
@@ -31819,7 +31949,7 @@ export interface components {
         StatementHeader: {
             /** Format: date-time */
             createdAt: string;
-            createdBy?: null | components["schemas"]["PersonRef"];
+            createdBy?: components["schemas"]["PersonRef"] | null;
             createdByMemberId: string;
             /** Format: int32 */
             entryCount: number;
@@ -31956,7 +32086,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["SupabaseRun"];
+            latestRun: components["schemas"]["SupabaseRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -31965,7 +32095,7 @@ export interface components {
             permissions: components["schemas"]["SupabasePermission"][];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["SupabaseSchedule"];
+            schedule: components["schemas"]["SupabaseSchedule"] | null;
             /** @description The configured Supabase organization slug; null when not configured for this workspace. */
             target: string | null;
         };
@@ -31990,7 +32120,7 @@ export interface components {
         SupabaseRun: {
             checks: components["schemas"]["SupabaseCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["SupabaseRunFailure"];
+            failure: components["schemas"]["SupabaseRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -32045,9 +32175,9 @@ export interface components {
             observedAt: string;
             /** Format: date-time */
             openedAt: string;
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             ownerMemberId?: string | null;
-            proof?: null | components["schemas"]["VerifiedProof"];
+            proof?: components["schemas"]["VerifiedProof"] | null;
         };
         /** @description The check a task names, as its assignee reads it on the task. */
         TaskCheck: {
@@ -32056,7 +32186,7 @@ export interface components {
             /** @description What the check observed, oldest first. */
             observations: components["schemas"]["TaskObservation"][];
             result: components["schemas"]["TaskCheckResult"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
         };
         /**
          * @description The result of the check a task names.
@@ -32139,14 +32269,14 @@ export interface components {
              *     secret value.
              */
             credentialSource: string | null;
-            deployment: null | components["schemas"]["TenableVmDeployment"];
+            deployment: components["schemas"]["TenableVmDeployment"] | null;
             /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["TenableVmRun"];
+            latestRun: components["schemas"]["TenableVmRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -32156,7 +32286,7 @@ export interface components {
             permissions: components["schemas"]["TenableVmPermission"][];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["TenableVmSchedule"];
+            schedule: components["schemas"]["TenableVmSchedule"] | null;
             scopeId: string | null;
         };
         /**
@@ -32232,7 +32362,7 @@ export interface components {
          */
         TenableVmRun: {
             complete: boolean;
-            failure: null | components["schemas"]["TenableVmRunFailure"];
+            failure: components["schemas"]["TenableVmRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["TenableVmOutcome"];
@@ -32244,7 +32374,7 @@ export interface components {
             startedAt: string;
             tests: components["schemas"]["TenableVmTestSummary"][];
             trigger: components["schemas"]["TenableVmRunTrigger"];
-            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
         };
         /**
          * @description Why a Tenable VM collection run could not authenticate or reach Tenable VM at all.
@@ -32370,7 +32500,7 @@ export interface components {
             kind: "on_request";
         };
         TestCatalog: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             entries: components["schemas"]["TestCatalogEntry"][];
             unknown: components["schemas"]["UnknownTestRule"][];
         };
@@ -32479,7 +32609,7 @@ export interface components {
             title: string;
         };
         TestRuleDetail: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
             /**
@@ -32655,12 +32785,12 @@ export interface components {
         };
         /** @description One parameter of a test, with its current state. */
         TestSettingView: {
-            bounds?: null | components["schemas"]["TestParameterBounds"];
+            bounds?: components["schemas"]["TestParameterBounds"] | null;
             /** @description Semantic input control the client renders for this parameter. */
             control: components["schemas"]["TestParameterControl"];
             /** @description The state runs judge with from now on. */
             current: components["schemas"]["TestSettingState"];
-            default: null | components["schemas"]["TestSettingDefault"];
+            default: components["schemas"]["TestSettingDefault"] | null;
             description: string;
             key: string;
             kind: components["schemas"]["TestParameterKind"];
@@ -32671,7 +32801,7 @@ export interface components {
             options?: string[];
             /** Format: date-time */
             setAt: string | null;
-            setBy: null | components["schemas"]["PersonRef"];
+            setBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description The settings of one test. */
         TestSettings: {
@@ -32752,7 +32882,7 @@ export interface components {
             evidence: components["schemas"]["TraceControlEvidence"];
             evidenceDefined: boolean;
             inForcePolicies: components["schemas"]["TracePolicyVersion"][];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
         };
         TraceDocumentEvidence: {
             documentId: string;
@@ -32793,10 +32923,10 @@ export interface components {
         };
         TraceabilityRow: {
             controls: components["schemas"]["TraceControlNode"][];
-            inherentImpact: null | components["schemas"]["RiskLevel"];
-            inherentLikelihood: null | components["schemas"]["RiskLevel"];
-            residualImpact: null | components["schemas"]["RiskLevel"];
-            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            inherentImpact: components["schemas"]["RiskLevel"] | null;
+            inherentLikelihood: components["schemas"]["RiskLevel"] | null;
+            residualImpact: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood: components["schemas"]["RiskLevel"] | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
@@ -32822,7 +32952,7 @@ export interface components {
              * @description Set once the link is ended; the link is kept as history.
              */
             unlinkedAt: string | null;
-            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedBy: components["schemas"]["PersonRef"] | null;
             unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
@@ -32867,10 +32997,10 @@ export interface components {
             status: components["schemas"]["TrustCenterDocumentStatus"];
             /** Format: date-time */
             updatedAt?: string | null;
-            updatedBy?: null | components["schemas"]["PersonRef"];
+            updatedBy?: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             withdrawnAt: string | null;
-            withdrawnBy: null | components["schemas"]["PersonRef"];
+            withdrawnBy: components["schemas"]["PersonRef"] | null;
         };
         /** @enum {string} */
         TrustCenterDocumentChangedField: "title" | "summary" | "version";
@@ -32898,13 +33028,18 @@ export interface components {
         };
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
+            /**
+             * @description The public page's address: the Trust Center site's origin when this workspace is the one
+             *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
+             */
+            publicUrl: string;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
             title: string;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description Response after updating Trust Center settings. */
         TrustCenterSettingsResponse: {
@@ -32975,7 +33110,7 @@ export interface components {
             ownerMemberId: string;
             processingRole: components["schemas"]["DsrProcessingRole"];
             requestTypes: components["schemas"]["DsrRightType"][];
-            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterDetails?: components["schemas"]["RequesterDetailsInput"] | null;
             requesterType: components["schemas"]["DsrRequesterType"];
             summary: string;
             workspaceId: string;
@@ -32995,7 +33130,7 @@ export interface components {
             workspaceId: string;
         };
         UpdateDsrWorkflow: {
-            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            art19NoticeStatus?: components["schemas"]["DsrArt19Status"] | null;
             /** Format: date */
             art19NotifiedOn?: string | null;
             art19RecipientsNote?: string | null;
@@ -33053,7 +33188,7 @@ export interface components {
         };
         UpdateIncident: {
             affectedSystemIds?: string[];
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -33311,7 +33446,7 @@ export interface components {
             breachTypes?: components["schemas"]["BreachCiaType"][];
             dataSubjectCategories?: string[];
             dataSubjectsDecisionReasoning?: string | null;
-            dataSubjectsExemptionBasis?: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsExemptionBasis?: components["schemas"]["Art34ExemptionBasis"] | null;
             dataSubjectsNotificationDecision?: components["schemas"]["NotificationDecision"];
             /** Format: date-time */
             dataSubjectsNotifiedAt?: string | null;
@@ -33328,7 +33463,7 @@ export interface components {
             /** Format: date-time */
             processorControllerInformedAt?: string | null;
             requestId: string;
-            riskToIndividuals?: null | components["schemas"]["BreachRiskLevel"];
+            riskToIndividuals?: components["schemas"]["BreachRiskLevel"] | null;
             workspaceId: string;
         };
         UpsertRiskAssessmentMethod: {
@@ -33348,7 +33483,7 @@ export interface components {
         };
         Vendor: {
             approvalConditions: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             approvedByMemberId: string | null;
             /** Format: date */
             approvedOn: string | null;
@@ -33370,7 +33505,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            dataDisposition: null | components["schemas"]["DataDisposition"];
+            dataDisposition: components["schemas"]["DataDisposition"] | null;
             dataShared: components["schemas"]["DataShared"];
             dispositionConfirmation: string | null;
             /** @description Why a vendor receiving personal data was approved without a data processing agreement. */
@@ -33408,7 +33543,7 @@ export interface components {
             service: string;
             status: components["schemas"]["VendorStatus"];
             subprocessorsUrl: string | null;
-            tier: null | components["schemas"]["Tier"];
+            tier: components["schemas"]["Tier"] | null;
             /** @description Answers to the tier questions by question ID. */
             tierAnswers: {
                 [key: string]: string;
@@ -33432,7 +33567,7 @@ export interface components {
          */
         VendorCategory: "ai-providers" | "analytics-and-product" | "cloud-infrastructure" | "communication-and-email-delivery" | "crm-support-and-marketing" | "data-and-databases" | "developer-and-code" | "e-signature-and-documents" | "identity-and-access" | "monitoring-and-incident" | "payments-and-finance" | "people-hr-and-recruiting" | "productivity-and-collaboration" | "security-and-endpoint";
         VendorCertificate: {
-            document: null | components["schemas"]["ExaminedDocument"];
+            document: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date */
             expiresOn: string;
             name: string;
@@ -33481,7 +33616,7 @@ export interface components {
         VendorFinding: {
             description: string | null;
             id: string;
-            remediation: null | components["schemas"]["FindingRemediation"];
+            remediation: components["schemas"]["FindingRemediation"] | null;
             /** @description Linked risk; null when none, or when the reader cannot open the risk register. */
             riskId: string | null;
             riskTitle: string | null;
@@ -33508,7 +33643,7 @@ export interface components {
                 [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
             };
             excludedRuleIds: string[];
-            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            questionnaire: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date-time */
             updatedAt: string;
             updatedBy: components["schemas"]["PersonRef"];
@@ -33516,7 +33651,7 @@ export interface components {
         /** @description Response wrapping a vendor's saved questionnaire draft, or null when none is saved. */
         VendorQuestionnaireDraftResponse: {
             access: components["schemas"]["Member"];
-            draft: null | components["schemas"]["VendorQuestionnaireDraft"];
+            draft: components["schemas"]["VendorQuestionnaireDraft"] | null;
             vendorId: string;
         };
         VendorResponse: {
@@ -33524,7 +33659,7 @@ export interface components {
             vendor: components["schemas"]["Vendor"];
         };
         VendorReview: {
-            certificate: null | components["schemas"]["VendorCertificate"];
+            certificate: components["schemas"]["VendorCertificate"] | null;
             decision: components["schemas"]["VendorReviewDecision"];
             decisionNotes: string | null;
             /**
@@ -33535,7 +33670,7 @@ export interface components {
             documentsNotShared: number;
             findings: components["schemas"]["VendorFinding"][];
             id: string;
-            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            questionnaire: components["schemas"]["ExaminedDocument"] | null;
             /**
              * Format: int32
              * @description Number of in-app review questionnaire answers recorded with this review; 0 when none.
@@ -33543,7 +33678,7 @@ export interface components {
             questionnaireAnswerCount?: number;
             /** Format: date-time */
             recordedAt: string;
-            report: null | components["schemas"]["ExaminedDocument"];
+            report: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date */
             reviewedOn: string;
             /** @description The reviewer by display name. */
@@ -33621,7 +33756,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["VercelRun"];
+            latestRun: components["schemas"]["VercelRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -33630,7 +33765,7 @@ export interface components {
             permissions: components["schemas"]["VercelPermission"][];
             /** @description Whether a run currently holds the lease. */
             running: boolean;
-            schedule: null | components["schemas"]["VercelSchedule"];
+            schedule: components["schemas"]["VercelSchedule"] | null;
             /** @description The configured Vercel team ID; null when not configured for this workspace. */
             target: string | null;
         };
@@ -33655,7 +33790,7 @@ export interface components {
         VercelRun: {
             checks: components["schemas"]["VercelCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["VercelRunFailure"];
+            failure: components["schemas"]["VercelRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -33712,7 +33847,7 @@ export interface components {
             remediationId: string;
             /** Format: date-time */
             verifiedAt: string;
-            verifiedBy?: null | components["schemas"]["PersonRef"];
+            verifiedBy?: components["schemas"]["PersonRef"] | null;
             verifiedByMemberId?: string | null;
         };
         VerifyConnectionRequest: {
@@ -33746,15 +33881,15 @@ export interface components {
         };
         /** @description Vulnerability record returned by list, detail, and write routes. */
         Vulnerability: {
-            acceptance: null | components["schemas"]["VulnerabilityAcceptance"];
+            acceptance: components["schemas"]["VulnerabilityAcceptance"] | null;
             acceptanceExpired: boolean;
-            affectedScope: null | components["schemas"]["VulnerabilityScopeRef"];
+            affectedScope: components["schemas"]["VulnerabilityScopeRef"] | null;
             affectedScopeId: string | null;
             /** Format: date-time */
             closedAt: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             closedByMemberId: string | null;
-            closedTimeliness: null | components["schemas"]["ClosedTimeliness"];
+            closedTimeliness: components["schemas"]["ClosedTimeliness"] | null;
             closureEvidenceDocumentId: string | null;
             closureEvidenceDocumentTitle: string | null;
             closureEvidenceNote: string | null;
@@ -33772,7 +33907,7 @@ export interface components {
             dueDate: string;
             everClosedLate: boolean;
             externalKey: string | null;
-            falsePositiveProposal: null | components["schemas"]["FalsePositiveProposal"];
+            falsePositiveProposal: components["schemas"]["FalsePositiveProposal"] | null;
             /** Format: date */
             foundAt: string;
             id: string;
@@ -33797,7 +33932,7 @@ export interface components {
             updatedByMemberId: string;
         };
         VulnerabilityAcceptance: {
-            decision: null | components["schemas"]["AcceptanceDecision"];
+            decision: components["schemas"]["AcceptanceDecision"] | null;
             /** Format: date */
             expiresOn: string;
             id: string;
@@ -33894,7 +34029,7 @@ export interface components {
             foundAt: string | null;
             /** Format: int64 */
             rowNumber: number;
-            severity: null | components["schemas"]["VulnerabilitySeverity"];
+            severity: components["schemas"]["VulnerabilitySeverity"] | null;
             title: string | null;
         };
         VulnerabilityImportPreviewSummary: {
@@ -33955,7 +34090,7 @@ export interface components {
             mediumDays: number;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
             updatedByMemberId: string | null;
         };
         VulnerabilityPolicyResponse: {
@@ -34085,7 +34220,7 @@ export interface components {
             digest: string;
             /** Format: date-time */
             withdrawnAt: string;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -34111,7 +34246,7 @@ export interface components {
             reportId: string;
             /** Format: date-time */
             withdrawnAt: string;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -34182,7 +34317,7 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
-            owner?: null | components["schemas"]["PersonRef"];
+            owner?: components["schemas"]["PersonRef"] | null;
             /**
              * @description Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers
              *     only, and omitted on items with no single owner.
@@ -65373,6 +65508,138 @@ export interface operations {
             };
         };
     };
+    readInvitationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the server can email invitation and sign-in links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationEmailState"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who invite people may ask; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendInvitationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendInvitationEmail"];
+            };
+        };
+        responses: {
+            /** @description The link was handed to the mail server for the member's contact email. Nothing is stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who invite people may send links, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The code is not a live, unused code of a member of this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server has no email configured (`notifications_not_configured`), or the member has no contact email (`member_email_missing`); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The mail server did not accept the message (`invitation_email_failed`) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listIsmsObjectives: {
         parameters: {
             query?: {
@@ -69885,7 +70152,7 @@ export interface operations {
         /** @description Optional empty JSON object */
         requestBody?: {
             content: {
-                "application/json": null | components["schemas"]["PeopleJoinsRunChecksRequest"];
+                "application/json": components["schemas"]["PeopleJoinsRunChecksRequest"] | null;
             };
         };
         responses: {
@@ -75882,7 +76149,7 @@ export interface operations {
                 /** @description Only risks with this treatment strategy; not_set for risks without a strategy */
                 treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
                 /** @description Only risks in this lifecycle or acceptance status */
-                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance";
+                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
                 /** @description Only risks with this peak inherent rating */
                 rating?: "high" | "medium" | "low" | "not_assessed";
                 /** @description Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc */
@@ -82130,6 +82397,149 @@ export interface operations {
                 };
             };
             /** @description The import could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter risk library with each entry's adoption state and the state of the controls it names in this workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterRiskLibrary"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The library could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    adoptStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptStarterRisks"];
+            };
+        };
+        responses: {
+            /** @description The adoption already recorded for this request ID; nothing new was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks or the owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Library changed since it was shown, an entry was already adopted, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The adoption could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
