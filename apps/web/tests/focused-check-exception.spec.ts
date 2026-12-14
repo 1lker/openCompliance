@@ -113,14 +113,53 @@ test("opens a workspace-bound retained Failed receipt from its address without t
   const governance = entry.getByRole("region", { name: "Historical exception governance", exact: true });
   await expect(governance).toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
   await expect(governance).toContainText(proposal.reason);
-  await expect(governance).toContainText("Temporary deployment safeguard");
+  await entry.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(entry.getByLabel("Exception details")).toContainText("Temporary deployment safeguard");
   // The owner, proposer and decider are named; their member IDs are not shown.
-  for (const name of ["Rosa Diaz", "Sam Okoro", "Ivy Chen"]) await expect(governance).toContainText(name);
-  for (const id of ["original-owner", "scope-reviewer"]) await expect(governance).not.toContainText(id);
+  for (const name of ["Rosa Diaz", "Sam Okoro", "Ivy Chen"]) await expect(entry.getByText(name, { exact: true })).toBeVisible();
+  for (const id of ["original-owner", "scope-reviewer"]) await expect(entry).not.toContainText(id);
   await expect(governance.getByRole("button", { name: "Choose verified retest", exact: true })).toBeVisible();
   await expect(governance.getByRole("button", { name: /Propose exception|Record exception decision/ })).toHaveCount(0);
   expect(exact).toEqual(["proposal", "receipt"]);
   expect(eager).toEqual([]);
+});
+
+test("the exception's key facts read as one row of at most five under its title, and every other fact opens under Details", { tag: "@narrow" }, async ({ page }) => {
+  await workspace(page);
+  const withRisk = { ...proposal, riskTitle: "Unreviewed deployments" };
+  await page.route(exceptionPath, (route) => route.fulfill({ json: { ...exceptionBody, exception: withRisk } }));
+  await page.route(receiptPath, (route) => route.fulfill({ json: rawReceipt }));
+  await page.goto(href);
+  const entry = focused(page);
+  await expect(entry.getByRole("heading", { name: evidence.title, level: 1, exact: true })).toBeFocused();
+  const strip = entry.getByLabel("Exception facts");
+  const labels = strip.getByRole("term");
+  await expect(labels).toHaveCount(5);
+  for (const name of ["Rosa Diaz", "Ivy Chen"]) await expect(strip.getByText(name, { exact: true })).toBeVisible();
+  await expect(strip.getByText("Failed", { exact: true })).toBeVisible();
+  const tops = await labels.evaluateAll((terms) => terms.map((term) => term.getBoundingClientRect().top));
+  if ((page.viewportSize()?.width ?? 0) >= 640) {
+    // One row: every fact starts on the same line.
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  } else {
+    // Narrow: one fact under another, in reading order.
+    for (let index = 1; index < tops.length; index += 1) expect(tops[index]).toBeGreaterThan(tops[index - 1]!);
+  }
+  // The strip comes before the first section and the governance region holds no facts of its own.
+  const ruleTop = await entry.getByRole("heading", { name: "Rule at review time", exact: true }).evaluate((heading) => heading.getBoundingClientRect().top);
+  expect(Math.max(...tops)).toBeLessThan(ruleTop);
+  const governance = entry.getByRole("region", { name: "Historical exception governance", exact: true });
+  await expect(governance.getByRole("term")).toHaveCount(0);
+  await expect(governance).toContainText(proposal.decision!.reason);
+  // Nothing is lost: the facts past the strip, and the fingerprints, are under Details, each shown once.
+  const details = entry.getByLabel("Exception details");
+  await expect(details).toBeHidden();
+  await entry.getByRole("button", { name: "Details", exact: true }).click();
+  for (const value of ["Sam Okoro", "Unreviewed deployments", "Temporary deployment safeguard", evidence.repository]) {
+    await expect(details.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect(details.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
+  for (const name of ["Rosa Diaz", "Ivy Chen", "Sam Okoro"]) await expect(entry.getByText(name, { exact: true })).toHaveCount(1);
 });
 
 test("rejects a mismatched exact proposal or actor before asking for the receipt", async ({ page }) => {
