@@ -32821,6 +32821,11 @@ export interface components {
         };
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
+            /**
+             * @description The public page's address: the Trust Center site's origin when this workspace is the one
+             *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
+             */
+            publicUrl: string;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;

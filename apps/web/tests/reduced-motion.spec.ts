@@ -193,6 +193,7 @@ async function mockOperatorRoutes(page: Page) {
     route.fulfill({ json: notificationsLog }));
   let trustCenterSettings = {
     slug: operator.workspaceId,
+    publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
     title: "Trust Center",
     summary: null as string | null,
     subprocessorsEnabled: false,

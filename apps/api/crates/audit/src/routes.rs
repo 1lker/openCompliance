@@ -8,6 +8,11 @@ mod retention_and_trust;
 
 use open_compliance_core::route_guard::ApiRoutes;
 
+/// The routes of the public Trust Center site: its anonymous Trust Center routes only.
+pub fn trust_center_site_routes() -> ApiRoutes {
+    retention_and_trust::public_trust_center()
+}
+
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .merge(access_reviews::routes())

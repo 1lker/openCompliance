@@ -4,7 +4,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
-import { publicTrustCenterHref } from "../../routes/paths";
 import { useActionToast } from "../../ui/feedback";
 import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline } from "../../ui/Identifier";
@@ -340,10 +339,7 @@ export default function TrustCenterView({
   }
 
   const { overview } = vm;
-  const publicUrl = publicTrustCenterHref(overview.settings.slug);
-  const fullPublicUrl = typeof window === "undefined"
-    ? publicUrl
-    : new URL(publicUrl, window.location.origin).href;
+  const fullPublicUrl = overview.settings.publicUrl;
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
     ? overview.documents
@@ -390,7 +386,7 @@ export default function TrustCenterView({
               announce="Copied public Trust Center link"
               onCopyFailed={() => toast.failed("Could not copy the public link.")}
             >
-              <Link href={publicUrl} target="_blank" rel="noopener noreferrer">
+              <Link href={fullPublicUrl} target="_blank" rel="noopener noreferrer">
                 <BreakAtSeparators value={fullPublicUrl} />
               </Link>
             </CopyInline>
