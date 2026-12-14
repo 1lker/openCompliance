@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { workspaceHref } from "../../routes/paths";
 import { DividerRows } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import type { PublicFramework } from "../types";
@@ -26,7 +24,6 @@ export default function FrameworksSection({
     <Region
       title="Frameworks"
       meta={!enabled ? "Hidden" : undefined}
-      description={<>Active frameworks from <Link href={workspaceHref("frameworks")}>Frameworks</Link>.</>}
       actions={!enabled ? (
         <Button label="Turn on" variant="secondary" isLoading={busy} isDisabled={busy} onClick={onTurnOn} />
       ) : undefined}
