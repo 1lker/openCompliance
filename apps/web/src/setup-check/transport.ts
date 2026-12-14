@@ -34,6 +34,7 @@ const probeIds = new Set<string>([
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "snyk_connection", "snyk_workspace",
   "sophos_central_connection", "sophos_central_workspace",
+  "snowflake_connection", "snowflake_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

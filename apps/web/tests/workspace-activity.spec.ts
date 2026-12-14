@@ -1178,9 +1178,11 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
     event("9007199254741001", "linear_schedule_configured"),
     event("9007199254741000", "snyk_collected"),
     event("9007199254740999", "snyk_schedule_configured"),
-    event("9007199254740998", "people_joins_collected"),
-    event("9007199254740997", "people_joins_training_imported"),
-    event("9007199254740996", "people_joins_screening_imported"),
+    event("9007199254740998", "snowflake_collected"),
+    event("9007199254740997", "snowflake_schedule_configured"),
+    event("9007199254740996", "people_joins_collected"),
+    event("9007199254740995", "people_joins_training_imported"),
+    event("9007199254740994", "people_joins_screening_imported"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1192,7 +1194,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(23);
+  await expect(rows).toHaveCount(25);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1212,9 +1214,11 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.nth(17)).toContainText("Linear schedule updated");
   await expect(rows.nth(18)).toContainText("Snyk check run");
   await expect(rows.nth(19)).toContainText("Snyk schedule updated");
-  await expect(rows.nth(20)).toContainText("People joins check run");
-  await expect(rows.nth(21)).toContainText("Training completion import recorded");
-  await expect(rows.nth(22)).toContainText("Pre-employment screening import recorded");
+  await expect(rows.nth(20)).toContainText("Snowflake check run");
+  await expect(rows.nth(21)).toContainText("Snowflake schedule updated");
+  await expect(rows.nth(22)).toContainText("People joins check run");
+  await expect(rows.nth(23)).toContainText("Training completion import recorded");
+  await expect(rows.nth(24)).toContainText("Pre-employment screening import recorded");
 
   // Datadog, PagerDuty, BambooHR, Deel and People joins activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
@@ -1248,6 +1252,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(snykPeek).toBeVisible();
   await expectFilterMenuItem(page, snykPeek, /Filter by connectors/i);
   await expect(snykPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Snowflake schedule updated" }).click();
+  const snowflakePeek = page.getByRole("dialog", { name: "Snowflake schedule updated" });
+  await expect(snowflakePeek).toBeVisible();
+  await expectFilterMenuItem(page, snowflakePeek, /Filter by connectors/i);
+  await expect(snowflakePeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();

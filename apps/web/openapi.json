@@ -17121,7 +17121,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake",
             "required": true,
             "schema": {
               "type": "string"
@@ -17193,7 +17193,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake",
             "required": true,
             "schema": {
               "type": "string"
@@ -17265,7 +17265,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake",
             "required": true,
             "schema": {
               "type": "string"
@@ -17357,7 +17357,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake",
             "required": true,
             "schema": {
               "type": "string"
@@ -17459,7 +17459,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk or sophos_central",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake",
             "required": true,
             "schema": {
               "type": "string"
@@ -22036,6 +22036,239 @@
           },
           "502": {
             "description": "Slack was unavailable"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snowflake": {
+      "get": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "readSnowflakeConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Snowflake connection, required read-only roles with reasons, current test parameters, and latest run evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snowflake/runs": {
+      "post": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "runSnowflakeCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnowflakeOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snowflake connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (snowflake_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snowflake/schedule": {
+      "post": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "scheduleSnowflakeCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnowflakeScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snowflake connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -76649,7 +76882,8 @@
           "linear",
           "snyk",
           "people_joins",
-          "sophos_central"
+          "sophos_central",
+          "snowflake"
         ]
       },
       "ConnectorResourceCheck": {
@@ -91245,6 +91479,7 @@
           "slack_team_mismatch",
           "slack_token_refused",
           "slack_unavailable",
+          "snowflake_run_in_progress",
           "snyk_run_in_progress",
           "sophos_central_run_in_progress",
           "source_authentication_failed",
@@ -124489,6 +124724,8 @@
           "snyk_workspace",
           "sophos_central_connection",
           "sophos_central_workspace",
+          "snowflake_connection",
+          "snowflake_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -139233,6 +139470,584 @@
             "type": "string"
           }
         }
+      },
+      "SnowflakeAdminHolder": {
+        "type": "object",
+        "required": [
+          "userName",
+          "active",
+          "adminRoles"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeConnection": {
+        "type": "object",
+        "description": "Full connection response for `GET /api/connectors/snowflake` and POST mutations.",
+        "required": [
+          "access",
+          "configured",
+          "account",
+          "user",
+          "role",
+          "warehouse",
+          "credentialSource",
+          "setupGuide",
+          "health",
+          "healthReason",
+          "healthCoverageReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthCoverageReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              }
+            ]
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SnowflakeParametersView"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakePermission"
+            }
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeSchedule"
+              }
+            ]
+          },
+          "setupGuide": {
+            "type": "string"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warehouse": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SnowflakeEvaluatedUser": {
+        "type": "object",
+        "required": [
+          "userId",
+          "name",
+          "loginName",
+          "userType",
+          "active",
+          "hasMfa",
+          "extAuthnDuo",
+          "hasPassword",
+          "hasSsoLogin",
+          "roles",
+          "adminRoles",
+          "standing"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bypassMfaUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extAuthnDuo": {
+            "type": "boolean"
+          },
+          "hasMfa": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "hasSsoLogin": {
+            "type": "boolean"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "matchedRosterPersonId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchedRosterStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SnowflakeUserMfaStanding"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "userType": {
+            "$ref": "#/components/schemas/SnowflakeUserType"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
+      },
+      "SnowflakeParametersView": {
+        "type": "object",
+        "description": "Current operator test parameters for Snowflake checks.",
+        "required": [
+          "leaverGraceDays",
+          "maxRosterAgeDays"
+        ],
+        "properties": {
+          "leaverGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "maxRosterAgeDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SnowflakePermission": {
+        "type": "object",
+        "description": "Required Snowflake database role or privilege, why it is needed, and whether the latest run held it.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "SnowflakeRun": {
+        "type": "object",
+        "description": "Latest recorded Snowflake collection run, evidence per user, admin role holders, and checks.",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "mfaCheckId",
+          "leaversCheckId",
+          "totalUsers",
+          "activeHumanUsers",
+          "mfaOrSsoUsers",
+          "failingUsers",
+          "adminHolders",
+          "users",
+          "missingRoles",
+          "unreadableViews",
+          "planLimitedViews",
+          "tests"
+        ],
+        "properties": {
+          "activeHumanUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "adminHolders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeAdminHolder"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failingUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "leaversCheckId": {
+            "type": "string"
+          },
+          "mfaCheckId": {
+            "type": "string"
+          },
+          "mfaOrSsoUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missingRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnowflakeOutcome"
+          },
+          "planLimitedViews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeTestSummary"
+            }
+          },
+          "totalUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SnowflakeRunTrigger"
+          },
+          "unreadableViews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeEvaluatedUser"
+            }
+          }
+        }
+      },
+      "SnowflakeRunFailure": {
+        "type": "string",
+        "enum": [
+          "key_unreadable",
+          "authentication_failed",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "SnowflakeRunTrigger": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SnowflakeSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SnowflakeScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeTestSummary": {
+        "type": "object",
+        "description": "Per-rule summary shown in the latest run's Tests table.",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnowflakeOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SnowflakeUserMfaStanding": {
+        "type": "string",
+        "enum": [
+          "mfa_on",
+          "sso_verified",
+          "mfa_and_sso_off",
+          "mfa_bypassed",
+          "service_account",
+          "disabled_or_deleted"
+        ]
+      },
+      "SnowflakeUserType": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "person"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "service"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "legacy_service"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "unset"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "other"
+            ],
+            "properties": {
+              "other": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Value of `SNOWFLAKE.ACCOUNT_USAGE.USERS.TYPE`."
       },
       "SnykConnection": {
         "type": "object",

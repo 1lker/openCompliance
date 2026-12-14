@@ -52,6 +52,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "linear_",
   "snyk_",
   "sophos_central_",
+  "snowflake_",
   "people_joins_",
 ] as const;
 

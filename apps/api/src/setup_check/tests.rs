@@ -231,6 +231,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "sophos_central_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "snowflake_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -371,6 +375,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -616,6 +621,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -660,6 +666,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1000,6 +1007,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1044,6 +1052,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1243,6 +1252,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1287,6 +1297,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1440,6 +1451,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1484,6 +1496,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1635,6 +1648,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1679,6 +1693,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1826,6 +1841,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1870,6 +1886,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2032,6 +2049,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2076,6 +2094,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2231,6 +2250,7 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             }),
             snyk: ConnectorSetup::Disabled,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2400,6 +2420,7 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             linear: ConnectorSetup::Disabled,
             snyk,
             sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -2552,6 +2573,7 @@ async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_sec
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
             sophos_central,
+            snowflake: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }

@@ -40,7 +40,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 38] = [
+pub const ALL_PROVIDERS: [Provider; 39] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -78,6 +78,7 @@ pub const ALL_PROVIDERS: [Provider; 38] = [
     Provider::Linear,
     Provider::Snyk,
     Provider::SophosCentral,
+    Provider::Snowflake,
     Provider::PeopleJoins,
 ];
 
@@ -1088,6 +1089,31 @@ pub(crate) async fn connector_snapshots(
                     AND inv.provider = 'sophos_central'
                     AND inv.disconnected_at IS NOT NULL
               )
+        ),
+        snowflake_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM snowflake_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM snowflake_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM snowflake_check_schedules s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'snowflake'
+                    AND inv.disconnected_at IS NOT NULL
+              )
         )
         SELECT 'github'::text AS provider,
                COALESCE((
@@ -2014,6 +2040,33 @@ pub(crate) async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM sophos_central_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'snowflake'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM snowflake_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at)
+                   FROM snowflake_runs
+                   WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*)
+                FROM snowflake_runs
+                WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM snowflake_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
 

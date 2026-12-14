@@ -681,6 +681,20 @@ fn writers() -> [Writer; 161] {
             event: Some("sophos_central_schedule_configured"),
         },
         Writer {
+            name: "run the Snowflake check",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("snowflake_collected"),
+        },
+        Writer {
+            name: "configure the Snowflake schedule",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("snowflake_schedule_configured"),
+        },
+        Writer {
             name: "record a control review",
             method: Method::POST,
             path: "/api/controls/1/reviews",

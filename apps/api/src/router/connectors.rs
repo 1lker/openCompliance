@@ -40,6 +40,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_pagerduty::routes())
         .merge(open_compliance_render::routes())
         .merge(open_compliance_slack::routes())
+        .merge(open_compliance_snowflake::routes())
         .merge(open_compliance_snyk::routes())
         .merge(open_compliance_sophos_central::routes())
         .merge(open_compliance_supabase::routes())

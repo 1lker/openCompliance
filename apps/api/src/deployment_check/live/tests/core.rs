@@ -685,6 +685,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -763,6 +764,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::LinearConnection,
             ProbeId::SnykConnection,
             ProbeId::SophosCentralConnection,
+            ProbeId::SnowflakeConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,

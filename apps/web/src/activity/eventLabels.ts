@@ -171,6 +171,8 @@ const labels = new Map<string, string>([
   ["snyk_schedule_configured", "Snyk schedule updated"],
   ["sophos_central_collected", "Sophos Central check run"],
   ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
+  ["snowflake_collected", "Snowflake check run"],
+  ["snowflake_schedule_configured", "Snowflake schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],

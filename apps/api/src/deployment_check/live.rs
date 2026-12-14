@@ -59,6 +59,7 @@ pub(crate) mod onepassword;
 pub(crate) mod pagerduty;
 pub(crate) mod render;
 pub(crate) mod rippling;
+pub(crate) mod snowflake;
 pub(crate) mod snyk;
 pub(crate) mod sophos_central;
 pub(crate) mod supabase;
@@ -155,6 +156,8 @@ pub(crate) enum ProbeId {
     SnykWorkspace,
     SophosCentralConnection,
     SophosCentralWorkspace,
+    SnowflakeConnection,
+    SnowflakeWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -375,6 +378,7 @@ pub(crate) struct Target {
     pub(crate) snyk: ConnectorSetup<Arc<crate::snyk::Config>, snyk::Issue>,
     pub(crate) sophos_central:
         ConnectorSetup<Arc<crate::sophos_central::Config>, sophos_central::Issue>,
+    pub(crate) snowflake: ConnectorSetup<Arc<crate::snowflake::Config>, snowflake::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -426,6 +430,7 @@ impl Target {
             linear: linear::load(policy, shared_oidc),
             snyk: snyk::load(policy, shared_oidc),
             sophos_central: sophos_central::load(policy, shared_oidc),
+            snowflake: snowflake::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -499,33 +504,6 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         vercel,
         cloudflare,
         netlify,
-        heroku,
-        render,
-        digitalocean,
-        mongodb_atlas,
-        intune,
-        jamf_pro,
-        kandji,
-        azure_devops,
-        bitbucket,
-        gitlab,
-        crowdstrike_falcon,
-        microsoft_defender_endpoint,
-        datadog,
-        knowbe4,
-        onepassword,
-        pagerduty,
-        bamboohr,
-        deel,
-        jira,
-        linear,
-        snyk,
-        sophos_central,
-        tls,
-        evidence,
-        clock,
-        operator,
-        workspaces,
     ) = Box::pin(async {
         tokio::join!(
             oidc::probes(&target.oidc),
@@ -546,6 +524,26 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
             vercel::probes(&target.vercel, scope),
             cloudflare::probes(&target.cloudflare, scope),
             netlify::probes(&target.netlify, scope),
+        )
+    })
+    .await;
+    let (
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
+        intune,
+        jamf_pro,
+        kandji,
+        azure_devops,
+        bitbucket,
+        gitlab,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
+        datadog,
+        knowbe4,
+    ) = Box::pin(async {
+        tokio::join!(
             heroku::probes(&target.heroku, scope, paused),
             render::probes(&target.render, scope, paused),
             digitalocean::probes(&target.digitalocean, scope, paused),
@@ -560,6 +558,26 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
             microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
             datadog::probes(&target.datadog, scope),
             knowbe4::probes(&target.knowbe4, scope),
+        )
+    })
+    .await;
+    let (
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
+        jira,
+        linear,
+        snyk,
+        sophos_central,
+        snowflake,
+        tls,
+        evidence,
+        clock,
+        operator,
+        workspaces,
+    ) = Box::pin(async {
+        tokio::join!(
             onepassword::probes(&target.onepassword, scope),
             pagerduty::probes(&target.pagerduty, scope),
             bamboohr::probes(&target.bamboohr, scope),
@@ -568,6 +586,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
             linear::probes(&target.linear, scope),
             snyk::probes(&target.snyk, scope),
             sophos_central::probes(&target.sophos_central, scope),
+            snowflake::probes(&target.snowflake, scope),
             tls::certificate(&target.origin, target.thresholds.tls_warning_days),
             evidence::directory(
                 target.evidence_directory.as_deref(),
@@ -617,6 +636,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(linear);
     probes.extend(snyk);
     probes.extend(sophos_central);
+    probes.extend(snowflake);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

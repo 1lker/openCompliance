@@ -342,6 +342,13 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
         "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
         "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+        // Snowflake
+        "OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE",
+        "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
+        "OPEN_COMPLIANCE_SNOWFLAKE_USER",
+        "OPEN_COMPLIANCE_SNOWFLAKE_ROLE",
+        "OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE",
+        "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
     ];
 
     for setting in required_settings {
@@ -362,6 +369,7 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         .chain(crate::pagerduty_connector::auth::SETTINGS.iter())
         .chain(crate::jira::SETTINGS.iter())
         .chain(crate::linear::auth::SETTINGS.iter())
+        .chain(crate::snowflake::SETTINGS.iter())
     {
         assert_self_passthrough("compose.yaml", &entries, setting);
     }
@@ -590,6 +598,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
                 "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
                 "slack_token",
                 "/run/secrets/slack_token",
+            )],
+        ),
+        (
+            "compose.snowflake.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
+                "snowflake_private_key",
+                "/run/secrets/snowflake_private_key",
             )],
         ),
         (
@@ -1157,5 +1173,30 @@ fn compose_forwarded_env_enables_all_19_connectors() {
         .unwrap()
         .is_some(),
         "Linear must turn on when forwarded through compose.yaml"
+    );
+
+    // 20. Snowflake
+    assert!(
+        crate::snowflake::Config::from_settings(
+            &policy,
+            true,
+            with_forwarded(
+                &forwarded,
+                &[
+                    ("OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT", "acme-prod"),
+                    ("OPEN_COMPLIANCE_SNOWFLAKE_USER", "open_compliance_svc"),
+                    ("OPEN_COMPLIANCE_SNOWFLAKE_ROLE", "open_compliance_reader"),
+                    ("OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE", "compute_wh"),
+                    (
+                        "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
+                        "/run/secrets/snowflake_private_key",
+                    ),
+                ],
+            ),
+        )
+        .unwrap()
+        .is_some(),
+        "Snowflake must turn on when forwarded through compose.yaml"
     );
 }

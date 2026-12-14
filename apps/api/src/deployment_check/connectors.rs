@@ -28,6 +28,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) linear: OptionalConfiguration,
     pub(super) snyk: OptionalConfiguration,
     pub(super) sophos_central: OptionalConfiguration,
+    pub(super) snowflake: OptionalConfiguration,
 }
 
 impl AsyncConnectorChecks {
@@ -56,6 +57,7 @@ impl AsyncConnectorChecks {
             linear: state,
             snyk: state,
             sophos_central: state,
+            snowflake: state,
         }
     }
 }
@@ -92,6 +94,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     linear,
                     snyk,
                     sophos_central,
+                    snowflake,
                 ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
@@ -175,6 +178,10 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::snowflake(crate::snowflake::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 );
                 AsyncConnectorChecks {
                     entra,
@@ -200,6 +207,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     linear,
                     snyk,
                     sophos_central,
+                    snowflake,
                 }
             }
             Err(_) => AsyncConnectorChecks::all(OptionalConfiguration::NotChecked),

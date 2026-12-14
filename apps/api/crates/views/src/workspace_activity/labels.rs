@@ -691,6 +691,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("snyk_collected", "Snyk check run"),
     ("snyk_schedule_configured", "Snyk schedule updated"),
+    ("snowflake_collected", "Snowflake check run"),
+    (
+        "snowflake_schedule_configured",
+        "Snowflake schedule updated",
+    ),
     (
         "people_joins_screening_imported",
         "Pre-employment screening import recorded",
@@ -810,9 +815,12 @@ mod tests {
         }
     }
 
+    const LATEST_ACCESS_EVENTS_MIGRATION: &str =
+        include_str!("../../../../migrations/0231_custom_rule_versions.sql");
+
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0231_custom_rule_versions.sql");
+        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

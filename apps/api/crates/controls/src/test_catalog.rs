@@ -36,7 +36,7 @@ use crate::{
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
-    snyk, sophos_central,
+    snowflake, snyk, sophos_central,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
@@ -646,6 +646,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     snyk::rules::CATALOG[0],
     snyk::rules::CATALOG[1],
     sophos_central::CATALOG,
+    snowflake::CATALOG[0],
+    snowflake::CATALOG[1],
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
@@ -740,6 +742,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(snyk::rules::RULES)
     .chain([sophos_central::RULE])
     .chain(people_joins::RULES)
+    .chain(snowflake::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -787,6 +790,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
         .chain(people_joins::PARAMETERS)
+        .chain([snowflake::rules::LEAVERS_PARAMETERS])
 }
 
 /// The parameters of `rule_id`, or none.
@@ -825,6 +829,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
         .chain(ado::PARAMETER_INPUTS)
         .chain(people_joins::PARAMETER_INPUTS)
+        .chain(snowflake::rules::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -889,6 +894,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(crate::onepassword::JUDGES)
         .chain(crate::crowdstrike_falcon::JUDGES)
         .chain(people_joins::JUDGES)
+        .chain(snowflake::JUDGES)
         .collect()
 }
 

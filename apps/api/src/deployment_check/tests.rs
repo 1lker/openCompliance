@@ -49,6 +49,7 @@ fn base_report() -> Report {
         linear: OptionalConfiguration::Disabled,
         snyk: OptionalConfiguration::Disabled,
         sophos_central: OptionalConfiguration::Disabled,
+        snowflake: OptionalConfiguration::Disabled,
     }
 }
 

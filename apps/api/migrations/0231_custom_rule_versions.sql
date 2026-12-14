@@ -64,7 +64,7 @@ ALTER TABLE custom_rule_results
         REFERENCES custom_rule_versions (workspace_id, rule_id, version);
 
 -- Restate access_events_kind_check with the exact union of every kind on main
--- (0223_sophos_central_connector.sql) plus 'custom_rule_revised' and 'custom_rule_retired'.
+-- (0224_snowflake_connector.sql) plus 'custom_rule_revised' and 'custom_rule_retired'.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -204,6 +204,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'notification_settings_updated', 'notification_delivery_retried',
     'risk_closed', 'risk_reopened',
     'sophos_central_collected', 'sophos_central_schedule_configured',
+    'snowflake_collected', 'snowflake_schedule_configured',
     'custom_rule_revised', 'custom_rule_retired'
 ));
 
