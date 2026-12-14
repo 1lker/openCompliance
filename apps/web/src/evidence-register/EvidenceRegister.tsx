@@ -35,7 +35,7 @@ import { ControlScopeError } from "../controls/transport";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
@@ -85,6 +85,7 @@ import {
   reassignRequests,
   requestKey,
   type BulkOutcome,
+  type BulkTarget,
   type EvidenceRegister as RegisterPage,
   type RegisterRequest,
   type RequestKey,
@@ -136,12 +137,22 @@ function DueFact({ request }: { request: RegisterRequest }) {
     : dueText;
 }
 
-/** A bulk or single-row dialog and the requests it was opened for: a refetch under it cannot change them. */
-type BulkDialog = { kind: "reassign" | "due"; requests: RegisterRequest[] } | null;
+/**
+ * A bulk or single-row dialog and the requests it was opened for: a refetch under it cannot change them. With `matching`
+ * it acts on every request the filters match that waits for a submission, on every page, and `requests` is empty.
+ */
+type BulkDialog = {
+  kind: "reassign" | "due";
+  requests: RegisterRequest[];
+  matching?: { filters: RegisterFilters; count: number };
+} | null;
 type BulkInput = { assigneeMemberId: string; reason: string } | { dueOn: string; reason: string };
 
 function failureMessage(failure: unknown) {
   if (failure instanceof ApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+  if (failure instanceof ApiError && failure.code === "evidence_requests_changed") {
+    return "The matching requests changed since the list was read. Nothing was changed; close this dialog and select them again.";
+  }
   if (failure instanceof ApiError && failure.status === 422) return "That member may not be asked for evidence.";
   return "The change could not be saved. Nothing was changed; try again.";
 }
@@ -277,6 +288,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   }, [filters, onNavigateSearch, route.q, searchDraft]);
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  // Every request the filters match that waits for a submission, on every page, not only the rows ticked here.
+  const [allMatching, setAllMatching] = useState(false);
   const [dialog, setDialog] = useState<BulkDialog>(null);
   const [creating, setCreating] = useState(false);
   const [submittingRequest, setSubmittingRequest] = useState<EvidenceRequest | null>(null);
@@ -289,6 +302,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   if (shownQuery !== query) {
     setShownQuery(query);
     setSelectedKeys(new Set());
+    setAllMatching(false);
     setSkipped([]);
     setDialog(null);
   }
@@ -308,13 +322,22 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     idKey: requestKey,
     getIsItemSelectable: (row) => row.awaitingSubmission,
     selectedKeys,
-    setSelectedKeys,
+    // Unticking a row narrows "every matching request" back to the rows ticked on this page.
+    setSelectedKeys: (next) => {
+      setAllMatching(false);
+      setSelectedKeys(next);
+    },
   });
   const selection = useTableSelection({ ...selectionConfig, getRowLabel: (row) => row.prompt, hasRowHighlight: false });
   const plugins = useMemo(() => ({ selection }), [selection]);
   const chosen = rows.filter((row) => selectedKeys.has(requestKey(row)));
+  const selectableOnPage = rows.filter((row) => row.awaitingSubmission).length;
+  const awaitingMatching = page?.awaitingMatching ?? 0;
+  const pageSelected = selectableOnPage > 0 && chosen.length === selectableOnPage;
+  const offersAllMatching = allMatching || (pageSelected && awaitingMatching > selectableOnPage);
   const targets = dialog?.requests ?? [];
-  const subtitle = targets.length === 1 ? targets[0]!.controlTitle : `${requestCount(targets.length)} selected`;
+  const targetCount = dialog?.matching?.count ?? targets.length;
+  const subtitle = targetCount === 1 && targets.length === 1 ? targets[0]!.controlTitle : `${requestCount(targetCount)} selected`;
 
   const peekKey = route.peek ? requestKey(route.peek) : null;
   const peekIndex = peekKey ? rows.findIndex((row) => requestKey(row) === peekKey) : -1;
@@ -323,26 +346,31 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const nextRow = peekIndex >= 0 && peekIndex < rows.length - 1 ? rows[peekIndex + 1] : undefined;
 
   const openPeek = (target: RegisterPeekTarget, options?: NavigateSearchOptions) => {
-    onNavigateSearch(registerSearch(filters, route.cursor, target), { settled: true, ...options });
+    onNavigateSearch(registerSearch(filters, route.page, target), { settled: true, ...options });
   };
   const closePeek = () => {
-    onNavigateSearch(registerSearch(filters, route.cursor), { unwindPeek: true, settled: true });
+    onNavigateSearch(registerSearch(filters, route.page), { unwindPeek: true, settled: true });
   };
 
   const mutation = useMutation({
-    mutationFn: ({ input, requests, signal }: { input: BulkInput; requests: RegisterRequest[]; signal: AbortSignal }) => {
-      const keys: RequestKey[] = requests.map((row) => ({ controlId: row.controlId, id: row.id }));
-      const key = JSON.stringify([keys, input]);
+    mutationFn: ({ input, requests, matching, signal }: {
+      input: BulkInput; requests: RegisterRequest[]; matching?: { filters: RegisterFilters; count: number }; signal: AbortSignal;
+    }) => {
+      const target: BulkTarget = matching
+        ? { matching: matching.filters, count: matching.count }
+        : { requests: requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id })) };
+      const key = JSON.stringify([target, input]);
       if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
       return "assigneeMemberId" in input
-        ? reassignRequests(access, keys, input.assigneeMemberId, input.reason, requestId.current.id, signal)
-        : changeDueDates(access, keys, input.dueOn, input.reason, requestId.current.id, signal);
+        ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, signal)
+        : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, signal);
     },
     onSuccess: (outcome, { input, requests }) => {
       requestId.current = null;
       setDialog(null);
       setError("");
       setSelectedKeys(new Set());
+      setAllMatching(false);
       setSkipped(outcome.skipped.map((key) => ({
         ...key,
         prompt: requests.find((row) => row.controlId === key.controlId && row.id === key.id)?.prompt,
@@ -358,21 +386,35 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     onError: (err) => {
       if (isAuthError(err)) return;
       setError(failureMessage(err));
+      // The count the person confirmed is out of date: read the register again so the next try names the new one.
+      if (apiErrorCode(err) === "evidence_requests_changed") {
+        void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
+      }
     },
   });
 
   function run(input: BulkInput) {
-    if (targets.length === 0) return;
+    if (targetCount === 0) return;
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
-    mutation.mutate({ input, requests: targets, signal: withRequestTimeout(controller.signal) });
+    mutation.mutate({ input, requests: targets, matching: dialog?.matching, signal: withRequestTimeout(controller.signal) });
   }
 
   function openForRequests(kind: "reassign" | "due", requests: RegisterRequest[]) {
     if (requests.length === 0) return;
     setError("");
     setDialog({ kind, requests });
+  }
+
+  /** Opens a bulk dialog for the selection: the ticked rows, or every matching request. */
+  function openForSelection(kind: "reassign" | "due") {
+    if (!allMatching) {
+      openForRequests(kind, chosen);
+      return;
+    }
+    setError("");
+    setDialog({ kind, requests: [], matching: { filters, count: awaitingMatching } });
   }
 
   function openRowSubmit(row: RegisterRequest) {
@@ -480,7 +522,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           <RowSummary
             title={(
               <Link
-                href={hrefForViewSearch(registerSearch(filters, route.cursor, target))}
+                href={hrefForViewSearch(registerSearch(filters, route.page, target))}
                 color="inherit"
                 aria-current={peekKey === requestKey(request) ? "true" : undefined}
                 onClick={(event) => {
@@ -507,39 +549,67 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   ];
 
   const narrowed = hasActiveRegisterFilters(filters);
-  const toolbar = selectionState.hasSelection && (
+  // Once every selectable row of the page is ticked, the toolbar offers every matching request on every page (Astryx
+  // TableSelectionToolbar, "Select every matching row across server pages"); once taken, the offer stays as the command
+  // that undoes it.
+  const toolbarSelection = allMatching
+    ? {
+      ...selectionState,
+      selectedCount: awaitingMatching,
+      hasSelection: true,
+      clearSelection: () => {
+        setAllMatching(false);
+        selectionState.clearSelection();
+      },
+    }
+    : selectionState;
+  const allMatchingToggle = offersAllMatching ? (
+    <Button
+      label={allMatching ? "Select only this page" : `Select all ${awaitingMatching} matching`}
+      variant="ghost"
+      onClick={() => setAllMatching(!allMatching)}
+    />
+  ) : null;
+  const toolbar = toolbarSelection.hasSelection && (
     <SelectionToolbarFrame>
       <TableSelectionToolbar
-        selection={selectionState}
+        selection={toolbarSelection}
         label="Selected requests"
         clearLabel="Unselect all"
-        renderSelectionLabel={(count) => `${count} selected`}
+        renderSelectionLabel={(count) => (allMatching ? `All ${count} matching selected` : `${count} selected`)}
         startContent={narrow ? (
           <>
-            <Button label="Reassign" variant="secondary" onClick={() => openForRequests("reassign", chosen)} />
+            <Button label="Reassign" variant="secondary" onClick={() => openForSelection("reassign")} />
             <MoreMenu label="More actions for the selected requests"
-              items={[{ label: "Change due date", onClick: () => openForRequests("due", chosen) }]} />
+              items={[
+                { label: "Change due date", onClick: () => openForSelection("due") },
+                ...(offersAllMatching
+                  ? [{
+                    label: allMatching ? "Select only this page" : `Select all ${awaitingMatching} matching`,
+                    onClick: () => setAllMatching(!allMatching),
+                  }]
+                  : []),
+              ]} />
           </>
         ) : (
           <>
-            <Button label="Reassign" variant="secondary" onClick={() => openForRequests("reassign", chosen)} />
-            <Button label="Change due date" variant="secondary" onClick={() => openForRequests("due", chosen)} />
+            <Button label="Reassign" variant="secondary" onClick={() => openForSelection("reassign")} />
+            <Button label="Change due date" variant="secondary" onClick={() => openForSelection("due")} />
+            {allMatchingToggle}
           </>
         )}
       />
     </SelectionToolbarFrame>
   );
 
-  // The register pages forward by cursor: the page before a later one is reached from the first page.
-  const pageNumber = route.cursor ? 2 : 1;
-  const nextAfter = page?.nextAfter ?? null;
-  const onFirstPage = !route.cursor;
-  const pagination = (route.cursor || nextAfter) ? (
-    <Pagination variant="none" label="Evidence request pages" page={pageNumber} hasMore={nextAfter !== null}
+  // Pages by number, as Controls does: Previous and Next move one page either way, and the URL keeps the page.
+  const onFirstPage = route.page === 1;
+  const totalPages = Math.max(1, Math.ceil((page?.matching ?? 0) / REGISTER_PAGE_SIZE));
+  const pagination = (totalPages > 1 || !onFirstPage) ? (
+    <Pagination label="Evidence request pages" page={route.page} totalPages={Math.max(totalPages, route.page)}
+      isDisabled={register.isFetching}
       onChange={() => undefined}
-      getPageHref={(target) => hrefForViewSearch(target < pageNumber || !nextAfter
-        ? registerSearch(filters)
-        : registerSearch(filters, nextAfter))} />
+      getPageHref={(target) => hrefForViewSearch(registerSearch(filters, Math.max(1, target)))} />
   ) : undefined;
 
   const notice = (register.isError || skipped.length > 0) ? (
@@ -606,17 +676,18 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={dialog?.kind === "reassign" ? { subtitle, targets } : null}>
+      <OverlayPresence value={dialog?.kind === "reassign" ? { subtitle, targets, count: targetCount } : null}>
         {(active) => (
           <ReassignEvidenceRequestDialog access={access}
             request={{ controlTitle: active.subtitle, assigneeMemberId: active.targets[0]?.assigneeMemberId ?? "",
-              assigneeMemberIds: active.targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")) }}
+              assigneeMemberIds: active.targets.map((row) => (row.assigneeActive ? row.assigneeMemberId : "")),
+              count: active.count }}
             busy={mutation.isPending} error={error} onAuthFailure={onAccessChange}
             onCancel={() => setDialog(null)}
             onConfirm={run} />
         )}
       </OverlayPresence>
-      <OverlayPresence value={dialog?.kind === "due" ? { subtitle, count: targets.length } : null}>
+      <OverlayPresence value={dialog?.kind === "due" ? { subtitle, count: targetCount } : null}>
         {(active) => (
           <DueDateDialog subtitle={active.subtitle} count={active.count} busy={mutation.isPending} error={error}
             onCancel={() => setDialog(null)}

@@ -17,11 +17,11 @@ import type { EvidenceRequest } from "./evidenceRequestTransport";
  * Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity.
  * The register moves several at once: it names them in `controlTitle` and passes each one's active assignee (an empty
  * string for one with none). A member who already holds every one of them is refused; one who holds some of them is not,
- * and the API leaves those as they were.
+ * and the API leaves those as they were. For every matching request on every page it passes only their `count`.
  */
 export default function ReassignEvidenceRequestDialog({ access, request, busy, error, onCancel, onConfirm, onAuthFailure }: {
   access: WorkspaceAccess;
-  request: Pick<EvidenceRequest, "controlTitle" | "assigneeMemberId"> & { assigneeMemberIds?: readonly string[] };
+  request: Pick<EvidenceRequest, "controlTitle" | "assigneeMemberId"> & { assigneeMemberIds?: readonly string[]; count?: number };
   busy: boolean;
   error: string;
   onCancel: () => void;
@@ -34,7 +34,8 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   const [submitted, setSubmitted] = useState(false);
   const trimmed = trimProgramText(reason);
   const current = request.assigneeMemberIds ?? [request.assigneeMemberId];
-  const several = current.length > 1;
+  const count = request.count ?? current.length;
+  const several = count > 1;
   const assigneeError = !returned.has(assigneeMemberId) ? "Select an active operator or participant."
     : current.length > 0 && current.every((held) => held === assigneeMemberId)
       ? several ? "Select someone other than the member who holds them all." : "Select someone other than the current assignee."
@@ -54,7 +55,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
       subtitle={request.controlTitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={several ? `Reassign ${current.length} requests` : "Reassign request"}
+      submitLabel={several ? `Reassign ${count} requests` : "Reassign request"}
       isSubmitting={busy}
       error={error || undefined}
     >

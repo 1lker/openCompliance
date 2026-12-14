@@ -374,22 +374,123 @@ test("below 640 px the selection toolbar stays at the bottom of the screen with 
   }
 });
 
-test("pages move by link, and an empty later page leads back to the first", async ({ page }) => {
-  const firstPage = rows.slice(0, 4);
-  const last = firstPage.at(-1)!;
-  const cursor = { dueOn: last.dueOn, controlId: last.controlId, id: last.id };
-  const queries = await mockRegister(page, () => firstPage, { nextAfter: cursor, matching: rows.length });
+/** 65 requests on three pages of 30, the way the API pages them by number; the last one is answered. */
+async function mockPagedRegister(page: Page) {
+  const all = Array.from({ length: 65 }, (_, index) => row(String(index + 1), {
+    prompt: `Provide quarterly export ${index + 1}`,
+    dueOn: `2026-12-${String(10 + Math.floor(index / 5)).padStart(2, "0")}`,
+    ...(index === 64 ? { state: "collected", awaitingSubmission: false, lastSubmittedAt: "2026-12-04T10:00:00Z" } : {}),
+  }));
+  const queries: URLSearchParams[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/workspace\/evidence-requests(\?|$)/, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    const number = Number(query.get("page") ?? "1");
+    const shown = all.slice((number - 1) * 30, number * 30);
+    const last = shown.at(-1);
+    return route.fulfill({ json: {
+      access: operator, asOf: "2026-12-06", counts: counts(all), matching: all.length, awaitingMatching: all.length - 1,
+      requests: shown,
+      nextAfter: number * 30 < all.length && last ? { dueOn: last.dueOn, controlId: last.controlId, id: last.id } : null,
+      owners: [person(operator.memberId, "Dana Lee"), priya],
+      controls: [{ id: "41", title: "Access reviews" }], frameworks: [{ id: "7", name: "SOC 2" }],
+    } });
+  });
+  return queries;
+}
+
+test("pages forward and back by number, a reload keeps the page, and an empty later page leads back to the first", async ({ page }) => {
+  const queries = await mockPagedRegister(page);
   await page.goto("/evidence?section=requests");
   const pages = page.getByRole("navigation", { name: "Evidence request pages" });
-  const next = pages.getByRole("link", { name: /next/i });
-  await expect(next).toHaveAttribute("href", /afterDueOn=2026-12-20&afterControlId=41&afterId=4/);
-  await next.click();
-  await expect.poll(() => queries.at(-1)?.get("afterId")).toBe(last.id);
+  await expect(table(page).getByRole("row")).toHaveCount(31);
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/page=3/);
+  await expect(table(page).getByRole("row")).toHaveCount(6);
+  expect(queries.at(-1)!.get("page")).toBe("3");
+
+  // Previous goes back one page, not to the first.
+  await pages.getByRole("link", { name: /previous/i }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(table(page).getByRole("link", { name: "Provide quarterly export 31", exact: true })).toBeVisible();
+  expect(queries.at(-1)!.get("page")).toBe("2");
+  await page.reload();
+  await expect(table(page).getByRole("link", { name: "Provide quarterly export 31", exact: true })).toBeVisible();
 
   await page.unroute(/\/api\/workspace\/evidence-requests(\?|$)/);
   await mockRegister(page, () => [], { matching: 3 });
-  await page.goto("/evidence?section=requests&afterDueOn=2026-12-20&afterControlId=41&afterId=4");
+  await page.goto("/evidence?section=requests&page=4");
   await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", /section=requests$/);
+});
+
+test("after selecting the page, a bulk action takes every matching request on every page and names the count", async ({ page }) => {
+  const queries = await mockPagedRegister(page);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator,
+      updated: Array.from({ length: 64 }, (_, index) => ({ controlId: "41", id: String(index + 1) })), skipped: [] } });
+  });
+  await page.goto("/evidence?section=requests&state=never_provided,collected&page=2");
+  const list = table(page);
+  await expect(list.getByRole("row")).toHaveCount(31);
+  const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
+  await list.getByRole("checkbox", { name: "Provide quarterly export 31" }).check();
+  await expect(toolbar.getByRole("button", { name: /^Select all \d+ matching$/ })).toHaveCount(0);
+
+  await list.getByRole("checkbox", { name: "Select all rows" }).check();
+  await toolbar.getByRole("button", { name: "Select all 64 matching", exact: true }).click();
+  await expect(toolbar).toContainText("All 64 matching selected");
+  // The offer stays as the command that undoes it.
+  await toolbar.getByRole("button", { name: "Select only this page", exact: true }).click();
+  await expect(toolbar).toContainText("30 selected");
+  await toolbar.getByRole("button", { name: "Select all 64 matching", exact: true }).click();
+
+  await toolbar.getByRole("button", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence requests" });
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Priya runs the quarterly exports.");
+  const reads = queries.length;
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ assigneeMemberId: priya.id, reason: "Priya runs the quarterly exports.",
+    matching: { state: "never_provided,collected", count: 64 } });
+  expect(writes[0]).not.toHaveProperty("requests");
+  await expect(notifications(page).getByText("64 requests reassigned")).toBeVisible();
+  // The register is read again, on the page it was on.
+  await expect.poll(() => queries.length).toBeGreaterThan(reads);
+  expect(queries.at(-1)!.get("page")).toBe("2");
+  await expect(page).toHaveURL(/page=2/);
+  await expect(toolbar).toHaveCount(0);
+});
+
+test("a bulk action over every matching request names a changed count instead of acting on it", async ({ page }) => {
+  const queries = await mockPagedRegister(page);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) =>
+    route.fulfill({ status: 409, json: { error: "evidence_requests_changed" } }));
+  await page.goto("/evidence?section=requests");
+  const list = table(page);
+  await list.getByRole("checkbox", { name: "Select all rows" }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
+  await toolbar.getByRole("button", { name: "Select all 64 matching", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Change due date", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change due date" });
+  await dialog.getByLabel("New due date (UTC)").fill(utcDay(30));
+  await dialog.getByLabel("Reason").fill("The audit moved.");
+  const reads = queries.length;
+  await dialog.getByRole("button", { name: "Change 64 due dates", exact: true }).click();
+  await expect(dialog.getByText(/The matching requests changed since the list was read/)).toBeVisible();
+  await expect.poll(() => queries.length).toBeGreaterThan(reads);
 });
 
 test("leaving the register while a bulk action waits for its answer stops the request", async ({ page }) => {
@@ -423,11 +524,11 @@ test("leaving the register while a bulk action waits for its answer stops the re
 test("the owner filter names people as people, and a malformed link reads the register unfiltered", async ({ page }) => {
   const blank = person("blank-name", " ");
   const queries = await mockRegister(page, () => rows, { owners: [person(operator.memberId, "Dana Lee"), blank] });
-  await page.goto("/evidence?section=requests&owner=not%20a%20member!&afterDueOn=2026-02-30&afterControlId=41&afterId=4");
+  await page.goto("/evidence?section=requests&owner=not%20a%20member!&page=0");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
   const sent = queries.at(-1)!;
   expect(sent.get("owner")).toBeNull();
-  expect(sent.get("afterDueOn")).toBeNull();
+  expect(sent.get("page")).toBeNull();
   await page.getByRole("combobox", { name: "Owner" }).click();
   await expect(page.getByRole("option", { name: UNNAMED_PERSON_LABEL, exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: blank.id })).toHaveCount(0);
