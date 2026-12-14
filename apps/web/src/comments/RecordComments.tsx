@@ -1,0 +1,433 @@
+import { Button } from "@astryxdesign/core/Button";
+import { ChatComposer, ChatComposerInput, type ChatComposerInputHandle, type ChatComposerTrigger } from "@astryxdesign/core/Chat";
+import { Text } from "@astryxdesign/core/Text";
+import { createStaticSource } from "@astryxdesign/core/Typeahead";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { MemberPerson, SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { createRequestId } from "../shared/requestId";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { WrittenText } from "../ui/WrittenText";
+import { useAddComment, useChangeThreadResolution, useCommentThread, useMarkMentionDone } from "./queries";
+import {
+  COMMENT_MAX,
+  CommentsScopeError,
+  commentParts,
+  draftToComment,
+  MENTIONS_MAX,
+  mentionToken,
+  type CommentPerson,
+  type CommentThread,
+  type RecordComment,
+  type RecordKind,
+} from "./transport";
+
+/** What a record of each kind is called in a sentence. */
+const recordNouns: Record<RecordKind, string> = {
+  control: "control",
+  policy: "policy",
+  risk: "risk",
+  evidence_request: "evidence request",
+  vendor: "vendor",
+  test: "test",
+};
+
+function personName(person: CommentPerson): string {
+  return person.displayName || "a member";
+}
+
+function CommentText({ comment, isMuted }: { comment: RecordComment; isMuted: boolean }) {
+  return (
+    <WrittenText as="p" color={isMuted ? "secondary" : undefined}>
+      {commentParts(comment).map((part, index) => (part.mention
+        ? <Text key={index} as="span" weight="semibold" color="accent">{part.text}</Text>
+        : <Fragment key={index}>{part.text}</Fragment>))}
+    </WrittenText>
+  );
+}
+
+function CommentEntry({
+  access,
+  comment,
+  isMuted = false,
+  busy,
+  onDone,
+}: {
+  access: WorkspaceAccess;
+  comment: RecordComment;
+  /** A comment in a resolved thread reads in secondary ink. */
+  isMuted?: boolean;
+  busy: boolean;
+  onDone: (comment: RecordComment) => void;
+}) {
+  const isOwn = comment.author.id === access.memberId;
+  return (
+    <TightStack>
+      <InlineRow justify="between">
+        <MemberPerson
+          person={comment.author}
+          markers={isOwn ? SIGNED_IN_PERSON_LABEL : undefined}
+          secondary={<DateText value={comment.createdAt} withTime />}
+          inline
+        />
+        {comment.mentionOpen && (
+          <InlineRow>
+            <Text type="supporting" color="secondary">Mentions you</Text>
+            <Button label="Mark done" variant="ghost" isDisabled={busy} onClick={() => onDone(comment)} />
+          </InlineRow>
+        )}
+      </InlineRow>
+      <CommentText comment={comment} isMuted={isMuted} />
+    </TightStack>
+  );
+}
+
+/**
+ * One thread: the comment that opened it, its replies indented under it, who resolved it, and for a member who takes
+ * part, Reply and Resolve while it is open or Reopen once it is resolved. A resolved thread reads quieter: its text in
+ * secondary ink and its replies folded behind one trigger.
+ */
+function ThreadEntry({
+  access,
+  thread,
+  canComment,
+  busy,
+  replyComposer,
+  onDone,
+  onReply,
+  onResolution,
+}: {
+  access: WorkspaceAccess;
+  thread: CommentThread;
+  canComment: boolean;
+  busy: boolean;
+  /** The reply composer, while the member writes a reply in this thread. */
+  replyComposer: ReactNode;
+  onDone: (comment: RecordComment) => void;
+  onReply: () => void;
+  onResolution: (change: "resolve" | "reopen") => void;
+}) {
+  const { resolution } = thread;
+  const resolved = resolution !== null;
+  const replies = thread.replies.length > 0 && (
+    <IndentedRow>
+      <DividerRows as="ol" aria-label={`Replies to ${personName(thread.comment.author)}`}>
+        {thread.replies.map((reply) => (
+          <DividerRow key={reply.id} aria-label={`Reply by ${personName(reply.author)}`}>
+            <CommentEntry access={access} comment={reply} isMuted={resolved} busy={busy} onDone={onDone} />
+          </DividerRow>
+        ))}
+      </DividerRows>
+    </IndentedRow>
+  );
+  return (
+    <TightStack>
+      <CommentEntry access={access} comment={thread.comment} isMuted={resolved} busy={busy} onDone={onDone} />
+      {replies && resolved
+        ? <FoldedRows label={thread.replies.length === 1 ? "1 reply" : `${thread.replies.length.toLocaleString("en")} replies`}>{replies}</FoldedRows>
+        : replies}
+      {resolution && (
+        <InlineRow>
+          <Text type="supporting" color="secondary">Resolved by</Text>
+          <MemberPerson
+            person={resolution.by}
+            markers={resolution.by.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+            secondary={<DateText value={resolution.at} withTime />}
+            size="supporting"
+            inline
+          />
+        </InlineRow>
+      )}
+      {canComment && !replyComposer && (
+        <Actions isFlush>
+          {resolution === null && <Button label="Reply" variant="ghost" isDisabled={busy} onClick={onReply} />}
+          {resolution === null
+            ? <Button label="Resolve" variant="ghost" isDisabled={busy} onClick={() => onResolution("resolve")} />
+            : <Button label="Reopen" variant="ghost" isDisabled={busy} onClick={() => onResolution("reopen")} />}
+        </Actions>
+      )}
+      {replyComposer && <IndentedRow>{replyComposer}</IndentedRow>}
+    </TightStack>
+  );
+}
+
+/**
+ * The comments on a record (DESIGN.md pattern 1, a record tab): its threads oldest first, each with its replies,
+ * then a composer where typing @ mentions a member who may read the record. A mention asks that member in My work
+ * until they reply here, mark it done, or the thread is resolved. A resolved thread stays readable and names who
+ * resolved it; a reviewer reads the threads and takes no part.
+ */
+export default function RecordComments({
+  access,
+  kind,
+  recordId,
+  onAccessError,
+}: {
+  access: WorkspaceAccess;
+  kind: RecordKind;
+  recordId: string;
+  onAccessError?: (failure: unknown) => void;
+}) {
+  const thread = useCommentThread(access, kind, recordId);
+  const add = useAddComment(access, kind, recordId);
+  const done = useMarkMentionDone(access, kind, recordId);
+  const resolution = useChangeThreadResolution(access, kind, recordId);
+  const toast = useActionToast();
+  const composer = useRef<ChatComposerInputHandle>(null);
+  const replyInput = useRef<ChatComposerInputHandle>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [replyError, setReplyError] = useState("");
+  const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (replyTo !== null) replyInput.current?.focus();
+  }, [replyTo]);
+
+  const failure = thread.error;
+  useEffect(() => {
+    if (failure instanceof CommentsScopeError || isAuthError(failure)) onAccessError?.(failure);
+  }, [failure, onAccessError]);
+
+  const pages = thread.data?.pages ?? [];
+  const first = pages[0];
+  const mentionable: CommentPerson[] = useMemo(() => first?.mentionable ?? [], [first]);
+  const openThreads = first?.openThreads;
+  const canComment = first?.canComment ?? false;
+  // Pages arrive newest first; the conversation reads oldest first.
+  const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
+  const noun = recordNouns[kind];
+  const busy = done.isPending || resolution.isPending || add.isPending;
+
+  const triggers: ChatComposerTrigger[] = useMemo(() => [{
+    character: "@",
+    hasMultiWordQuery: true,
+    menuLabel: "People who can read this " + noun,
+    emptySearchText: "No one with access to this " + noun + " has that name",
+    searchSource: createStaticSource(mentionable.map((person) => ({ id: person.id, label: person.displayName || "Unnamed member" }))),
+    onSelect: (item) => ({ value: mentionToken(item.id), label: `@${item.label}`, variant: "blue" }),
+  }], [mentionable, noun]);
+
+  function refused(failure: unknown): boolean {
+    if (failure instanceof CommentsScopeError || isAuthError(failure)) {
+      onAccessError?.(failure);
+      return true;
+    }
+    return false;
+  }
+
+  async function submit(value: string, reply: string | null) {
+    const showError = reply === null ? setError : setReplyError;
+    const { body, mentionMemberIds } = draftToComment(value, mentionable);
+    if (!body || add.isPending) return;
+    if (codePointLength(body) > COMMENT_MAX) {
+      showError(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
+      return;
+    }
+    if (mentionMemberIds.length > MENTIONS_MAX) {
+      showError(`A comment can mention at most ${MENTIONS_MAX} people.`);
+      return;
+    }
+    // A retry of the same draft reuses its request ID, so a comment saved before a lost answer is not added twice.
+    if (requestId.current?.draft !== value || requestId.current.replyTo !== reply) {
+      requestId.current = { draft: value, replyTo: reply, id: createRequestId("comment") };
+    }
+    controller.current?.abort();
+    controller.current = new AbortController();
+    showError("");
+    try {
+      await add.mutateAsync({
+        body,
+        mentionMemberIds,
+        requestId: requestId.current.id,
+        replyToId: reply,
+        signal: controller.current.signal,
+      });
+      requestId.current = null;
+      if (reply === null) {
+        setDraft("");
+        composer.current?.focus();
+      } else {
+        setReplyDraft("");
+        setReplyTo(null);
+      }
+      const added = reply === null ? "Comment added." : "Reply added.";
+      toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
+    } catch (failure: unknown) {
+      if (controller.current.signal.aborted || refused(failure)) return;
+      const code = apiErrorCode(failure);
+      if (code === "comment_thread_resolved") {
+        // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
+        void thread.refetch();
+        toast.failed("This thread was resolved. Reopen it to reply.");
+        return;
+      }
+      showError(code === "mention_not_readable"
+        ? `Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`
+        : "Could not add your comment. Your text is kept; try again.");
+    }
+  }
+
+  async function markDone(comment: RecordComment) {
+    controller.current?.abort();
+    controller.current = new AbortController();
+    try {
+      await done.mutateAsync({ commentId: comment.id, signal: controller.current.signal });
+      toast.done("Mention marked done.");
+    } catch (failure: unknown) {
+      if (controller.current.signal.aborted || refused(failure)) return;
+      toast.failed("Could not mark the mention done. Try again.");
+    }
+  }
+
+  async function changeResolution(target: CommentThread, change: "resolve" | "reopen") {
+    controller.current?.abort();
+    controller.current = new AbortController();
+    try {
+      await resolution.mutateAsync({ commentId: target.comment.id, change, signal: controller.current.signal });
+      toast.done(change === "resolve" ? "Thread resolved." : "Thread reopened.");
+    } catch (failure: unknown) {
+      if (controller.current.signal.aborted || refused(failure)) return;
+      toast.failed(change === "resolve" ? "Could not resolve the thread. Try again." : "Could not reopen the thread. Try again.");
+    }
+  }
+
+  function openReply(target: CommentThread) {
+    setReplyTo(target.comment.id);
+    setReplyDraft("");
+    setReplyError("");
+  }
+
+  const threadComposer = (
+    <ChatComposer
+      onSubmit={(value) => void submit(value, null)}
+      value={draft}
+      onChange={setDraft}
+      isDisabled={add.isPending}
+      elevation="none"
+      input={(
+        <ChatComposerInput
+          handleRef={composer}
+          label={`Comment on this ${noun}`}
+          placeholder="Start a thread. Type @ to mention someone."
+          triggers={triggers}
+          hasHistory={false}
+          pasteAsToken={false}
+          maxRows={10}
+        />
+      )}
+      status={error ? { type: "error", message: error } : undefined}
+    />
+  );
+  const composerBlock = kind === "vendor" ? (
+    <TightStack>
+      {threadComposer}
+      <Text type="supporting" color="secondary">
+        Reviewers in an open engagement that selects this vendor can read these comments.
+      </Text>
+    </TightStack>
+  ) : threadComposer;
+
+  const replyBlock = (target: CommentThread) => (
+    <TightStack>
+      <ChatComposer
+        onSubmit={(value) => void submit(value, target.comment.id)}
+        value={replyDraft}
+        onChange={setReplyDraft}
+        isDisabled={add.isPending}
+        elevation="none"
+        input={(
+          <ChatComposerInput
+            handleRef={replyInput}
+            label={`Reply to ${personName(target.comment.author)}`}
+            placeholder="Reply. Type @ to mention someone."
+            triggers={triggers}
+            hasHistory={false}
+            pasteAsToken={false}
+            maxRows={10}
+          />
+        )}
+        status={replyError ? { type: "error", message: replyError } : undefined}
+      />
+      <Actions isFlush>
+        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => setReplyTo(null)} />
+      </Actions>
+    </TightStack>
+  );
+
+  return (
+    <Region
+      title="Comments"
+      headingId="record-comments-heading"
+      meta={openThreads !== undefined && openThreads > 0 ? `${openThreads} open` : undefined}
+      description={canComment || !first
+        ? `Ask a question or leave a note for the people who work on this ${noun}. A mention asks that person in My work and notifies them; resolve a thread once it is answered.`
+        : `The discussion of this ${noun}, to read. Reviewers do not take part.`}
+    >
+      {!first ? (
+        thread.status === "pending" ? (
+          <RegionSkeleton label="Loading comments" rows={2} />
+        ) : (
+          <PageFailure kind="load" title="Could not load comments." onRetry={() => void thread.refetch()} isRetrying={thread.isFetching} />
+        )
+      ) : (
+        <>
+          {thread.isFetchNextPageError ? (
+            <PageFailure
+              kind="load"
+              title="Could not load earlier comments"
+              onRetry={() => void thread.fetchNextPage()}
+              isRetrying={thread.isFetchingNextPage}
+            />
+          ) : thread.hasNextPage && (
+            <Actions>
+              <Button
+                label="Show earlier comments"
+                variant="ghost"
+                isDisabled={thread.isFetchingNextPage}
+                onClick={() => void thread.fetchNextPage()}
+              />
+            </Actions>
+          )}
+          {threads.length === 0 ? (
+            <EmptyState variant="first-use" placement="region">
+              {canComment
+                ? `No comments yet. Type @ in the box below to mention someone who can read this ${noun}.`
+                : "No comments yet."}
+            </EmptyState>
+          ) : (
+            <DividerRows as="ol" aria-labelledby="record-comments-heading">
+              {threads.map((entry) => (
+                <DividerRow
+                  key={entry.comment.id}
+                  aria-label={`${entry.resolution ? "Resolved thread" : "Thread"} started by ${personName(entry.comment.author)}`}
+                >
+                  <ThreadEntry
+                    access={access}
+                    thread={entry}
+                    canComment={canComment}
+                    busy={busy}
+                    replyComposer={replyTo === entry.comment.id && entry.resolution === null ? replyBlock(entry) : null}
+                    onDone={(comment) => void markDone(comment)}
+                    onReply={() => openReply(entry)}
+                    onResolution={(change) => void changeResolution(entry, change)}
+                  />
+                </DividerRow>
+              ))}
+            </DividerRows>
+          )}
+          {canComment && composerBlock}
+        </>
+      )}
+    </Region>
+  );
+}

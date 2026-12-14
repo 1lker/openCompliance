@@ -899,10 +899,10 @@ PY
   "$TOOLS_DIR/bin/hadolint" "${hadolint_args[@]}" "$SRC_DIR/Dockerfile" \
     > "$dir/hadolint.txt" 2>&1 || true
 
-  log "Area 4: checkov (Dockerfile + compose*.yaml + CloudFormation, offline/no-upload)"
+  log "Area 4: checkov (Dockerfile + Compose files + CloudFormation, offline/no-upload)"
   local checkov_files=(-f "$SRC_DIR/Dockerfile")
   local f
-  for f in "$SRC_DIR"/compose*.yaml; do
+  for f in "$SRC_DIR"/compose*.yaml "$SRC_DIR"/deploy/compose/*.yaml; do
     if [[ -f "$f" ]]; then
       checkov_files+=(-f "$f")
     fi

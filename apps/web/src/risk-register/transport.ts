@@ -82,11 +82,14 @@ export type RiskListFilters = {
   rating?: RiskRatingFilter;
   sort?: RiskSort;
 };
+/** How many risks the Open and Closed lists hold under the search and filters; absent from older servers. */
+export type RiskListCounts = { open: number; closed: number };
 export type RiskListPage = {
   items: Risk[];
   nextBefore: string | null;
   hasMore: boolean;
   owners: PersonRecord[];
+  counts?: RiskListCounts;
 };
 export type RiskTreatmentItemInput = {
   title: string;
@@ -442,7 +445,8 @@ function decodeRisk(value: unknown): Risk {
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)
-    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX) {
+    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
+    || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
     throw new ControlScopeError();
   }
   const annexACodes = decodeAnnexACodes(raw.annexACodes);
@@ -465,6 +469,7 @@ function decodeRisk(value: unknown): Risk {
     closure,
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
+    ...(raw.draft === true ? { draft: true } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };
@@ -521,7 +526,15 @@ export async function listRisks(
     : Array.isArray(payload.owners)
       ? payload.owners.map(decodeOwnerRef)
       : (() => { throw new ControlScopeError(); })();
-  return { items, nextBefore, hasMore, owners };
+  const counts = payload.counts === undefined ? undefined : decodeListCounts(payload.counts);
+  return { items, nextBefore, hasMore, owners, ...(counts ? { counts } : {}) };
+}
+
+function decodeListCounts(value: unknown): RiskListCounts {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.open) || !isNonNegativeSafeInteger(value.closed)) {
+    throw new ControlScopeError();
+  }
+  return { open: value.open, closed: value.closed };
 }
 
 function isReassignedRisk(value: unknown): value is ReassignedRisk {

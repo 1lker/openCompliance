@@ -161,7 +161,10 @@ const operatorViews: ViewCase[] = [
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
     primary: "Connect Google Workspace", actions: ["More Google Workspace actions", "Connect Google Workspace"],
-    mock: signedInWithShared,
+    mock: async (page) => {
+      await signedInWithShared(page);
+      await routeInventory(page, operator, () => [connector("google_workspace")]);
+    },
   },
   {
     name: "Google Workspace, connected", path: viewPaths["google-workspace"], title: "Google Workspace",
@@ -465,6 +468,36 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   await expect(menu).toBeFocused();
 });
 
+test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: "@narrow" }, async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  // Audits: "New engagement" fits beside the title. Frameworks below 640 px: the "..." and the primary take the line under it.
+  for (const view of [
+    { path: viewPaths.engagements, title: "Audits", primary: "New engagement", besideTitle: true },
+    { path: viewPaths.frameworks, title: "Frameworks", primary: "Add starter controls", besideTitle: width >= 640 },
+  ]) {
+    await page.goto(view.path);
+    const header = pageHeader(page);
+    const title = header.getByRole("heading", { level: 1, name: view.title, exact: true });
+    const primary = header.getByRole("button", { name: view.primary, exact: true });
+    await expect(primary).toBeVisible();
+    await waitForPageSettled(page);
+    const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
+    expect(headerBox && titleBox && primaryBox, `${view.title} header boxes`).toBeTruthy();
+    const titleCentre = titleBox!.y + titleBox!.height / 2;
+    const primaryCentre = primaryBox!.y + primaryBox!.height / 2;
+    // The header ends half a title line under the primary's centre: its line is no taller than the title's, so the
+    // content under the header does not move down.
+    expect(Math.abs(headerBox!.y + headerBox!.height - primaryCentre - titleBox!.height / 2), `${view.title} primary's line is one title line tall`)
+      .toBeLessThanOrEqual(1);
+    if (view.besideTitle) {
+      expect(Math.abs(primaryCentre - titleCentre), `${view.title} primary level with the title`).toBeLessThanOrEqual(1);
+    } else {
+      expect(primaryBox!.y, `${view.title} primary under the title`).toBeGreaterThan(titleBox!.y + titleBox!.height);
+    }
+  }
+});
+
 test("each navigation label is the title of the page it opens", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
@@ -472,10 +505,10 @@ test("each navigation label is the title of the page it opens", async ({ page })
   const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
     .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
   expect(links.length).toBeGreaterThan(0);
-  // Settings and Audits open their default section on desktop (>= 1024 px) and use the area title below 1024 px.
+  // Settings opens its default section on desktop (>= 1024 px) and uses the area title below 1024 px. Audits is "Audits" at
+  // every width: its sections are tabs under that title.
   const desktopContainerLandingTitles: Record<string, string> = {
     [viewPaths.settings]: "Workspace",
-    [viewPaths.audits]: "Audit engagements",
   };
   for (const link of links) {
     await page.goto(link.href);

@@ -29,6 +29,8 @@ export function usePolicyLibrary(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
   filters: PolicyListFilters = {},
+  /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
+  paging?: { page: number; onPageChange: (page: number) => void },
 ) {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
@@ -70,7 +72,11 @@ export function usePolicyLibrary(
     }),
     [access, ownerKey, reviewKey, stateKey, trimmedQuery],
   );
-  const records = usePagedRecordsQuery(queryKey, read, onScopeError);
+  const records = usePagedRecordsQuery(queryKey, read, onScopeError, {
+    numbered: true,
+    page: paging?.page ?? 1,
+    onPageChange: paging?.onPageChange,
+  });
   // Whether the workspace has any policy is a fact about the workspace, not about the search: a search that matches
   // nothing, typed or already in the URL, is answered by the unsearched list (the same read while no search is set).
   const readEvery = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
@@ -85,7 +91,7 @@ export function usePolicyLibrary(
     const unfilteredData = queryClient.getQueryData<InfiniteData<PolicyListPage, string | null>>(policyKeys.list(access));
     return filteredData?.pages[0]?.owners ?? unfilteredData?.pages[0]?.owners ?? EMPTY_OWNERS;
   }, [access, every.loadedAt, queryClient, queryKey, records.loadedAt]);
-  const canChoose = Boolean(records.page) && records.status !== "loading" && !writing;
+  const canChoose = Boolean(records.page) && records.status !== "loading" && !records.readingPage && !writing;
 
   useLayoutEffect(() => () => active.current?.abort(), []);
 

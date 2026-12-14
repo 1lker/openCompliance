@@ -42,11 +42,15 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     label: "Record changes",
     description: "Submit non-code change records to the change register. Reads no status, evidence or other records.",
   },
+  ai_assistant: {
+    label: "AI assistant",
+    description: "Reads the workspace through the MCP server with its creator's own access, and changes nothing. Members create these in Settings, AI assistants.",
+  },
 };
 
 const tokensPath = "/api/api-tokens";
 const states: ReadonlySet<string> = new Set(["active", "expired", "revoked"]);
-const VALUE = /^oct_[0-9a-f]{16}_[0-9a-f]{64}$/;
+export const VALUE = /^oct_[0-9a-f]{16}_[0-9a-f]{64}$/;
 
 function isPerson(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
@@ -65,7 +69,7 @@ function isUploadEvidenceRequest(value: unknown): value is ApiTokenEvidenceReque
     && isNonBlankString(value.controlTitle) && typeof value.prompt === "string";
 }
 
-function isApiTokenRow(value: unknown): value is ApiTokenRow {
+export function isApiTokenRow(value: unknown): value is ApiTokenRow {
   return isRecord(value) && isTokenId(value.id) && typeof value.name === "string" && value.name.trim() !== ""
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
     && Array.isArray(value.customRules)
@@ -81,7 +85,7 @@ function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && (value.state === "revoked") === (value.revokedAt !== null);
 }
 
-function isExpiryChoice(value: unknown): value is ExpiryChoice {
+export function isExpiryChoice(value: unknown): value is ExpiryChoice {
   return isRecord(value) && isControlDate(value.defaultExpiresOn) && isControlDate(value.earliestExpiresOn)
     && isControlDate(value.latestExpiresOn)
     && value.earliestExpiresOn <= value.defaultExpiresOn && value.defaultExpiresOn <= value.latestExpiresOn;

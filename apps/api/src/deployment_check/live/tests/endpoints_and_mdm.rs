@@ -658,6 +658,8 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -743,25 +745,25 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
     // (https://docs.docker.com/reference/compose-file/secrets/).
     for (overlay, setting, secret_name, secret_path) in [
         (
-            "compose.intune.yaml",
+            "deploy/compose/intune.yaml",
             "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
             "intune_client_secret",
             "/run/secrets/intune_client_secret",
         ),
         (
-            "compose.intune-certificate.yaml",
+            "deploy/compose/intune-certificate.yaml",
             "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
             "intune_client_certificate",
             "/run/secrets/intune_client_certificate",
         ),
         (
-            "compose.jamf-pro.yaml",
+            "deploy/compose/jamf-pro.yaml",
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
             "jamf_pro_client_secret",
             "/run/secrets/jamf_pro_client_secret",
         ),
         (
-            "compose.kandji.yaml",
+            "deploy/compose/kandji.yaml",
             "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
             "kandji_api_token",
             "/run/secrets/kandji_api_token",
@@ -1403,6 +1405,8 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1634,6 +1638,8 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

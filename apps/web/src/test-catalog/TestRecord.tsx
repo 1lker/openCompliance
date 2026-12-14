@@ -9,8 +9,10 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
+import { useOpenThreadCounts } from "../comments/queries";
+import RecordComments from "../comments/RecordComments";
 import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
@@ -26,6 +28,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  DetailRegion,
   Facts,
   InlineFact,
   InlineFacts,
@@ -35,6 +38,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  TechnicalDetails,
   useTabPanelIds,
   TightStack,
 } from "../ui/layout";
@@ -55,6 +59,7 @@ import {
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
+  setupActionLabel,
   versionLabel,
 } from "./display";
 import { formatPermission } from "./permissions";
@@ -135,11 +140,14 @@ function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
 function NoRuns({
   entry,
   connects,
+  screenHref,
   reviewer,
   setupNote,
 }: {
   entry: TestCatalogEntry;
   connects: boolean;
+  /** The connector's own screen, when the member may open it and the page header does not already link it. */
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
 }) {
@@ -150,7 +158,9 @@ function NoRuns({
         headingLevel={2}
         isCompact
         description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
-        actions={<Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
+        actions={screenHref
+          ? <Link href={screenHref} hasUnderline>{providerDisplay.people_joins.setup.label}</Link>
+          : <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
       />
     );
   }
@@ -191,6 +201,7 @@ function Runs({
   runs,
   runHref,
   connects,
+  screenHref,
   reviewer,
   setupNote,
   page,
@@ -202,6 +213,7 @@ function Runs({
   runs: TestRun[];
   runHref: RunHrefResolver;
   connects: boolean;
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
   page: number;
@@ -240,7 +252,7 @@ function Runs({
       aria-label="Runs"
       data={runs}
       idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} reviewer={reviewer} setupNote={setupNote} />}
+      emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
@@ -434,6 +446,79 @@ function Mappings({
   );
 }
 
+/**
+ * The Details tab in three headed regions, read in the order a person needs them: how the result is decided, how to fix
+ * a failure, and what the test reads. The provider's own scope strings and the rule's identifier are for whoever grants
+ * the access or files a support request, so they sit folded at the end of the last region.
+ */
+function TestDetails({
+  entry,
+  current,
+  extraChecks,
+  setupNote,
+}: {
+  entry: TestCatalogEntry;
+  current: TestRuleVersion | undefined;
+  extraChecks: string;
+  setupNote?: string;
+}) {
+  const permissions = entry.permissions.map((permission) => formatPermission(permission, entry.provider));
+  const scoped = permissions.flatMap(({ label, raw }) => (raw ? [{ label, raw }] : []));
+  return (
+    <>
+      <DetailRegion title="How the result is decided">
+        {extraChecks && <Text>{extraChecks}</Text>}
+        {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
+      </DetailRegion>
+      <DetailRegion title="How to fix a failure">
+        <Text>{entry.howToFix}</Text>
+        {setupNote && (
+          <Facts placement="stack">
+            <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
+          </Facts>
+        )}
+      </DetailRegion>
+      <DetailRegion title="What it reads">
+        <Facts placement="stack">
+          <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
+          <MetadataListItem label="Provider permissions">
+            {permissions.length === 0 ? (
+              <Text color="secondary">None required</Text>
+            ) : (
+              <TightStack>
+                {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
+              </TightStack>
+            )}
+          </MetadataListItem>
+        </Facts>
+        <TechnicalDetails
+          facts={[
+            {
+              label: "Provider scopes",
+              value: scoped.length > 0 ? (
+                <TightStack>
+                  {scoped.map((permission) => (
+                    <ItemLines
+                      key={permission.raw}
+                      lead={<Text>{permission.label}</Text>}
+                      supporting={(
+                        <MachineText as="span" type="supporting" color="secondary">
+                          <BreakAtSeparators value={permission.raw} />
+                        </MachineText>
+                      )}
+                    />
+                  ))}
+                </TightStack>
+              ) : null,
+            },
+            { label: "Rule", value: <Identifier value={entry.version} label="rule version" isWhole /> },
+          ]}
+        />
+      </DetailRegion>
+    </>
+  );
+}
+
 type RunsPageState = {
   loadedAt: Date;
   page: number;
@@ -490,6 +575,9 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
+  // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
+  const readsComments = access.role !== "reviewer";
+  const openThreads = useOpenThreadCounts(access, "test", readsComments).data?.get(ruleId) ?? 0;
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -543,7 +631,7 @@ export default function TestRecord({
   const summary = current ? firstSentence(current.checks) : "";
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
-  const activeTab: TestTab = tab === "settings" && settings.length === 0 ? "runs" : tab;
+  const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && !readsComments) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
@@ -557,7 +645,7 @@ export default function TestRecord({
   const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
     && connects
     && setup.href !== null
-    ? <Button label={setup.label} variant="primary" href={setup.href} />
+    ? <Button label={setupActionLabel(entry)} variant="primary" href={setup.href} />
     : undefined;
 
   const runsTabCount = loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length);
@@ -645,6 +733,15 @@ export default function TestRecord({
         label="Versions"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
       />
+      {readsComments && (
+        <Tab
+          id={tabId("comments")}
+          panelId={panelId("comments")}
+          value="comments"
+          label="Comments"
+          endContent={!narrow && openThreads > 0 ? <Text type="supporting" hasTabularNumbers>{openThreads}</Text> : undefined}
+        />
+      )}
     </TabList>
   );
 
@@ -709,6 +806,7 @@ export default function TestRecord({
             runs={runs}
             runHref={runHref}
             connects={connects}
+            screenHref={connects && !connectorAction ? setup.href : null}
             reviewer={reviewer}
             setupNote={peopleJoinsStatus.data?.setupNote}
             page={runsPage}
@@ -719,42 +817,12 @@ export default function TestRecord({
         </ContentStack>
       )}
       {activeTab === "details" && (
-        <ContentStack as="section" aria-label="Details">
-          <Facts placement="stack">
-            {extraChecks && <MetadataListItem label="Additional detail">{extraChecks}</MetadataListItem>}
-            {current && conditionItems(current)}
-            <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
-            {entry.provider === "people_joins" && peopleJoinsStatus.data?.setupNote && (
-              <MetadataListItem label="Setup">{peopleJoinsStatus.data.setupNote}</MetadataListItem>
-            )}
-            <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-            <MetadataListItem label="Provider permissions">
-              {entry.permissions.length === 0 ? (
-                <Text color="secondary">None required</Text>
-              ) : (
-                <TightStack>
-                  {entry.permissions.map((permission) => {
-                    const formatted = formatPermission(permission, entry.provider);
-                    return (
-                      <ItemLines
-                        key={permission}
-                        lead={<Text>{formatted.label}</Text>}
-                        supporting={formatted.raw ? (
-                          <MachineText as="span" type="supporting" color="secondary">
-                            <BreakAtSeparators value={formatted.raw} />
-                          </MachineText>
-                        ) : undefined}
-                      />
-                    );
-                  })}
-                </TightStack>
-              )}
-            </MetadataListItem>
-            <MetadataListItem label="Rule">
-              <Identifier value={entry.version} label="rule version" isWhole />
-            </MetadataListItem>
-          </Facts>
-        </ContentStack>
+        <TestDetails
+          entry={entry}
+          current={current}
+          extraChecks={extraChecks}
+          setupNote={entry.provider === "people_joins" ? peopleJoinsStatus.data?.setupNote : undefined}
+        />
       )}
       {activeTab === "settings" && settings.length > 0 && (
         <TestSettingsSection
@@ -771,6 +839,15 @@ export default function TestRecord({
           reviewer={reviewer}
           adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
           activeFrameworks={activeFrameworks}
+        />
+      )}
+      {activeTab === "comments" && (
+        <RecordComments
+          key={`comments:${entry.ruleId}`}
+          access={access}
+          kind="test"
+          recordId={entry.ruleId}
+          onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)}
         />
       )}
       {activeTab === "versions" && entry.versions.map((version, index) => (

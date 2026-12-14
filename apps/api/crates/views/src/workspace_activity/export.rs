@@ -415,6 +415,13 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
 }
 
 fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
+    if let Some(commented) = &event.record_comment {
+        return (
+            commented.record_kind.as_str(),
+            commented.record_id.clone(),
+            commented.record_title.clone().unwrap_or_default(),
+        );
+    }
     if let Some(id) = &event.control_id {
         return (
             "control",
@@ -495,7 +502,7 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if event.vendor_name.is_some()
         || matches!(
             event.kind.as_str(),
-            "audit_vendor_read" | "audit_vendor_revisions_read"
+            "audit_vendor_read" | "audit_vendor_revisions_read" | "audit_vendor_comments_read"
         )
     {
         return (
@@ -728,6 +735,9 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
+    if let Some(tool) = &event.ai_assistant_tool {
+        parts.push(format!("Tool: {tool}"));
+    }
     if let Some(update) = &event.trust_center_document_update {
         let fields: Vec<&str> = update
             .changed_fields
@@ -900,6 +910,7 @@ mod tests {
             github_repository_name: None,
             api_token_name: None,
             api_token_refusal: None,
+            ai_assistant_tool: None,
             test_rule_id: None,
             test_title: None,
             test_setting: None,
@@ -919,6 +930,7 @@ mod tests {
             risk_title: None,
             risk_acceptance: None,
             risk_lifecycle_reason: None,
+            record_comment: None,
             restore_drill: None,
             retention_due_at: None,
             lifecycle_event: None,

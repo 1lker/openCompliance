@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
+import { clippedText, doubleTextSize, horizontalOverflow } from "./support/textZoom";
 
 type Connection = components["schemas"]["AzureConnection"];
 type Verification = components["schemas"]["AzureVerification"];
@@ -178,6 +179,15 @@ test("an unconfigured connection says it is not set up and lists the tests it wo
   await expectAccessible(page);
 });
 
+test("with text at 200%, the tests an unconfigured connection would run show their whole names", { tag: "@narrow" }, async ({ page }) => {
+  await openConnection(page, notConfigured);
+  const tests = page.getByRole("list", { name: "Azure tests" });
+  await expect(tests.getByRole("listitem")).toHaveCount(3);
+  await doubleTextSize(page);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect.poll(() => clippedText(tests)).toEqual([]);
+});
+
 test("shows each subscription by name with its own results, coverage kept apart from the result", { tag: "@narrow" }, async ({ page }) => {
   const { reads } = await openConnection(page, configured);
   const production = page.getByRole("table", { name: "Tests in Northwind Production" });
@@ -247,6 +257,29 @@ test("verification names the credential and each subscription's missing permissi
   await expect(page.getByRole("region", { name: "Access" })).toContainText("Credential accepted");
   expect(verified).toBe(1);
   await expectAccessible(page);
+});
+
+test("after Verify, the identity the connection signed in as is a fact under Access", { tag: "@narrow" }, async ({ page }) => {
+  await openConnection(page, configured);
+  const identity = "oc-reader@example-project.onmicrosoft.com";
+  await page.route("**/api/connectors/azure/verify", (route) => route.fulfill({ json: { ...verification, identity } }));
+  const access = page.getByRole("region", { name: "Access" });
+  await expect(access.getByText(identity)).toHaveCount(0);
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expectAccessible(page);
+});
+
+test("a verification that names no identity adds no identity fact", async ({ page }) => {
+  await openConnection(page, configured);
+  await page.route("**/api/connectors/azure/verify", (route) => route.fulfill({ json: { ...verification, identity: null } }));
+  const access = page.getByRole("region", { name: "Access" });
+  const verified = page.waitForResponse("**/api/connectors/azure/verify");
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await verified;
+  await expect(page.getByRole("list", { name: "Subscriptions verified" })).toBeVisible();
+  await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
 });
 
 test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {

@@ -420,18 +420,30 @@ async function mockPagedRegister(page: Page, options: { awaiting?: () => number 
   return queries;
 }
 
-type MatchingBody = { requestId: string; matching: { count: number; after?: Schemas["RegisterRequestKey"] } };
+type MatchingBody = {
+  requestId: string;
+  matching: { count: number; after?: Schemas["RegisterRequestKey"]; fingerprint?: string };
+};
+
+/** The fingerprint the mocked API gives the requests after request `id`. */
+function fingerprintAfter(id: string) {
+  return id.padStart(64, "0");
+}
 
 /**
  * Answers one call of a bulk action over the filters the way the API does: the first page of the waiting requests after
- * `after`, by control and request ID, and how many remain after them.
+ * `after`, by control and request ID, how many remain after them, and their fingerprint.
  */
 function matchingAnswer(body: MatchingBody) {
   const { count, after } = body.matching;
   const start = after ? Number(after.id) : 0;
   const taken = Array.from({ length: Math.min(count, 30) }, (_, index) => ({ controlId: "41", id: String(start + index + 1) }));
   const remaining = count - taken.length;
-  return { access: operator, updated: taken, skipped: [], remaining, nextAfter: remaining > 0 ? taken.at(-1) : null };
+  const last = taken.at(-1)!;
+  return {
+    access: operator, updated: taken, skipped: [], remaining,
+    nextAfter: remaining > 0 ? last : null, fingerprint: remaining > 0 ? fingerprintAfter(last.id) : null,
+  };
 }
 
 /** Selects every matching request of the paged register and opens the reassign dialog with Priya and a reason filled in. */
@@ -517,6 +529,8 @@ test("after selecting the page, a bulk action takes every matching request on ev
   await expect(dialog).toHaveCount(0);
   expect(writes.map((write) => write.matching.count)).toEqual([64, 34, 4]);
   expect(writes.map((write) => write.matching.after)).toEqual([undefined, { controlId: "41", id: "30" }, { controlId: "41", id: "60" }]);
+  // Each later call carries the fingerprint of the requests the previous one left.
+  expect(writes.map((write) => write.matching.fingerprint)).toEqual([undefined, fingerprintAfter("30"), fingerprintAfter("60")]);
   expect(new Set(writes.map((write) => write.requestId)).size).toBe(3);
   expect(writes[0]).toMatchObject({ assigneeMemberId: priya.id, reason: "Priya runs the quarterly exports.",
     matching: { state: "never_provided,collected", count: 64 } });
@@ -591,6 +605,128 @@ test("a bulk action over every matching request that finds another count reads t
   await expect(dialog).toHaveCount(0);
   expect(writes.map((write) => write.matching.count)).toEqual([64, 63, 33, 3]);
   expect(writes[1]!.requestId).not.toBe(writes[0]!.requestId);
+});
+
+test("a bulk action whose first answer never arrives reads the register again, and trying again sends the same call", async ({ page }) => {
+  const queries = await mockPagedRegister(page);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const writes: MatchingBody[] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    return writes.length === 1 ? route.abort("timedout") : route.fulfill({ status: 201, json: matchingAnswer(body) });
+  });
+  await page.goto("/evidence?section=requests");
+  const dialog = await reassignAllMatching(page);
+  const reads = queries.length;
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  // The server may have saved the call it never answered: the register is read again.
+  await expect.poll(() => queries.length).toBeGreaterThan(reads);
+  // Trying again sends the same call under its request ID, which the server answers as it did if it saved it.
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes.map((write) => write.matching.count)).toEqual([64, 64, 34, 4]);
+  expect(writes[1]!.requestId).toBe(writes[0]!.requestId);
+});
+
+test("a refusal part of the way that sending again cannot clear keeps the count, offers no Continue and starts over", async ({ page }) => {
+  let awaiting = 64;
+  const queries = await mockPagedRegister(page, { awaiting: () => awaiting });
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const writes: MatchingBody[] = [];
+  await page.route("**/api/workspace/evidence-requests/reassign", (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    if (writes.length !== 2) return route.fulfill({ status: 201, json: matchingAnswer(body) });
+    // The assignee's role changed after the first call.
+    awaiting = 34;
+    return route.fulfill({ status: 422, json: { error: "evidence_request_assignee_role_not_allowed" } });
+  });
+  await page.goto("/evidence?section=requests");
+  const dialog = await reassignAllMatching(page);
+  const reads = queries.length;
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toContainText("30");
+  await expect(alert).toContainText("64");
+  await expect(dialog.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect.poll(() => queries.length).toBeGreaterThan(reads);
+  // The next try is a new run over the requests that match now, not the rest of the old one.
+  await dialog.getByRole("button", { name: "Reassign 34 requests", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes.map((write) => write.matching.count)).toEqual([64, 34, 34, 4]);
+  expect(writes[2]!.matching).not.toHaveProperty("after");
+  expect(writes[2]!.requestId).not.toBe(writes[1]!.requestId);
+});
+
+test("a new due date that today passes part of the way keeps the count and offers no Continue", async ({ page }) => {
+  await mockPagedRegister(page);
+  const writes: MatchingBody[] = [];
+  await page.route("**/api/workspace/evidence-requests/due-date", (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    return writes.length === 2
+      ? route.fulfill({ status: 400, json: { error: "invalid_due_date" } })
+      : route.fulfill({ status: 201, json: matchingAnswer(body) });
+  });
+  await page.goto("/evidence?section=requests");
+  await table(page).getByRole("checkbox", { name: "Select all rows" }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected requests" });
+  await toolbar.getByRole("button", { name: "Select all 64 matching", exact: true }).click();
+  await toolbar.getByRole("button", { name: "Change due date", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change due date" });
+  await dialog.getByLabel("New due date (UTC)").fill(utcDay(30));
+  await dialog.getByLabel("Reason").fill("The audit moved.");
+  await dialog.getByRole("button", { name: "Change 64 due dates", exact: true }).click();
+  // The date field keeps an empty live region of its own.
+  const alert = dialog.getByRole("alert").filter({ hasText: /\S/ });
+  await expect(alert).toContainText("30");
+  await expect(alert).toContainText("64");
+  await expect(dialog.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel("New due date (UTC)")).toBeEnabled();
+  expect(writes).toHaveLength(2);
+});
+
+test("a new page while a run over every matching request is under way stops the run before its next call", async ({ page }) => {
+  await mockPagedRegister(page);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[priya.id, priya.displayName]]) }));
+  const writes: MatchingBody[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let answered!: () => void;
+  const settled = new Promise<void>((resolve) => { answered = resolve; });
+  await page.route("**/api/workspace/evidence-requests/reassign", async (route) => {
+    const body = route.request().postDataJSON() as MatchingBody;
+    writes.push(body);
+    if (writes.length !== 2) return route.fulfill({ status: 201, json: matchingAnswer(body) });
+    // The second call is answered only once the person has left its page.
+    await held;
+    await route.fulfill({ status: 201, json: matchingAnswer(body) }).catch(() => undefined);
+    answered();
+  });
+  let stopped = false;
+  page.on("requestfailed", (request) => {
+    if (request.url().includes("/api/workspace/evidence-requests/reassign")) stopped = true;
+  });
+  await page.goto("/evidence?section=requests");
+  await page.getByRole("navigation", { name: "Evidence request pages" }).getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/page=2/);
+  const dialog = await reassignAllMatching(page);
+  await dialog.getByRole("button", { name: "Reassign 64 requests", exact: true }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  await page.goBack();
+  await expect(page).toHaveURL(/section=requests$/);
+  await expect(dialog).toHaveCount(0);
+  // The call in flight is abandoned as the page changes, and once the server answers it no later call is sent.
+  await expect.poll(() => stopped).toBe(true);
+  release();
+  await settled;
+  await page.waitForTimeout(500);
+  expect(writes).toHaveLength(2);
 });
 
 test("leaving the register while a bulk action waits for its answer stops the request", async ({ page }) => {

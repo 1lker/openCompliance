@@ -173,3 +173,93 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_refused_tenable_vm_or_qualys_vmdr_setting_leaves_the_server_running() {
+    let base = Url::parse(&std::env::var(TEST_DATABASE).unwrap()).unwrap();
+    let mut admin = base.clone();
+    admin.set_path("/postgres");
+    ScratchDatabase::run_with_options(
+        admin.as_str(),
+        "ian560_refused",
+        2,
+        |_pool, options| async move {
+            let mut database = base;
+            database.set_path(&format!("/{}", options.get_database().unwrap()));
+            let temp = tempfile::tempdir().unwrap();
+            let sentinel = "ian560-secret-sentinel-must-not-leak";
+            let secrets = temp.path().join(sentinel);
+            fs::create_dir(&secrets).unwrap();
+
+            let tenable_access = secrets.join("tenable-access");
+            let tenable_secret = secrets.join("tenable-secret");
+            for path in [&tenable_access, &tenable_secret] {
+                fs::write(path, format!("{sentinel}\n")).unwrap();
+                fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            let tenable = boot(
+                &database,
+                temp.path(),
+                "tenable-vm",
+                &[
+                    ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "evilcloud"),
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                        tenable_access.to_str().unwrap(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                        tenable_secret.to_str().unwrap(),
+                    ),
+                ],
+            )
+            .await;
+            tenable.assert_stayed_up();
+            let refusal = tenable.refusal();
+            assert!(refusal.contains("WARN"), "{refusal}");
+            assert!(refusal.contains("connector=\"Tenable VM\" "), "{refusal}");
+            assert!(
+                refusal.contains("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT"),
+                "{refusal}"
+            );
+            assert!(!tenable.log.contains(sentinel), "{}", tenable.log);
+
+            let qualys_user = secrets.join("qualys-user");
+            let qualys_pass = secrets.join("qualys-pass");
+            for path in [&qualys_user, &qualys_pass] {
+                fs::write(path, format!("{sentinel}\n")).unwrap();
+                fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            let qualys = boot(
+                &database,
+                temp.path(),
+                "qualys-vmdr",
+                &[
+                    ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "XX9"),
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                        qualys_user.to_str().unwrap(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                        qualys_pass.to_str().unwrap(),
+                    ),
+                ],
+            )
+            .await;
+            qualys.assert_stayed_up();
+            let refusal = qualys.refusal();
+            assert!(refusal.contains("WARN"), "{refusal}");
+            assert!(refusal.contains("connector=\"Qualys VMDR\" "), "{refusal}");
+            assert!(
+                refusal.contains("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM"),
+                "{refusal}"
+            );
+            assert!(!qualys.log.contains(sentinel), "{}", qualys.log);
+        },
+    )
+    .await;
+}

@@ -131,8 +131,10 @@
   min-inline-size: max-content;
 }
 
+/* The floor is never wider than the row: with large text the search and count alone can be wider than a narrow row, and
+ * the slot then takes the whole line under the tabs and wraps its controls instead of running past the row. */
 .oc-view-tabs-end:has(.oc-filter-bar) {
-  min-inline-size: var(--oc-view-tabs-end-min, 0);
+  min-inline-size: min(100%, var(--oc-view-tabs-end-min, var(--spacing-0)));
 }
 
 .oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
@@ -150,12 +152,13 @@
 }
 
 /*
- * An end slot that moved under the tabs (ViewTabs sets data-end-wrapped) starts at the left edge, as the filter row of a
- * list with no tabs does: its search and filters first, its count and sort at the right end. Beside the tabs it stays
- * at the right end, as above.
+ * A filter bar in an end slot that moved under the tabs (ViewTabs sets data-end-wrapped) starts at the left edge, as the
+ * filter row of a list with no tabs does: its search and filters first, its count and sort at the right end. Beside the
+ * tabs it stays at the right end, as above. A count or other plain content is not a filter: it stays at the right end
+ * wherever the slot sits.
  */
 @media (width >= 40rem) {
-  .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end {
+  .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end:has(.oc-filter-bar) {
     justify-content: flex-start;
   }
 
@@ -164,9 +167,12 @@
   }
 }
 
+/* One column line, so the tabs and the end slot are exactly as wide as the row: a wrapping column grows its line to
+ * the widest control, which with large text ran the search past the screen's edge. */
 @media (width < 40rem) {
   .oc-view-tabs {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: var(--spacing-2);
   }
@@ -175,7 +181,8 @@
     inline-size: 100%;
   }
 
-  .oc-view-tabs-end {
+  .oc-view-tabs-end,
+  .oc-view-tabs-end:has(.oc-filter-bar) {
     justify-content: flex-start;
     min-inline-size: 0;
   }
@@ -199,6 +206,12 @@
   .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > *,
   .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-bar-item > * {
     inline-size: auto;
+  }
+
+  /* A control wider than the line (the search, with large text) narrows to the line instead of running past it. */
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
 
   .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-ghost-control {

@@ -1,12 +1,12 @@
-import { Field } from "@astryxdesign/core/Field";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblems } from "../ui/feedback";
+import { toDateValue } from "../ui/DateField";
+import { DateTimeField, emptyDateTimeDraft, parseUtcDateTime, type UtcDateTimeDraft } from "../ui/DateTimeField";
 import { formatDateTime } from "../ui/format";
-import { NativeDateTimeInput } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import CompensatingControlPicker from "./CompensatingControlPicker";
@@ -15,9 +15,10 @@ import {
   exceptionReasonCodes, exceptionReasons, isExceptionReasonCode, normalizeReason, parseUtcExpiry,
   type ExceptionDraft, type ExceptionReasonCode,
 } from "./transport";
+import { TEXT_MAX } from "../shared/limits";
 
-type ProposalField = "owner" | "reasonCode" | "rationale" | "expiry";
-const RATIONALE_ERROR = "Enter a rationale of up to 2,000 characters.";
+type ProposalField = "owner" | "reasonCode" | "rationale" | "expiryDate" | "expiryTime";
+const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
 
 /** Moves focus to the first invalid control inside the form (stepping into a radiogroup when needed). */
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -39,7 +40,7 @@ export function beyondMaximumText(months: number | null) {
 
 /** Proposes an exception on the check, or a renewal of an earlier one. */
 export default function ExceptionForm({
-  access, checkTitle, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, onOwnerAccessError, save, cancel,
+  access, checkTitle, renewsExceptionId, latestExpiresAt, maximumMonths, busy, error, expiryError = "", onOwnerAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   checkTitle?: string;
@@ -51,13 +52,15 @@ export default function ExceptionForm({
   maximumMonths?: number | null;
   busy: boolean;
   error: string;
+  /** The server's refusal of the expiry: it shows under the expiry field, which takes focus. */
+  expiryError?: string;
   onOwnerAccessError: (failure?: ApiError) => void;
   save: (draft: ExceptionDraft) => void;
   cancel: () => void;
 }) {
   const [ownerMemberId, setOwner] = useState("");
   const [members, setMembers] = useState<ReadonlySet<string>>(() => new Set());
-  const [expiry, setExpiry] = useState("");
+  const [expiry, setExpiry] = useState<UtcDateTimeDraft>(emptyDateTimeDraft);
   const [control, setControl] = useState<Control>();
   const [risk, setRisk] = useState<RiskChoice>();
   const [reasonCode, setReasonCode] = useState<ExceptionReasonCode>();
@@ -65,14 +68,18 @@ export default function ExceptionForm({
   const [problems, setProblems] = useState<FieldProblems<ProposalField>>({});
   const [focusInvalid, setFocusInvalid] = useState(0);
   const serverError = useServerError(error, problems);
-  const expiryId = useId();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (focusInvalid) focusFirstInvalid(form.current);
   }, [focusInvalid]);
+  useEffect(() => {
+    if (!expiryError) return;
+    setProblems((current) => ({ ...current, expiryDate: expiryError }));
+    setFocusInvalid((count) => count + 1);
+  }, [expiryError]);
   // The picker works in UTC minutes; the server's limit is rounded down to the minute.
   const latest = latestExpiresAt ? new Date(latestExpiresAt).toISOString().slice(0, 16) : undefined;
-  const isDirty = ownerMemberId !== "" || reasonCode !== undefined || reason !== "" || expiry !== ""
+  const isDirty = ownerMemberId !== "" || reasonCode !== undefined || reason !== "" || expiry.date !== "" || expiry.time !== ""
     || control !== undefined || risk !== undefined;
 
   function clear(field: ProposalField) {
@@ -83,13 +90,16 @@ export default function ExceptionForm({
   function submit() {
     if (busy) return;
     const rationale = normalizeReason(reason);
-    const expiresAt = parseUtcExpiry(expiry);
+    const entered = parseUtcDateTime(expiry, "Expiry", true);
+    const typed = `${expiry.date.trim()}T${expiry.time.trim()}`;
+    const expiresAt = entered.kind === "valid" ? parseUtcExpiry(typed) : undefined;
     const next: FieldProblems<ProposalField> = {};
     if (!members.has(ownerMemberId)) next.owner = "Choose an active operator as the exception owner.";
     if (!reasonCode) next.reasonCode = "Choose why the exception is proposed.";
     if (!rationale) next.rationale = RATIONALE_ERROR;
-    if (!expiresAt) next.expiry = "Enter a valid UTC date and time.";
-    else if (latest && expiry.slice(0, 16) > latest) next.expiry = beyondMaximumText(maximumMonths ?? null);
+    if (entered.kind === "invalid") next[entered.part === "date" ? "expiryDate" : "expiryTime"] = entered.message;
+    else if (!expiresAt) next.expiryDate = "Enter a valid UTC date for expiry.";
+    else if (latest && typed > latest) next.expiryDate = beyondMaximumText(maximumMonths ?? null);
     setProblems(next);
     if (hasFieldProblems(next) || !reasonCode || !rationale || !expiresAt) {
       setFocusInvalid((count) => count + 1);
@@ -145,15 +155,21 @@ export default function ExceptionForm({
           }
         }}
         rows={3} isDisabled={busy} status={fieldStatus(problems, "rationale")} />
-      <Field label="Expires at (UTC)" inputID={expiryId} isDisabled={busy} status={fieldStatus(problems, "expiry")}
+      <DateTimeField label="Expiry" value={expiry} isDisabled={busy}
+        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
+        onChange={(next) => {
+          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
+          if (next.date !== expiry.date || next.time !== expiry.time) {
+            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
+          }
+          setExpiry(next);
+        }}
+        error={problems.expiryDate ? { part: "date", message: problems.expiryDate }
+          : problems.expiryTime ? { part: "time", message: problems.expiryTime } : null}
         description={latestExpiresAt
           ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
             formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
-          : undefined}>
-        <NativeDateTimeInput id={expiryId} value={expiry}
-          onChange={(event) => { setExpiry(event.target.value); clear("expiry"); }}
-          max={latest} required disabled={busy} aria-invalid={problems.expiry ? true : undefined} />
-      </Field>
+          : undefined} />
       <CompensatingControlPicker access={access} pinned={control} disabled={busy}
         onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />
       <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />

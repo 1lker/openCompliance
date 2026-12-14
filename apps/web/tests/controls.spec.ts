@@ -1,5 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -48,11 +47,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function workspaceNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await navigationToggle(page).click();
-    return page.getByRole("dialog", { name: "Navigation" });
-  }
+function workspaceNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation" });
 }
 
@@ -76,9 +71,8 @@ test("browses controls by keyboard, shows inactive owners and retries older page
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
-  const navigation = await workspaceNavigation(page);
+  const navigation = workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
-  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   firstPageUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   const firstLink = page.getByRole("link", { name: first.title });
@@ -183,7 +177,7 @@ test("keeps Controls out of public, reviewer and tester navigation and never fet
     access = { ...operator, role, memberId: `alpha-${role}` };
     await page.reload();
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    const navigation = await workspaceNavigation(page);
+    const navigation = workspaceNavigation(page);
     await expect(navigation.getByRole("link", { name: "Controls" })).toHaveCount(0);
   }
   expect(controlCalls).toBe(0);
@@ -450,8 +444,62 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   expect(writes[1]).toEqual(writes[0]);
 });
 
+const operators = [["alpha-operator", "Oscar Operator"], ["alpha-second", "Sam Second"], ["alpha-third", "Tia Third"]] as const;
+const recurring: Control = {
+  ...first,
+  ownerMemberId: operator.memberId,
+  ownerActive: true,
+  owner: person(operator.memberId, "Oscar Operator"),
+  applicability: "applicable",
+  applicabilityRationale: null,
+  evidenceCadence: "periodic_manual",
+  evidenceInterval: "quarterly",
+};
+
+/**
+ * The urgent alerts of a form: its error banner, beside the announcers its pickers keep. A test counts them before it
+ * saves, so a banner is the one more alert.
+ */
+function formAlerts(form: Locator) {
+  return form.locator("[role='alert']:not([data-astryx-modal-live-region])");
+}
+
+/** Chooses `name` in a member picker, the way a person does: opens a chosen person's field, searches, picks the row. */
+async function choosePerson(page: Page, form: Locator, field: string, name: string) {
+  const chosen = chosenPerson(form, field);
+  if (await chosen.count()) await chosen.click();
+  await form.getByRole("combobox", { name: new RegExp(`^${field}`) }).fill(name.split(" ")[0]!);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
+
+/** Opens the edit form of a control with recurring evidence, whose every save the server refuses as a missing person. */
+async function editRefusedPeople(page: Page) {
+  await mockSession(page, () => operator);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, operators) }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [recurring], nextBefore: null } }));
+  const writes: components["schemas"]["ReviseControl"][] = [];
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [recurring], nextBefore: null } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.goto("/?view=controls");
+  await page.getByRole("link", { name: recurring.title }).click();
+  await page.getByRole("dialog", { name: recurring.title }).getByRole("button", { name: `Actions for ${recurring.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control" });
+  return {
+    form,
+    writes,
+    owner: form.getByRole("combobox", { name: /^Control owner/ }),
+    assignee: form.getByRole("combobox", { name: /^Evidence assignee/ }),
+    save: form.getByRole("button", { name: "Save changes" }),
+  };
+}
+
 test("distinguishes an unavailable owner from lost control scope after a write 404", async ({ page }) => {
   await mockSession(page, () => operator);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, operators) }));
   const control: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
   let available = true;
   let scopeReads = 0;
@@ -471,10 +519,11 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await page.getByRole("dialog", { name: control.title }).getByRole("button", { name: `Actions for ${control.title}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control" });
-  await form.getByLabel("Objective").fill("Updated objective for unavailable owner check.");
+  await choosePerson(page, form, "Control owner", "Sam Second");
   const save = form.getByRole("button", { name: "Save changes" });
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
+  // The save changed the owner, so the refusal marks the owner field and the control stays open.
+  await expect(form.getByRole("combobox", { name: /^Control owner/ })).toHaveAttribute("aria-invalid", "true");
   expect(scopeReads).toBe(1);
   await expect(form.getByRole("combobox", { name: "Control owner" })).toBeEnabled();
 
@@ -483,7 +532,60 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("link", { name: control.title })).toHaveCount(0);
-  await expect(page.getByText("The selected owner is unavailable.", { exact: false })).toHaveCount(0);
+});
+
+// The API answers an unavailable owner and an unavailable evidence assignee with the same 404, so the form blames
+// the person the save changed, and the banner when that is both people or neither.
+test("a refused save marks the owner when the save changed only the owner", async ({ page }) => {
+  const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
+  await choosePerson(page, form, "Control owner", "Sam Second");
+  const quiet = await formAlerts(form).count();
+  await save.click();
+  await expect(owner).toHaveAttribute("aria-invalid", "true");
+  await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
+  await expect(formAlerts(form)).toHaveCount(quiet);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ ownerMemberId: "alpha-second" });
+  expect(writes[0]?.evidenceAssigneeMemberId).toBeUndefined();
+});
+
+test("a refused save marks the evidence assignee when the save changed only the assignee", async ({ page }) => {
+  const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
+  await choosePerson(page, form, "Evidence assignee", "Sam Second");
+  const quiet = await formAlerts(form).count();
+  await save.click();
+  await expect(assignee).toHaveAttribute("aria-invalid", "true");
+  await expect(owner).not.toHaveAttribute("aria-invalid", "true");
+  await expect(formAlerts(form)).toHaveCount(quiet);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ ownerMemberId: operator.memberId, evidenceAssigneeMemberId: "alpha-second" });
+
+  // Choosing someone else takes the refusal back.
+  await choosePerson(page, form, "Evidence assignee", "Tia Third");
+  await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("a refused save shows the form banner when the save changed both people", async ({ page }) => {
+  const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
+  await choosePerson(page, form, "Control owner", "Sam Second");
+  await choosePerson(page, form, "Evidence assignee", "Tia Third");
+  const quiet = await formAlerts(form).count();
+  await save.click();
+  await expect(formAlerts(form)).toHaveCount(quiet + 1);
+  await expect(owner).not.toHaveAttribute("aria-invalid", "true");
+  await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
+  expect(writes[0]).toMatchObject({ ownerMemberId: "alpha-second", evidenceAssigneeMemberId: "alpha-third" });
+});
+
+test("a refused save shows the form banner, not a person's field, when the save changed neither person", async ({ page }) => {
+  const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
+  await form.getByLabel("Title").fill("Approve production releases twice");
+  const quiet = await formAlerts(form).count();
+  await save.click();
+  await expect(formAlerts(form)).toHaveCount(quiet + 1);
+  await expect(owner).not.toHaveAttribute("aria-invalid", "true");
+  await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(1);
 });
 
 test("keeps the edit drawer open until a held save finishes and updates the peek", async ({ page }) => {

@@ -7,10 +7,10 @@ import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import {
-  Actions,
   InlineFacts,
   ListRow,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
 } from "../ui/layout";
@@ -131,7 +131,7 @@ export default function ControlEvidence({
         <PageFailure
           kind="load"
           title="Could not load linked checks."
-          onRetry={() => void vm.loadLinks()}
+          onRetry={vm.list.retry}
         />
       )}
       {vm.page?.links.length ? (
@@ -174,16 +174,11 @@ export default function ControlEvidence({
           description="Link a retained check snapshot to pin its result to this control revision."
         />
       )}
-      {vm.page?.nextBefore && (
-        <Actions>
-          <Button
-            label="Load older links"
-            variant="secondary"
-            isDisabled={vm.listBusy}
-            onClick={() => void vm.loadLinks(vm.page?.nextBefore)}
-          />
-        </Actions>
-      )}
+      <RecordPages label="Linked check pages" page={vm.list.page} hasMore={vm.list.hasMore}
+        isDisabled={vm.listBusy} onChange={vm.list.goTo}
+        failure={vm.list.failedPage !== null && vm.list.failedPage > 1
+          ? { title: "Could not load more linked checks.", onRetry: vm.list.retry, isRetrying: vm.listBusy }
+          : undefined} />
     </Region>
   );
 }

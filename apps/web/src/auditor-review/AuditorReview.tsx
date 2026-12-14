@@ -19,6 +19,7 @@ import { FollowUpThreadList } from "./FollowUpThreadList";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
 import { useAuditorReview, type AuditorReviewController } from "./useAuditorReview";
+import { Notice } from "../ui/states";
 
 export type { ConfirmedReview404, ReviewNotFoundScope };
 
@@ -213,9 +214,8 @@ export default function AuditorReview({
             )}
 
             {feedback?.kind === "error" && (
-              <Banner
+              <Notice
                 status="error"
-                role="alert"
                 title="Review update could not be saved"
                 description={feedback.message}
               />

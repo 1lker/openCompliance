@@ -28,7 +28,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -45,6 +44,7 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
@@ -240,15 +240,15 @@ function NotConfigured({ connection, access, headingId }: {
 }) {
   return (
     <Page type="connection" mark={AZURE_MARK} headingId={headingId} actions={null}>
-      <NotSetUp
-        capability="Azure"
+      <ConnectorNotSetUp
+        provider="azure"
         labelledBy={headingId}
         consequence="The Azure security tests do not run until the server has Azure settings for this workspace."
         access={access}
       />
       <Region title="Tests that run once Azure is connected" meta={`${connection.tests.length} tests`}>
         <Rows aria-label="Azure tests">
-          {connection.tests.map((test) => <ListItem key={test.ruleId} label={test.title} />)}
+          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
       </Region>
     </Page>
@@ -447,6 +447,11 @@ export default function AzureConnection({ access }: {
           {connection.clientId && (
             <MetadataListItem label="Application">
               <Identifier value={connection.clientId} label="application client ID" />
+            </MetadataListItem>
+          )}
+          {verification.kind === "ready" && verification.result.identity && (
+            <MetadataListItem label="Identity used">
+              <Identifier value={verification.result.identity} label="identity" isWhole />
             </MetadataListItem>
           )}
         </Facts>

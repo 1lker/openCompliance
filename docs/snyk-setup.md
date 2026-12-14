@@ -28,7 +28,7 @@ Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Po
 | `SNYK-AU-01` | `https://api.au.snyk.io/rest` |
 
   See [About the REST API — API URLs](https://docs.snyk.io/developer-tools/snyk-api/rest-api/about-the-rest-api.md#api-urls). Calling a different region than the one that hosts your Snyk tenant returns HTTP `401 Unauthorized` even when the token itself is valid.
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Because the connector reads provider credentials from the server, Open Compliance refuses to start it without shared OIDC sign-in or in public demo mode.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Because the connector reads provider credentials from the server, Open Compliance refuses to start it without shared OIDC sign-in or in public demo mode.
 
 ## Create a narrowest read-only Service Account API token
 
@@ -86,13 +86,13 @@ Store only the Snyk Service Account API token in a regular server-side file outs
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_SNYK_*` variables. Use `compose.snyk.yaml` to mount the host file named by `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` read-only at `/run/secrets/snyk_api_token`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_SNYK_*` variables. Use `deploy/compose/snyk.yaml` to mount the host file named by `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` read-only at `/run/secrets/snyk_api_token`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.snyk.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/snyk.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.snyk.yaml up -d
+  -f deploy/compose/snyk.yaml up -d
 ```
 
 `check-deployment` reports `snyk: configured` when the settings are valid and the token file is a readable regular file holding a usable token. `check-deployment --live` and **Setup check** run the `snyk_connection` and `snyk_workspace` probes without exposing token contents.

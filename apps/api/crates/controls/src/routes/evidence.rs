@@ -125,7 +125,9 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Tester])),
                 external_findings::read,
-            ),
+            )
+            .put(Members(MANAGE_PROGRAM), external_findings::update)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/external-findings/{id}/reports",

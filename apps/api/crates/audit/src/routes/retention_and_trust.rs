@@ -154,6 +154,13 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
+        .merge(public_trust_center())
+}
+
+/// The anonymous Trust Center routes: on the app, and the only API routes of the public Trust
+/// Center site.
+pub(crate) fn public_trust_center() -> ApiRoutes {
+    ApiRoutes::new()
         .route(
             "/public/trust-center/{slug}",
             route_guard::get(

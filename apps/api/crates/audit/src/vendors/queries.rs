@@ -91,7 +91,7 @@ pub(super) fn reviewed_by(source: &str, reviewer: &str) -> String {
 }
 
 /// SQL predicate: vendor `v` is selected in an open engagement the member at `reviewer` reviews.
-pub(super) fn selected_for(reviewer: &str) -> String {
+pub fn selected_for(reviewer: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM audit_engagement_vendors selected

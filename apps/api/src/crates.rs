@@ -5,7 +5,7 @@
 pub(crate) use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 pub(crate) use open_compliance_controls::check_review_store;
-pub(crate) use open_compliance_controls::{connector_record, restore_drills};
+pub(crate) use open_compliance_controls::{connector_record, people_register, restore_drills};
 #[cfg(test)]
 pub(crate) use open_compliance_core::capabilities;
 pub(crate) use open_compliance_core::{
@@ -17,7 +17,7 @@ pub(crate) use open_compliance_github::{github_inventory, github_store, portable
 pub(crate) use open_compliance_github::{github_schedule_store, github_window_store};
 pub(crate) use open_compliance_github_client::{github_approval, github_transport};
 pub(crate) use open_compliance_google::google_schedule;
-pub(crate) use open_compliance_identity::oidc_routes;
+pub(crate) use open_compliance_identity::{first_setup, oidc_routes};
 #[cfg(test)]
 pub(crate) use open_compliance_views::test_catalog_view;
 pub(crate) use open_compliance_views::{

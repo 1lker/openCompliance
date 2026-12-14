@@ -15,12 +15,14 @@ export const viewPaths = {
   controls: "/controls",
   "program-scope": "/settings/program-scope",
   "risk-register": "/risk-register",
+  people: "/people",
   incidents: "/incidents",
   "applicability-statements": "/applicability-statements",
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
   members: "/settings/members",
   "api-tokens": "/settings/api-tokens",
+  "ai-assistants": "/settings/ai-assistants",
   activity: "/settings/activity",
   github: "/github",
   "my-work": "/my-work",
@@ -423,11 +425,6 @@ export function isUnknownWorkspaceLocation(pathname: string, search: string): bo
 
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
 export const publicTrustCenterPath = "/trust/$slug";
-
-/** Link to a workspace's anonymous public Trust Center page. */
-export function publicTrustCenterHref(slug: string): string {
-  return `/trust/${encodeURIComponent(slug)}`;
-}
 
 /** True when a pathname addresses the anonymous public Trust Center route (`/trust/<slug>`). */
 export function isPublicTrustCenterPath(pathname: string): boolean {

@@ -399,7 +399,9 @@ export function EngagementDetailSheet({
   useEffect(() => {
     if (exporting) clearToasts();
   }, [exporting]);
-  const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
+  const [issuedCode, setIssuedCode] = useState<{
+    name: string; memberId: string; contactEmail: string | null; code: OneTimeCode;
+  }>();
   const issuedCodeRef = useRef(issuedCode);
   issuedCodeRef.current = issuedCode;
   const inviteButton = useRef<HTMLButtonElement>(null);
@@ -1366,7 +1368,12 @@ export function EngagementDetailSheet({
               if (!invited) return;
               setInviting(false);
               if (invited.accessCode) {
-                setIssuedCode({ name, memberId: invited.reviewer.memberId, code: invited.accessCode });
+                setIssuedCode({
+                  name,
+                  memberId: invited.reviewer.memberId,
+                  contactEmail: input.person.kind === "new" ? input.person.contactEmail ?? null : null,
+                  code: invited.accessCode,
+                });
               } else {
                 toast.done(invited.reviewer.signedIn
                   ? `${name} is on the audit team.`
@@ -1535,8 +1542,9 @@ export function EngagementDetailSheet({
       <OverlayPresence value={issuedCode ?? null}>
         {(activeCode) => (
           <OneTimeCodeDialog
+            access={access}
             member={{
-              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: null, role: "reviewer",
+              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: activeCode.contactEmail, role: "reviewer",
               deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, lastSignedInAt: null,
               exampleRoster: false,
             }}
@@ -1684,17 +1692,17 @@ export function EngagementDetailSheet({
   ).length;
   const missingRedactionsCount = missingCheckRedactionsCount + missingDocumentRedactionsCount;
   const missingRedactionsLabel = missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount > 0
-    ? `${pluralCount(missingRedactionsCount, "item")} missing redacted derivative`
+    ? `${pluralCount(missingRedactionsCount, "item")} missing a redacted copy`
     : missingCheckRedactionsCount > 0
-      ? `${pluralCount(missingCheckRedactionsCount, "check")} missing redacted derivative`
-      : `${pluralCount(missingDocumentRedactionsCount, "document")} missing redacted derivative`;
+      ? `${pluralCount(missingCheckRedactionsCount, "check")} missing a redacted copy`
+      : `${pluralCount(missingDocumentRedactionsCount, "document")} missing a redacted copy`;
   const missingRedactionsDetail = operator
     ? missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount === 0
-      ? "Prepare redacted derivatives before reviewers can inspect these checks."
+      ? "Prepare redacted copies before reviewers can inspect these checks."
       : missingDocumentRedactionsCount > 0 && missingCheckRedactionsCount === 0
-        ? "Prepare redacted derivatives before reviewers can download these documents."
-        : "Prepare redacted derivatives before reviewers can access these checks and documents."
-    : "Waiting for redacted derivatives from the operator.";
+        ? "Prepare redacted copies before reviewers can download these documents."
+        : "Prepare redacted copies before reviewers can access these checks and documents."
+    : "Waiting for redacted copies from the operator.";
   const reviewSummaryByKind = detail.reviewSummary?.byKind ?? [];
   const hasEvidenceWaitingForReview = reviewSummaryByKind.length > 0
     ? reviewSummaryByKind.some((entry) => EVIDENCE_REVIEW_KINDS.has(entry.kind) && entry.waitingForReview > 0)
@@ -1940,7 +1948,7 @@ export function EngagementDetailSheet({
               {restrictedClasses.length > 0 && (
                 <MetadataListItem label="Export restrictions">
                   <Text>
-                    Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+                    Redacted copies only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
                   </Text>
                 </MetadataListItem>
               )}
@@ -2116,7 +2124,7 @@ export function EngagementDetailSheet({
                       selfReported ? SELF_REPORTED : false,
                       redaction ? (
                         <Fragment key="redacted-digest">
-                          Redacted derivative <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+                          Redacted copy <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
                         </Fragment>
                       ) : false,
                       redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
@@ -2135,7 +2143,7 @@ export function EngagementDetailSheet({
                       ) : false,
                     ].filter(Boolean);
                     const bodyLine = isRedactionMissing && !isWithdrawn
-                      ? "A redacted derivative has not yet been prepared for this check."
+                      ? "A redacted copy has not yet been prepared for this check."
                       : isWithdrawn && selection.withdrawnReason
                         ? `Reason: ${selection.withdrawnReason}`
                         : null;
@@ -2498,7 +2506,7 @@ export function EngagementDetailSheet({
             </Facts>
             {restrictedClasses.length > 0 && (
               <Text color="secondary">
-                Export restrictions: Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+                Export restrictions: Redacted copies only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
               </Text>
             )}
           </Region>

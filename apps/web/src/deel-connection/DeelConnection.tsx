@@ -28,7 +28,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -54,6 +53,7 @@ import {
   type DeelConnection as Connection,
   type DeelRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const DEEL_MARK = { kind: "connector", id: "deel" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -530,13 +530,15 @@ export default function DeelConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={DEEL_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Deel"
+        <ConnectorNotSetUp
+          provider="deel"
           labelledBy={headingId}
           access={access}
           consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until the server administrator connects a Deel organization with an Organization API token file."
+          permissions={(
+            <DeelAccessRegion scopes={connection.scopes} configured={false} />
+          )}
         />
-        <DeelAccessRegion scopes={connection.scopes} configured={false} />
       </Page>
     );
   }

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useNumberedPages } from "../data/useNumberedPages";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -8,6 +9,8 @@ import { useActionToast } from "../ui/feedback";
 import { listManualEvidence, recordManualEvidence, type EvidenceMetadata } from "./manualEvidenceTransport";
 import type { Control } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
+
+const nextBeforeOf = (page: { nextBefore: string | null }) => page.nextBefore;
 
 export function useControlManualEvidence(
   access: WorkspaceAccess,
@@ -18,46 +21,22 @@ export function useControlManualEvidence(
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
   onEvidenceChange?: () => void,
 ) {
-  const [page, setPage] = useState<Awaited<ReturnType<typeof listManualEvidence>>>();
-  const [listBusy, setListBusy] = useState(true);
-  const [listError, setListError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [error, setError] = useState("");
-  const listing = useRef<AbortController | null>(null);
   const action = useRef<AbortController | null>(null);
   const priorRequest = useRef<{ key: string; id: string } | undefined>(undefined);
 
-  const load = useCallback(async (before: string | null = null) => {
-    listing.current?.abort();
-    const controller = new AbortController();
-    listing.current = controller;
-    const { signal } = controller;
-    setListBusy(true);
-    setListError(false);
-    try {
-      const next = await listManualEvidence(access, id, before, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      setPage((previous) => before && previous ? {
-        ...next,
-        evidence: [...previous.evidence, ...next.evidence.filter((item) => !previous.evidence.some((old) => old.id === item.id))],
-      } : next);
-    } catch (failure) {
-      if (!signal.aborted && !onAccessError(failure)) setListError(true);
-    } finally {
-      if (!signal.aborted) setListBusy(false);
-    }
-  }, [access, id, onAccessError]);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listManualEvidence(access, id, before, signal),
+    [access, id],
+  );
+  const list = useNumberedPages(read, nextBeforeOf, onAccessError);
+  const load = list.reload;
 
-  useEffect(() => {
-    void load();
-    return () => {
-      listing.current?.abort();
-      action.current?.abort();
-    };
-  }, [load]);
+  useEffect(() => () => action.current?.abort(), []);
 
   function openForm() {
     if (needsReload) return;
@@ -120,7 +99,7 @@ export function useControlManualEvidence(
   }
 
   return {
-    page, listBusy, listError, load, formOpen, busy, error, openForm, closeForm, record,
+    page: list.data, listBusy: list.busy, listError: list.failedPage === 1, list, load, formOpen, busy, error, openForm, closeForm, record,
     reload: () => act(onReloadControl, () => setError("Could not load the current control revision.")),
   };
 }

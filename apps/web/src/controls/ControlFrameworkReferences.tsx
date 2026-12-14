@@ -16,7 +16,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -199,7 +199,7 @@ export default function ControlFrameworkReferences({
   const lifetime = useRef<AbortController | null>(null);
   const mutating = useRef(false);
   const listBusy = vm.listStatus === "loading";
-  const nextBefore = vm.page?.nextBefore ?? null;
+  const pagedFailure = vm.list.failedPage !== null && vm.list.failedPage > 1;
   const canManage = !control.retirement && meets(access, MANAGE_CONTROL_REQUIRES);
   const canAdd = !needsReload && Boolean(vm.page) && canManage;
 
@@ -293,7 +293,8 @@ export default function ControlFrameworkReferences({
     }
   }
 
-  const showExternalSection = citations.length > 0 || needsReload || vm.listStatus === "error" || nextBefore !== null;
+  const showExternalSection = citations.length > 0 || needsReload || vm.listStatus === "error" || vm.list.page > 1
+    || vm.list.hasMore || pagedFailure;
 
   return (
     <Region
@@ -428,13 +429,13 @@ export default function ControlFrameworkReferences({
           {vm.listStatus === "error" && (
             <PageFailure
               kind="load"
-              title={nextBefore ? "Could not load older external references." : "Could not load external references."}
+              title="Could not load external references."
               action={(
                 <Button
                   label="Retry"
                   variant="secondary"
                   isDisabled={vm.busy || vm.formOpen}
-                  onClick={() => void vm.load(nextBefore)}
+                  onClick={vm.list.retry}
                 />
               )}
             />
@@ -452,12 +453,11 @@ export default function ControlFrameworkReferences({
               ))}
             </Rows>
           )}
-          {nextBefore && vm.listStatus !== "error" && (
-            <Actions>
-              <Button label="Load older external references" variant="secondary" isLoading={listBusy}
-                isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />
-            </Actions>
-          )}
+          <RecordPages label="External reference pages" page={vm.list.page} hasMore={vm.list.hasMore}
+            isDisabled={listBusy || vm.busy || vm.formOpen} onChange={vm.list.goTo}
+            failure={pagedFailure
+              ? { title: "Could not load more external references.", onRetry: vm.list.retry, isRetrying: listBusy }
+              : undefined} />
         </Region>
       )}
     </Region>

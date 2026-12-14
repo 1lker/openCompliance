@@ -8,7 +8,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { acknowledgePolicy, listAssignedPolicies, readAssignedPolicy, type AssignedPolicy, type Assignment } from "./transport";
 
-type Page = ScopePage<Assignment>;
+/** One numbered page of assignments; `number` is its place in the list, from 1. */
+type Page = ScopePage<Assignment> & { number: number };
 type Target = { assignment: Assignment; digest?: string };
 type Operation = { controller: AbortController; kind: "foreground" | "paging" | "background" };
 type Screen =
@@ -17,21 +18,35 @@ type Screen =
   | { kind: "opening" | "reading-error"; page: Page; target: Target }
   | { kind: "detail"; page: Page; detail: AssignedPolicy };
 
+/**
+ * The member's assigned policies, one numbered page at a time, and the assignment opened from them. `paging.page` is the
+ * page the URL names: the pages before it are read first, by cursor, so a reload or Back shows the same page, and the
+ * list moves the URL with `paging.onPageChange` when it holds fewer pages, when a page past the first holds no rows, or
+ * when a link opened an assignment that sits on another page. Previous and Next show a page read before again without
+ * reading, and read only the page after the last one read; a refresh or a revalidation reads the list again from its
+ * first page.
+ */
 export function useAssignedPolicies(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
   initialAssignmentId?: string | null,
   onAssignmentChange?: (assignmentId: string | null, options?: { replace?: boolean }) => void,
+  paging?: { page: number; onPageChange: (page: number) => void },
 ) {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
-  const [paging, setPaging] = useState<"loading" | "error">();
+  const [pageRead, setPageRead] = useState<"loading" | "error">();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const toast = useActionToast();
   const target = useRef<Target | undefined>(undefined);
   const operation = useRef<Operation | null>(null);
-  const depth = useRef(1);
-  const oldest = useRef<string | undefined>(undefined);
+  const askedPage = paging?.page ?? 1;
+  // The page the list reads: the page the URL names, or the page an opened assignment sits on.
+  const depth = useRef(askedPage);
+  // The pages read since the list was last read from its first page, in order.
+  const pagesRead = useRef<Page[]>([]);
+  const pagingRef = useRef(paging);
+  pagingRef.current = paging;
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const request = useRef<{ id: string; digest: string; nonce: string } | undefined>(undefined);
@@ -71,8 +86,8 @@ export function useAssignedPolicies(
     stop();
     target.current = undefined;
     request.current = undefined;
-    depth.current = 1;
-    oldest.current = undefined;
+    depth.current = pagingRef.current?.page ?? 1;
+    pagesRead.current = [];
     setScreen({ kind: "unavailable" });
     setSaving(false);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -85,49 +100,48 @@ export function useAssignedPolicies(
     return detail;
   }, [access]);
 
+  /** Writes a page the screen changed in place into the pages read, so Previous and Next show it as it is now. */
+  const keepPage = useCallback((page: Page) => {
+    pagesRead.current = pagesRead.current.map((read) => (read.number === page.number ? page : read));
+    return page;
+  }, []);
+
   const show = useCallback((page: Page, detail: AssignedPolicy) => {
     target.current = { assignment: detail.assignment, digest: detail.policy.revisionDigest };
     setScreen({ kind: "detail", detail, page });
   }, []);
 
+  /**
+   * Reads the pages up to the one the list shows, one cursor after another, and returns that page, or the last page
+   * there is when the list holds fewer, or the nearest page before it with rows when it holds none. With `findAssignmentId`
+   * it reads on, up to 20 pages, to the page that holds that assignment, so a link to it opens it over the page it sits
+   * on. With `keep` it starts from the pages read before and reads only those after them. The URL follows the page
+   * returned.
+   */
   const readPages = useCallback(
-    async (signal: AbortSignal, findAssignmentId?: string | null): Promise<Page> => {
+    async (signal: AbortSignal, findAssignmentId?: string | null, keep = false): Promise<Page> => {
       const pageSignal = withRequestTimeout(signal);
-      const minimum = depth.current;
-      const boundary = oldest.current;
-      const items: Assignment[] = [];
-      let pages = 0;
-      let nextBefore: string | null = null;
-      let firstPageItems: Assignment[] | null = null;
-      let firstPageNextBefore: string | null = null;
-      do {
-        const page = await listAssignedPolicies(access, nextBefore, pageSignal);
+      const wanted = depth.current;
+      const pages = keep ? [...pagesRead.current] : [];
+      let holder: Page | undefined;
+      let before = pages.at(-1)?.nextBefore ?? null;
+      while ((pages.length === 0 || before !== null)
+        && (pages.length < wanted || (Boolean(findAssignmentId) && !holder && pages.length < 20))) {
+        const page = await listAssignedPolicies(access, before, pageSignal);
         pageSignal.throwIfAborted();
-        if (pages === 0) {
-          firstPageItems = page.items;
-          firstPageNextBefore = page.nextBefore;
-        }
-        items.push(...page.items);
-        nextBefore = page.nextBefore;
-        pages += 1;
-        const foundTarget = findAssignmentId ? items.some((item) => item.id === findAssignmentId) : true;
-        if (nextBefore === null) break;
-        const needsMoreForDepth = pages < minimum || (boundary !== undefined && BigInt(nextBefore) > BigInt(boundary));
-        const needsMoreForTarget = Boolean(findAssignmentId) && !foundTarget && pages < 20;
-        if (!needsMoreForDepth && !needsMoreForTarget) break;
-      } while (nextBefore !== null);
-      const foundTarget = findAssignmentId ? items.some((item) => item.id === findAssignmentId) : true;
-      if (findAssignmentId && !foundTarget && pages > minimum) {
-        // Do not permanently inflate revalidation depth when a deep-link ID is missing or unauthorized.
-        if (minimum === 1 && boundary === undefined && firstPageItems !== null) {
-          oldest.current = firstPageItems.at(-1)?.id;
-          return { items: firstPageItems, nextBefore: firstPageNextBefore };
-        }
-        return { items, nextBefore };
+        const read: Page = { ...page, number: pages.length + 1 };
+        pages.push(read);
+        if (findAssignmentId && page.items.some((item) => item.id === findAssignmentId)) holder = read;
+        before = page.nextBefore;
       }
-      depth.current = Math.max(depth.current, pages);
-      oldest.current = items.at(-1)?.id;
-      return { items, nextBefore };
+      pagesRead.current = pages;
+      let shown = pages[Math.min(wanted, pages.length) - 1]!;
+      while (shown.number > 1 && shown.items.length === 0) shown = pages[shown.number - 2]!;
+      const result = holder ?? shown;
+      depth.current = result.number;
+      const asked = pagingRef.current?.page ?? 1;
+      if (result.number !== asked) pagingRef.current?.onPageChange(result.number);
+      return result;
     },
     [access],
   );
@@ -137,7 +151,7 @@ export function useAssignedPolicies(
       const chosen = target.current;
       const pendingDeepLink = !chosen ? deepLinkRef.current : null;
       setScreen({ kind: "loading" });
-      setPaging(undefined);
+      setPageRead(undefined);
       setSaving(false);
       setError("");
       run(
@@ -178,7 +192,7 @@ export function useAssignedPolicies(
               onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({
                 kind: "list",
-                page: { ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) },
+                page: keepPage({ ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) }),
               });
               toast.failed("This assignment is unavailable.");
             } else {
@@ -193,7 +207,7 @@ export function useAssignedPolicies(
         },
       );
     },
-    [read, readPages, rejectScope, run, show, toast],
+    [keepPage, read, readPages, rejectScope, run, show, toast],
   );
 
   const revalidate = useCallback(() => {
@@ -210,7 +224,7 @@ export function useAssignedPolicies(
         } else {
           const page = await readPages(signal);
           if (!signal.aborted) {
-            setPaging(undefined);
+            setPageRead(undefined);
             setScreen({ kind: "list", page });
           }
         }
@@ -223,7 +237,7 @@ export function useAssignedPolicies(
           onAssignmentChangeRef.current?.(null);
           if (current.kind === "detail") refresh("This assignment is unavailable.");
           else setScreen({ kind: "unavailable" });
-        } else if (extending) setPaging("error");
+        } else if (extending) setPageRead("error");
       },
       extending ? "paging" : "background",
     );
@@ -309,31 +323,33 @@ export function useAssignedPolicies(
     refresh();
   }, [initialAssignmentId, open, refresh, stop]);
 
-  function loadOlder() {
-    if (
-      screen.kind !== "list" ||
-      screen.page.nextBefore === null ||
-      (operation.current && operation.current.kind !== "background")
-    ) {
-      return;
-    }
-    if (paging !== "error") depth.current += 1;
-    setPaging("loading");
+  /** Shows another page of the list; the page read last stays on screen until it is in, and after it failed. */
+  const readPage = useCallback((page: number) => {
+    const current = screenRef.current;
+    depth.current = page;
+    if (current.kind !== "list" || (operation.current && operation.current.kind !== "background")) return;
+    setPageRead("loading");
     run(
       async (signal) => {
-        const page = await readPages(signal);
+        const read = await readPages(signal, null, true);
         if (signal.aborted) return;
-        setPaging(undefined);
-        setScreen({ kind: "list", page });
+        setPageRead(undefined);
+        setScreen({ kind: "list", page: read });
       },
       (failure) => {
         if (rejectScope(failure)) return;
         if (isNotFoundError(failure)) setScreen({ kind: "unavailable" });
-        else setPaging("error");
+        else setPageRead("error");
       },
       "paging",
     );
-  }
+  }, [readPages, rejectScope, run]);
+
+  // Previous and Next move the URL, and so does Back: the page the URL names now is read.
+  useEffect(() => {
+    if (askedPage === depth.current) return;
+    readPage(askedPage);
+  }, [askedPage, readPage]);
 
   function acknowledge() {
     if (
@@ -359,7 +375,7 @@ export function useAssignedPolicies(
         request.current = undefined;
         setSaving(false);
         show(
-          { ...page, items: page.items.map((item) => (item.id === id ? assignment : item)) },
+          keepPage({ ...page, items: page.items.map((item) => (item.id === id ? assignment : item)) }),
           { ...detail, assignment },
         );
         toast.done("Policy revision acknowledged.");
@@ -377,10 +393,11 @@ export function useAssignedPolicies(
 
   return {
     screen,
-    paging,
+    /** A page asked for is being read, or could not be read; the page read last stays on screen. */
+    pageRead,
     saving,
     error,
-    loadOlder,
+    retryPage: () => readPage(depth.current),
     acknowledge,
     select: (assignment: Assignment) => {
       if (screen.kind === "list" && operation.current?.kind !== "foreground") open(screen.page, { assignment });

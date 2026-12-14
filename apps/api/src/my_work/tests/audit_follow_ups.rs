@@ -200,12 +200,33 @@ async fn ask(
     selection: Value,
     request: &str,
 ) -> i64 {
+    ask_as(
+        app,
+        workspace,
+        engagement,
+        ("ines-ortega", auditor),
+        selection,
+        request,
+    )
+    .await
+}
+
+/// `auditor` (`(member_id, cookie)`) asks about `selection` through the engagement's feedback
+/// route.
+async fn ask_as(
+    app: &Router,
+    workspace: &str,
+    engagement: &str,
+    auditor: (&str, &str),
+    selection: Value,
+    request: &str,
+) -> i64 {
     let (status, opened) = call(
         app,
         &format!("/api/audit-engagements/{engagement}/feedback"),
-        Some(auditor),
+        Some(auditor.1),
         Some(json!({
-            "workspaceId": workspace, "memberId": "ines-ortega", "requestId": request,
+            "workspaceId": workspace, "memberId": auditor.0, "requestId": request,
             "action": "follow_up", "selection": selection, "prompt": "Who approved this?",
         })),
     )
@@ -219,6 +240,25 @@ async fn listed(app: &Router, cookie: &str) -> BTreeSet<String> {
     let (status, body) = call(app, FOLLOW_UPS, Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     follow_ups(&body)
+}
+
+/// The auditor follow-ups waiting in the workspace-wide queue, by ID.
+async fn listed_everyone(app: &Router, cookie: &str) -> BTreeSet<String> {
+    let path = format!("{FOLLOW_UPS}&scope=everyone");
+    let (status, body) = call(app, &path, Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    follow_ups(&body)
+}
+
+/// Auditor follow-ups waiting in `GET /api/my-work` (also read by Home). The shared finding's
+/// remediation step waits there too, on its owner, so only follow-up rows are counted.
+async fn waiting_total(app: &Router, cookie: &str) -> usize {
+    let (status, body) = call(app, MY_WORK, Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    rows(&body, "waiting")
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "review_follow_up")
+        .count()
 }
 
 /// The operator `priya-shah` withdraws a shared record through its withdraw route at `path`.
@@ -344,7 +384,7 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
     let (_, auditor_work) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(
         auditor_work["asked"],
-        json!(["policy_acknowledgement", "engagement"])
+        json!(["policy_acknowledgement", "engagement", "training"])
     );
     assert!(rows(&auditor_work, "waiting").is_empty(), "{auditor_work}");
 
@@ -752,4 +792,267 @@ async fn a_remediation_owner_who_may_not_open_the_task_leaves_it_to_program_mana
         assert_eq!(item["owner"]["id"], "carl-contrib", "{item}");
         assert_eq!(item["ownerActive"], false, "{item}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn two_engagements_asking_about_one_shared_record_name_each_engagement() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-auditor", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+
+    let soc2 = seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
+    let iso = seed::engagement(&pool, &workspace, "marcus-auditor", "FY2026 ISO 27001").await;
+    let (finding, report) = shared_report(&pool, &workspace, &soc2, "Weak TLS ciphers").await;
+    sqlx::query(
+        "INSERT INTO audit_engagement_reports (workspace_id,engagement_id,finding_id,report_id)
+         VALUES ($1,$2,$3,$4)",
+    )
+    .bind(&workspace)
+    .bind(&iso)
+    .bind(&finding)
+    .bind(&report)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let selection = json!({"kind": "report", "findingId": finding, "reportId": report});
+    let on_soc2 = ask_as(
+        &app,
+        &workspace,
+        &soc2,
+        ("ines-ortega", &ines),
+        selection.clone(),
+        "ask-soc2",
+    )
+    .await;
+    let on_iso = ask_as(
+        &app,
+        &workspace,
+        &iso,
+        ("marcus-auditor", &marcus),
+        selection,
+        "ask-iso",
+    )
+    .await;
+
+    let everyone = format!("{FOLLOW_UPS}&scope=everyone");
+    for path in [FOLLOW_UPS, everyone.as_str()] {
+        let (status, body) = call(&app, path, Some(&priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        let mut waiting = rows(&body, "waiting");
+        waiting.sort();
+        let mut asked = vec![follow_up_row(on_soc2), follow_up_row(on_iso)];
+        asked.sort();
+        assert_eq!(waiting, asked, "{path}");
+
+        let items = body["groups"]["waiting"]["items"].as_array().unwrap();
+        let find = |id: i64| {
+            items
+                .iter()
+                .find(|item| item["id"] == json!(format!("engagement:{id}")))
+                .unwrap()
+        };
+        let soc2_item = find(on_soc2);
+        let iso_item = find(on_iso);
+        let soc2_title = soc2_item["title"].as_str().unwrap();
+        let iso_title = iso_item["title"].as_str().unwrap();
+        assert_ne!(soc2_title, iso_title, "{path}: {body}");
+        assert!(soc2_title.contains("Weak TLS ciphers"), "{soc2_title}");
+        assert!(soc2_title.contains("FY2026 SOC 2 Type II"), "{soc2_title}");
+        assert!(iso_title.contains("Weak TLS ciphers"), "{iso_title}");
+        assert!(iso_title.contains("FY2026 ISO 27001"), "{iso_title}");
+        assert_eq!(soc2_item["parentId"], json!(soc2));
+        assert_eq!(iso_item["parentId"], json!(iso));
+        assert_ne!(soc2_item["parentId"], iso_item["parentId"]);
+    }
+    assert_eq!(waiting_total(&app, &priya).await, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_follow_up_leaves_when_no_active_reviewer_remains_on_the_engagement() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let foreign = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "second-auditor", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "returning-auditor", Role::Reviewer).await;
+    sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
+
+    // An engagement with two active reviewers: removing only the author leaves the follow-up
+    // waiting for the remaining reviewer, and removing the last reviewer clears it everywhere.
+    let engagement =
+        seed::engagement(&pool, &workspace, "ines-ortega", "FY2026 SOC 2 Type II").await;
+    let (status, invited) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/reviewers"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya-shah",
+            "requestId": "invite-second",
+            "person": {"kind": "member", "memberId": "second-auditor"},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+
+    let (finding, report) = shared_report(&pool, &workspace, &engagement, "Weak TLS ciphers").await;
+    let asked = ask(
+        &app,
+        &workspace,
+        &engagement,
+        &ines,
+        json!({"kind": "report", "findingId": finding, "reportId": report}),
+        "ask-two-reviewers",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
+
+    let remove = |member: &str| {
+        let app = app.clone();
+        let workspace = workspace.clone();
+        let engagement = engagement.clone();
+        let priya = priya.clone();
+        let member = member.to_owned();
+        async move {
+            let (status, body) = call(
+                &app,
+                &format!("/api/audit-engagements/{engagement}/reviewers/{member}/remove"),
+                Some(&priya),
+                Some(json!({"workspaceId": workspace, "memberId": "priya-shah"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{member}: {body}");
+        }
+    };
+
+    remove("ines-ortega").await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(listed_everyone(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
+
+    // The same reviewer IDs active in another workspace must not keep this workspace's follow-up
+    // alive once the last reviewer here is removed.
+    sign_in(&pool, &app, &foreign, "ines-ortega", Role::Reviewer).await;
+    sign_in(&pool, &app, &foreign, "second-auditor", Role::Reviewer).await;
+    seed::engagement(&pool, &foreign, "second-auditor", "Foreign Audit").await;
+
+    remove("second-auditor").await;
+    assert!(listed(&app, &priya).await.is_empty());
+    assert!(listed_everyone(&app, &priya).await.is_empty());
+    assert_eq!(waiting_total(&app, &priya).await, 0);
+
+    // Inviting a new active reviewer onto the engagement returns the unanswered follow-up.
+    let (status, reinvited) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/reviewers"),
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya-shah",
+            "requestId": "invite-returning",
+            "person": {"kind": "member", "memberId": "returning-auditor"},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reinvited}");
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(listed_everyone(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
+
+    // Deactivating a sole reviewer clears that engagement's follow-up even when the same member ID
+    // is still an active reviewer in another workspace.
+    let departed = sign_in(&pool, &app, &workspace, "sole-deactivated", Role::Reviewer).await;
+    sign_in(&pool, &app, &foreign, "sole-deactivated", Role::Reviewer).await;
+    seed::engagement(&pool, &foreign, "sole-deactivated", "Foreign HIPAA").await;
+    let hipaa = seed::engagement(&pool, &workspace, "sole-deactivated", "FY2026 HIPAA").await;
+    let (hipaa_finding, hipaa_report) =
+        shared_report(&pool, &workspace, &hipaa, "Unencrypted backup").await;
+    let on_hipaa = ask_as(
+        &app,
+        &workspace,
+        &hipaa,
+        ("sole-deactivated", &departed),
+        json!({"kind": "report", "findingId": hipaa_finding, "reportId": hipaa_report}),
+        "ask-hipaa",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked, on_hipaa]));
+    assert_eq!(waiting_total(&app, &priya).await, 2);
+
+    let (status, deactivated) = call(
+        &app,
+        "/api/members/sole-deactivated/deactivate",
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya-shah",
+            "requestId": "deactivate-sole-reviewer",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deactivated}");
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(listed_everyone(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
+
+    // Changing a sole reviewer's role away from Reviewer clears that engagement's follow-up, and a
+    // stale reviewer row whose member is no longer a Reviewer here (even while Reviewer in another
+    // workspace) still does not keep the follow-up alive.
+    let moved = sign_in(&pool, &app, &workspace, "sole-reassigned", Role::Reviewer).await;
+    sign_in(&pool, &app, &foreign, "sole-reassigned", Role::Reviewer).await;
+    seed::engagement(&pool, &foreign, "sole-reassigned", "Foreign PCI").await;
+    let pci = seed::engagement(&pool, &workspace, "sole-reassigned", "FY2026 PCI DSS").await;
+    let (pci_finding, pci_report) =
+        shared_report(&pool, &workspace, &pci, "Shared admin key").await;
+    let on_pci = ask_as(
+        &app,
+        &workspace,
+        &pci,
+        ("sole-reassigned", &moved),
+        json!({"kind": "report", "findingId": pci_finding, "reportId": pci_report}),
+        "ask-pci",
+    )
+    .await;
+    assert_eq!(listed(&app, &priya).await, ids(&[asked, on_pci]));
+    assert_eq!(waiting_total(&app, &priya).await, 2);
+
+    let (status, changed) = call(
+        &app,
+        "/api/members/sole-reassigned/role",
+        Some(&priya),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya-shah",
+            "requestId": "reassigned-to-participant",
+            "role": "participant",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(listed_everyone(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
+
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers (workspace_id,engagement_id,member_id)
+         VALUES ($1,$2,'sole-reassigned')",
+    )
+    .bind(&workspace)
+    .bind(&pci)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(listed(&app, &priya).await, ids(&[asked]));
+    assert_eq!(listed_everyone(&app, &priya).await, ids(&[asked]));
+    assert_eq!(waiting_total(&app, &priya).await, 1);
 }

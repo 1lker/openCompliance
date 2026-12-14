@@ -34,10 +34,11 @@ use crate::{
     heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
+    okta_connector, onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling,
     slack_connector::rules as slack,
     snowflake, snyk, sophos_central,
     supabase::rules as supabase,
+    tenable_vm,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
 };
@@ -651,6 +652,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
+    tenable_vm::rules::CATALOG[0],
+    tenable_vm::rules::CATALOG[1],
+    qualys_vmdr::rules::CATALOG[0],
+    qualys_vmdr::rules::CATALOG[1],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -743,6 +748,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([sophos_central::RULE])
     .chain(people_joins::RULES)
     .chain(snowflake::RULES)
+    .chain(tenable_vm::rules::RULES)
+    .chain(qualys_vmdr::rules::RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -791,6 +798,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
         .chain(people_joins::PARAMETERS)
         .chain([snowflake::rules::LEAVERS_PARAMETERS])
+        .chain(tenable_vm::rules::PARAMETERS)
+        .chain(qualys_vmdr::rules::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -830,6 +839,8 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(ado::PARAMETER_INPUTS)
         .chain(people_joins::PARAMETER_INPUTS)
         .chain(snowflake::rules::PARAMETER_INPUTS)
+        .chain(tenable_vm::rules::PARAMETER_INPUTS)
+        .chain(qualys_vmdr::rules::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -895,6 +906,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(crate::crowdstrike_falcon::JUDGES)
         .chain(people_joins::JUDGES)
         .chain(snowflake::JUDGES)
+        .chain(tenable_vm::rules::JUDGES)
+        .chain(qualys_vmdr::rules::JUDGES)
         .collect()
 }
 

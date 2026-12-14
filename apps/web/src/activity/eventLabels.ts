@@ -15,6 +15,8 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  recordCommentLink,
+  recordCommentNoun,
   recordLinkFor,
   type ActivityRecordLink,
 } from "./recordLinks";
@@ -25,6 +27,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabels,
+  recordCommentEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
@@ -50,12 +53,15 @@ const labels = new Map<string, string>([
   ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
+  ...recordCommentEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["api_token_created", "API token created"],
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["ai_assistant_read", "Read by an AI assistant"],
+  ["ai_assistant_access_changed", "AI assistant access turned on or off"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
   ["api_token_change_recorded", "Change record pushed with an API token"],
   ["test_setting_changed", "Test setting changed"],
@@ -113,6 +119,7 @@ const labels = new Map<string, string>([
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
+  ["external_finding_updated", "External finding edited"],
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
   [reportFileDownloaded, "External report file downloaded"],
@@ -174,6 +181,10 @@ const labels = new Map<string, string>([
   ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
   ["snowflake_collected", "Snowflake check run"],
   ["snowflake_schedule_configured", "Snowflake schedule updated"],
+  ["tenable_vm_collected", "Tenable VM check run"],
+  ["tenable_vm_schedule_configured", "Tenable VM schedule updated"],
+  ["qualys_vmdr_collected", "Qualys VMDR check run"],
+  ["qualys_vmdr_schedule_configured", "Qualys VMDR schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],
@@ -337,6 +348,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
+  "ai_assistant_read",
   "evidence_read",
   "review_read",
   "external_finding_read",
@@ -350,6 +362,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_policy_roster_read",
   "audit_vendor_read",
   "audit_vendor_revisions_read",
+  "audit_vendor_comments_read",
   "audit_dsr_read",
   "audit_incident_read",
   "audit_processing_export_read",
@@ -539,6 +552,15 @@ const trustCenterChangedFieldLabels = {
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
+  // A comment event names the record the comment is on; the comment's text stays with the record.
+  if (event.recordComment !== null) {
+    const noun = recordCommentNoun(event.recordComment.recordKind);
+    named.push({
+      label: noun.charAt(0).toUpperCase() + noun.slice(1),
+      value: event.recordComment.recordTitle ?? `Removed ${noun}`,
+      link: recordCommentLink(event.recordComment),
+    });
+  }
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({
       label: "Audit engagement",
@@ -703,6 +725,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.apiTokenRefusal !== null) {
     named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
   }
+  if (event.aiAssistantTool !== null) {
+    named.push({ label: "Tool", value: event.aiAssistantTool, supporting: true });
+  }
   if (event.lifecycleEvent !== null) {
     named.push(...lifecycleTargets(event));
   }
@@ -711,7 +736,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
 
 const DENIAL_REASON_LABELS: Record<string, string> = {
   withdrawn: "Record was withdrawn from the engagement",
-  unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
+  unredacted_export_restricted: "Engagement is restricted to redacted copies",
 };
 
 const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {

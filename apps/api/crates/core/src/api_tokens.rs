@@ -59,14 +59,19 @@ pub enum Scope {
     /// Record non-code changes in the workspace's change register. No read of status, evidence
     /// or other records.
     RecordChanges,
+    /// Read the workspace through the MCP server (`/api/v1/mcp`) as the member who created the
+    /// token, with that member's role: an AI assistant sees what the member sees in the browser and
+    /// changes nothing. Any member creates one for themselves; it holds no other scope.
+    AiAssistant,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 4] = [
+pub const SCOPES: [Scope; 5] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
     Scope::RecordChanges,
+    Scope::AiAssistant,
 ];
 
 impl Scope {
@@ -76,6 +81,7 @@ impl Scope {
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
+            Self::AiAssistant => "ai_assistant",
         }
     }
 
@@ -114,8 +120,8 @@ pub const DEFAULT_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS";
 pub const MAX_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS";
 /// The setting naming how many requests one token may make in a minute.
 pub const REQUESTS_PER_MINUTE_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE";
-/// Interim values while the settings are unset. The product owner has not decided them yet; the
-/// README's "API tokens" section names them.
+/// Interim values while the settings are unset. The product owner has not decided them yet;
+/// docs/api.md names them.
 const INTERIM_DEFAULT_DAYS: i32 = 30;
 const INTERIM_MAX_DAYS: i32 = 366;
 const INTERIM_REQUESTS_PER_MINUTE: i32 = 60;
@@ -219,6 +225,50 @@ pub fn mint() -> Result<Minted, AppError> {
     })
 }
 
+/// A new credential of another kind than a token value (a sign-in's code or refresh token): a
+/// public part that finds it, a secret part that proves it, and the digest the server keeps of
+/// the secret, made as a token's is.
+pub struct Drawn {
+    pub public_id: String,
+    pub secret: String,
+    pub secret_digest: Vec<u8>,
+}
+
+/// Draws a credential's parts from the system's random source.
+pub fn draw() -> Result<Drawn, AppError> {
+    let (public_id, secret) = (|| -> Result<(String, String), getrandom::Error> {
+        Ok((random_hex::<PUBLIC_BYTES>()?, random_hex::<SECRET_BYTES>()?))
+    })()
+    .map_err(|_| {
+        tracing::error!("Could not draw a credential");
+        AppError::internal(ErrorCode::TokenUnavailable)
+    })?;
+    Ok(Drawn {
+        secret_digest: secret_digest(&secret),
+        public_id,
+        secret,
+    })
+}
+
+/// The digest the server keeps of a drawn secret.
+pub fn digest(secret: &str) -> Vec<u8> {
+    secret_digest(secret)
+}
+
+/// Whether `secret` is the one `digest` was made from, compared in constant time.
+pub fn proves(secret: &str, digest: &[u8]) -> bool {
+    hmac::verify(&digest_key(), secret.as_bytes(), digest).is_ok()
+}
+
+/// Whether `value` is `length` lower-case hex digits, as a drawn part is.
+pub fn is_drawn_part(value: &str, length: usize) -> bool {
+    lower_hex(value, length)
+}
+
+/// Hex digits of a drawn public part and of a drawn secret part.
+pub const PUBLIC_DIGITS: usize = PUBLIC_BYTES * 2;
+pub const SECRET_DIGITS: usize = SECRET_BYTES * 2;
+
 /// The part of a token's value that may be shown: its prefix and public part.
 pub fn hint(public_id: &str) -> String {
     format!("{VALUE_PREFIX}{public_id}")
@@ -302,6 +352,9 @@ struct Stored {
     secret_digest: Vec<u8>,
     revoked: bool,
     expired: bool,
+    /// The access token a sign-in drew has lapsed: its client draws the next with its refresh
+    /// token. The connection itself is still current.
+    secret_lapsed: bool,
 }
 
 impl Stored {
@@ -347,8 +400,12 @@ fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
 
 /// Whether the token's creator still holds the workspace-level rights the token was made with.
 /// Target-level rights (control ownership or evidence-request assignment) are checked on the
-/// target itself.
+/// target itself. An AI assistant token needs only its creator's membership: it reads what the
+/// creator's current role reads, through the routes that check it.
 fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
+    if scopes == [Scope::AiAssistant] {
+        return true;
+    }
     route_guard::ADMINISTER.admits(creator)
         && (!scopes.contains(&Scope::UploadEvidence) || route_guard::ASSIGNED_WORK.admits(creator))
         && (!scopes.contains(&Scope::RecordChanges) || route_guard::MANAGE_PROGRAM.admits(creator))
@@ -369,7 +426,8 @@ async fn found(
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
     let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
-                             revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired
+                             revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
+                             COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
                       FROM api_tokens WHERE public_id = $1";
     let stored = sqlx::query_as::<_, Stored>(read_token)
         .bind(presented.public_id)
@@ -377,6 +435,11 @@ async fn found(
         .await
         .map_err(token_unavailable)?;
     let stored = match stored {
+        // A lapsed access token is answered like an unknown one and not recorded: its client
+        // refreshes it, and Activity is no place for that routine.
+        Some(stored) if stored.secret_lapsed && stored.proves(presented) => {
+            return Err(invalid_token());
+        }
         Some(stored) if stored.proves(presented) => stored,
         Some(stored) => {
             tracing::warn!(
@@ -417,7 +480,11 @@ async fn found(
             .await
             .map_err(token_unavailable)?;
         match locked {
-            Some(locked) if locked.id == stored.id && locked.proves(presented) => locked,
+            Some(locked)
+                if locked.id == stored.id && !locked.secret_lapsed && locked.proves(presented) =>
+            {
+                locked
+            }
             _ => return Err(invalid_token()),
         }
     } else {
@@ -697,6 +764,7 @@ mod tests {
             secret_digest: digest,
             revoked: false,
             expired: false,
+            secret_lapsed: false,
         };
         assert!(stored(minted.secret_digest.clone()).proves(&presented));
         let Ok(other) = mint() else {

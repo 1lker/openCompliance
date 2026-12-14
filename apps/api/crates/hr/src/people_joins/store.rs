@@ -656,11 +656,11 @@ pub async fn read_run(
     ))
 }
 
-/// Reads the summary of the latest people-joins evaluation run for `workspace`.
-pub async fn latest_run_summary(
+/// Reads the latest people-joins evaluation run for `workspace`, with the receipt of what it read.
+pub async fn latest_run(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Option<RunSummary>, sqlx::Error> {
+) -> Result<Option<StoredRun>, sqlx::Error> {
     #[allow(clippy::type_complexity)]
     let row: Option<(
         i64,
@@ -695,16 +695,19 @@ pub async fn latest_run_summary(
             training_on_hire_check_id,
             training_annual_check_id,
             Json(receipt),
-        )| RunSummary {
-            id: id.to_string(),
-            requested_by_member_id,
-            started_at,
-            finished_at,
-            complete,
-            background_check_id,
-            training_on_hire_check_id,
-            training_annual_check_id,
-            outcomes: receipt.outcomes,
+        )| StoredRun {
+            summary: RunSummary {
+                id: id.to_string(),
+                requested_by_member_id,
+                started_at,
+                finished_at,
+                complete,
+                background_check_id,
+                training_on_hire_check_id,
+                training_annual_check_id,
+                outcomes: receipt.outcomes,
+            },
+            receipt,
         },
     ))
 }

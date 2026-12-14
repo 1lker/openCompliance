@@ -1,11 +1,10 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
@@ -31,6 +30,9 @@ import { isPublicTrustCenterPath } from "./routes/paths";
 import { isSettingsDialogView } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
+import { trustCenterSiteSlug } from "./trust-center/public/embedded";
+import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
+import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -42,9 +44,10 @@ import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import { viewDescription, type View } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+import { Notice } from "./ui/states";
 
 const accessGuidance =
-  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+  "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
 const demoAccessGuidance =
   "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 
@@ -241,6 +244,7 @@ function WorkspaceApp({
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
+        || (view === "people" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "frameworks" && access?.role === "operator")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
@@ -269,7 +273,7 @@ function WorkspaceApp({
   const shellBanners = (
     <>
       {signOutState.error && (
-        <Banner status="error" role="alert" title={signOutState.error} />
+        <Notice status="error" title={signOutState.error} />
       )}
       <ExampleRoleNotice />
       {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
@@ -415,13 +419,44 @@ function WorkspaceRoot() {
   );
 }
 
+const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
+  .then((module) => ({ default: module.PublicTrustCenterView })));
+
+/**
+ * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
+ * at `/`, with no router, workspace session or sign-in.
+ */
+function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <LayerProvider>
+        <PublicAppearanceProvider menu={appearanceMenu}>
+          <Suspense fallback={(
+            <PublicTrustCenterShell>
+              <PublicTrustCenterSkeleton />
+            </PublicTrustCenterShell>
+          )}
+          >
+            <PublicTrustCenterView slug={slug} />
+          </Suspense>
+        </PublicAppearanceProvider>
+      </LayerProvider>
+    </Theme>
+  );
+}
+
 const queryClient = createWorkspaceQueryClient();
-const router = createWorkspaceRouter(WorkspaceRoot);
+const siteSlug = trustCenterSiteSlug();
+const router = siteSlug === null ? createWorkspaceRouter(WorkspaceRoot) : null;
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {siteSlug !== null
+        ? <TrustCenterSiteRoot slug={siteSlug} />
+        : router && <RouterProvider router={router} />}
     </QueryClientProvider>
   );
 }

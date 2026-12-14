@@ -13,6 +13,7 @@ import { ControlScopeError } from "../controls/transport";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
+import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
@@ -416,6 +417,27 @@ export default function WorkItemPeek({
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
                 onStartAction={onStartAction}
+              />
+            );
+          }
+
+          if (peekItem.kind === "training") {
+            return (
+              <MyTrainingPeek
+                key={focusKey}
+                access={access}
+                trainingId={peekItem.id}
+                fallbackTitle={peekItem.title}
+                focusKey={focusKey}
+                onPrevious={onPrevious}
+                onNext={onNext}
+                hasNavigation={hasNavigation}
+                onClose={onClosePeek}
+                onAccessError={onAccessError}
+                onCompleted={(message) => {
+                  onClosePeek();
+                  onMutated(message, false);
+                }}
               />
             );
           }

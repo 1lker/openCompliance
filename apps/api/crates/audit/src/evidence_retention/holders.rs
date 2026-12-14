@@ -450,6 +450,7 @@ struct MemberShareRow {
 #[derive(sqlx::FromRow)]
 struct MemberProfileShareRow {
     display_name: Option<String>,
+    contact_email: Option<String>,
     created_at: Option<DateTime<Utc>>,
     deactivated_at: Option<DateTime<Utc>>,
     retention_due_at: Option<DateTime<Utc>>,
@@ -565,7 +566,7 @@ async fn lookup_record_inner(
                 .await?;
 
                 let profile: Option<MemberProfileShareRow> = sqlx::query_as(
-                    "SELECT display_name, created_at, deactivated_at,
+                    "SELECT display_name, contact_email, created_at, deactivated_at,
                             retention_due_at, tombstoned_at,
                             statement_timestamp() AS now_ts
                      FROM workspace_member_profiles
@@ -589,6 +590,7 @@ async fn lookup_record_inner(
                         let label = profile
                             .as_ref()
                             .and_then(|row| row.display_name.clone())
+                            .or_else(|| profile.as_ref().and_then(|row| row.contact_email.clone()))
                             .or(active_id.clone())
                             .unwrap_or_else(|| member_id.to_owned());
                         let recorded_at = profile
@@ -619,7 +621,7 @@ async fn lookup_record_inner(
             }
             Some(PeopleRecordRef::Member(member_id)) => {
                 sqlx::query_as::<_, LookupRow>(
-                    "SELECT COALESCE(p.display_name, m.member_id, p.member_id) AS label,
+                    "SELECT COALESCE(p.display_name, p.contact_email, m.member_id, p.member_id) AS label,
                             COALESCE(p.deactivated_at, p.created_at, statement_timestamp()) AS recorded_at,
                             CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
                             CASE WHEN m.member_id IS NULL THEN p.tombstoned_at END AS tombstoned_at

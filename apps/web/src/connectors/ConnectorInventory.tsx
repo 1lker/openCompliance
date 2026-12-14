@@ -182,6 +182,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     retry: false,
     meta: { shellBackground: true },
   });
+  // Read while rendering, so that the page renders again when the read fails; Retry then sees the failure.
+  const coverageFailed = coverageQuery.isError;
   const toast = useActionToast();
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
@@ -309,7 +311,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const retry = () => {
     if (vm.status === "error") void vm.reload();
     retryOwn();
-    if (canReadCoverage && coverageQuery.isError) void coverageQuery.refetch();
+    if (canReadCoverage && coverageFailed && !coverageQuery.isFetching) void coverageQuery.refetch();
   };
   if (!vm.connectors) {
     return (

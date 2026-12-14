@@ -6,7 +6,16 @@ import PresetChoices from "./PresetChoices";
 import { memberRoles, type MemberPreset, type NewMember, type SignInMethod } from "./transport";
 import { emptyDraft, validateDraft, type AddMemberDraft, type MemberFieldErrors } from "./validation";
 
-const roleOptions = Object.entries(memberRoles).map(([value, label]) => ({ value, label }));
+/** What each role is for, so whoever adds a member can tell an internal operator from the external roles. */
+const roleDescriptions: Record<keyof typeof memberRoles, string> = {
+  operator: "Someone on your team. You choose what they can do next.",
+  reviewer: "An external auditor. Sees only what you share in an audit engagement.",
+  tester: "An external penetration tester. Records the findings of their test.",
+  participant: "An employee who acknowledges assigned policies and records changes.",
+};
+
+const roleOptions = (Object.keys(memberRoles) as (keyof typeof memberRoles)[])
+  .map((value) => ({ value, label: memberRoles[value], description: roleDescriptions[value] }));
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -69,8 +78,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
   return (
     <FormDrawer isOpen={isOpen} title="Add member" size={draft.role === "operator" ? "wide" : "default"}
       subtitle={method === "accessCode"
-        ? "They sign in with a one-time code you share with them."
-        : "They sign in through your identity provider."}
+        ? "You get an invitation link to send them. It works once, for 7 days."
+        : "You get an invitation link to send them. Their first sign-in through your identity provider links their account."}
       onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
         hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
@@ -83,8 +92,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
       )}
       {method === "oidc" && (
         <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
-          isRequired isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-          description="The stable subject identifier your identity provider sends for this person."
+          isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
+          description="Only when you know it. Without it, their first sign-in links their account."
           status={fieldStatus(errors.oidcSubject)} />
       )}
     </FormDrawer>

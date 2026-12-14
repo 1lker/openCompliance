@@ -127,7 +127,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         documentProblem={submitted && !picker.documentId ? picker.disabledReason : null}>
         {showDateField && (
           <DateField
-            label="Evidence date"
+            label="Evidence date" utcSuffix={false}
             description={periodRange ? undefined : "The date or period end this evidence covers."}
             value={evidenceOn}
             onChange={setEvidenceOn}

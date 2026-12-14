@@ -5,6 +5,7 @@
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
+    "ai_assistant_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -16,6 +17,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_applicability_statement_read",
     "audit_vendor_read",
     "audit_vendor_revisions_read",
+    "audit_vendor_comments_read",
     "audit_dsr_read",
     "audit_incident_read",
     "audit_processing_export_read",
@@ -48,6 +50,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
+    ("ai_assistant_read", "Read by an AI assistant"),
+    (
+        "ai_assistant_access_changed",
+        "AI assistant access turned on or off",
+    ),
     (
         "api_token_result_pushed",
         "Self-reported result pushed with an API token",
@@ -80,6 +87,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("external_finding_read", "External finding viewed"),
     ("external_finding_created", "External finding created"),
+    ("external_finding_updated", "External finding edited"),
     ("external_report_recorded", "External report recorded"),
     (
         "external_report_file_downloaded",
@@ -130,6 +138,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("audit_vendor_read", "Vendor viewed"),
     ("audit_vendor_revisions_read", "Vendor history viewed"),
+    ("audit_vendor_comments_read", "Vendor comments viewed"),
     ("handoff_signing_key_created", "Handoff signing key created"),
     ("handoff_signing_key_rotated", "Handoff signing key rotated"),
     ("control_created", "Control created"),
@@ -225,6 +234,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_revised", "Risk revised"),
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
+    ("record_comment_added", "Comment added"),
+    ("record_comment_thread_resolved", "Comment thread resolved"),
+    ("record_comment_thread_reopened", "Comment thread reopened"),
     (
         "remediation_closed_without_proof",
         "Remediation closed without proof",
@@ -732,6 +744,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "notification_delivery_retried",
         "Notification delivery retried",
     ),
+    ("tenable_vm_collected", "Tenable VM check run"),
+    (
+        "tenable_vm_schedule_configured",
+        "Tenable VM schedule updated",
+    ),
+    ("qualys_vmdr_collected", "Qualys VMDR check run"),
+    (
+        "qualys_vmdr_schedule_configured",
+        "Qualys VMDR schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -817,7 +839,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0235_workspace_display_name.sql");
+        include_str!("../../../../migrations/0254_record_comment_threads.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

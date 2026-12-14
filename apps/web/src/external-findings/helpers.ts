@@ -280,6 +280,8 @@ export interface CreateFindingValidation {
   normalizedScope: string;
   normalizedTesterId: string;
   normalizedOwnerId: string;
+  /** The first answer not yet given, for the drawer's footer reason line; it keeps the primary from submitting. */
+  missing?: string;
   titleError?: string;
   scopeError?: string;
   testerError?: string;
@@ -301,36 +303,56 @@ export function validateCreateFinding(
   const normalizedTesterId = testerId.trim();
   const normalizedOwnerId = ownerId.trim();
 
-  const titleError = normalizedTitle.length === 0 || normalizedTitle.includes("\0")
-    ? "Enter a finding title."
-    : codePointLength(normalizedTitle) > TITLE_MAX
-      ? "Title must be 160 characters or fewer."
-      : undefined;
-  const scopeError = normalizedScope.length === 0 || normalizedScope.includes("\0")
-    ? "Enter the finding scope."
-    : codePointLength(normalizedScope) > TEXT_MAX
-      ? "Scope must be 2,000 characters or fewer."
-      : undefined;
-  const testerError = !isValidId(normalizedTesterId)
-    || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId))
+  const titleError = findingTitleError(normalizedTitle);
+  const scopeError = findingScopeError(normalizedScope);
+  const testerError = normalizedTesterId !== "" && (!isValidId(normalizedTesterId)
+    || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId)))
     ? "Choose a tester."
     : undefined;
-  const ownerError = !isValidId(normalizedOwnerId)
-    || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId))
+  const ownerError = normalizedOwnerId !== "" && (!isValidId(normalizedOwnerId)
+    || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId)))
     ? "Choose a remediation owner."
     : undefined;
+  const missing = normalizedTitle === ""
+    ? "Enter a title."
+    : normalizedScope === ""
+      ? "Enter the scope."
+      : normalizedTesterId === ""
+        ? "Choose a tester."
+        : normalizedOwnerId === ""
+          ? "Choose a remediation owner."
+          : undefined;
 
   return {
     normalizedTitle,
     normalizedScope,
     normalizedTesterId,
     normalizedOwnerId,
+    missing,
     titleError,
     scopeError,
     testerError,
     ownerError,
-    isValid: !titleError && !scopeError && !testerError && !ownerError,
+    isValid: !missing && !titleError && !scopeError && !testerError && !ownerError,
   };
+}
+
+/** What is wrong with a finding title that is given; an empty one is missing, not wrong. */
+export function findingTitleError(normalizedTitle: string): string | undefined {
+  return normalizedTitle.includes("\0")
+    ? "Remove the null character from the title."
+    : codePointLength(normalizedTitle) > TITLE_MAX
+      ? "Title must be 160 characters or fewer."
+      : undefined;
+}
+
+/** What is wrong with a finding scope that is given; an empty one is missing, not wrong. */
+export function findingScopeError(normalizedScope: string): string | undefined {
+  return normalizedScope.includes("\0")
+    ? "Remove the null character from the scope."
+    : codePointLength(normalizedScope) > TEXT_MAX
+      ? "Scope must be 2,000 characters or fewer."
+      : undefined;
 }
 
 /** Where the original report's bytes go: stored by the server, or kept by the custodian. */
@@ -341,12 +363,13 @@ export interface RecordReportValidation {
   normalizedDocRef: string;
   normalizedDocDigest: string;
   normalizedSummary: string;
+  /** The first answer not yet given, for the drawer's footer reason line; it keeps the primary from submitting. */
+  missing?: string;
   assessedOnError?: string;
   fileError?: string;
   docRefError?: string;
   docDigestError?: string;
   summaryError?: string;
-  retestOutcomeError?: string;
   isValid: boolean;
 }
 
@@ -359,8 +382,9 @@ export interface ReportDocumentInput {
   documentDigest: string;
 }
 
-function reportFileError(file: File | null, limits: DocumentLimits | null): string | undefined {
-  if (file === null) return "Choose the report file.";
+/** What is wrong with a chosen document; no file is missing, not wrong. Shared by the report and fix drawers. */
+export function chosenFileError(file: File | null, limits: DocumentLimits | null): string | undefined {
+  if (file === null) return undefined;
   if (file.size === 0) return "This file is empty.";
   if (limits !== null && file.size > limits.maxBytes) {
     return `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`;
@@ -386,36 +410,48 @@ export function validateRecordReport(
   const normalizedDocDigest = documentDigest.trim();
   const normalizedSummary = summary.trim();
 
-  const assessedOnError = !isValidIsoDate(normalizedAssessedOn)
+  const assessedOnError = normalizedAssessedOn !== "" && !isValidIsoDate(normalizedAssessedOn)
     ? "Choose the assessment date."
-    : isRetest && latestAssessedOn && normalizedAssessedOn < latestAssessedOn
+    : isRetest && latestAssessedOn && normalizedAssessedOn !== "" && normalizedAssessedOn < latestAssessedOn
       ? `Retest date must be on or after ${formatDate(latestAssessedOn)}.`
       : undefined;
-  const fileError = mode === "file" ? reportFileError(document.file, document.limits) : undefined;
-  const docRefError = mode === "custodian" && !isValidDocumentReference(normalizedDocRef)
+  const fileError = mode === "file" ? chosenFileError(document.file, document.limits) : undefined;
+  const docRefError = mode === "custodian" && normalizedDocRef !== "" && !isValidDocumentReference(normalizedDocRef)
     ? "Use up to 160 letters, digits, dots, dashes or underscores."
     : undefined;
-  const docDigestError = mode === "custodian" && !isValidDocumentDigest(normalizedDocDigest)
-    ? "Enter sha256: and 64 lowercase hex characters."
+  const docDigestError = mode === "custodian" && normalizedDocDigest !== "" && !isValidDocumentDigest(normalizedDocDigest)
+    ? "Use the full SHA-256 fingerprint, starting with sha256: and all in lowercase."
     : undefined;
-  const summaryError = normalizedSummary.length === 0 || normalizedSummary.includes("\0")
-    ? "Enter a report summary."
+  const summaryError = normalizedSummary.includes("\0")
+    ? "Remove the null character from the summary."
     : codePointLength(normalizedSummary) > TEXT_MAX
       ? "Summary must be 2,000 characters or fewer."
       : undefined;
-  const retestOutcomeError = isRetest && retestOutcome === null ? "Choose the retest outcome." : undefined;
+  const missing = isRetest && retestOutcome === null
+    ? "Choose the retest outcome."
+    : normalizedAssessedOn === ""
+      ? "Choose the assessment date."
+      : mode === "file" && document.file === null
+        ? "Choose the report file."
+        : mode === "custodian" && normalizedDocRef === ""
+          ? "Enter the document reference."
+          : mode === "custodian" && normalizedDocDigest === ""
+            ? "Enter the revision fingerprint."
+            : normalizedSummary === ""
+              ? "Enter a report summary."
+              : undefined;
 
   return {
     normalizedAssessedOn,
     normalizedDocRef,
     normalizedDocDigest,
     normalizedSummary,
+    missing,
     assessedOnError,
     fileError,
     docRefError,
     docDigestError,
     summaryError,
-    retestOutcomeError,
-    isValid: !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError && !retestOutcomeError,
+    isValid: !missing && !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
   };
 }

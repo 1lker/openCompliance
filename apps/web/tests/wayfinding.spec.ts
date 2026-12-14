@@ -6,7 +6,7 @@ import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { routeContinuity } from "./support/engagementAssurance";
-import { mockOperatorWorkspace, operator } from "./support/headerViews";
+import { connections, mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
@@ -730,6 +730,7 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await mockReadiness(page, operator);
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
   await mockControl16(page);
+  await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected }));
 
   const arrivalNav = page.getByRole("navigation", { name: "Back to previous location", exact: true });
   const readOriginState = () =>
@@ -755,7 +756,9 @@ test("arrival back link stays on the arrival page only and clears on the next in
   expect(await readOriginState()).toBeUndefined();
 
   // 2. AWS -> Open Workspace settings (/settings/workspace) -> Members (/settings/members): clears on sidebar click.
-  await page.getByRole("link", { name: "Open Workspace settings", exact: true }).click();
+  // A connected connection offers Workspace settings in its menu; an unconnected one offers its setup guide.
+  await page.getByRole("button", { name: "AWS connection actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open Workspace settings", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/workspace");
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("AWS");
@@ -917,7 +920,7 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 
   // 3. Operator B in Workspace B signs in on the same browser tab -> never sees Operator A's arrival link or query URL.
-  await page.getByLabel("Access code").fill("operator-b-code");
+  await page.getByLabel("Sign-in link or code").fill("operator-b-code");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
   await expect(arrivalNav).toHaveCount(0);

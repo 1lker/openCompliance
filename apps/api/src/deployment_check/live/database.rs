@@ -268,6 +268,14 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let tenable_vm = match &target.tenable_vm {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let qualys_vmdr = match &target.qualys_vmdr {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -308,6 +316,8 @@ pub(super) async fn connector_workspaces(
         (ProbeId::SnykWorkspace, snyk),
         (ProbeId::SophosCentralWorkspace, sophos_central),
         (ProbeId::SnowflakeWorkspace, snowflake),
+        (ProbeId::TenableVmWorkspace, tenable_vm),
+        (ProbeId::QualysVmdrWorkspace, qualys_vmdr),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

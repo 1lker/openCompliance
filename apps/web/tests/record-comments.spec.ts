@@ -1,0 +1,260 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+
+type Comment = components["schemas"]["Comment"];
+type CommentThread = components["schemas"]["CommentThread"];
+type RecordComments = components["schemas"]["RecordComments"];
+
+const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
+const priya = person("priya-shah", "Priya Shah");
+const marcus = person("marcus-lee", "Marcus Lee");
+const lena = person("lena-park", "Lena Park");
+
+const control: Control = {
+  id: "12",
+  title: "Independent approval of production changes",
+  objective: "Production changes are approved by someone other than the author.",
+  scope: "Production repositories",
+  ownerMemberId: "marcus-lee",
+  ownerActive: true,
+  owner: marcus,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-03-01",
+  reviewIntervalMonths: 12,
+  reviewDueOn: "2027-03-01",
+  reviewState: "upcoming",
+  freshness: { state: "current", date: "2026-12-02" },
+  evidenceCadence: null,
+  automatedRule: null,
+  createdByMemberId: "priya-shah",
+  createdAt: "2026-03-01T09:00:00Z",
+  revision: 1,
+  revisedByMemberId: "priya-shah",
+  revisedBy: priya,
+  revisedAt: "2026-03-01T09:00:00Z",
+};
+
+function comment(id: string, author: typeof priya, body: string, overrides: Partial<Comment> = {}): Comment {
+  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false, ...overrides };
+}
+
+function thread(opening: Comment, replies: Comment[] = []): CommentThread {
+  return { comment: opening, replies, resolution: null };
+}
+
+async function mockControl(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: memberPage(operator, [["priya-shah", "Priya Shah"], ["marcus-lee", "Marcus Lee"]]) }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, entries: [], unknown: [] } }));
+  await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/workspace/activity*", (route) =>
+    route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
+}
+
+/** Serves the threads of control 12 from `threads` (oldest first) and records what is posted. */
+async function mockComments(page: Page, threads: CommentThread[]) {
+  const posted: Record<string, unknown>[] = [];
+  const done: string[] = [];
+  const changes: string[] = [];
+  const findComment = (id: string) => threads.flatMap((entry) => [entry.comment, ...entry.replies]).find((entry) => entry.id === id);
+  await page.route("**/api/comments?*", (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("recordKind")).toBe("control");
+    expect(url.searchParams.get("recordId")).toBe("12");
+    const answer: RecordComments = {
+      access: operator,
+      record: { kind: "control", id: "12", title: control.title, controlId: null },
+      total: threads.reduce((sum, entry) => sum + 1 + entry.replies.length, 0),
+      openThreads: threads.filter((entry) => entry.resolution === null).length,
+      threads: [...threads].reverse(),
+      nextBefore: null,
+      mentionable: [marcus, lena],
+      canComment: true,
+    };
+    return route.fulfill({ json: answer });
+  });
+  await page.route("**/api/comments", (route) => {
+    const body = route.request().postDataJSON() as { body: string; mentionMemberIds: string[]; replyToId?: string };
+    posted.push(body);
+    const saved = comment(String(100 + posted.length), priya, body.body, {
+      replyToId: body.replyToId ?? null,
+      createdAt: "2026-12-14T10:00:00Z",
+      mentions: body.mentionMemberIds.map((id) => (id === "marcus-lee" ? marcus : lena)),
+    });
+    const parent = threads.find((entry) => entry.comment.id === body.replyToId);
+    if (parent) parent.replies.push(saved);
+    else threads.push(thread(saved));
+    return route.fulfill({ status: 201, json: saved });
+  });
+  await page.route("**/api/comments/*/done", (route) => {
+    const id = /\/api\/comments\/([^/]+)\/done/.exec(route.request().url())?.[1] ?? "";
+    done.push(id);
+    const marked: Comment = { ...findComment(id)!, mentionOpen: false };
+    for (const entry of threads) {
+      if (entry.comment.id === id) entry.comment = marked;
+      entry.replies = entry.replies.map((reply) => (reply.id === id ? marked : reply));
+    }
+    return route.fulfill({ json: marked });
+  });
+  await page.route(/\/api\/comments\/[^/]+\/(resolve|reopen)$/, (route) => {
+    const [, id = "", change = ""] = /\/api\/comments\/([^/]+)\/(resolve|reopen)$/.exec(route.request().url()) ?? [];
+    changes.push(`${change}:${id}`);
+    const index = threads.findIndex((entry) => entry.comment.id === id);
+    threads[index] = {
+      ...threads[index]!,
+      resolution: change === "resolve" ? { by: priya, at: "2026-12-14T11:00:00Z" } : null,
+    };
+    return route.fulfill({ json: threads[index] });
+  });
+  return { posted, done, changes };
+}
+
+test("a comment that mentions a member is saved with the mention and shows in the conversation", async ({ page }) => {
+  await mockControl(page);
+  const { posted } = await mockComments(page, []);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByText("No comments yet.", { exact: false })).toBeVisible();
+
+  const input = region.getByRole("combobox", { name: "Comment on this control" });
+  await input.click();
+  await input.pressSequentially("Can you attach the release log @Mar");
+  await page.getByRole("option", { name: "Marcus Lee" }).click();
+  await input.pressSequentially(" please");
+  await input.press("Enter");
+
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    recordKind: "control",
+    recordId: "12",
+    mentionMemberIds: ["marcus-lee"],
+  });
+  expect((posted[0] as { body: string }).body).toMatch(/^Can you attach the release log @Marcus Lee\s+please$/);
+  const entry = region.getByRole("listitem").filter({ hasText: "release log" });
+  await expect(entry).toBeVisible();
+  await expect(entry.getByText("@Marcus Lee")).toBeVisible();
+});
+
+test("a mention of the signed-in member is marked done from the conversation", async ({ page }) => {
+  await mockControl(page);
+  const { done } = await mockComments(page, [
+    thread(comment("7", marcus, "@Priya Shah does this cover hotfixes?", { mentions: [priya], mentionOpen: true })),
+  ]);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const entry = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await expect(entry.getByText("Mentions you")).toBeVisible();
+  await entry.getByRole("button", { name: "Mark done" }).click();
+  await expect.poll(() => done).toEqual(["7"]);
+  await expect(entry.getByText("Mentions you")).toHaveCount(0);
+});
+
+test("a reply goes into its thread, and a resolved thread stays readable, names who resolved it and can be reopened", async ({ page }) => {
+  await mockControl(page);
+  const { posted, changes } = await mockComments(page, [
+    thread(comment("7", marcus, "Does this cover hotfixes?")),
+    thread(comment("8", lena, "The release log is attached.")),
+  ]);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await hotfixes.getByRole("button", { name: "Reply" }).click();
+  const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+  await expect(reply).toBeFocused();
+  await reply.pressSequentially("Yes, they follow the same approval.");
+  await reply.press("Enter");
+
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ recordKind: "control", recordId: "12", replyToId: "7" });
+  const replies = hotfixes.getByRole("list", { name: "Replies to Marcus Lee" });
+  await expect(replies.getByRole("listitem").filter({ hasText: "same approval" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+
+  await hotfixes.getByRole("button", { name: "Resolve" }).click();
+  await expect.poll(() => changes).toEqual(["resolve:7"]);
+  await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+  await expect(hotfixes.getByText("Does this cover hotfixes?")).toBeVisible();
+  // A resolved thread folds its replies behind one trigger, and they stay one click away.
+  await expect(hotfixes.getByText("same approval")).toBeHidden();
+  await hotfixes.getByRole("button", { name: "1 reply" }).click();
+  await expect(hotfixes.getByText("same approval")).toBeVisible();
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+  await expect(hotfixes.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+  const other = region.getByRole("listitem").filter({ hasText: "release log" });
+  await expect(other.getByRole("button", { name: "Resolve" })).toBeVisible();
+
+  await hotfixes.getByRole("button", { name: "Reopen" }).click();
+  await expect.poll(() => changes).toEqual(["resolve:7", "reopen:7"]);
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+});
+
+test("a reply to a thread resolved meanwhile says so where it stays readable, and Reopen brings the reply box back", async ({ page }) => {
+  await mockControl(page);
+  const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
+  await mockComments(page, threads);
+  await page.route("**/api/comments", (route) => {
+    threads[0] = { ...threads[0]!, resolution: { by: marcus, at: "2026-12-14T10:30:00Z" } };
+    return route.fulfill({ status: 409, json: { error: "comment_thread_resolved" } });
+  });
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await hotfixes.getByRole("button", { name: "Reply" }).click();
+  const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+  await reply.pressSequentially("They follow the same approval.");
+  await reply.press("Enter");
+
+  await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+  await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply.")).toBeVisible();
+
+  await hotfixes.getByRole("button", { name: "Reopen" }).click();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toBeVisible();
+});
+
+test("earlier comments that fail to load offer Retry where the button was, and Retry loads them", async ({ page }) => {
+  await mockControl(page);
+  let earlierFails = true;
+  await page.route("**/api/comments?*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before !== null && earlierFails) return route.fulfill({ status: 500, json: { error: "internal" } });
+    const answer: RecordComments = {
+      access: operator,
+      record: { kind: "control", id: "12", title: control.title, controlId: null },
+      total: 2,
+      openThreads: 2,
+      threads: [before === null ? thread(comment("9", marcus, "Does this cover hotfixes?")) : thread(comment("8", lena, "The release log is attached."))],
+      nextBefore: before === null ? "9" : null,
+      mentionable: [marcus, lena],
+      canComment: true,
+    };
+    return route.fulfill({ json: answer });
+  });
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByText("Does this cover hotfixes?")).toBeVisible();
+  await region.getByRole("button", { name: "Show earlier comments" }).click();
+  await expect(region.getByText("Could not load earlier comments")).toBeVisible();
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+
+  earlierFails = false;
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(region.getByText("The release log is attached.")).toBeVisible();
+  await expect(region.getByText("Could not load earlier comments")).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+});

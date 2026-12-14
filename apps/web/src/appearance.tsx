@@ -8,9 +8,12 @@ import {
 import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { flushSync } from "react-dom";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
+import type { ShellCommand } from "./ui/CommandMenu";
+import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
@@ -357,12 +360,26 @@ export function setPublicRouteActive(active: boolean) {
   notifyAppearanceListeners();
 }
 
+/**
+ * Writes a changed theme to the document and renders it, inside the theme reveal (`ui/motion/themeTransition.ts`).
+ * Inside the transition's update callback React renders synchronously, so the new snapshot already holds the new theme.
+ */
+function commitThemeChange(write: () => void) {
+  startThemeTransition((inTransition) => {
+    write();
+    if (inTransition) {
+      flushSync(notifyAppearanceListeners);
+    } else {
+      notifyAppearanceListeners();
+    }
+  });
+}
+
 function setSharedPublicMode(next: Mode) {
   const current = getPublicModeSnapshot();
   if (current === next) return;
   publicModeSnapshot = next;
-  persistPublicMode(next);
-  notifyAppearanceListeners();
+  commitThemeChange(() => persistPublicMode(getPublicModeSnapshot()));
 }
 
 function getAppearanceSnapshot(): Appearance {
@@ -393,8 +410,8 @@ function setSharedAppearance(update: Appearance | ((current: Appearance) => Appe
   const next = typeof update === "function" ? update(current) : update;
   if (current.mode === next.mode && current.accent === next.accent) return;
   appearanceSnapshot = next;
-  persistAppearance(next);
-  notifyAppearanceListeners();
+  // The write reads the newest choice, so a change made while this one waited for its transition is never undone.
+  commitThemeChange(() => persistAppearance(getAppearanceSnapshot()));
 }
 
 function subscribeAppearance(listener: () => void) {
@@ -440,6 +457,8 @@ function getCachedEffectiveAppearanceSnapshot(): Appearance {
 export function useAppearance() {
   const appearance = useSyncExternalStore(subscribeAppearance, getCachedEffectiveAppearanceSnapshot);
 
+  useEffect(watchThemeRevealOrigin, []);
+
   useEffect(() => {
     if (publicRouteActive) {
       syncDocumentMode(appearance.mode);
@@ -455,8 +474,29 @@ export function useAppearance() {
   };
 }
 
+const modeCommandLabels = { light: "Light theme", dark: "Dark theme", system: "Match system theme" } as const;
+const modeCommandIcons = { light: "oc:themeLight", dark: "oc:themeDark", system: "oc:themeSystem" } as const;
+
+/** The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted. */
+export function useAppearanceCommands(): readonly ShellCommand[] {
+  const { appearance, setAppearance } = useAppearance();
+  return useMemo(
+    () => (Object.keys(modeLabels) as Mode[]).map((mode) => ({
+      id: `theme:${mode}`,
+      label: modeCommandLabels[mode],
+      group: "Theme",
+      icon: modeCommandIcons[mode],
+      keywords: ["appearance", "mode", modeLabels[mode]],
+      hint: appearance.mode === mode ? "Current" : undefined,
+      run: () => setAppearance((current) => ({ ...current, mode })),
+    })),
+    [appearance.mode, setAppearance],
+  );
+}
+
 export function usePublicTheme() {
   const mode = useSyncExternalStore(subscribeAppearance, getPublicModeSnapshot);
+  useEffect(watchThemeRevealOrigin, []);
   return {
     mode,
     setMode: setSharedPublicMode,

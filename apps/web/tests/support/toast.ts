@@ -16,7 +16,9 @@ export async function expectOneToastOnly(page: Page) {
   await expect(page.getByRole("main").getByText(message, { exact: true })).toHaveCount(0);
 }
 
-// Closes every toast on screen, as a person does when one covers what they reach for next.
+// Closes every toast on screen, as a person does when one covers what they reach for next. It closes the toasts
+// that are up now, so wait for the toast an action raises before calling it: one that arrives later stays until
+// it hides on its own and fails the count below.
 export async function dismissToasts(page: Page) {
   const dismiss = notifications(page).getByRole("button", { name: "Dismiss notification" });
   for (const button of (await dismiss.all()).reverse()) await button.click();

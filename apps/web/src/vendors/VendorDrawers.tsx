@@ -402,14 +402,14 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <TextInput label="Contract reference" isOptional value={fields.contractReference ?? ""}
         onChange={(value) => set("contractReference")(value)} isDisabled={locked} />
       {fields.contractReference?.trim() && (
-        <DateField label="Contract signed" value={dateValue(fields.contractSignedOn)}
+        <DateField label="Contract signed" utcSuffix={false} value={dateValue(fields.contractSignedOn)}
           onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       <TextInput label="Data processing agreement" isOptional value={fields.dpaReference ?? ""}
         description={personal ? "Needed for approval when the vendor receives personal data, unless you link it or record why there is none." : undefined}
         onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
-        <DateField label="Agreement signed" value={dateValue(fields.dpaSignedOn)}
+        <DateField label="Agreement signed" utcSuffix={false} value={dateValue(fields.dpaSignedOn)}
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
@@ -573,7 +573,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
           dpaExemptionReason: needsReason ? reason.trim() : vendor.dpaExemptionReason,
         }, signal), () => onSaved(`${vendor.name} approved.`));
       }}>
-      <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
+      <DateField label="Approved on" utcSuffix={false} value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
       <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
@@ -953,7 +953,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== null || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
-        <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
+        <DateField label="Relationship ended on" utcSuffix={false} value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
         <RadioList label="Your data" value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>

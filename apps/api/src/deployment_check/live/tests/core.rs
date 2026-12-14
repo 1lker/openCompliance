@@ -245,6 +245,8 @@ async fn tls_endpoint(authority: &Authority, expires_in_days: i64) -> (Server, S
     let leaf = params
         .signed_by(&key, &authority.certificate, &authority.key)
         .unwrap();
+    // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
+    #[allow(deprecated)]
     let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -686,6 +688,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -765,6 +769,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::SnykConnection,
             ProbeId::SophosCentralConnection,
             ProbeId::SnowflakeConnection,
+            ProbeId::TenableVmConnection,
+            ProbeId::QualysVmdrConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,

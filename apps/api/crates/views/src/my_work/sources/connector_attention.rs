@@ -57,6 +57,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("sophos_central", "Sophos Central"),
     ("snowflake", "Snowflake"),
     ("people_joins", "People joins"),
+    ("tenable_vm", "Tenable Vulnerability Management"),
+    ("qualys_vmdr", "Qualys VMDR"),
 ];
 
 fn items() -> String {
@@ -95,5 +97,11 @@ mod tests {
     #[test]
     fn provider_names_include_snyk() {
         assert!(PROVIDER_NAMES.contains(&("snyk", "Snyk")));
+    }
+
+    #[test]
+    fn provider_names_include_tenable_vm_and_qualys_vmdr() {
+        assert!(PROVIDER_NAMES.contains(&("tenable_vm", "Tenable Vulnerability Management")));
+        assert!(PROVIDER_NAMES.contains(&("qualys_vmdr", "Qualys VMDR")));
     }
 }

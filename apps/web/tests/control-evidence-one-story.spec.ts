@@ -489,6 +489,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
       request: {
         id: "904",
         submitted: false,
+        covered: false,
         overdue: true,
         assignee: priya,
         assigneeActive: true,
@@ -955,7 +956,7 @@ test("a document pinned for a period closes that period's open request in Eviden
     evidenceCount: covered ? 1 : 0,
     otherRevisionEvidence: [],
     request: {
-      id: "904", submitted: false, overdue: !covered, assignee: daniel, assigneeActive: true,
+      id: "904", submitted: false, covered, overdue: !covered, assignee: daniel, assigneeActive: true,
       reassignedFrom: null, dueOn: "2026-11-15",
     },
   }];

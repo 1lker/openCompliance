@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useNumberedPages } from "../data/useNumberedPages";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -10,6 +11,7 @@ import type { Control } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
 
 type Links = { links: EvidenceLink[]; nextBefore: string | null };
+const nextBeforeOf = (page: Links) => page.nextBefore;
 type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
 type Stage = "closed" | "choose" | "confirm" | "stale-evidence" | "stale-control";
 
@@ -22,9 +24,6 @@ export function useControlEvidence(
   refreshToken?: number,
 ) {
   const { id, revision } = control;
-  const [page, setPage] = useState<Links>();
-  const [listBusy, setListBusy] = useState(true);
-  const [listError, setListError] = useState(false);
   const [stage, setStage] = useState<Stage>("closed");
   const [choices, setChoices] = useState<Choices>();
   const [preview, setPreview] = useState<EvidencePreview>();
@@ -32,39 +31,18 @@ export function useControlEvidence(
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const listing = useRef<AbortController | null>(null);
   const interaction = useRef<AbortController | null>(null);
 
-  const loadLinks = useCallback(async (before: string | null = null) => {
-    listing.current?.abort();
-    const controller = new AbortController();
-    listing.current = controller;
-    const { signal } = controller;
-    setListBusy(true);
-    setListError(false);
-    try {
-      const next = await listEvidence(access, id, before, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      setPage((previous) => before && previous ? {
-        links: [...previous.links, ...next.links.filter((link) => !previous.links.some((item) => item.id === link.id))],
-        nextBefore: next.nextBefore,
-      } : next);
-    } catch (failure) {
-      if (!signal.aborted && !onAccessError(failure)) setListError(true);
-    } finally {
-      if (!signal.aborted) setListBusy(false);
-    }
-  }, [access, id, onAccessError]);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listEvidence(access, id, before, signal),
+    [access, id],
+  );
+  const list = useNumberedPages<Links>(read, nextBeforeOf, onAccessError);
+  const loadLinks = list.reload;
 
   const initialRefresh = useRef(refreshToken);
 
-  useEffect(() => {
-    void loadLinks();
-    return () => {
-      listing.current?.abort();
-      interaction.current?.abort();
-    };
-  }, [loadLinks]);
+  useEffect(() => () => interaction.current?.abort(), []);
 
   useEffect(() => {
     if (refreshToken !== initialRefresh.current) {
@@ -149,7 +127,7 @@ export function useControlEvidence(
   }
 
   return {
-    page, listBusy, listError, stage, choices, preview, busy, error,
+    page: list.data, listBusy: list.busy, listError: list.failedPage === 1, list, stage, choices, preview, busy, error,
     loadLinks, choose, inspect, back, close, attach,
     reloadControl: () => act(onReloadControl, "Could not load the current control revision."),
   };

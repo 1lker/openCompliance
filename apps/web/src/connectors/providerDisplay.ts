@@ -293,6 +293,18 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "cloud",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
   },
+  tenable_vm: {
+    label: "Tenable VM",
+    resources: "Assets and vulnerability findings",
+    category: "security",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "tenable-vulnerability-management-setup" },
+  },
+  qualys_vmdr: {
+    label: "Qualys VMDR",
+    resources: "Hosts and vulnerability detections",
+    category: "security",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",

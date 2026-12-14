@@ -18,6 +18,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
+import { openThreadsFact } from "../comments/transport";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
@@ -33,6 +35,7 @@ import {
 import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
+import { isTransientFailure } from "../data/queryClient";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
@@ -90,6 +93,7 @@ import {
   type EvidenceRegister as RegisterPage,
   type RegisterRequest,
   type RequestKey,
+  type RunCursor,
 } from "./transport";
 
 const SKIP_REASONS = {
@@ -107,20 +111,23 @@ function requestCount(count: number) {
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
-function requestMetaItems(request: RegisterRequest) {
+function requestMetaItems(request: RegisterRequest, openThreads: number | undefined) {
   return [
     request.controlTitle,
     <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} open={request.state !== "collected"} />,
     shortRequirements(request.requirements),
+    openThreadsFact(openThreads),
   ];
 }
 
 /** The same facts in full, shown on hover over the truncated line. */
-function requestMetaTitle(request: RegisterRequest) {
+function requestMetaTitle(request: RegisterRequest, openThreads: number | undefined) {
+  const threads = openThreadsFact(openThreads);
   return [
     request.controlTitle,
     request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
     ...groupRequirements(request.requirements),
+    ...(threads ? [threads] : []),
   ].join(", ");
 }
 
@@ -152,32 +159,58 @@ type BulkResult = Pick<BulkOutcome, "updated" | "skipped">;
 
 /**
  * How far an action over every matching request got. It runs a page per call, each under its own request ID: `expected`
- * is how many matching requests after `after` the next call acts on, and the run ends when none remain.
+ * is how many matching requests after `cursor` the next call acts on, and the run ends when none remain.
  */
-type MatchingRun = BulkResult & { total: number; expected: number; after: RequestKey | null };
+type MatchingRun = BulkResult & { total: number; expected: number; cursor: RunCursor | null };
 
 function startRun(total: number): MatchingRun {
-  return { total, expected: total, after: null, updated: [], skipped: [] };
+  return { total, expected: total, cursor: null, updated: [], skipped: [] };
 }
 
 function changedWords(input: BulkInput) {
   return "assigneeMemberId" in input ? "reassigned" : "given the new due date";
 }
 
+/**
+ * Whether a call that failed may still have been saved: its answer never arrived (a network failure, its time limit, a
+ * gateway) or arrived in a shape the register cannot read.
+ */
+function outcomeUnknown(failure: unknown) {
+  return !(failure instanceof ApiError) || isTransientFailure(failure);
+}
+
+/**
+ * Whether sending the same call again can succeed. A refusal (4xx) answers the same until something else changes: the
+ * matching requests, the assignee's role, or the date against today in UTC. A run it stops ends there.
+ */
+function retryable(failure: unknown) {
+  return outcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
+}
+
 function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
-  if (failure instanceof ApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
   const left = run && run.skipped.length > 0 ? ` and ${run.skipped.length} left as they were` : "";
   const done = run && run.expected < run.total
     ? `${run.updated.length} of ${requestCount(run.total)} ${run.updated.length === 1 ? "was" : "were"} ${changedWords(input)}${left}`
     : null;
-  if (failure instanceof ApiError && failure.code === "evidence_requests_changed") {
+  if (outcomeUnknown(failure)) {
+    return done
+      ? `${done}; the answer to the last step did not arrive, so it may have changed more. Continue to finish.`
+      : "The answer did not arrive, so the change may or may not have been saved. The list was read again; try again to finish.";
+  }
+  const code = apiErrorCode(failure);
+  if (code === "evidence_requests_changed") {
     return done
       ? `${done} before the matching requests changed. Try again to act on the requests that match now.`
       : "The matching requests changed since the list was read. Nothing was changed; try again with the new count.";
   }
-  if (done) return `${done} before this stopped. Continue to act on the rest.`;
-  if (failure instanceof ApiError && failure.status === 422) return "That member may not be asked for evidence.";
-  return "The change could not be saved. Nothing was changed; try again.";
+  // A refusal that sending the same call again cannot clear keeps how far the run got, and offers no Continue.
+  const reason = retryable(failure) ? null
+    : code === "invalid_due_date" ? "Choose today or a later UTC date."
+      : failure instanceof ApiError && failure.status === 422 ? "That member may not be asked for evidence."
+        : null;
+  if (!done) return reason ?? "The change could not be saved. Nothing was changed; try again.";
+  if (retryable(failure)) return `${done} before this stopped. Continue to act on the rest.`;
+  return `${done} before this stopped. ${reason ?? "Try again to act on the requests that match now."}`;
 }
 
 /** The filter row (DESIGN.md 4.3, R4): search plus ghost `MultiSelector` facets, collapsing secondary facets on narrow viewports. */
@@ -288,6 +321,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const openThreads = useOpenThreadCounts(access, "evidence_request").data;
 
   const register = useQuery({
     queryKey: evidenceRegisterKeys.page(access, query),
@@ -336,10 +370,10 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const inflight = useRef<AbortController | null>(null);
   const rowSubmitInflight = useRef<AbortController | null>(null);
   const rowSubmissionKeys = useRef<SubmissionIds | undefined>(undefined);
-  useEffect(() => () => {
-    inflight.current?.abort();
-    rowSubmitInflight.current?.abort();
-  }, []);
+  // Leaving the screen, or a new filter or page (browser Back included), stops a bulk action: the call in flight is
+  // abandoned and no later call of its run is sent. Its error handler reads the register again.
+  useEffect(() => () => inflight.current?.abort(), [query]);
+  useEffect(() => () => rowSubmitInflight.current?.abort(), []);
 
   const page = register.data;
   const rows = page?.requests ?? EMPTY_REQUESTS;
@@ -395,11 +429,12 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       }
       let reached = from;
       while (reached.expected > 0) {
-        const outcome = await send({ matching, count: reached.expected, after: reached.after });
+        signal.throwIfAborted();
+        const outcome = await send({ matching, count: reached.expected, cursor: reached.cursor });
         reached = {
           ...reached,
           expected: outcome.remaining ?? 0,
-          after: outcome.nextAfter,
+          cursor: outcome.nextAfter && outcome.fingerprint ? { after: outcome.nextAfter, fingerprint: outcome.fingerprint } : null,
           updated: [...reached.updated, ...outcome.updated],
           skipped: [...reached.skipped, ...outcome.skipped],
         };
@@ -429,25 +464,28 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
     },
-    onError: (err, { input, from }) => {
+    onError: (err, { input, requests, from, signal }) => {
       if (isAuthError(err)) return;
       const reached = from ? runProgress.current : null;
-      setError(failureMessage(err, input, reached));
-      // What a run changed before it stopped is real: the register and those requests are read again.
-      if (reached) {
-        for (const target of reached.updated) {
-          void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
-        }
+      // Stopped because the person left the screen or its query: the dialog is gone, so nothing is said.
+      const stopped = signal.aborted;
+      if (stopped) setRun(null);
+      else setError(failureMessage(err, input, reached));
+      // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the
+      // register and those requests are read again.
+      const unknown = stopped || outcomeUnknown(err);
+      for (const target of reached ? reached.updated : unknown ? requests : []) {
+        void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
-      if (apiErrorCode(err) === "evidence_requests_changed") {
-        // The count the person confirmed is out of date: the next try starts again from the register's new count.
+      if (reached && !stopped && !retryable(err)) {
+        // The run cannot go on as it was confirmed: the next try starts again from the register's new count.
         setRun(null);
         void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) }).then(() => {
           const fresh = queryClient.getQueryData<RegisterPage>(evidenceRegisterKeys.page(access, query));
           if (!fresh) return;
           setDialog((open) => (open?.matching ? { ...open, matching: { ...open.matching, count: fresh.awaitingMatching } } : open));
         });
-      } else if (reached && reached.expected < reached.total) {
+      } else if (unknown || (reached && reached.expected < reached.total)) {
         void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
       }
     },
@@ -610,8 +648,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </Link>
             )}
             status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={requestMetaItems(request)} />}
-            metaTitle={requestMetaTitle(request)}
+            meta={<InlineFacts items={requestMetaItems(request, openThreads?.get(request.id))} />}
+            metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
               ? <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />

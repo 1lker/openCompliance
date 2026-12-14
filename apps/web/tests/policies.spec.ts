@@ -1,9 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { expectSelectedTabPanel } from "./support/tabs";
+import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -70,6 +71,11 @@ type FixtureOptions = {
   currentRevision?: Revision;
   history?: Revision[];
 };
+
+/** The value of the fact labelled `label` inside `scope`. */
+function factValue(scope: Locator, label: string) {
+  return scope.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+}
 
 async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   const {
@@ -180,7 +186,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(strip).toContainText("2 Nov 2027");
   await expect(strip).toContainText("Revision 2");
   const current = page.getByRole("region", { name: "Current revision" });
-  await expect(current).toContainText("Drafted by Marcus Lee");
+  await expect(factValue(current, "Drafted")).toContainText("Marcus Lee");
   await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
@@ -369,7 +375,7 @@ test("approving another author's revision skips self-approval confirmation and D
   const drawer = page.getByRole("dialog", { name: "Review revision" });
   const approve = drawer.getByRole("radio", { name: /^Approve/ });
   const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
-  const effectiveFrom = drawer.getByLabel("Effective from");
+  const effectiveFrom = drawer.getByLabel("Effective from", { exact: true });
   const nextReview = drawer.getByLabel("Next review");
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
   const status = drawer.getByRole("status").filter({ hasText: /\S/ });
@@ -766,4 +772,27 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   await page.goto("/policies/888");
   await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+});
+
+test("with text at 200%, a policy record keeps its header actions, facts and status whole inside the screen", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await page.goto("/policies/49");
+  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
+  await expect(heading).toBeVisible();
+  await doubleTextSize(page);
+
+  const header = page.locator("header", { has: heading });
+  const facts = page.getByRole("region", { name: "Policy facts", exact: true });
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect(header.getByRole("button", { name: "More policy actions", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => clippedButtons(header)).toEqual([]);
+  // The header's buttons end above the tabs under it.
+  const firstTab = page.getByRole("tab").first();
+  await expect.poll(async () => {
+    const tabTop = (await firstTab.boundingBox())?.y ?? 0;
+    const bottoms = await header.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom));
+    return bottoms.filter((bottom) => bottom > tabTop + 1).length;
+  }).toBe(0);
+  await expect.poll(() => clippedStatuses(facts)).toEqual([]);
+  await expect.poll(() => splitWords(facts)).toEqual([]);
 });

@@ -13,7 +13,7 @@ use axum::{
     handler::Handler,
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{self, MethodRouter},
 };
 use tower_http::{
@@ -30,6 +30,9 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
+    trust_center_site::{
+        PageRenderer, PageRequest, Surface, TrustCenterSite, app_page_without_slash, is_public_page,
+    },
 };
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
@@ -814,7 +817,86 @@ impl ApiRoutes {
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
     pub fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+        self.into_app_with_pages(state, web_dist, None)
+    }
+
+    /// The application, with the pages `pages` renders (the public Trust Center page,
+    /// `robots.txt`, `sitemap.xml`) in place of the web app's `index.html` on the paths it owns.
+    /// Every other page of the app tells crawlers not to index it: it is behind sign-in.
+    pub fn into_app_with_pages(
+        self,
+        state: AppState,
+        web_dist: &Path,
+        pages: Option<PageRenderer>,
+    ) -> Router {
         let security_headers = crate::security_headers::Policy::for_state(&state);
+        let page = page_service(state.clone(), web_dist, Surface::App, pages);
+        let api = self.api_router(state);
+        let well_known = well_known_service(api.clone());
+
+        Router::new()
+            .nest("/api", api)
+            .nest_service("/.well-known", well_known)
+            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .fallback_service(ServeDir::new(web_dist).fallback(page))
+            .layer(middleware::from_fn(app_robots))
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let security_headers = security_headers.clone();
+                async move { security_headers.apply(next.run(request).await) }
+            }))
+            .layer(middleware::from_fn(crate::request_id::middleware))
+    }
+
+    /// The public Trust Center site: only `site`'s workspace's public Trust Center routes under
+    /// `/api`, the web app's assets, and the pages `pages` renders. Every other path answers 404,
+    /// so sign-in, sessions and the workspace app do not exist on this listener. `self` holds
+    /// public routes only.
+    pub fn into_trust_center_site(
+        self,
+        state: AppState,
+        web_dist: &Path,
+        pages: PageRenderer,
+        site: &TrustCenterSite,
+    ) -> Router {
+        assert!(
+            self.declared
+                .iter()
+                .all(|route| matches!(route.requirement, Requirement::Public(_))),
+            "the public Trust Center site serves public routes only"
+        );
+        let security_headers = crate::security_headers::Policy::for_state(&state);
+        let allowed = format!("/api/public/trust-center/{}", site.workspace());
+        let page = page_service(state.clone(), web_dist, Surface::TrustCenter, Some(pages));
+        let api = self.api_router(state);
+
+        Router::new()
+            .nest("/api", api)
+            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+            .fallback_service(page)
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let allowed = allowed.clone();
+                async move {
+                    let path = request.uri().path();
+                    let api = path == "/api" || path.starts_with("/api/");
+                    let own = path == allowed
+                        || path
+                            .strip_prefix(allowed.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'));
+                    if api && !own {
+                        return api_not_found().await.into_response();
+                    }
+                    next.run(request).await
+                }
+            }))
+            .layer(middleware::from_fn(site_robots))
+            .layer(middleware::from_fn(move |request: Request, next: Next| {
+                let security_headers = security_headers.clone();
+                async move { security_headers.apply(next.run(request).await) }
+            }))
+            .layer(middleware::from_fn(crate::request_id::middleware))
+    }
+
+    fn api_router(self, state: AppState) -> Router {
         let default_throttle = crate::signin_throttle::SignInThrottle::default();
         let api = self
             .router
@@ -841,19 +923,183 @@ impl ApiRoutes {
             ))
             .layer(CompressionLayer::new().compress_when(compressible()))
             .with_state(state);
-
-        Router::new()
-            .nest("/api", api)
-            .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
-            .fallback_service(
-                ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
-            )
-            .layer(middleware::from_fn(move |request: Request, next: Next| {
-                let security_headers = security_headers.clone();
-                async move { security_headers.apply(next.run(request).await) }
-            }))
-            .layer(middleware::from_fn(crate::request_id::middleware))
+        // The API as the MCP server calls it from inside a request: the same routes and guards,
+        // without the extension that reaches it, so it holds no reference to itself.
+        let internal = InternalApi::default();
+        if internal.router.set(api.clone()).is_err() {
+            unreachable!("A new internal API is set once");
+        }
+        api.layer(Extension(internal))
     }
+}
+
+/// The API's own routes, for a handler that reads them on behalf of its caller: the MCP server
+/// calls the workspace's read routes as the member its AI assistant token belongs to, inside
+/// `access::assistant::Assistant::reading`. Every call passes the route's guard like a request
+/// from the browser.
+#[derive(Clone, Default)]
+pub struct InternalApi {
+    router: std::sync::Arc<std::sync::OnceLock<Router>>,
+}
+
+/// What an internal read answered: its status and its body, cut at the limit it was read with.
+pub struct InternalAnswer {
+    pub status: StatusCode,
+    pub body: axum::body::Bytes,
+    /// The body was longer than the limit and is not in the answer.
+    pub too_large: bool,
+}
+
+impl InternalApi {
+    /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
+    /// `extensions` are the calling request's: the deployment's settings and connector
+    /// configurations reach the API through them, so the read answers as it would in the browser.
+    pub async fn get(
+        &self,
+        path_and_query: &str,
+        limit: usize,
+        extensions: &axum::http::Extensions,
+    ) -> Result<InternalAnswer, AppError> {
+        use tower::ServiceExt;
+
+        let Some(router) = self.router.get().cloned() else {
+            tracing::error!("The internal API was called before the router was built");
+            return Err(AppError::internal(ErrorCode::AccessUnavailable));
+        };
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(path_and_query)
+            .header(header::ACCEPT, "application/json")
+            .body(axum::body::Body::empty())
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        let mut request = request;
+        let carried = request.extensions_mut();
+        *carried = extensions.clone();
+        // What routing set for the calling request describes its path, not this one's.
+        carried.remove::<axum::extract::OriginalUri>();
+        carried.remove::<axum::extract::MatchedPath>();
+        carried.remove::<axum::extract::NestedPath>();
+        let Ok(response) = router.oneshot(request).await;
+        let status = response.status();
+        match axum::body::to_bytes(response.into_body(), limit).await {
+            Ok(body) => Ok(InternalAnswer {
+                status,
+                body,
+                too_large: false,
+            }),
+            Err(error) => {
+                let too_large = std::error::Error::source(&error)
+                    .is_some_and(|source| source.to_string().contains("length limit exceeded"));
+                if !too_large {
+                    tracing::warn!(error = %error, "An internal read's answer could not be read");
+                }
+                Ok(InternalAnswer {
+                    // An answer that broke off is a failure to try again, not one to narrow.
+                    status: if too_large {
+                        status
+                    } else {
+                        StatusCode::INTERNAL_SERVER_ERROR
+                    },
+                    body: axum::body::Bytes::new(),
+                    too_large,
+                })
+            }
+        }
+    }
+}
+
+/// What the app tells crawlers: index only the public Trust Center pages and the files that
+/// describe them; everything else is the workspace app behind sign-in.
+pub const NOINDEX: &str = "noindex, nofollow";
+
+async fn app_robots(request: Request, next: Next) -> Response {
+    let indexable = is_public_page(Surface::App, request.uri().path());
+    let mut response = next.run(request).await;
+    if !indexable && !response.headers().contains_key(X_ROBOTS_TAG) {
+        response
+            .headers_mut()
+            .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    }
+    response
+}
+
+/// On the Trust Center site only the page itself is for search: its API answers, downloads and
+/// 404s are not.
+async fn site_robots(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let indexable = matches!(path, "/" | "/index.html" | "/robots.txt" | "/sitemap.xml")
+        || path.starts_with("/assets/");
+    let mut response = next.run(request).await;
+    if (!indexable || response.status() == StatusCode::NOT_FOUND)
+        && !response.headers().contains_key(X_ROBOTS_TAG)
+    {
+        response
+            .headers_mut()
+            .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    }
+    response
+}
+
+/// The response header crawlers read for files they cannot carry a meta tag in.
+pub const X_ROBOTS_TAG: header::HeaderName = header::HeaderName::from_static("x-robots-tag");
+
+/// The service behind every path that is neither the API nor a file of the web app: the page
+/// renderer's page when it owns the path, otherwise the web app (on the app) or 404 (on the site).
+fn page_service(
+    state: AppState,
+    web_dist: &Path,
+    surface: Surface,
+    pages: Option<PageRenderer>,
+) -> impl tower::Service<
+    Request,
+    Response = Response,
+    Error = std::convert::Infallible,
+    Future = impl Send + 'static,
+> + Clone
++ Send
++ Sync
++ 'static {
+    let web_dist = web_dist.to_path_buf();
+    tower::service_fn(move |request: Request| {
+        let state = state.clone();
+        let web_dist = web_dist.clone();
+        let pages = pages.clone();
+        async move {
+            let readable = request.method() == Method::GET || request.method() == Method::HEAD;
+            if readable
+                && surface == Surface::App
+                && let Some(page) = app_page_without_slash(request.uri().path())
+            {
+                return Ok(Redirect::permanent(page).into_response());
+            }
+            if readable
+                && is_public_page(surface, request.uri().path())
+                && let Some(pages) = pages
+            {
+                let page = PageRequest {
+                    surface,
+                    path: request.uri().path().to_owned(),
+                    web_dist: web_dist.clone(),
+                };
+                if let Some(response) = pages(state, page).await {
+                    return Ok(response);
+                }
+            }
+            Ok(match surface {
+                Surface::App => {
+                    use tower::ServiceExt as _;
+                    match ServeFile::new(web_dist.join("index.html"))
+                        .oneshot(request)
+                        .await
+                    {
+                        Ok(response) => response.map(axum::body::Body::new),
+                        Err(never) => match never {},
+                    }
+                }
+                Surface::TrustCenter => StatusCode::NOT_FOUND.into_response(),
+            })
+        }
+    })
 }
 
 /// The responses the API compresses for a client that accepts it.
@@ -864,6 +1110,50 @@ fn compressible() -> impl Predicate + Send + Sync + 'static {
 
 async fn api_not_found() -> AppError {
     crate::errors::not_found()
+}
+
+/// The documents an OAuth client reads at the deployment's root (RFC 8414, RFC 9728) before it
+/// knows any other address, each answered by the public API route beside it. Every other
+/// `/.well-known/` path answers 404.
+pub const WELL_KNOWN: [(&str, &str); 3] = [
+    // The MCP server's protected resource metadata, at the root and under the server's path.
+    ("/oauth-protected-resource", "/oauth/protected-resource"),
+    (
+        "/oauth-protected-resource/api/v1/mcp",
+        "/oauth/protected-resource",
+    ),
+    // The authorization server metadata of the deployment, which is its own issuer.
+    ("/oauth-authorization-server", "/oauth/authorization-server"),
+];
+
+/// Serves [`WELL_KNOWN`] under `/.well-known` from the API's own routes, guards included.
+fn well_known_service(
+    api: Router,
+) -> impl tower::Service<
+    Request,
+    Response = Response,
+    Error = std::convert::Infallible,
+    Future = impl Send + 'static,
+> + Clone
++ Send
++ Sync
++ 'static {
+    tower::service_fn(move |mut request: Request| {
+        let api = api.clone();
+        async move {
+            use tower::ServiceExt;
+
+            let target = WELL_KNOWN
+                .iter()
+                .find(|(path, _)| *path == request.uri().path())
+                .map(|(_, target)| *target);
+            let Some(target) = target else {
+                return Ok(api_not_found().await.into_response());
+            };
+            *request.uri_mut() = axum::http::Uri::from_static(target);
+            api.oneshot(request).await
+        }
+    })
 }
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the
@@ -1049,6 +1339,8 @@ pub const API_TOKEN_SCHEME: &str = "apiToken";
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use axum::{
         body::Body,
         http::{Request, header},
@@ -1059,18 +1351,22 @@ mod tests {
     use super::{Requirement::Public, *};
     use crate::access::AccessPolicy;
 
-    #[tokio::test]
-    async fn downloads_go_out_as_stored_and_other_answers_are_compressed() {
+    fn state_without_a_database() -> AppState {
         let pool = PgPoolOptions::new()
             .connect_lazy("postgres://unused@127.0.0.1:9/unused")
             .unwrap();
-        let state = AppState {
+        AppState {
             pool,
             evidence_store: None,
             access: AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap(),
             oidc: None,
             github: None,
-        };
+        }
+    }
+
+    #[tokio::test]
+    async fn downloads_go_out_as_stored_and_other_answers_are_compressed() {
+        let state = state_without_a_database();
         let answers = [
             ("json", "application/json"),
             ("zip", "application/zip"),
@@ -1106,6 +1402,188 @@ mod tests {
             let expected = (kind == "application/json").then_some(HeaderValue::from_static("gzip"));
             assert_eq!(encoding, expected, "{kind}");
         }
+    }
+
+    type Asked = Arc<Mutex<Vec<(Surface, String)>>>;
+
+    /// A renderer that answers every path it is handed and records which paths that were.
+    fn recording_renderer() -> (PageRenderer, Asked) {
+        let asked = Asked::default();
+        let record = asked.clone();
+        let pages: PageRenderer = Arc::new(
+            move |_state: AppState,
+                  request: PageRequest|
+                  -> std::pin::Pin<
+                Box<dyn std::future::Future<Output = Option<Response>> + Send>,
+            > {
+                record.lock().unwrap().push((request.surface, request.path));
+                Box::pin(async { Some((StatusCode::OK, "a rendered page").into_response()) })
+            },
+        );
+        (pages, asked)
+    }
+
+    async fn send(router: &Router, method: Method, path: &str) -> Response {
+        router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    }
+
+    fn web_build() -> tempfile::TempDir {
+        let dist = tempfile::tempdir().unwrap();
+        std::fs::write(dist.path().join("index.html"), "the web app").unwrap();
+        dist
+    }
+
+    fn trust_center_site() -> TrustCenterSite {
+        TrustCenterSite::new(
+            "https://trust.example.test",
+            "acme",
+            "http://127.0.0.1:3000",
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_renderer_is_asked_only_for_the_reviewed_pages_of_each_surface() {
+        let dist = web_build();
+        let (app_pages, app_asked) = recording_renderer();
+        let app = ApiRoutes::new().into_app_with_pages(
+            state_without_a_database(),
+            dist.path(),
+            Some(app_pages),
+        );
+        let (site_pages, site_asked) = recording_renderer();
+        let site = ApiRoutes::new().into_trust_center_site(
+            state_without_a_database(),
+            dist.path(),
+            site_pages,
+            &trust_center_site(),
+        );
+        // Each surface: the router, what it asked, a reviewed path, paths that are not, and the
+        // status an unreviewed path gets once the renderer is not asked.
+        let surfaces = [
+            (
+                Surface::App,
+                &app,
+                &app_asked,
+                "/trust/acme",
+                ["/controls", "/trust/", "/trust/acme/x"],
+                StatusCode::OK,
+            ),
+            (
+                Surface::TrustCenter,
+                &site,
+                &site_asked,
+                "/",
+                ["/controls", "/trust/acme", "/index.htm"],
+                StatusCode::NOT_FOUND,
+            ),
+        ];
+        for (surface, router, asked, listed, unlisted, unlisted_status) in surfaces {
+            for method in [Method::GET, Method::HEAD] {
+                asked.lock().unwrap().clear();
+                let response = send(router, method.clone(), listed).await;
+                assert_eq!(
+                    response.status(),
+                    StatusCode::OK,
+                    "{surface:?} {method} {listed}"
+                );
+                assert_eq!(
+                    *asked.lock().unwrap(),
+                    [(surface, listed.to_owned())],
+                    "{surface:?} {method} {listed}"
+                );
+                for path in unlisted {
+                    asked.lock().unwrap().clear();
+                    let response = send(router, method.clone(), path).await;
+                    assert_eq!(
+                        response.status(),
+                        unlisted_status,
+                        "{surface:?} {method} {path}"
+                    );
+                    assert!(
+                        asked.lock().unwrap().is_empty(),
+                        "{surface:?} {method} {path} reached the renderer"
+                    );
+                }
+            }
+            asked.lock().unwrap().clear();
+            send(router, Method::POST, listed).await;
+            assert!(
+                asked.lock().unwrap().is_empty(),
+                "{surface:?} POST {listed} reached the renderer"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_app_lets_crawlers_index_only_the_pages_it_renders() {
+        let dist = web_build();
+        let (pages, asked) = recording_renderer();
+        let app = ApiRoutes::new().into_app_with_pages(
+            state_without_a_database(),
+            dist.path(),
+            Some(pages),
+        );
+        let noindex = |response: &Response| {
+            response
+                .headers()
+                .get(X_ROBOTS_TAG)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        for path in ["/trust/acme", "/robots.txt", "/sitemap.xml"] {
+            let response = send(&app, Method::GET, path).await;
+            assert_eq!(noindex(&response), None, "{path}");
+        }
+        for path in ["/trust/", "/trust/a/b", "/trust/acme/x", "/controls"] {
+            let response = send(&app, Method::GET, path).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(noindex(&response).as_deref(), Some(NOINDEX), "{path}");
+        }
+
+        // The copy of a link that ends in a slash moves to the page's one address.
+        asked.lock().unwrap().clear();
+        for method in [Method::GET, Method::HEAD] {
+            let response = send(&app, method.clone(), "/trust/acme/").await;
+            assert_eq!(
+                response.status(),
+                StatusCode::PERMANENT_REDIRECT,
+                "{method}"
+            );
+            assert_eq!(
+                response.headers()[header::LOCATION],
+                "/trust/acme",
+                "{method}"
+            );
+        }
+        assert!(asked.lock().unwrap().is_empty());
+        // Only a workspace ID gets it: a segment that cannot be one answers like any other path.
+        for path in ["/trust/a/b/", "/trust/ACME/", "/trust/%2e%2e/"] {
+            for method in [Method::GET, Method::HEAD] {
+                let response = send(&app, method.clone(), path).await;
+                assert_eq!(response.status(), StatusCode::OK, "{method} {path}");
+                assert!(
+                    !response.headers().contains_key(header::LOCATION),
+                    "{method} {path} redirects"
+                );
+                assert_eq!(
+                    noindex(&response).as_deref(),
+                    Some(NOINDEX),
+                    "{method} {path}"
+                );
+            }
+        }
+        assert!(asked.lock().unwrap().is_empty());
     }
 
     #[test]

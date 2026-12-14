@@ -1,0 +1,10 @@
+# Run the published image instead of building from source. Use it with compose.yaml:
+#   docker compose -f compose.yaml -f compose.image.yaml pull
+#   docker compose -f compose.yaml -f compose.image.yaml up -d
+# OPEN_COMPLIANCE_IMAGE names the image and OPEN_COMPLIANCE_VERSION its tag: `latest` is the newest
+# release, `main` follows the main branch, and a release such as `1.2.3` stays on that release.
+services:
+  app:
+    build: !reset null
+    image: "${OPEN_COMPLIANCE_IMAGE:-ghcr.io/1lker/opencompliance}:${OPEN_COMPLIANCE_VERSION:-latest}"
+    pull_policy: missing

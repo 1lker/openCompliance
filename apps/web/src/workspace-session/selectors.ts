@@ -21,6 +21,7 @@ export const SETTINGS_SECTION_VIEWS = [
   "setup-check",
   "members",
   "api-tokens",
+  "ai-assistants",
   "notifications",
   "program-scope",
   "evidence-retention",
@@ -51,6 +52,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
+    || requestedView === "people"
     || requestedView === "incidents"
     || requestedView === "vendors"
     || requestedView === "changes"
@@ -59,6 +61,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "assigned-policies"
     || requestedView === "members"
     || requestedView === "api-tokens"
+    || requestedView === "ai-assistants"
     || requestedView === "my-work"
     || requestedView === "activity"
     || requestedView === "github"
@@ -123,8 +126,8 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
-    || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
+    || view === "program-scope" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
@@ -177,6 +180,9 @@ export function isRoleRestricted(
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
   if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
+  // Every member connects their own assistant, external roles too: it reads with their own narrow access, and Settings
+  // holds only this section for them (DESIGN.md Navigation map).
+  if (view === "ai-assistants") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
@@ -187,6 +193,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "access-reviews") return access.workspaceId === "demo" || access.role !== "operator";
+  if (view === "people") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");

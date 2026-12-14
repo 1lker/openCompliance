@@ -70,9 +70,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/health/live"
             || template == "/api/health/ready"
             || template == "/api/authentication"
+            || template == "/api/setup"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
             || template == "/api/my-work"
+            // A participant lists the trainings assigned to them and completes their own.
+            || template == "/api/trainings/mine"
         {
             continue;
         }
@@ -87,6 +90,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     || template == "/api/changes/systems"
                     || template == "/api/changes/settings")
             {
+                continue;
+            }
+            // IAN-930: every member reads the AI assistant switch and their own tokens.
+            if method == "get" && template == "/api/ai-assistant" {
                 continue;
             }
             let request = Request::builder()

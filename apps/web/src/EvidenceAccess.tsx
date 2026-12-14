@@ -1,37 +1,44 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
+import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, type WorkspaceAccess } from "./api";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
 import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
+import { Notice } from "./ui/states";
+import { codeFromInput } from "./workspace-session/signInLink";
 
 export function EvidenceSignIn({
   onSuccess,
   showHeading = true,
   returnTo,
+  invitationCode,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
   returnTo?: string;
+  /** The code of the invitation or sign-in link the page was opened with. */
+  invitationCode?: string;
 }) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
+  const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
 
-    void loadAuthentication(signal).then(
-      (oidc) => {
-        if (!controller.signal.aborted) setMethod(oidc ? "oidc" : "code");
+    void loadSignInOptions(signal).then(
+      (options) => {
+        if (controller.signal.aborted) return;
+        setKnownWorkspace(options.workspaceId);
+        setMethod(options.oidc ? "oidc" : "code");
       },
       () => {
         if (!controller.signal.aborted) setMethod("unavailable");
@@ -55,8 +62,13 @@ export function EvidenceSignIn({
           }}
         />
       )}
-      {method === "oidc" && <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} />}
-      {method === "code" && <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} />}
+      {method === "oidc" && (
+        <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
+          invitationCode={invitationCode} />
+      )}
+      {method === "code" && (
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} />
+      )}
     </ContentStack>
   );
 }
@@ -69,12 +81,21 @@ function SignInBlocked({ id, children }: { id: string; children: string }) {
   return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
 }
 
-function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?: string }) {
+function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: {
+  headingLevel: 2 | 3;
+  returnTo?: string;
+  /** The deployment's one workspace, which then need not be typed. */
+  knownWorkspace: string | null;
+  /** The code of the invitation link the page was opened with; it names the workspace. */
+  invitationCode?: string;
+}) {
   const [workspaceId, setWorkspaceId] = useState("");
   const blockedId = useId();
-  const blocked = !workspaceId.trim();
+  const asksWorkspace = !invitationCode && !knownWorkspace;
+  const blocked = asksWorkspace && !workspaceId.trim();
+  const submittedWorkspace = invitationCode ? "" : knownWorkspace ?? workspaceId;
   const encodedReturnTo = returnTo
-    && new URLSearchParams({ workspaceId, returnTo }).toString().length <= BODY_LIMIT_1K
+    && new URLSearchParams({ workspaceId: submittedWorkspace, returnTo }).toString().length <= BODY_LIMIT_1K
     ? returnTo
     : undefined;
 
@@ -82,24 +103,31 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
     <Region title="Single sign-on" level={headingLevel}>
       <form method="post" action="/api/oidc/start">
         {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
+        {invitationCode && <input type="hidden" name="invitation" value={invitationCode} />}
+        {!asksWorkspace && !invitationCode && <input type="hidden" name="workspaceId" value={submittedWorkspace} />}
         <ContentStack>
           <Text as="p" color="secondary">
-            This workspace signs in through your organization&apos;s identity provider. Enter the workspace ID your
-            operator gave you, then sign in there with your work account.
+            {invitationCode
+              ? "Continue with your work account to accept your invitation. Your first sign-in links that account to this workspace."
+              : asksWorkspace
+                ? "This workspace signs in through your organization's identity provider. Enter the workspace ID your administrator gave you, then sign in there with your work account."
+                : "This workspace signs in through your organization's identity provider. Continue to sign in there with your work account."}
           </Text>
-          <FormLayout defaultOptionality="required">
-            <TextInput
-              label="Workspace ID"
-              htmlName="workspaceId"
-              type="text"
-              autoCapitalize="none"
-              hasAutoCorrect={false}
-              hasSpellCheck={false}
-              isRequired
-              value={workspaceId}
-              onChange={setWorkspaceId}
-            />
-          </FormLayout>
+          {asksWorkspace && (
+            <FormLayout defaultOptionality="required">
+              <TextInput
+                label="Workspace ID"
+                htmlName="workspaceId"
+                type="text"
+                autoCapitalize="none"
+                hasAutoCorrect={false}
+                hasSpellCheck={false}
+                isRequired
+                value={workspaceId}
+                onChange={setWorkspaceId}
+              />
+            </FormLayout>
+          )}
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
             <Actions>
@@ -113,8 +141,13 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; onSuccess: () => void }) {
-  const [code, setCode] = useState("");
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
+  headingLevel: 2 | 3;
+  onSuccess: () => void;
+  invitationCode?: string;
+}) {
+  const [code, setCode] = useState(invitationCode ?? "");
+  const [fromLink, setFromLink] = useState(Boolean(invitationCode));
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -129,11 +162,12 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
     setBusy(true);
     setError(null);
     try {
-      await changeSession(code.trim());
+      await changeSession(codeFromInput(code));
       setCode("");
       onSuccess();
     } catch (failure) {
       setCode("");
+      setFromLink(false);
       setError(signInErrorNotice(failure));
     } finally {
       submitting.current = false;
@@ -142,15 +176,17 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
   }
 
   return (
-    <Region title="Sign in with a code" level={headingLevel}>
+    <Region title="Sign in with a link" level={headingLevel}>
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <Text as="p" color="secondary">
-            Operators of your workspace issue one-time access codes. Ask one of them for a code.
+            {fromLink
+              ? "Your link is filled in. Sign in to continue; the link then stops working."
+              : "Open the invitation or sign-in link an administrator sent you, or paste it here."}
           </Text>
           <FormLayout defaultOptionality="required">
             <TextInput
-              label="Access code"
+              label="Sign-in link or code"
               type="password"
               autoComplete="one-time-code"
               isRequired
@@ -160,14 +196,14 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
             />
           </FormLayout>
           {error && (
-            <Banner
+            <Notice
               status={throttled ? "warning" : "error"}
-              role={throttled ? "status" : "alert"}
+              announcement={throttled ? "status" : "alert"}
               title={error.title}
             />
           )}
           <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
+            {blocked && <SignInBlocked id={blockedId}>Paste your sign-in link to continue.</SignInBlocked>}
             <Actions>
               <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
                 aria-describedby={blocked ? blockedId : undefined} />

@@ -2,20 +2,19 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { parsePageParam } from "../shared/pageParam";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, Page, PageFailure, Rows, TableRowButton, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, Page, PageFailure, RecordPages, Rows, TableRowButton, TightStack } from "../ui/layout";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { views } from "../workspace-nav";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type { AssignedPolicy, Assignment } from "./transport";
@@ -27,8 +26,9 @@ function parseAssignmentParam(search?: string): string | null {
   return value && value.trim().length > 0 ? value.trim() : null;
 }
 
-function buildAssignedPoliciesSearch(assignmentId: string | null): string {
+function buildAssignedPoliciesSearch(assignmentId: string | null, page = 1): string {
   const params = new URLSearchParams({ view: "assigned-policies" });
+  if (page > 1) params.set("page", String(page));
   if (assignmentId) params.set("assignment", assignmentId);
   return `?${params}`;
 }
@@ -155,16 +155,24 @@ export default function AssignedPolicies({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const initialAssignmentId = useMemo(() => parseAssignmentParam(search), [search]);
+  const page = useMemo(() => parsePageParam(new URLSearchParams(search).get("page")), [search]);
+  const searchRef = useRef(search);
+  searchRef.current = search;
   const handleAssignmentChange = useCallback(
     (assignmentId: string | null, options?: { replace?: boolean }) => {
-      onNavigateSearch?.(buildAssignedPoliciesSearch(assignmentId), {
+      const currentPage = parsePageParam(new URLSearchParams(searchRef.current).get("page"));
+      onNavigateSearch?.(buildAssignedPoliciesSearch(assignmentId, currentPage), {
         replace: options?.replace ?? true,
         settled: true,
       });
     },
     [onNavigateSearch],
   );
-  const model = useAssignedPolicies(access, onAccessChange, initialAssignmentId, handleAssignmentChange);
+  const handlePageChange = useCallback((nextPage: number) => {
+    onNavigateSearch?.(buildAssignedPoliciesSearch(parseAssignmentParam(searchRef.current), nextPage), { replace: true, settled: true });
+  }, [onNavigateSearch]);
+  const paging = useMemo(() => ({ page, onPageChange: handlePageChange }), [page, handlePageChange]);
+  const model = useAssignedPolicies(access, onAccessChange, initialAssignmentId, handleAssignmentChange, paging);
   const { screen } = model;
   const rowButtons = useRef(new Map<string, HTMLButtonElement>());
   const rowListeners = useRef(new Map<string, RowListener>());
@@ -268,31 +276,14 @@ export default function AssignedPolicies({
             <EmptyState
               title="No assigned policies"
               headingLevel={2}
-              description="Your compliance team assigns policies to you here for acknowledgement. Requests for evidence wait in My work."
-              actions={
-                <Link href={views["my-work"].href} hasUnderline>
-                  Open My work
-                </Link>
-              }
+              description="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
             />
           )}
-          {model.paging === "error" && (
-            <PageFailure
-              kind="load"
-              title="Could not load older assignments."
-              onRetry={model.loadOlder}
-            />
-          )}
-          {screen.page.nextBefore !== null && model.paging !== "error" && (
-            <Actions>
-              <Button
-                label="Load older assignments"
-                variant="secondary"
-                isLoading={model.paging === "loading"}
-                onClick={model.loadOlder}
-              />
-            </Actions>
-          )}
+          <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+            isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
+            failure={model.pageRead === "error"
+              ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }
+              : undefined} />
         </ContentStack>
       </Page>
     );

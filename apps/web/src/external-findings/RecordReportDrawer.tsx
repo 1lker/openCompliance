@@ -80,6 +80,7 @@ export function RecordReportDrawer({
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
+      disabledReason={validation.missing}
       isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
@@ -89,7 +90,6 @@ export function RecordReportDrawer({
           label="Retest outcome"
           value={retestOutcome ?? ""}
           onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
-          status={submitted && validation.retestOutcomeError ? { type: "error", message: validation.retestOutcomeError } : undefined}
           isDisabled={busy}
         >
           {RETEST_OUTCOMES.map((option) => (
@@ -167,7 +167,7 @@ export function RecordReportDrawer({
             hasAutoCorrect={false}
             hasSpellCheck={false}
             placeholder="sha256:..."
-            description="sha256: and 64 lowercase hex characters."
+            description="The document's full SHA-256 fingerprint, starting with sha256: and all in lowercase."
             status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
           />
         </>

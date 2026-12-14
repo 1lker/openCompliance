@@ -29,7 +29,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -53,6 +52,7 @@ import {
   type PagerdutyConnection as Connection,
   type PagerdutyTestSummary,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const PAGERDUTY_MARK = { kind: "connector", id: "pagerduty" } as const;
 
@@ -407,17 +407,19 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
   if (!connection.configured) {
     return (
       <Page type="connection" mark={PAGERDUTY_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="PagerDuty"
+        <ConnectorNotSetUp
+          provider="pagerduty"
           labelledBy={headingId}
           access={access}
           consequence="On-call coverage, incident lifecycle, post-incident review and audit trail checks cannot run until the server administrator connects a PagerDuty account with an operator-managed API key or OAuth client secret file."
-        />
-        <PagerDutyAccessRegion
-          scopes={connection.scopes}
-          configured={false}
-          authMode={connection.authMode}
-          credentialSource={connection.credentialSource}
+          permissions={(
+            <PagerDutyAccessRegion
+              scopes={connection.scopes}
+              configured={false}
+              authMode={connection.authMode}
+              credentialSource={connection.credentialSource}
+            />
+          )}
         />
       </Page>
     );

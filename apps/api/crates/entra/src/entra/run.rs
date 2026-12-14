@@ -468,6 +468,7 @@ pub fn unread_all_rules(
     )
 }
 
+/// The source error every read of a run records when its token could not be had.
 fn source_error_for_auth(error: AuthError) -> SourceError {
     match error {
         AuthError::Refused => SourceError::NoToken,
@@ -537,19 +538,13 @@ pub fn unread_all_rules_with_roster(
     identity_protection_settings: &IdentityProtectionSettings,
     error: AuthError,
 ) -> RunResults {
-    let source_error = match error {
-        AuthError::Refused => SourceError::NoToken,
-        AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
-            SourceError::Unavailable
-        }
-    };
     unread_all_rules_with_source_error(
         config,
         decisions,
         settings,
         m365_settings,
         identity_protection_settings,
-        source_error,
+        source_error_for_auth(error),
     )
 }
 

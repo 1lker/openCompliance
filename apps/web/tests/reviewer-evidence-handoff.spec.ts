@@ -8,7 +8,6 @@ import { routeChecks } from "./support/checkRoutes";
 import { apiDocument, documentVersion } from "./support/documents";
 import { chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
-import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -353,6 +352,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       const url = new URL(req.url());
       const q = url.searchParams.get("q");
       const state = url.searchParams.get("state");
+      const list = url.searchParams.get("list");
       world.listQueries.push({ q, state });
 
       const current = liveEngagement(world);
@@ -362,6 +362,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       ];
       const filtered = all.filter((eng) => {
         if (state && eng.state !== state) return false;
+        if (list && (eng.state === "completed" || eng.state === "access_ended") !== (list === "closed")) return false;
         if (q) {
           const needle = q.toLowerCase();
           const haystack = `${eng.title} ${eng.auditorFirm ?? ""}`.toLowerCase();
@@ -615,11 +616,18 @@ test(
       await opPage.getByRole("searchbox", { name: "Search engagements" }).fill("SOC 2");
       await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toBeVisible();
       await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toHaveCount(0);
-      await (await revealFilterCombobox(opPage, "Status")).click();
-      await opPage.getByRole("option", { name: "Completed", exact: true }).click();
+      // Completed engagements are on the Closed list, which keeps the search and lives in the URL.
+      const engagementLists = opPage.getByRole("navigation", { name: "Engagement lists" });
+      await engagementLists.getByRole("link", { name: /^Closed/ }).click();
+      await expect(opPage).toHaveURL(/list=closed/);
+      await expect(opPage).toHaveURL(/q=SOC\+2/);
       await expect(opPage.getByRole("heading", { name: "No matching engagements" })).toBeVisible();
       await opPage.getByRole("button", { name: "Clear filters", exact: true }).first().click();
+      await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toBeVisible();
+      await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toHaveCount(0);
+      await engagementLists.getByRole("link", { name: /^Open/ }).click();
       await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toBeVisible();
+      await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toHaveCount(0);
 
       // 2. Reviewer opens /evidence directly, sees the shared check, flags an exception, and opens a follow-up.
       await revPage.goto(`/evidence?check=${sharedCheck.id}`);
@@ -978,7 +986,7 @@ test(
     // 1. Direct URL to redacted shared check makes zero /api/checks/* calls and shows redacted copy.
     await page.goto("/evidence?check=chk-redacted");
     await expect(page.getByRole("heading", { name: "Redacted change review" })).toBeVisible();
-    await expect(page.getByText(/Redacted derivative/i)).toBeVisible();
+    await expect(page.getByText(/Redacted copy/i)).toBeVisible();
     expect(legacyCheckRequests).toEqual([]);
 
     // 2. Direct URL to withdrawn shared check makes zero /api/checks/* or /revisions/ calls and shows inline refusal.
@@ -1011,7 +1019,7 @@ test(
     await restrictedResponse;
     await expect(
       page.getByRole("alert").getByText(
-        "This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet",
+        "This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet",
         { exact: true },
       ),
     ).toBeVisible();

@@ -10,9 +10,9 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
-    ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, MAX_SELECTIONS, PAGE_SIZE, PEOPLE_SQL,
-    PinnedSelection, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary, SCOPE,
-    applicability_statement,
+    ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, EngagementListCounts, MAX_SELECTIONS,
+    PAGE_SIZE, PEOPLE_SQL, PinnedSelection, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary,
+    SCOPE, applicability_statement,
     assurance::assurance_sql,
     controls, document_versions, engagement_in_scope, event, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
@@ -301,6 +301,39 @@ pub struct ListEngagementsQuery {
     after: Option<String>,
     q: Option<String>,
     state: Option<team::EngagementState>,
+    list: Option<EngagementList>,
+}
+
+/// The register's two lists: open engagements (every state but completed and access ended) and
+/// closed ones (completed, or whose access ended).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EngagementList {
+    Open,
+    Closed,
+}
+
+impl EngagementList {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Closed => "closed",
+        }
+    }
+
+    const fn of(state: team::EngagementState) -> Self {
+        match state {
+            team::EngagementState::Completed | team::EngagementState::AccessEnded => Self::Closed,
+            _ => Self::Open,
+        }
+    }
+}
+
+/// `'closed'` for a completed engagement or one whose access ended, else `'open'`.
+fn engagement_list_sql() -> String {
+    format!(
+        "CASE WHEN ({ENGAGEMENT_STATE_SQL}) IN ('completed', 'access_ended') THEN 'closed' ELSE 'open' END"
+    )
 }
 
 fn escape_like(value: &str) -> String {
@@ -321,7 +354,8 @@ fn escape_like(value: &str) -> String {
     params(
         ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page"),
         ("q" = Option<String>, Query, description = "Case-insensitive search across engagement title and auditor firm"),
-        ("state" = Option<team::EngagementState>, Query, description = "Filter by engagement lifecycle state")
+        ("state" = Option<team::EngagementState>, Query, description = "Filter by engagement lifecycle state"),
+        ("list" = inline(Option<EngagementList>), Query, description = "Only open engagements (every state but completed and access ended) or closed ones")
     ),
     responses(
         (status = 200, description = "Engagements visible to the current member", body = AuditEngagementPage),
@@ -354,14 +388,23 @@ pub async fn list(
         }
         None => None,
     };
+    if let (Some(list), Some(state)) = (params.list, params.state)
+        && EngagementList::of(state) != list
+    {
+        return Err(errors::invalid());
+    }
+    let search_pattern_for_counts = search_pattern.as_deref();
     let state_filter = params.state.map(team::EngagementState::as_str);
+    let list_filter = params.list.map(EngagementList::as_str);
     let assurance = assurance_sql(false);
+    let engagement_list = engagement_list_sql();
     let query = format!(
         "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
          FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4)
          AND ($5::text IS NULL OR e.title ILIKE $5 ESCAPE '\\' OR COALESCE(e.auditor_firm, '') ILIKE $5 ESCAPE '\\')
          AND ($6::text IS NULL OR ({ENGAGEMENT_STATE_SQL}) = $6)
+         AND ($8::text IS NULL OR ({engagement_list}) = $8)
          ORDER BY e.id LIMIT $7 FOR SHARE OF e"
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
@@ -369,9 +412,10 @@ pub async fn list(
         .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(after)
-        .bind(search_pattern)
+        .bind(search_pattern.as_deref())
         .bind(state_filter)
         .bind(PAGE_SIZE as i64 + 1)
+        .bind(list_filter)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?
@@ -384,6 +428,26 @@ pub async fn list(
     } else {
         None
     };
+    // A status belongs to one list, so it narrows that list's count and leaves the other one whole.
+    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(&format!(
+        "SELECT
+             count(*) FILTER (WHERE listed.list = 'open' AND ($5::text IS NULL OR $6::text <> 'open' OR listed.state = $5)),
+             count(*) FILTER (WHERE listed.list = 'closed' AND ($5::text IS NULL OR $6::text <> 'closed' OR listed.state = $5))
+         FROM (
+             SELECT ({ENGAGEMENT_STATE_SQL}) AS state, ({engagement_list}) AS list
+             FROM audit_engagements e WHERE {SCOPE}
+             AND ($4::text IS NULL OR e.title ILIKE $4 ESCAPE '\\' OR COALESCE(e.auditor_firm, '') ILIKE $4 ESCAPE '\\')
+         ) listed"
+    ))
+    .bind(&member.workspace_id)
+    .bind(member.is_operator())
+    .bind(&member.member_id)
+    .bind(search_pattern_for_counts)
+    .bind(state_filter)
+    .bind(params.state.map(|state| EngagementList::of(state).as_str()))
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     event(&mut tx, &member, "audit_engagement_read", AuditTarget::List).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut engagements);
@@ -391,6 +455,7 @@ pub async fn list(
         access: member,
         engagements,
         next_after,
+        counts: EngagementListCounts { open, closed },
     }))
 }
 

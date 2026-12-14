@@ -2,8 +2,8 @@
 
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
-    evidence_documents, evidence_upload, external_findings, framework_packs, prowler_imports,
-    restore_drills, vulnerabilities,
+    evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
+    people_register, prowler_imports, restore_drills, training, vulnerabilities,
 };
 
 define_openapi! {
@@ -149,6 +149,7 @@ define_openapi! {
         external_findings::list,
         external_findings::create,
         external_findings::read,
+        external_findings::update,
         external_findings::record_report,
         external_findings::report_files::upload,
         external_findings::report_files::download,
@@ -186,6 +187,8 @@ define_openapi! {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        control_register::starter_risks::list,
+        control_register::starter_risks::adopt,
         control_register::reviews::list,
         control_register::reviews::set_interval,
         change_records::routes::list,
@@ -260,6 +263,24 @@ define_openapi! {
         control_register::program_risks::snapshots::list,
         control_register::program_risks::snapshots::create,
         control_register::program_risks::snapshots::detail,
-        control_register::program_risks::snapshots::export_download
+        control_register::program_risks::snapshots::export_download,
+        people_register::list,
+        training::list,
+        training::create,
+        training::detail,
+        training::update,
+        training::archive,
+        training::record_completion,
+        training::withdraw_completion,
+        training::list_mine,
+        training::complete_mine,
+        offboarding::list,
+        offboarding::export,
+        offboarding::update_settings,
+        offboarding::create_system,
+        offboarding::archive_system,
+        offboarding::detail,
+        offboarding::confirm,
+        offboarding::withdraw
     )
 }

@@ -1582,3 +1582,48 @@ test("screening, recording and approving a DPIA clears the screening warning and
   await expect(linkedRiskLink).not.toHaveAttribute("aria-current", "true");
   await expect(linkedRiskLink).toBeFocused();
 });
+
+test("the DPIA approver list shows a contact email once, and not at all when it is the person's name", async ({ page }) => {
+  await routeCommon(page);
+  const current = makeActivity({
+    id: "45",
+    name: "Support inbox analytics",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "unscreened",
+  });
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        memberIds: ["priya", "daniel", "mail-only"],
+        members: [
+          { memberId: "priya", displayName: "Priya Shah" },
+          { memberId: "daniel", displayName: "Daniel Okafor", contactEmail: "daniel.okafor@northwind.example" },
+          { memberId: "mail-only", displayName: "mail.only@northwind.example", contactEmail: "MAIL.ONLY@northwind.example" },
+        ],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/processing-activities/45", (route) =>
+    route.fulfill({ json: { access: operator, activity: current, latestScreening: null, latestDpia: null } }),
+  );
+  await page.route("**/api/processing-activities/45/dpia/screenings*", (route) =>
+    route.fulfill({ json: { access: operator, screenings: [], nextBefore: null } }),
+  );
+  await page.route("**/api/processing-activities/45/dpia/records*", (route) =>
+    route.fulfill({ json: { access: operator, records: [], nextBefore: null } }),
+  );
+
+  await page.goto("/processing-activities/45?tab=dpia");
+  await page.getByRole("button", { name: "Screen for DPIA", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Screen for DPIA" });
+  await drawer.getByRole("radio", { name: /No DPIA needed/ }).check();
+  await drawer.getByRole("combobox", { name: /^Approver/ }).click();
+
+  const emailOnly = page.getByRole("option", { name: /mail\.only@northwind\.example/i });
+  await expect(emailOnly).toHaveCount(1);
+  expect((await emailOnly.innerText()).match(/mail\.only@northwind\.example/gi)).toHaveLength(1);
+  await expect(page.getByRole("option", { name: /^Daniel Okafor/ })).toContainText("daniel.okafor@northwind.example");
+});

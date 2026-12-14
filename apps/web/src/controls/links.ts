@@ -1,7 +1,7 @@
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
-export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "activity"] as const;
+export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "activity", "comments"] as const;
 export type ControlTab = (typeof CONTROL_TABS)[number];
 
 export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
@@ -10,6 +10,7 @@ export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
   mappings: "Mappings",
   history: "History",
   activity: "Activity",
+  comments: "Comments",
 };
 
 export function isControlTab(value: string | null | undefined): value is ControlTab {

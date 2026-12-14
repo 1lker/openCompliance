@@ -12,8 +12,8 @@ import { evidenceRegisterKeys } from "../evidence-register/queries";
 import { changeDueDates } from "../evidence-register/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -27,6 +27,7 @@ import {
   InlineRow,
   ListRow,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
   TightStack,
@@ -123,12 +124,11 @@ export default function ControlEvidenceRequests({
   }, [onAccessError]);
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listEvidenceRequests(access, control.id, before, signal), [access, control.id]);
-  const records = useScopeRecords(read, rejectScope);
+  const records = usePagedScopeRecords(read, rejectScope);
   const { load: reloadRequests } = records;
   const initialRefresh = useRef(refreshToken);
   const requiresRefresh = stalePage !== undefined && stalePage === records.page;
   const canAct = records.page !== undefined && records.status !== "loading" && !requiresRefresh;
-  const cursor = records.page?.nextBefore ?? null;
   const linkedTarget = linked?.target;
 
   useEffect(() => {
@@ -165,7 +165,8 @@ export default function ControlEvidenceRequests({
   }, [control.id, linkedTarget]);
 
   function rememberRequest(request: EvidenceRequest, newlyCreated = false) {
-    if (newlyCreated || records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
+    if (newlyCreated) records.add([request]);
+    else if (records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
     setLinked((current) => current?.kind === "ready" && current.request.id === request.id ? { ...current, request } : current);
     queryClient.setQueryData(evidenceRequestKeys.detail(access, request.controlId, request.id), request);
     void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
@@ -685,8 +686,15 @@ export default function ControlEvidenceRequests({
                 : "Request evidence from an operator or participant with a due date."}
             />
           )}
-          <ScopePageActions label="evidence requests" status={records.status} hasOlder={!requiresRefresh && cursor !== null}
-            disabled={Boolean(action) || busy} load={() => void records.load(requiresRefresh ? null : cursor)} />
+          {!records.page && records.status === "loading" && <RegionSkeleton label="Loading evidence requests" rows={2} />}
+          {records.status === "error" && (!records.page || requiresRefresh) && (
+            <PageFailure kind="load" title="Could not load evidence requests." onRetry={records.retry} />
+          )}
+          <RecordPages label="Evidence request pages" page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
+            isDisabled={Boolean(action) || busy || !records.settled} onChange={records.goTo}
+            failure={records.page && !requiresRefresh && records.status === "error"
+              ? { title: "Could not load more evidence requests.", onRetry: records.retry }
+              : undefined} />
         </>
       )}
     </Region>

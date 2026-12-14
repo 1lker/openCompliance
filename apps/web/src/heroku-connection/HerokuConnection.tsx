@@ -23,7 +23,6 @@ import {
   Region,
   Rows,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -47,6 +46,7 @@ import {
 } from "./rules";
 import type { HerokuConnection as Connection } from "./transport";
 import { useHerokuConnection } from "./useHerokuConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const HEROKU_MARK = { kind: "connector", id: "heroku" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs read the Heroku account at this interval, in UTC, until you turn the schedule off.";
@@ -151,8 +151,8 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   if (!connection.configured) {
     return (
       <Page type="connection" mark={HEROKU_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Heroku"
+        <ConnectorNotSetUp
+          provider="heroku"
           labelledBy={headingId}
           access={access}
           consequence="Heroku compliance tests cannot run until the server administrator configures a read-only Heroku OAuth token file for this workspace."

@@ -78,6 +78,7 @@ pub struct AssignRemediationTask {
     /// recorded.
     due_on: Option<NaiveDate>,
     /// Why the due date differs from the severity's default; required when it does.
+    #[schema(max_length = 2000)]
     due_reason: Option<String>,
 }
 
@@ -124,6 +125,7 @@ pub struct SendBackRemediationFix {
     workspace_id: String,
     member_id: String,
     /// Why the recorded fix is sent back to the assignee, up to 2,000 characters.
+    #[schema(max_length = 2000)]
     reason: String,
 }
 
@@ -133,6 +135,7 @@ pub struct CloseRemediationTask {
     workspace_id: String,
     member_id: String,
     /// Why the task can close, up to 2,000 characters.
+    #[schema(max_length = 2000)]
     note: String,
 }
 

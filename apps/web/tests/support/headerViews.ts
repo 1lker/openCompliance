@@ -1310,10 +1310,12 @@ export const peopleJoins = {
     access: operator,
     health: "not_configured",
     hrRosterSources: null,
+    connectedHrProviders: [],
     latestScreeningImport: null,
     latestTrainingImport: null,
     apiTrainingSnapshots: [],
     latestRun: null,
+    importsAfterLatestRun: [],
     setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
   },
   ran: {
@@ -1322,6 +1324,7 @@ export const peopleJoins = {
     hrRosterSources: {
       providers: ["bamboohr"], sourceLabel: "BambooHR", asOf: "2026-12-04T06:00:00Z", complete: true, peopleCount: 3, conflictCount: 0,
     },
+    connectedHrProviders: ["bamboohr"],
     latestScreeningImport: null,
     latestTrainingImport: null,
     apiTrainingSnapshots: [],
@@ -1330,6 +1333,7 @@ export const peopleJoins = {
       complete: true, backgroundCheckId: "check-pj-1", trainingOnHireCheckId: "check-pj-2", trainingAnnualCheckId: "check-pj-3",
       outcomes: { backgroundCheck: "passed", trainingOnHire: "passed", trainingAnnual: "passed" },
     },
+    importsAfterLatestRun: [],
     setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
   },
 };
@@ -1507,7 +1511,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/trust-center", {
       documentStorageAvailable: documentStorage,
       settings: {
-        slug: operator.workspaceId, title: "Trust Center", summary: null, subprocessorsEnabled: false,
+        slug: operator.workspaceId, publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
+        title: "Trust Center", summary: null, subprocessorsEnabled: false,
         updatedAt: null, updatedBy: null,
       },
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],

@@ -1,6 +1,7 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
+import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
@@ -93,6 +94,7 @@ const workActions: readonly WorkAction[] = [
   "open_incident_follow_up",
   "send_reminders",
   "start_renewal",
+  "complete_training",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -146,6 +148,8 @@ export const allWorkKinds: readonly WorkKind[] = [
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
+  "training",
+  "mention",
 ];
 const workKinds = allWorkKinds;
 
@@ -189,6 +193,8 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   snyk: "snyk",
   sophos_central: "connectors",
   snowflake: "connectors",
+  tenable_vm: "connectors",
+  qualys_vmdr: "connectors",
   people_joins: "people-joins",
 };
 
@@ -532,6 +538,29 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
+/** The comments of the record a mention names in its `parentId`. */
+function mentionHref(parentId: string | null): string {
+  const id = parentId ?? "";
+  const kind = id.slice(0, Math.max(0, id.indexOf(":")));
+  const rest = id.slice(kind.length + 1);
+  if (!rest) return views["my-work"].href;
+  switch (kind) {
+    case "control":
+    case "policy":
+    case "risk":
+    case "vendor":
+    // A test is named by its rule ID: everything after the kind.
+    case "test":
+      return recordCommentsHref(kind, rest, null);
+    case "evidence_request": {
+      const [controlId, requestId] = rest.split(":");
+      return controlId && requestId ? recordCommentsHref(kind, requestId, controlId) : views["my-work"].href;
+    }
+    default:
+      return views["my-work"].href;
+  }
+}
+
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
@@ -639,5 +668,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
     case "policy_acknowledgement_renewal":
       return policyRecordHref(item.id, { tab: "acknowledgements" });
+    // A training is done over My work: its peek opens the material and records the member's completion.
+    case "training":
+      return workspaceHref("my-work", { peek: workItemKey(item) });
+    // A mention names its record as `<kind>:<id>`, or `evidence_request:<control ID>:<request ID>`, and opens its comments.
+    case "mention":
+      return mentionHref(item.parentId);
   }
 }

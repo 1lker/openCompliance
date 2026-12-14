@@ -180,7 +180,7 @@ test.describe("account menu (IAN-332)", () => {
     await area.getByRole("button", { name: /Priya Shah/ }).click();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 
-    await expect(page.getByLabel("Access code")).toBeVisible();
+    await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
     expect(state.signOutCalls).toBe(1);
   });
 
@@ -235,7 +235,7 @@ test.describe("account menu (IAN-332)", () => {
       await expect(alert).toBeVisible();
       await expect(alert).toContainText(/sign out/i);
       await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
-      await expect(page.getByLabel("Access code")).toHaveCount(0);
+      await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
     }
     expect(signOutAttempts).toBe(2);
   });

@@ -494,6 +494,7 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
     documentStorageAvailable: true,
     settings: {
       slug: operator.workspaceId,
+      publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
       title: "Trust Center",
       summary: null,
       subprocessorsEnabled: false,
@@ -860,6 +861,7 @@ test.describe("IAN-450 shared record peek contract", () => {
           documentStorageAvailable: true,
           settings: {
             slug: operator.workspaceId,
+            publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
             title: "Trust Center",
             summary: null,
             subprocessorsEnabled: false,

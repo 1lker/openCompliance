@@ -18,6 +18,8 @@ pub(super) enum ReviewerRead {
     Vendor,
     /// A page of the vendor's revision history.
     Revisions,
+    /// A page of the vendor's comment threads.
+    Comments,
 }
 
 impl ReviewerRead {
@@ -25,6 +27,7 @@ impl ReviewerRead {
         match self {
             Self::Vendor => "audit_vendor_read",
             Self::Revisions => "audit_vendor_revisions_read",
+            Self::Comments => "audit_vendor_comments_read",
         }
     }
 }

@@ -4,6 +4,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState, type RefObject } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
+import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
 
@@ -40,19 +41,19 @@ export default function PolicyDraftForm({
   const changeReason = normalizePolicyReason(reason);
   const needsChangeClass = Boolean(initial) && requiresChangeClass;
   const disabledReason = !titleValid
-    ? (title.trim() ? "Enter a title of up to 160 characters." : "Enter a policy title.")
+    ? (title.trim() ? `Enter a title of up to ${TITLE_MAX} characters.` : "Enter a policy title.")
     : !contentValid
-      ? (content.trim() ? "Enter policy text of up to 16,000 characters." : "Enter policy text.")
+      ? (content.trim() ? `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` : "Enter policy text.")
       : needsChangeClass && !changeClass
         ? "Choose whether this is a material or minor change."
         : needsChangeClass && changeClass === "minor" && !changeReason
-          ? (reason.trim() ? "Enter a reason of up to 2,000 characters." : "Enter why this minor change needs no new acknowledgement.")
+          ? (reason.trim() ? `Enter a reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` : "Enter why this minor change needs no new acknowledgement.")
           : undefined;
 
   function submit() {
     const found: Errors = {};
-    if (!titleValid) found.title = "Enter a title of up to 160 characters.";
-    if (!contentValid) found.content = "Enter policy text of up to 16,000 characters.";
+    if (!titleValid) found.title = `Enter a title of up to ${TITLE_MAX} characters.`;
+    if (!contentValid) found.content = `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.`;
     if (needsChangeClass && !changeClass) found.changeClass = "Choose whether this is a material or minor change.";
     else if (needsChangeClass && changeClass === "minor" && !changeReason) found.reason = "Enter why this minor change needs no new acknowledgement.";
     setErrors(found);
@@ -85,11 +86,11 @@ export default function PolicyDraftForm({
       }>
       <TextInput label="Policy title" value={title} isDisabled={busy}
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}
-        onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: "Enter a title of up to 160 characters." })); }}
+        onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` })); }}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
       <TextArea label="Policy text" value={content} rows={12} isDisabled={busy}
         onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
-        onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: "Enter policy text of up to 16,000 characters." })); }}
+        onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
         status={errors.content ? { type: "error", message: errors.content } : undefined} />
       {needsChangeClass && (
         <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy}

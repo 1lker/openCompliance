@@ -38,6 +38,8 @@ export function useCheckException(
   const [error, setError] = useState("");
   /** The server's refusal of this member as approver of the decision they submitted. */
   const [approverError, setApproverError] = useState("");
+  /** The server's refusal of the proposal's expiry, shown under the expiry field. */
+  const [expiryError, setExpiryError] = useState("");
   const toast = useActionToast();
   const [conflict, setConflict] = useState<"revision" | "proposal">();
   /** The exception the server refused this member as approver of, and why. */
@@ -174,6 +176,7 @@ export function useCheckException(
     setSaving(true);
     setError("");
     setApproverError("");
+    setExpiryError("");
     const key = input.kind === "retest" ? JSON.stringify(["retest", input.exception.id, input.remediation.id]) : JSON.stringify(input);
     const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
@@ -228,9 +231,9 @@ export function useCheckException(
           setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible") ? "revision" : "proposal");
         }
       } else if (failure instanceof ApiError && failure.code === "invalid_expiry") {
-        setError("Enter a future UTC expiry.");
+        setExpiryError("Enter a future UTC expiry.");
       } else if (failure instanceof ApiError && failure.code === "expiry_beyond_maximum") {
-        setError(beyondMaximumText(data?.maximumMonths ?? null));
+        setExpiryError(beyondMaximumText(data?.maximumMonths ?? null));
       } else {
         setError(input.kind === "retest" ? "Could not link the verified retest. Try again." : "Could not save the exception update. Try again.");
       }
@@ -310,7 +313,7 @@ export function useCheckException(
   }
 
   return {
-    data, status, formOpen, saving, rechecking, error, approverError, conflict,
+    data, status, formOpen, saving, rechecking, error, approverError, expiryError, conflict,
     canPropose, canWithdraw, canDecide, canLinkRetest,
     withdrawOpen, withdrawing, withdrawError,
     reload, save, withdraw,
@@ -319,11 +322,12 @@ export function useCheckException(
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
     replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
-    openForm: () => { setError(""); setApproverError(""); setRefusedApprover(undefined); setFormOpen(true); },
+    openForm: () => { setError(""); setApproverError(""); setExpiryError(""); setRefusedApprover(undefined); setFormOpen(true); },
     closeForm: () => {
       if (pending.current) return;
       setFormOpen(false);
       setApproverError("");
+      setExpiryError("");
       setRefusedApprover(undefined);
     },
     openWithdraw: () => { setWithdrawError(""); setWithdrawOpen(true); },

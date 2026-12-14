@@ -1,0 +1,372 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Open Compliance on one EC2 server with HTTPS (Let's Encrypt), a fixed address, an encrypted data
+  volume and nightly backups to S3. See deploy/cloud/README.md in github.com/1lker/openCompliance.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Required }
+        Parameters: [AdminEmail]
+      - Label: { default: Addresses }
+        Parameters: [DomainName, TrustCenterDomainName, HostedZoneId]
+      - Label: { default: Server }
+        Parameters: [InstanceType, DataVolumeSize, VersionTag, AutoUpdate, BackupRetentionDays, Demo]
+      - Label: { default: Advanced }
+        Parameters: [UbuntuAmi, ContainerImage, Repository, RepositoryRef, AcmeStaging]
+    ParameterLabels:
+      AdminEmail: { default: Administrator email }
+      DomainName: { default: Domain for the app }
+      TrustCenterDomainName: { default: Domain for the public Trust Center }
+      HostedZoneId: { default: Route 53 hosted zone }
+
+Parameters:
+  AdminEmail:
+    Type: String
+    Description: Administrator's email, for Let's Encrypt expiry notices.
+    AllowedPattern: "^[^@\\s'\"]+@[^@\\s'\"]+\\.[^@\\s'\"]+$"
+    ConstraintDescription: Enter an email address.
+  DomainName:
+    Type: String
+    Default: ""
+    Description: Host name such as compliance.example.com. Leave empty to use <address>.sslip.io.
+    AllowedPattern: "^$|^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+    ConstraintDescription: Enter a host name without https://.
+  TrustCenterDomainName:
+    Type: String
+    Default: ""
+    Description: Optional host name for the public Trust Center, such as trust.example.com.
+    AllowedPattern: "^$|^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+    ConstraintDescription: Enter a host name without https://.
+  HostedZoneId:
+    Type: String
+    Default: ""
+    Description: Optional Route 53 hosted zone ID that holds the domains. When set, the A records are created for you.
+    AllowedPattern: "^$|^Z[A-Z0-9]+$"
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small, t3.medium, t3.large, t3a.small, t3a.medium, t3a.large, m6i.large, m7i.large]
+    Description: t3.small (2 GB) is enough for a small team.
+  DataVolumeSize:
+    Type: Number
+    Default: 30
+    MinValue: 10
+    Description: Size in GB of the encrypted data volume (database, evidence, local backups).
+  VersionTag:
+    Type: String
+    Default: latest
+    AllowedPattern: "^[A-Za-z0-9._-]+$"
+    Description: Image tag. latest is the newest release, main follows the main branch, a release such as 1.2.3 stays on it.
+  AutoUpdate:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Update weekly to the newest image of the version tag, after a backup.
+  BackupRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Days the S3 bucket keeps each nightly backup.
+  Demo:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Run the public demo with fictional records. Anyone can look around, nobody signs up, nothing is backed up.
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu 24.04 image, read from Canonical's public parameter.
+  ContainerImage:
+    Type: String
+    Default: ghcr.io/1lker/opencompliance
+    AllowedPattern: "^[a-z0-9./_-]+$"
+  Repository:
+    Type: String
+    Default: https://github.com/1lker/openCompliance.git
+    AllowedPattern: "^https://[^'\\s]+$"
+  RepositoryRef:
+    Type: String
+    Default: main
+    AllowedPattern: "^[A-Za-z0-9._/-]+$"
+  AcmeStaging:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Use Let's Encrypt's staging service (untrusted test certificates).
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasTrustDomain: !Not [!Equals [!Ref TrustCenterDomainName, ""]]
+  HasZone: !Not [!Equals [!Ref HostedZoneId, ""]]
+  CreateAppRecord: !And [!Condition HasZone, !Condition HasDomain]
+  CreateTrustRecord: !And [!Condition HasZone, !Condition HasTrustDomain]
+
+Resources:
+  # One server behind a security group; flow logs would add CloudWatch cost for little gain here.
+  #trivy:ignore:AWS-0178
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.30.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.30.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  SubnetRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+
+  # 80 answers Let's Encrypt; the app is served only on 443. No SSH: use Session Manager.
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Open Compliance HTTPS and the Lets Encrypt challenge
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Lets Encrypt HTTP-01 challenge and the redirect to HTTPS }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Open Compliance over HTTPS }
+      # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
+      SecurityGroupEgress:
+        #trivy:ignore:AWS-0104
+        - { IpProtocol: "-1", CidrIp: 0.0.0.0/0 }
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+
+  # Nightly backups. The server may only add objects, and versioning keeps anything it replaces;
+  # the bucket deletes them after
+  # BackupRetentionDays. Deleting the stack keeps the bucket.
+  # SSE-S3 encryption; a customer managed KMS key adds cost and a key to look after.
+  #trivy:ignore:AWS-0132
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      # A write that replaces a backup keeps the old one as a previous version.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-backups
+            Status: Enabled
+            ExpirationInDays: !Ref BackupRetentionDays
+            NoncurrentVersionExpiration: { NoncurrentDays: !Ref BackupRetentionDays }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 2 }
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: RequireTls
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: add-backups
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:AbortMultipartUpload]
+                Resource: !Sub "${BackupBucket.Arn}/*"
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  # Database, evidence, secrets and certificates. It outlives the server, and deleting the stack
+  # leaves a snapshot of it.
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Subnet.AvailabilityZone
+      Size: !Ref DataVolumeSize
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-data" }]
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+
+  # The launch template above encrypts the root disk; the scanner does not follow launch templates.
+  #trivy:ignore:AWS-0131
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          GroupSet: [!Ref WebSecurityGroup]
+          AssociatePublicIpAddress: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Open Compliance first-boot script. It records the settings below and hands over to
+            # deploy/cloud/host/install.sh from the repository (same as cloud-init.sh.tftpl).
+            set -euo pipefail
+            umask 077
+            install -d -m 0700 /etc/opencompliance
+            cat > /etc/opencompliance/deploy.env <<'SETTINGS'
+            OC_CLOUD='aws'
+            OC_DOMAIN='${Domain}'
+            OC_TRUST_DOMAIN='${TrustCenterDomainName}'
+            OC_ADMIN_EMAIL='${AdminEmail}'
+            OC_IMAGE='${ContainerImage}'
+            OC_VERSION='${VersionTag}'
+            OC_REPOSITORY='${Repository}'
+            OC_REF='${RepositoryRef}'
+            OC_DATA_DEVICE='${DataDevice}'
+            OC_BACKUP_TARGET='s3://${BackupBucket}'
+            OC_AUTO_UPDATE='${AutoUpdate}'
+            OC_ACME_STAGING='${AcmeStaging}'
+            OC_DEMO='${Demo}'
+            SETTINGS
+            export DEBIAN_FRONTEND=noninteractive
+            for attempt in $(seq 1 40); do
+              if apt-get update -q && apt-get install -y -q git ca-certificates; then break; fi
+              echo "Waiting for the package mirror (attempt $attempt)" >&2
+              sleep 15
+            done
+            if [ ! -d /opt/opencompliance/src/.git ]; then
+              install -d -m 0755 /opt/opencompliance
+              git clone --quiet --depth 1 --branch '${RepositoryRef}' '${Repository}' /opt/opencompliance/src
+            fi
+            exec /opt/opencompliance/src/deploy/cloud/host/install.sh
+          - Domain: !If
+              - HasDomain
+              - !Ref DomainName
+              - !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]
+            DataDevice: !Join ["", ["/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_", !Join ["", !Split ["-", !Ref DataVolume]]]]
+
+  IpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      InstanceId: !Ref Server
+
+  DataAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      Device: /dev/sdf
+      InstanceId: !Ref Server
+      VolumeId: !Ref DataVolume
+
+  AppRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateAppRecord
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      TTL: "300"
+      ResourceRecords: [!Ref ElasticIp]
+  TrustRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateTrustRecord
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref TrustCenterDomainName
+      Type: A
+      TTL: "300"
+      ResourceRecords: [!Ref ElasticIp]
+
+Outputs:
+  Url:
+    Description: Open Compliance's address. It answers within about 10 minutes.
+    Value: !Sub
+      - "https://${Domain}"
+      - Domain: !If [HasDomain, !Ref DomainName, !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]]
+  TrustCenterUrl:
+    Condition: HasTrustDomain
+    Value: !Sub "https://${TrustCenterDomainName}"
+  IpAddress:
+    Description: The server's fixed address. Point your domain's A record here unless a hosted zone was given.
+    Value: !Ref ElasticIp
+  SetupLinkCommand:
+    Description: Prints the one-time link that makes you the first administrator (run in CloudShell).
+    Value: !Sub "aws ec2 get-console-output --region ${AWS::Region} --instance-id ${Server} --latest --output text | grep -A2 'First administrator'"
+  ShellCommand:
+    Description: Opens a shell on the server through Session Manager; then run `sudo opencompliance help`.
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Server}"
+  BackupBucket:
+    Description: Bucket that keeps the nightly backups.
+    Value: !Sub "s3://${BackupBucket}"

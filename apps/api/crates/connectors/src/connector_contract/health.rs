@@ -52,7 +52,7 @@ pub struct HealthChange {
 }
 
 /// The human-readable name each connector's screen carries.
-pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
+pub fn provider_display_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Github => "GitHub",
         Provider::GoogleWorkspace => "Google Workspace",
@@ -93,6 +93,8 @@ pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
         Provider::PeopleJoins => "People joins",
         Provider::SophosCentral => "Sophos Central",
         Provider::Snowflake => "Snowflake",
+        Provider::TenableVm => "Tenable Vulnerability Management",
+        Provider::QualysVmdr => "Qualys VMDR",
     }
 }
 
@@ -138,6 +140,8 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::PeopleJoins => "/connectors",
         Provider::SophosCentral => "/connectors",
         Provider::Snowflake => "/connectors",
+        Provider::TenableVm => "/connectors",
+        Provider::QualysVmdr => "/connectors",
     }
 }
 

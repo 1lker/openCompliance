@@ -14,7 +14,7 @@ use sqlx::PgPool;
 
 use crate::{
     access::{self, Role},
-    config, connector_contract, control_register, deployment_check, handoff_package,
+    config, connector_contract, control_register, deployment_check, first_setup, handoff_package,
     installation_cli, logging, members, openapi, platform_migration, portable_bundle,
     runtime_config::{database_options, database_pool, required_evidence_store},
     test_catalog, valid_id,
@@ -176,6 +176,19 @@ async fn run_access_command(
         AccessCommand::Revoke { workspace, member } => {
             members::codes::revoke(pool, workspace, member).await?
         }
+        AccessCommand::SetupLink => {
+            let origin = env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into());
+            let policy = access::AccessPolicy::new(&origin, false, false)?;
+            match first_setup::new_link(pool, policy.origin()).await? {
+                Some(link) => println!("{link}"),
+                None => {
+                    return Err(io::Error::other(
+                        "an administrator exists; they invite others from Members",
+                    )
+                    .into());
+                }
+            }
+        }
         AccessCommand::Link {
             workspace,
             member,
@@ -210,6 +223,8 @@ pub(crate) enum AccessCommand<'a> {
         workspace: &'a str,
         member: &'a str,
     },
+    /// Prints a new first-administrator setup link while no administrator exists.
+    SetupLink,
     Link {
         workspace: &'a str,
         member: &'a str,
@@ -223,7 +238,7 @@ pub(crate) fn access_command(arguments: &[String]) -> io::Result<Option<AccessCo
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | setup-link | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -260,6 +275,7 @@ pub(crate) fn access_command(arguments: &[String]) -> io::Result<Option<AccessCo
                 check: Some(check),
             }))
         }
+        [verb] if verb == "setup-link" => Ok(Some(AccessCommand::SetupLink)),
         [verb, workspace, member]
             if verb == "revoke-access" && valid_id(workspace) && valid_id(member) =>
         {

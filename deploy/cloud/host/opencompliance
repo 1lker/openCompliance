@@ -1,0 +1,190 @@
+#!/bin/bash
+# Day-to-day commands for an Open Compliance server installed by deploy/cloud/host/install.sh.
+# Run `sudo opencompliance help`.
+set -euo pipefail
+umask 077
+
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+# shellcheck source=deploy/cloud/host/install.sh
+. "$(dirname "$SELF")/install.sh"
+
+KEEP_LOCAL_BACKUPS=${OC_KEEP_LOCAL_BACKUPS:-3}
+
+usage() {
+    cat <<'TEXT'
+Usage: sudo opencompliance COMMAND
+
+  status              Show the containers, the health check and the certificates
+  setup-link          Print a one-time link that makes you the first administrator
+  logs [SERVICE]      Show recent logs (app, db or proxy); add -f to follow
+  backup              Back up the database and evidence, then copy it to the cloud bucket
+  update [VERSION]    Back up, then move to the newest image of VERSION (default: the current one)
+  check               Run the deployment check, including live probes
+  certs               Get Let's Encrypt certificates now if they are missing
+  up                  Start everything (the server does this on boot)
+  compose ARGS...     Run docker compose with this server's settings
+TEXT
+}
+
+require_root() { [ "$(id -u)" = 0 ] || fail "run with sudo"; }
+
+compose_file_args() {
+    local files file
+    # Compose takes the last value when settings.env repeats a name.
+    files=$(sed -n 's/^COMPOSE_FILE=//p' "$SRC/.env" | tail -n 1)
+    printf '%s\n' -p "$PROJECT"
+    IFS=: read -r -a list <<<"$files"
+    for file in "${list[@]}"; do printf '%s\n' -f "$file"; done
+}
+
+cmd_status() {
+    compose ps
+    printf '\nHealth: '
+    curl -fsS --max-time 10 -k --resolve "$OC_DOMAIN:443:127.0.0.1" "https://$OC_DOMAIN/api/health/ready" || printf 'not ready'
+    printf '\n'
+    local name file
+    for name in app trust; do
+        file="$DATA/tls/$name/fullchain.pem"
+        [ -f "$file" ] || continue
+        printf 'Certificate (%s): %s, %s\n' "$name" \
+            "$(openssl x509 -noout -issuer -in "$file" | sed 's/^issuer=//')" \
+            "$(openssl x509 -noout -enddate -in "$file" | sed 's/^notAfter=/valid until /')"
+    done
+    printf 'Last backup: %s\n' "$(find "$DATA/backups" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1 | xargs -r basename || true)"
+    printf 'Automatic updates: %s\n' "$OC_AUTO_UPDATE"
+    printf 'Public demo: %s\n' "$OC_DEMO"
+}
+
+cmd_setup_link() {
+    local to_console=0 output
+    [ "${1:-}" != --console ] || to_console=1
+    if ! output=$(compose exec -T app open-compliance-api setup-link 2>&1); then
+        if grep -qi 'administrator' <<<"$output"; then
+            log "$output"
+            return 0
+        fi
+        # Versions before the setup link: a single-use access code for the owner, valid 15 minutes.
+        output=$(compose exec -T app open-compliance-api issue-access default owner operator 2>&1) || {
+            log "$output"
+            return 1
+        }
+        output="Sign in at https://$OC_DOMAIN with this access code within 15 minutes:
+$output"
+    fi
+    if [ "$to_console" = 1 ]; then
+        console "First administrator setup (one-time link):"
+        while IFS= read -r line; do console "  $line"; done <<<"$output"
+    else
+        printf '%s\n' "$output"
+    fi
+}
+
+fingerprint() { openssl x509 -noout -fingerprint -sha256 -in "$1" 2>/dev/null; }
+
+obtain_certificate() {
+    local name=$1 host=$2 lineage="/etc/letsencrypt/live/opencompliance-$1" ip
+    if [ -f "$lineage/fullchain.pem" ] \
+        && openssl x509 -noout -ext subjectAltName -in "$lineage/fullchain.pem" 2>/dev/null | grep -qF "DNS:$host"; then
+        # Issued already; make sure the proxy has it, in case the deploy hook did not finish.
+        if [ "$(fingerprint "$lineage/fullchain.pem")" != "$(fingerprint "$DATA/tls/$name/fullchain.pem")" ]; then
+            RENEWED_LINEAGE=$lineage /usr/local/lib/opencompliance/certificate-deployed
+        fi
+        return 0
+    fi
+    ip=$(public_ip || true)
+    if [ -n "$ip" ] && ! getent ahostsv4 "$host" | awk '{print $1}' | grep -qxF "$ip"; then
+        log "$host does not resolve to $ip yet; create an A record for it"
+        return 1
+    fi
+    local staging=()
+    [ "$OC_ACME_STAGING" != true ] || staging=(--test-cert)
+    certbot certonly --standalone --non-interactive --agree-tos --no-eff-email \
+        --email "$OC_ADMIN_EMAIL" --cert-name "opencompliance-$name" -d "$host" \
+        --preferred-challenges http --deploy-hook /usr/local/lib/opencompliance/certificate-deployed \
+        "${staging[@]}"
+}
+
+cmd_certs() {
+    local status=0
+    exec 8>/run/opencompliance-certs.lock
+    flock -n 8 || { log "another certificate request is running"; return 0; }
+    obtain_certificate app "$OC_DOMAIN" || status=1
+    if trust_site; then obtain_certificate trust "$OC_TRUST_DOMAIN" || status=1; fi
+    return "$status"
+}
+
+upload_backup() {
+    local dir=$1 stamp=$2 target=$OC_BACKUP_TARGET prefix="$OC_DOMAIN/$2" file token region
+    if [ -z "$target" ]; then
+        log "no backup bucket is configured; the backup stays on this server only"
+        return 0
+    fi
+    case "$target" in
+        gs://*)
+            command -v gcloud >/dev/null 2>&1 || snap install google-cloud-cli --classic >/dev/null
+            # Composite uploads delete their parts afterwards, which the server may not do.
+            CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED=False gcloud storage cp --recursive --quiet "$dir/*" "${target%/}/$prefix/"
+            ;;
+        s3://*)
+            command -v aws >/dev/null 2>&1 || snap install aws-cli --classic >/dev/null
+            token=$(curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
+            region=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/placement/region)
+            AWS_REGION=$region aws s3 cp --recursive --only-show-errors "$dir" "${target%/}/$prefix/"
+            ;;
+        https://objectstorage.*)
+            # A write-only pre-authenticated request: this server can add backups, never read or delete them.
+            for file in "$dir"/*; do
+                curl -fsS --retry 3 -T "$file" "${target%/}/$prefix/$(basename "$file")" >/dev/null
+            done
+            ;;
+        *) fail "unknown backup target" ;;
+    esac
+    log "copied backup $stamp off the server"
+}
+
+cmd_backup() {
+    local stamp dir args
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    dir="$DATA/backups/$stamp"
+    install -d -m 0700 "$DATA/backups"
+    mapfile -t args < <(compose_file_args)
+    log "backing up to $dir"
+    (cd "$SRC" && scripts/workspace-recovery.sh backup "$dir" "${args[@]}")
+    upload_backup "$dir" "$stamp"
+    find "$DATA/backups" -mindepth 1 -maxdepth 1 -type d | sort | head -n "-$KEEP_LOCAL_BACKUPS" | xargs -r rm -rf
+}
+
+cmd_update() {
+    if [ -n "${1:-}" ]; then
+        [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not an image tag: $1"
+        sed -i "s/^OC_VERSION=.*/OC_VERSION='$1'/" "$CONFIG"
+        log "switching to version $1"
+    fi
+    # The demo holds only fictional records.
+    [ "$OC_DEMO" = true ] || cmd_backup
+    exec "$SRC/deploy/cloud/host/install.sh"
+}
+
+run() {
+    local command=${1:-help}
+    [ "$#" = 0 ] || shift
+    case "$command" in
+        help|-h|--help) usage; return 0 ;;
+    esac
+    require_root
+    load_config
+    case "$command" in
+        status) cmd_status ;;
+        setup-link) cmd_setup_link "$@" ;;
+        logs) compose logs --tail 200 "$@" ;;
+        backup) cmd_backup ;;
+        update) cmd_update "$@" ;;
+        check) compose run --rm --no-deps app check-deployment --live ;;
+        certs) cmd_certs ;;
+        up) block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
+        compose) compose "$@" ;;
+        *) usage >&2; return 2 ;;
+    esac
+}
+
+run "$@"

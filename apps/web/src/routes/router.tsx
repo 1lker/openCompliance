@@ -205,7 +205,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -217,7 +217,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const engagementsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
-    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
+    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after", "list", "q", "state"),
     ...screenOptions("engagements", START_SCREEN_LOADERS["engagements"]),
   });
   const findingsRoute = createRoute({
@@ -235,7 +235,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const accessReviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["access-reviews"],
-    validateSearch: searchParams("review", "status"),
+    validateSearch: searchParams("review", "status", "page"),
     ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
   });
   const controlsRoute = createRoute({
@@ -259,10 +259,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("show", "entry"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
+  const peopleRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.people,
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state"),
+    ...screenOptions("people", () => import("./screens/PeopleScreen")),
+  });
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "sort", "page"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -286,7 +292,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({
@@ -298,7 +304,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const assignedPoliciesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
-    validateSearch: searchParams("assignment"),
+    validateSearch: searchParams("assignment", "page"),
     ...screenOptions("assigned-policies", START_SCREEN_LOADERS["assigned-policies"]),
   });
   const membersRoute = createRoute({
@@ -312,6 +318,15 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["api-tokens"],
     validateSearch: searchParams("create", "rule"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
+  });
+  const aiAssistantsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["ai-assistants"],
+    // An AI assistant's sign-in (OAuth) sends the member here with its request.
+    validateSearch: searchParams(
+      "client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state", "resource", "scope",
+    ),
+    ...screenOptions("ai-assistants", () => import("./screens/AiAssistantsScreen")),
   });
   const activityRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -810,6 +825,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       controlRecordRoute,
       programScopeRoute,
       riskRegisterRoute,
+      peopleRoute,
       incidentsRoute,
       incidentDetailRoute,
       applicabilityRoute,
@@ -818,6 +834,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assignedPoliciesRoute,
       membersRoute,
       apiTokensRoute,
+      aiAssistantsRoute,
       activityRoute,
       githubRoute,
       myWorkRoute,

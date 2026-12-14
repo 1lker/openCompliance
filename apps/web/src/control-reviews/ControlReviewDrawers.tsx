@@ -78,7 +78,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const missing = outcome === null ? "Choose the outcome of this review."
     : !trimmed
       ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
-      : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters."
+      : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
         : asksForDate && dateRejected ? "Correct the next review date, or clear it."
           : needsWork && !owner ? "Choose who owns the fix."
             : needsWork && !severity ? "Choose how urgent the fix is." : undefined;

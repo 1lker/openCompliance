@@ -14,6 +14,13 @@ pub(crate) mod starter_controls {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_controls::control_register::starter_risks`, with the starter risk tests that
+/// adopt starter controls and risks through the router.
+pub(crate) mod starter_risks {
+    pub(crate) use open_compliance_controls::control_register::starter_risks::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_controls::control_register::evidence_items`, with the evidence item tests
 /// that adopt starter entries and link documents through the router.
 pub(crate) mod evidence_items {

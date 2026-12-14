@@ -51,6 +51,7 @@ const DIALOG_SECTIONS = [
   { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
   { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
+  { label: "AI assistants", path: "/settings/ai-assistants", heading: "AI assistants" },
 ] as const;
 
 /** The sections that open as their own page, from the foot of the list. */
@@ -83,7 +84,7 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("six Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
+test("seven Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");

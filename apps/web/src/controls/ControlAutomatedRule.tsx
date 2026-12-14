@@ -6,7 +6,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { setupGuideHref } from "../connector-coverage/display";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { testHref, versionLabel } from "../test-catalog/display";
+import { setupActionLabel, testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
 import { Facts, PageFailure, Region, TightStack } from "../ui/layout";
@@ -84,7 +84,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                         : "Connect this source to run automated checks.")}
                     {provider.setup.href !== null
                       ? canOpenSetup && (
-                        <>{" "}<Link href={provider.setup.href} type="inherit" color="primary">{provider.setup.label}</Link></>
+                        <>{" "}<Link href={provider.setup.href} type="inherit" color="primary">{setupActionLabel(entry)}</Link></>
                       )
                       : (
                         <>{" "}<Link href={setupGuideHref(entry.provider)} isExternalLink type="inherit" color="primary">{provider.setup.label}</Link></>

@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { DocumentLimits } from "../src/evidence-documents/transport";
 import type { Finding, FindingDetails, RecordReport, Report, ReportFile } from "../src/external-findings/transport";
 import { releasedTeam } from "./support/auditTeam";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "aisha-khan", role: "tester" };
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -85,11 +86,10 @@ test("tester attaches the report file with server fingerprint and operator reads
   await expect(drawer.getByRole("radio", { name: /Attach the file/ })).toBeChecked();
   await expect(drawer.getByLabel(/Revision fingerprint/i)).toHaveCount(0);
 
-  // Submitting without a file names the missing file next to the field.
+  // Without a file the footer says what is missing and nothing is sent.
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
-  await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(drawer.getByText("Choose the report file.").first()).toBeVisible();
+  await expectBlockedWithReason(drawer, drawer.getByRole("button", { name: "Record original report", exact: true }));
   expect(uploads).toHaveLength(0);
 
   await drawer.locator("input[type=file]").setInputFiles({
@@ -219,7 +219,7 @@ test("a reviewer downloads the selected report's file through the engagement", a
     findingRouteCalls += 1;
     return route.abort();
   });
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewer, engagements: [engagement], nextAfter: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({

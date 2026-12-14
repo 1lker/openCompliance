@@ -1,0 +1,125 @@
+name: Contribution checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contribution-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dco:
+    name: DCO
+    # Maintainers' and bots' pull requests are exempt; every outside commit
+    # needs a Signed-off-by line for its author (see CONTRIBUTING.md).
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check every commit is signed off by its author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          failed=0
+          page=1
+          while :; do
+            commits="$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100&page=$page")"
+            count="$(jq 'length' <<<"$commits")"
+            [ "$count" -eq 0 ] && break
+            while IFS= read -r row; do
+              sha="$(jq -r '.sha' <<<"$row")"
+              parents="$(jq '.parents | length' <<<"$row")"
+              [ "$parents" -gt 1 ] && continue
+              email="$(jq -r '.commit.author.email' <<<"$row")"
+              trailers="$(jq -r '.commit.message' <<<"$row" | grep -Ei '^Signed-off-by: .+ <[^>]+>[[:space:]]*$' || true)"
+              if [[ "${trailers,,}" == *"<${email,,}>"* ]]; then
+                continue
+              fi
+              echo "::error::Commit ${sha:0:12} has no 'Signed-off-by:' line for its author's email. Run 'git rebase --signoff main' and force-push. See CONTRIBUTING.md."
+              failed=1
+            done < <(jq -c '.[]' <<<"$commits")
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          exit "$failed"
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the new commits
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            range="-1 $HEAD"
+          else
+            range="$BASE..$HEAD"
+          fi
+          "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="$range" --redact --no-banner .
+
+  dependency-review:
+    name: Dependency review
+    # Needs GitHub Advanced Security on a private repository; free once public.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+
+  workflows:
+    name: Workflow security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP" go install "github.com/rhysd/actionlint/cmd/actionlint@v${ACTIONLINT_VERSION}"
+          "$RUNNER_TEMP/actionlint" -color
+      - name: zizmor
+        env:
+          ZIZMOR_VERSION: 1.33.1
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pipx run "zizmor==${ZIZMOR_VERSION}" --format=github --min-severity=medium .github/workflows

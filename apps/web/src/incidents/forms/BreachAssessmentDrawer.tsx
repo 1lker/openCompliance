@@ -1,20 +1,24 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../../api";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../../api";
+import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { Facts, InlineRow } from "../../ui/layout";
-import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
+import { FormDrawer, FormDrawerFooterContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
+import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
 import { Person } from "../../ui/Person";
 import {
   ART34_EXEMPTION_LABELS,
@@ -47,6 +51,7 @@ import {
   charCount,
   focusFirstInvalid,
   formatTagList,
+  incidentErrorMessage,
   isValidOptionalText,
   isValidIncidentText,
   MAX_LINKED_SELECTIONS,
@@ -62,9 +67,9 @@ import {
   isoToDraft,
   parseUtcDateTime,
   sameDateTimeDraft,
-  UtcDateTimeField,
+  DateTimeField,
   type UtcDateTimeDraft,
-} from "./UtcDateTimeField";
+} from "../../ui/DateTimeField";
 
 export interface BreachAssessmentDrawerProps {
   access: WorkspaceAccess;
@@ -211,8 +216,147 @@ function tagListProblem(
 }
 
 /**
- * Wide FormDrawer for flagging a security incident as a personal data breach and recording
- * the full GDPR Art. 33 / Art. 34 assessment, 72-hour deadline, decisions, and delay justification.
+ * The three steps of the assessment: the breach and who and what it affects, the supervisory authority decision
+ * (GDPR Art. 33), and the data subject decision (GDPR Art. 34). Nothing is saved until the last step.
+ */
+type BreachStep = "breach" | "authority" | "subjects";
+
+const BREACH_STEPS: readonly BreachStep[] = ["breach", "authority", "subjects"];
+
+const BREACH_STEP_LABELS: Record<BreachStep, string> = {
+  breach: "Breach and impact",
+  authority: "Authority",
+  subjects: "Data subjects",
+};
+
+type BreachDateField = "awareAt" | "processorControllerInformedAt" | "authorityNotifiedAt" | "dataSubjectsNotifiedAt";
+
+type DateProblems = Partial<Record<BreachDateField, DateFieldError>>;
+
+type StepCheck = { problem: FieldProblem<BreachField> | null; dates: DateProblems };
+
+/**
+ * A refused save that names a field: the step the field is on and the field. The server answers with a code, never a
+ * field, so the code decides; a code that names no field has no refusal here and shows in the drawer's banner.
+ */
+type Refusal = {
+  step: BreachStep;
+  message: string;
+  field?: BreachField;
+  date?: { field: BreachDateField; part: "date" | "time" };
+};
+
+/** What a refusal shows on `target`: the field problems of its own step, none on any other. */
+function refusalChecks(refusal: Refusal | null, target: BreachStep): StepCheck {
+  if (!refusal || refusal.step !== target) return { problem: null, dates: {} };
+  return {
+    problem: refusal.field ? { field: refusal.field, message: refusal.message } : null,
+    dates: refusal.date ? { [refusal.date.field]: { part: refusal.date.part, message: refusal.message } } : {},
+  };
+}
+
+/** The refusal of a failed save, or null when it names no field the drawer shows. */
+function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boolean): Refusal | null {
+  if (!(failure instanceof ApiError)) return null;
+  const message = incidentErrorMessage(failure);
+  switch (failure.code) {
+    case "aware_at_required":
+      return { step: "breach", message, date: { field: "awareAt", part: "date" } };
+    case "invalid_timestamp_order":
+      return { step: "authority", message, date: { field: "authorityNotifiedAt", part: "time" } };
+    case "delay_reason_required":
+      return delayReasonShown ? { step: "authority", message, field: "delayReason" } : null;
+    case "decision_reasoning_required":
+      if (draft.authorityNotificationDecision !== "pending" && trimText(draft.authorityDecisionReasoning) === "") {
+        return { step: "authority", message, field: "authorityDecisionReasoning" };
+      }
+      if (draft.dataSubjectsNotificationDecision !== "pending" && trimText(draft.dataSubjectsDecisionReasoning) === "") {
+        return { step: "subjects", message, field: "dataSubjectsDecisionReasoning" };
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
+const BACK_HELD_NOTE_ID = "breach-assessment-back-held";
+
+/**
+ * Back on the second and third steps. While a refused save holds the drawer, leaving the step would settle the
+ * refusal and close the drawer with everything entered, so Back waits and `BackHeldNote` says why.
+ */
+function BackButton({ isDisabled, onClick }: { isDisabled: boolean; onClick: () => void }) {
+  const refusalHeld = useFormDrawerRefusalHeld();
+  return (
+    <Button
+      type="button"
+      label="Back"
+      variant="ghost"
+      isDisabled={isDisabled || refusalHeld}
+      aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
+      onClick={onClick}
+    />
+  );
+}
+
+function BackHeldNote({ submitLabel }: { submitLabel: string }) {
+  const refusalHeld = useFormDrawerRefusalHeld();
+  if (!refusalHeld) return null;
+  return (
+    <FormDrawerFooterContent>
+      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
+        {`Back is unavailable while this save is refused. ${submitLabel} tries again, and Cancel closes the drawer.`}
+      </Text>
+    </FormDrawerFooterContent>
+  );
+}
+
+/**
+ * The steps, in the drawer's body. A step already passed can be reopened from here; a later one is reached with
+ * Continue, which checks the step shown, so no step is announced as completed that was not.
+ */
+function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boolean; onStep: (next: BreachStep) => void }) {
+  const narrow = useIsNarrow();
+  const refusalHeld = useFormDrawerRefusalHeld();
+  const active = BREACH_STEPS.indexOf(step);
+  const locked = isBusy || refusalHeld;
+  return (
+    <Stepper
+      activeStep={active}
+      label="Breach assessment"
+      orientation={narrow ? "vertical" : "horizontal"}
+      onStepClick={(index) => {
+        const next = BREACH_STEPS[index];
+        if (!locked && next && index < active) onStep(next);
+      }}
+    >
+      {BREACH_STEPS.map((name, index) => (
+        <Step key={name} step={index} label={BREACH_STEP_LABELS[name]} isDisabled={index > active || (locked && index !== active)} />
+      ))}
+    </Stepper>
+  );
+}
+
+/** Who last recorded a notification decision, and when. */
+function LastDecided({ by, at }: { by: BreachAssessment["authorityDecidedBy"]; at: string | null }) {
+  if (!by) return null;
+  return (
+    <InlineFacts
+      items={[
+        <InlineRow key="by" as="span">
+          <Text type="supporting" color="secondary">Last decided by</Text>
+          <Person person={by} inline />
+        </InlineRow>,
+        at ? <DateText key="at" value={at} withTime /> : null,
+      ]}
+    />
+  );
+}
+
+/**
+ * Stepped wide FormDrawer (DESIGN.md 1.7) for flagging a security incident as a personal data breach and recording
+ * the GDPR Art. 33 / Art. 34 assessment: the breach, its 72-hour deadline and impact; the authority decision; the
+ * data subject decision.
  */
 export function BreachAssessmentDrawer(props: BreachAssessmentDrawerProps) {
   const { presence } = useOverlayPresence();
@@ -238,24 +382,19 @@ function BreachAssessmentDrawerBody({
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<BreachDraft>(() => buildBreachDraft(incident.breachAssessment));
   const [draft, setDraft] = useState<BreachDraft>(opened);
+  const [step, setStep] = useState<BreachStep>("breach");
+  const stepContainer = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLElement>(null);
+  const previousStep = useRef<BreachStep>(step);
   const [subjectsRejected, setSubjectsRejected] = useState(false);
   const [recordsRejected, setRecordsRejected] = useState(false);
   const committedSubjects = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
   const committedRecords = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
   const [problem, setProblem] = useState<FieldProblem<BreachField> | null>(null);
-  const [dateProblems, setDateProblems] = useState<{
-    awareAt?: DateFieldError;
-    processorControllerInformedAt?: DateFieldError;
-    authorityNotifiedAt?: DateFieldError;
-    dataSubjectsNotifiedAt?: DateFieldError;
-  }>({});
+  const [dateProblems, setDateProblems] = useState<DateProblems>({});
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const scopeHeadingId = useId();
-  const impactHeadingId = useId();
-  const authorityHeadingId = useId();
-  const subjectsHeadingId = useId();
-  const checklistHeadingId = useId();
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
@@ -264,14 +403,25 @@ function BreachAssessmentDrawerBody({
     const next = buildBreachDraft(incident.breachAssessment);
     setOpened(next);
     setDraft(next);
+    previousStep.current = "breach";
+    setStep("breach");
     setSubjectsRejected(false);
     setRecordsRejected(false);
     committedSubjects.current = { value: next.approximateDataSubjects, rejected: false };
     committedRecords.current = { value: next.approximateRecords, rejected: false };
     setProblem(null);
     setDateProblems({});
+    setRefusal(null);
     write.clearError();
   }, [incident.breachAssessment, incident.id, effectiveOpen]);
+
+  // A step opens at its top with focus on its heading, so a screen reader announces where the person is.
+  useLayoutEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    scrollDrawerToTop(stepContainer.current);
+    stepHeading.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);
@@ -281,6 +431,8 @@ function BreachAssessmentDrawerBody({
   const art34Items = settings?.art34Checklist.length ? settings.art34Checklist : DEFAULT_ART34_CHECKLIST;
   const isProcessor = draft.processingRole === "processor" || draft.processingRole === "both";
   const upgradingFromSecurity = incident.kind === "security";
+  const submitLabel = upgradingFromSecurity ? "Flag breach" : "Save assessment";
+  const lastStep = step === "subjects";
 
   const parsedAware = useMemo(
     () => parseUtcDateTime(draft.awareAt, "Awareness time", false),
@@ -321,7 +473,6 @@ function BreachAssessmentDrawerBody({
   }, [draft.authorityNotificationDecision, effectiveDeadline, incident.breachAssessment, parsedAuthorityNotified]);
 
   const showDelayReason = isNotifiedLate || trimText(draft.delayReason) !== "";
-
   const isDirty =
     draft.processingRole !== opened.processingRole
     || !sameDateTimeDraft(draft.awareAt, opened.awareAt)
@@ -352,9 +503,11 @@ function BreachAssessmentDrawerBody({
 
   function clearField(field: BreachField) {
     if (problem?.field === field) setProblem(null);
+    if (refusal?.field === field) setRefusal(null);
   }
 
   function clearDate(field: keyof typeof dateProblems) {
+    if (refusal?.date?.field === field) setRefusal(null);
     setDateProblems((current) => {
       if (!current[field]) return current;
       const next = { ...current };
@@ -427,74 +580,124 @@ function BreachAssessmentDrawerBody({
     }
   }
 
-  function submit() {
-    if (write.busy) return;
-    const aware = parseUtcDateTime(draft.awareAt, "Awareness time", false);
-    const controllerInformed = isProcessor
-      ? parseUtcDateTime(draft.processorControllerInformedAt, "Controller informed time", false)
-      : { kind: "empty" as const };
-    const authorityNotified = draft.authorityNotificationDecision === "notify"
-      ? parseUtcDateTime(draft.authorityNotifiedAt, "Authority notified time", false)
-      : { kind: "empty" as const };
-    const subjectsNotified = draft.dataSubjectsNotificationDecision === "notify"
-      ? parseUtcDateTime(draft.dataSubjectsNotifiedAt, "Data subjects notified time", false)
-      : { kind: "empty" as const };
+  function parsedDates() {
+    return {
+      aware: parseUtcDateTime(draft.awareAt, "Awareness time", false),
+      controllerInformed: isProcessor
+        ? parseUtcDateTime(draft.processorControllerInformedAt, "Controller informed time", false)
+        : { kind: "empty" as const },
+      authorityNotified: draft.authorityNotificationDecision === "notify"
+        ? parseUtcDateTime(draft.authorityNotifiedAt, "Authority notified time", false)
+        : { kind: "empty" as const },
+      subjectsNotified: draft.dataSubjectsNotificationDecision === "notify"
+        ? parseUtcDateTime(draft.dataSubjectsNotifiedAt, "Data subjects notified time", false)
+        : { kind: "empty" as const },
+    };
+  }
 
-    const nextDates: {
-      awareAt?: DateFieldError;
-      processorControllerInformedAt?: DateFieldError;
-      authorityNotifiedAt?: DateFieldError;
-      dataSubjectsNotifiedAt?: DateFieldError;
-    } = {};
-
-    if (aware.kind === "invalid") nextDates.awareAt = { part: aware.part, message: aware.message };
-    if (controllerInformed.kind === "invalid") {
-      nextDates.processorControllerInformedAt = { part: controllerInformed.part, message: controllerInformed.message };
-    }
-    if (authorityNotified.kind === "invalid") {
-      nextDates.authorityNotifiedAt = { part: authorityNotified.part, message: authorityNotified.message };
-    } else if (authorityNotified.kind === "valid") {
-      if (aware.kind !== "valid") {
-        nextDates.authorityNotifiedAt = {
-          part: "date",
-          message: "Enter awareness time before recording when the authority was notified.",
-        };
-      } else if (compareIsoInstants(authorityNotified.iso, aware.iso) < 0) {
-        nextDates.authorityNotifiedAt = {
-          part: "time",
-          message: "Authority notification time cannot be earlier than awareness time.",
-        };
+  /** The first field problem and every date problem of one step. */
+  function checkStep(target: BreachStep): StepCheck {
+    const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
+    const dates: DateProblems = {};
+    if (target === "breach") {
+      if (aware.kind === "invalid") dates.awareAt = { part: aware.part, message: aware.message };
+      if (controllerInformed.kind === "invalid") {
+        dates.processorControllerInformedAt = { part: controllerInformed.part, message: controllerInformed.message };
       }
+      return {
+        dates,
+        problem: tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories")
+          ?? countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
+          ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories")
+          ?? countProblem("approximateRecords", draft.approximateRecords, recordsRejected)
+          ?? validateOptionalLong("likelyConsequences", draft.likelyConsequences)
+          ?? validateOptionalLong("measuresTaken", draft.measuresTaken)
+          ?? validateOptionalLong("dpoContact", draft.dpoContact),
+      };
+    }
+    if (target === "authority") {
+      if (authorityNotified.kind === "invalid") {
+        dates.authorityNotifiedAt = { part: authorityNotified.part, message: authorityNotified.message };
+      } else if (authorityNotified.kind === "valid") {
+        if (aware.kind !== "valid") {
+          dates.authorityNotifiedAt = {
+            part: "date",
+            message: "Enter awareness time before recording when the authority was notified.",
+          };
+        } else if (compareIsoInstants(authorityNotified.iso, aware.iso) < 0) {
+          dates.authorityNotifiedAt = {
+            part: "time",
+            message: "Authority notification time cannot be earlier than awareness time.",
+          };
+        }
+      }
+      return {
+        dates,
+        problem: validateAuthorityReasoning()
+          ?? (draft.authorityNotificationDecision === "notify"
+            ? (
+              validateNotificationRef(draft.authorityNotificationRef)
+              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references")
+            )
+            : null)
+          ?? validateDelayReason(),
+      };
     }
     if (subjectsNotified.kind === "invalid") {
-      nextDates.dataSubjectsNotifiedAt = { part: subjectsNotified.part, message: subjectsNotified.message };
+      dates.dataSubjectsNotifiedAt = { part: subjectsNotified.part, message: subjectsNotified.message };
     }
+    return { dates, problem: validateDataSubjectsReasoning() };
+  }
 
-    const firstProblem =
-      tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories")
-      ?? countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
-      ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories")
-      ?? countProblem("approximateRecords", draft.approximateRecords, recordsRejected)
-      ?? validateOptionalLong("likelyConsequences", draft.likelyConsequences)
-      ?? validateOptionalLong("measuresTaken", draft.measuresTaken)
-      ?? validateOptionalLong("dpoContact", draft.dpoContact)
-      ?? validateAuthorityReasoning()
-      ?? (draft.authorityNotificationDecision === "notify"
-        ? (
-          validateNotificationRef(draft.authorityNotificationRef)
-          ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references")
-        )
-        : null)
-      ?? validateDelayReason()
-      ?? validateDataSubjectsReasoning();
+  const hasProblem = (check: StepCheck) => check.problem !== null || Object.keys(check.dates).length > 0;
 
-    setProblem(firstProblem);
-    setDateProblems(nextDates);
+  /** Shows a step's problems on its fields and moves focus to the first. */
+  function showProblems(check: StepCheck) {
+    setProblem(check.problem);
+    setDateProblems(check.dates);
+    setFocusCount((count) => count + 1);
+  }
 
-    if (firstProblem || Object.keys(nextDates).length > 0) {
-      setFocusCount((count) => count + 1);
-      return;
+  /**
+   * Opens another step. Going forward first checks the step shown, as Continue does. A refusal of the last save stays
+   * until the next save or an edit: its banner stays on every step, and the field it names shows it whenever its step
+   * opens.
+   */
+  function goToStep(next: BreachStep) {
+    if (write.busy || next === step) return;
+    if (BREACH_STEPS.indexOf(next) > BREACH_STEPS.indexOf(step)) {
+      const check = checkStep(step);
+      if (hasProblem(check)) {
+        showProblems(check);
+        return;
+      }
     }
+    const held = refusalChecks(refusal, next);
+    setProblem(held.problem);
+    setDateProblems(held.dates);
+    setStep(next);
+  }
+
+  function continueToNextStep() {
+    const next = BREACH_STEPS[BREACH_STEPS.indexOf(step) + 1];
+    if (next) goToStep(next);
+  }
+
+  function submit() {
+    if (write.busy) return;
+    // Every step is checked again: the first step with a problem opens with focus on the field.
+    for (const target of BREACH_STEPS) {
+      const check = checkStep(target);
+      if (hasProblem(check)) {
+        if (target !== step) setStep(target);
+        showProblems(check);
+        return;
+      }
+    }
+    setProblem(null);
+    setDateProblems({});
+    setRefusal(null);
+    const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
 
     void write.run(
       (requestId, signal) => updateBreachAssessment(
@@ -552,29 +755,22 @@ function BreachAssessmentDrawerBody({
           upgradingFromSecurity ? "Personal data breach flagged." : "Breach assessment saved.",
         );
       },
+      undefined,
+      (failure) => {
+        // A refusal that names a field opens that field's step with the message on it; any other stays in the banner.
+        const refused = refusalOf(failure, draft, showDelayReason);
+        if (!refused) return false;
+        setRefusal(refused);
+        setStep(refused.step);
+        showProblems(refusalChecks(refused, refused.step));
+        return true;
+      },
     );
   }
 
-  return (
-    <FormDrawer
-      isOpen={isOpen}
-      title={upgradingFromSecurity ? "Flag personal data breach" : "Breach assessment"}
-      subtitle={
-        upgradingFromSecurity
-          ? `${incident.reference} · Record personal data impact and notification decisions (GDPR Art. 33–34).`
-          : `${incident.reference} · Personal data breach assessment and notification decisions (GDPR Art. 33–34).`
-      }
-      size="wide"
-      onClose={onClose}
-      onSubmit={submit}
-      submitLabel={upgradingFromSecurity ? "Flag breach" : "Save assessment"}
-      isSubmitting={write.busy}
-      isDirty={isDirty}
-      error={write.error || undefined}
-      onFormChange={write.clearError}
-      formRef={formRef}
-    >
-      <Heading id={scopeHeadingId} level={3} accessibilityLevel={2}>
+  const breachStep = (
+    <>
+      <Heading level={3} accessibilityLevel={4}>
         Awareness clock and role
       </Heading>
 
@@ -595,7 +791,7 @@ function BreachAssessmentDrawerBody({
         ))}
       </RadioList>
 
-      <UtcDateTimeField
+      <DateTimeField
         label="Awareness"
         description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
         value={draft.awareAt}
@@ -625,7 +821,7 @@ function BreachAssessmentDrawerBody({
       />
 
       {isProcessor && (
-        <UtcDateTimeField
+        <DateTimeField
           label="Controller informed"
           description="UTC time the controller was notified (GDPR Art. 33(2))."
           value={draft.processorControllerInformedAt}
@@ -663,8 +859,7 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
       />
 
-      <Divider />
-      <Heading id={impactHeadingId} level={3} accessibilityLevel={2}>
+      <Heading level={3} accessibilityLevel={4}>
         Affected people, data, and mitigation
       </Heading>
 
@@ -813,12 +1008,11 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
         status={fieldStatus(problem, "dpoContact")}
       />
+    </>
+  );
 
-      <Divider />
-      <Heading id={authorityHeadingId} level={3} accessibilityLevel={2}>
-        Supervisory authority notification
-      </Heading>
-
+  const authorityStep = (
+    <>
       <RadioList
         label="Authority notification decision"
         description="Required before closing. Reasoning is recorded even when not notifying (GDPR Art. 33(5))."
@@ -838,17 +1032,10 @@ function BreachAssessmentDrawerBody({
         ))}
       </RadioList>
 
-      {incident.breachAssessment?.authorityDecidedBy && (
-        <InlineRow>
-          <Text type="supporting" color="secondary">Last decided by</Text>
-          <Person person={incident.breachAssessment.authorityDecidedBy} inline />
-          {incident.breachAssessment.authorityDecidedAt && (
-            <Text type="supporting" color="secondary">
-              · <DateText value={incident.breachAssessment.authorityDecidedAt} withTime />
-            </Text>
-          )}
-        </InlineRow>
-      )}
+      <LastDecided
+        by={incident.breachAssessment?.authorityDecidedBy ?? null}
+        at={incident.breachAssessment?.authorityDecidedAt ?? null}
+      />
 
       {draft.authorityNotificationDecision !== "pending" && (
         <TextArea
@@ -872,7 +1059,7 @@ function BreachAssessmentDrawerBody({
 
       {draft.authorityNotificationDecision === "notify" && (
         <>
-          <UtcDateTimeField
+          <DateTimeField
             label="Authority notified"
             description="UTC timestamp when the supervisory authority filing was submitted."
             value={draft.authorityNotifiedAt}
@@ -953,11 +1140,30 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
-      <Divider />
-      <Heading id={subjectsHeadingId} level={3} accessibilityLevel={2}>
-        Data subject notification
-      </Heading>
+      <CheckboxList
+        label="Authority notification checklist"
+        description="GDPR Art. 33"
+        value={draft.art33Checklist}
+        onChange={(values) => setDraft((current) => ({ ...current, art33Checklist: values }))}
+        hasDividers
+        isOptional
+        isDisabled={write.busy}
+      >
+        {art33Items.map((item) => (
+          <CheckboxListItem
+            key={item.id}
+            value={item.id}
+            align="first-line"
+            label={<Text as="span">{item.label}</Text>}
+            description={<Text type="supporting">{item.citation}</Text>}
+          />
+        ))}
+      </CheckboxList>
+    </>
+  );
 
+  const subjectsStep = (
+    <>
       <RadioList
         label="Data subjects notification decision"
         description="Required before closing. Notify without undue delay when high risk is likely (GDPR Art. 34)."
@@ -976,17 +1182,10 @@ function BreachAssessmentDrawerBody({
         ))}
       </RadioList>
 
-      {incident.breachAssessment?.dataSubjectsDecidedBy && (
-        <InlineRow>
-          <Text type="supporting" color="secondary">Last decided by</Text>
-          <Person person={incident.breachAssessment.dataSubjectsDecidedBy} inline />
-          {incident.breachAssessment.dataSubjectsDecidedAt && (
-            <Text type="supporting" color="secondary">
-              · <DateText value={incident.breachAssessment.dataSubjectsDecidedAt} withTime />
-            </Text>
-          )}
-        </InlineRow>
-      )}
+      <LastDecided
+        by={incident.breachAssessment?.dataSubjectsDecidedBy ?? null}
+        at={incident.breachAssessment?.dataSubjectsDecidedAt ?? null}
+      />
 
       {draft.dataSubjectsNotificationDecision !== "pending" && (
         <TextArea
@@ -1025,7 +1224,7 @@ function BreachAssessmentDrawerBody({
       )}
 
       {draft.dataSubjectsNotificationDecision === "notify" && (
-        <UtcDateTimeField
+        <DateTimeField
           label="Data subjects notified"
           description="UTC timestamp when affected people were informed."
           value={draft.dataSubjectsNotifiedAt}
@@ -1039,31 +1238,6 @@ function BreachAssessmentDrawerBody({
           error={dateProblems.dataSubjectsNotifiedAt ?? null}
         />
       )}
-
-      <Divider />
-      <Heading id={checklistHeadingId} level={3} accessibilityLevel={2}>
-        Notification checklists
-      </Heading>
-
-      <CheckboxList
-        label="Authority notification checklist"
-        description="GDPR Art. 33"
-        value={draft.art33Checklist}
-        onChange={(values) => setDraft((current) => ({ ...current, art33Checklist: values }))}
-        hasDividers
-        isOptional
-        isDisabled={write.busy}
-      >
-        {art33Items.map((item) => (
-          <CheckboxListItem
-            key={item.id}
-            value={item.id}
-            align="first-line"
-            label={<Text as="span">{item.label}</Text>}
-            description={<Text type="supporting">{item.citation}</Text>}
-          />
-        ))}
-      </CheckboxList>
 
       <CheckboxList
         label="Data subject notice checklist"
@@ -1084,6 +1258,39 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+    </>
+  );
+
+  return (
+    <FormDrawer
+      isOpen={isOpen}
+      title={upgradingFromSecurity ? "Flag personal data breach" : "Breach assessment"}
+      subtitle={incident.reference}
+      size="wide"
+      stepKey={step}
+      onClose={onClose}
+      onSubmit={lastStep ? submit : continueToNextStep}
+      submitLabel={lastStep ? submitLabel : "Continue"}
+      isSubmitting={write.busy}
+      isDirty={isDirty}
+      error={write.error || undefined}
+      onFormChange={write.clearError}
+      formRef={formRef}
+      secondaryActions={step !== "breach" ? (
+        <BackButton
+          isDisabled={write.busy}
+          onClick={() => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach")}
+        />
+      ) : undefined}
+    >
+      <BackHeldNote submitLabel={submitLabel} />
+      <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      <ContentStack containerRef={stepContainer}>
+        <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
+          {BREACH_STEP_LABELS[step]}
+        </VisuallyHidden>
+        {step === "breach" ? breachStep : step === "authority" ? authorityStep : subjectsStep}
+      </ContentStack>
     </FormDrawer>
   );
 }

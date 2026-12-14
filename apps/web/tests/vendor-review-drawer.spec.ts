@@ -360,8 +360,9 @@ test("the in-drawer document picker retries a failed document load and restores 
   const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
   const chooseReport = documentSlotTrigger(reviewDrawer, "report received");
   await chooseReport.focus();
-  // Enter opens the slot's menu; Enter again takes its first action, Choose document.
+  // Enter opens the slot's menu; once it holds focus on its first action, Choose document, Enter takes it.
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Choose document", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
 
   const picker = page.getByRole("dialog", { name: "Choose report", exact: true });

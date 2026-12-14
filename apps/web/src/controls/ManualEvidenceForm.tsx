@@ -64,7 +64,7 @@ export default function ManualEvidenceForm({
     >
       <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isDisabled={busy}
         status={fieldStatus(problem, "title")} />
-      <DateField label="Evidence date" value={date} onChange={setDate} isDisabled={busy}
+      <DateField label="Evidence date" utcSuffix={false} value={date} onChange={setDate} isDisabled={busy}
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
         label="Document reference"

@@ -1,0 +1,66 @@
+name: Release
+# Publishes the GitHub release for a signed tag on main, with the cloud install assets attached at
+# creation: the Oracle Resource Manager stack and the CloudFormation template, so the
+# "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the newest one.
+# Attaching them in the same step keeps releases compatible with immutable releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish GitHub release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Require an annotated tag on a verified commit of main
+        # Only repository admins can create v* tags (release-tags ruleset). The tagged
+        # commit must be on main and carry a signature GitHub verified (squash merges on
+        # github.com are signed by GitHub). A signed tag is welcome but not required.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref="$(gh api "repos/$REPO/git/ref/tags/$TAG")"
+          if [ "$(jq -r '.object.type' <<<"$ref")" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag. Create it with 'git tag -a $TAG -m \"$TAG\"'."
+            exit 1
+          fi
+          tag="$(gh api "repos/$REPO/git/tags/$(jq -r '.object.sha' <<<"$ref")")"
+          commit="$(jq -r '.object.sha' <<<"$tag")"
+          if [ "$(gh api "repos/$REPO/commits/$commit" --jq '.commit.verification.verified')" != "true" ]; then
+            echo "::error::$TAG points at $commit, whose signature GitHub could not verify."
+            exit 1
+          fi
+          status="$(gh api "repos/$REPO/compare/main...$commit" --jq '.status')"
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::$TAG points at $commit, which is not on main."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the cloud install assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          (cd deploy/cloud/oracle && zip -q -r "$GITHUB_WORKSPACE/dist/opencompliance-oracle-stack.zip" . -x '.gitignore' -x 'terraform.tfvars.example')
+          cp deploy/cloud/aws/opencompliance.yaml dist/opencompliance-aws.yaml
+          unzip -l dist/opencompliance-oracle-stack.zip
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --repo "$REPO" --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}" dist/*

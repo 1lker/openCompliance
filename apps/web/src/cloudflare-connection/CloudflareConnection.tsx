@@ -31,7 +31,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -48,6 +47,7 @@ import {
   type CloudflareConnection as Connection,
   type CloudflareRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const CLOUDFLARE_MARK = { kind: "connector", id: "cloudflare" } as const;
 
@@ -409,8 +409,12 @@ export default function CloudflareConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={CLOUDFLARE_MARK} headingId={headingId} actions={null}>
-        <NotSetUp capability="Cloudflare" labelledBy={headingId} access={access}
-          consequence="Cloudflare security checks cannot run until the server administrator connects a Cloudflare account with a read-only Account API Token." />
+        <ConnectorNotSetUp
+          provider="cloudflare"
+          labelledBy={headingId}
+          access={access}
+          consequence="Cloudflare security checks cannot run until the server administrator connects a Cloudflare account with a read-only Account API Token."
+        />
       </Page>
     );
   }

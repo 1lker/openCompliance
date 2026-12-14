@@ -708,10 +708,9 @@ test("enforces role and capability boundaries and renders redacted reviewer view
   await expect(detailsPanel.getByRole("link", { name: "SOC 2 Type II 2026" }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-9");
   // Reopened incident keeps closing prose; redacted fields remain explicitly indicated for reviewers.
-  const closingRegion = detailsPanel.getByRole("region", { name: "Closing review and learning" });
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Corrective actions$/ })).toBeVisible();
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Root cause$/ })).toBeVisible();
-  await expect(closingRegion.getByRole("term").filter({ hasText: /^Lessons learned$/ })).toBeVisible();
+  await expect(detailsPanel.getByRole("region", { name: "Corrective actions" })).toBeVisible();
+  await expect(detailsPanel.getByRole("region", { name: "Root cause" })).toContainText("Redacted for audit review.");
+  await expect(detailsPanel.getByRole("region", { name: "Lessons learned" })).toContainText("Redacted for audit review.");
 
   // Reviewer viewing redacted processor breach sees breach types while phasedUpdateRefs stay redacted.
   await page.goto("/incidents/104?tab=breach");
@@ -848,37 +847,44 @@ test("orders incidents on the server from the sort menu, keeps the order in the 
   expect(requests.at(-1)?.get("page")).toBeNull();
 });
 
-test("the filters start at the left edge when they wrap under the tabs and stay at the right end beside them", async ({ page }) => {
-  await mockSession(page, () => operator);
-  await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));
+test(
+  "the filters start at the left edge when they wrap under the tabs and stay at the right end beside them",
+  // The test sets both widths itself, so only the engine can change how the wrapped row is laid out.
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockSession(page, () => operator);
+    await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));
 
-  const geometry = async () => {
-    const heading = (await page.getByRole("heading", { name: "Incidents", exact: true, level: 1 }).boundingBox())!;
-    const tabs = (await page.getByRole("navigation", { name: "Incident lists" }).boundingBox())!;
-    const bar = await page.getByRole("search", { name: "Filter incidents" }).evaluate((element) => {
-      const first = element.querySelector(".oc-filter-bar-controls > *")!.getBoundingClientRect();
-      const end = element.getBoundingClientRect();
-      return { firstLeft: first.left, firstTop: first.top, right: end.right };
-    });
-    const sort = (await page.getByRole("button", { name: /^Sort: / }).boundingBox())!;
-    return { heading, tabs, bar, sortRight: sort.x + sort.width };
-  };
+    const geometry = async () => {
+      const heading = (await page.getByRole("heading", { name: "Incidents", exact: true, level: 1 }).boundingBox())!;
+      const tabs = (await page.getByRole("navigation", { name: "Incident lists" }).boundingBox())!;
+      const bar = await page.getByRole("search", { name: "Filter incidents" }).evaluate((element) => {
+        const first = element.querySelector(".oc-filter-bar-controls > *")!.getBoundingClientRect();
+        const end = element.getBoundingClientRect();
+        const row = element.closest(".oc-view-tabs")!;
+        return { firstLeft: first.left, firstTop: first.top, right: end.right, rowGap: Number.parseFloat(getComputedStyle(row).columnGap) };
+      });
+      const sort = (await page.getByRole("button", { name: /^Sort: / }).boundingBox())!;
+      return { heading, tabs, bar, sortRight: sort.x + sort.width, gap: bar.firstLeft - (tabs.x + tabs.width) };
+    };
 
-  // 768 px: search, filters, count and sort no longer fit beside the tabs, so they take the line under them and start
-  // at the page's left edge, with the count and sort at the right end, as a filter row does on a list with no tabs.
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto("/incidents");
-  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
-  const wrapped = await geometry();
-  expect(wrapped.bar.firstTop).toBeGreaterThanOrEqual(wrapped.tabs.y + wrapped.tabs.height);
-  expect(Math.abs(wrapped.bar.firstLeft - wrapped.heading.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(wrapped.sortRight - wrapped.bar.right)).toBeLessThanOrEqual(1);
+    // 768 px: search, filters, count and sort no longer fit beside the tabs, so they take the line under them and start
+    // at the page's left edge, with the count and sort at the right end, as a filter row does on a list with no tabs.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/incidents");
+    await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+    const wrapped = await geometry();
+    expect(wrapped.bar.firstTop).toBeGreaterThanOrEqual(wrapped.tabs.y + wrapped.tabs.height);
+    expect(Math.abs(wrapped.bar.firstLeft - wrapped.heading.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(wrapped.sortRight - wrapped.bar.right)).toBeLessThanOrEqual(1);
 
-  // 1440 px: they share the tabs' line, to the right of the tabs, and end at the right edge.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
-  const shared = await geometry();
-  expect(shared.bar.firstTop).toBeLessThan(shared.tabs.y + shared.tabs.height);
-  expect(shared.bar.firstLeft).toBeGreaterThan(shared.tabs.x + shared.tabs.width);
-  expect(Math.abs(shared.sortRight - shared.bar.right)).toBeLessThanOrEqual(1);
-});
+    // 1440 px: they share the tabs' line and end at the right edge, so the first control sits further from the tabs than
+    // the row's own gap. A row that stayed in its wrapped state would start the controls one gap from the tabs.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole("link", { name: securityIncident.title })).toBeVisible();
+    const shared = await geometry();
+    expect(shared.bar.firstTop).toBeLessThan(shared.tabs.y + shared.tabs.height);
+    expect(shared.gap).toBeGreaterThan(shared.bar.rowGap + 1);
+    expect(Math.abs(shared.sortRight - shared.bar.right)).toBeLessThanOrEqual(1);
+  },
+);

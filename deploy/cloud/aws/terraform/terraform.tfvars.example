@@ -1,0 +1,5 @@
+admin_email         = "admin@example.com"
+region              = "us-east-1"
+domain              = "compliance.example.com" # empty: <address>.sslip.io
+trust_center_domain = ""                       # optional: trust.example.com
+instance_type       = "t3.small"

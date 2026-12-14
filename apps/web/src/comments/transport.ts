@@ -1,0 +1,260 @@
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import type { components } from "../generated/schema";
+import { sameMemberScope } from "../shared/access";
+import { readApiError } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+
+type Schemas = components["schemas"];
+export type RecordKind = Schemas["RecordKind"];
+export type RecordComment = Schemas["Comment"];
+/** A thread: the comment that opened it, its replies oldest first, and who resolved it. */
+export type CommentThread = Schemas["CommentThread"];
+/** One page of a record's threads, newest first, with who may be mentioned there. */
+export type RecordComments = Schemas["RecordComments"];
+export type CommentPerson = Schemas["PersonRef"];
+
+/** Longest comment, in characters, as the API accepts it. */
+export const COMMENT_MAX = 4000;
+/** Most members one comment may mention. */
+export const MENTIONS_MAX = 10;
+
+const commentsPath = "/api/comments";
+const recordKinds: readonly RecordKind[] = ["control", "policy", "risk", "evidence_request", "vendor", "test"];
+
+/** The response does not describe the signed-in member's view of the record. */
+export class CommentsScopeError extends Error {
+  constructor() {
+    super("Comments response does not match the signed-in member");
+    this.name = "CommentsScopeError";
+  }
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
+}
+
+/** A test is named by its rule ID, every other record by its number. */
+function isRecordId(kind: RecordKind, value: unknown): value is string {
+  return kind === "test"
+    ? typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)
+    : isId(value);
+}
+
+function isPerson(value: unknown): value is CommentPerson {
+  return isRecord(value) && isText(value.id) && typeof value.displayName === "string"
+    && (value.active === undefined || typeof value.active === "boolean");
+}
+
+function decodeComment(value: unknown): RecordComment {
+  if (!isRecord(value) || !isId(value.id) || !(value.replyToId === null || isId(value.replyToId))
+    || !isPerson(value.author) || !isText(value.body)
+    || !isTimestamp(value.createdAt) || !Array.isArray(value.mentions) || !value.mentions.every(isPerson)
+    || typeof value.mentionOpen !== "boolean") {
+    throw new CommentsScopeError();
+  }
+  return {
+    id: value.id,
+    replyToId: value.replyToId,
+    author: value.author,
+    body: value.body,
+    createdAt: value.createdAt,
+    mentions: value.mentions,
+    mentionOpen: value.mentionOpen,
+  };
+}
+
+function decodeCommentThread(value: unknown): CommentThread {
+  if (!isRecord(value) || !Array.isArray(value.replies)) throw new CommentsScopeError();
+  const comment = decodeComment(value.comment);
+  const replies = value.replies.map(decodeComment);
+  const { resolution } = value;
+  if (comment.replyToId !== null || replies.some((reply) => reply.replyToId !== comment.id)
+    || !(resolution === null || (isRecord(resolution) && isPerson(resolution.by) && isTimestamp(resolution.at)))) {
+    throw new CommentsScopeError();
+  }
+  return {
+    comment,
+    replies,
+    resolution: resolution === null ? null : { by: resolution.by as CommentPerson, at: resolution.at as string },
+  };
+}
+
+function decodeRecordComments(payload: unknown, access: WorkspaceAccess, kind: RecordKind, recordId: string): RecordComments {
+  if (!isRecord(payload) || !isRecord(payload.record)) throw new CommentsScopeError();
+  const received = decodeWorkspaceAccess(payload.access);
+  if (!sameMemberScope(received, access)) throw new CommentsScopeError();
+  const { record, total, openThreads, threads, nextBefore, mentionable, canComment } = payload;
+  if (record.kind !== kind || record.id !== recordId || !isText(record.title)
+    || !(record.controlId === null || isId(record.controlId)) || !recordKinds.includes(record.kind as RecordKind)
+    || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(openThreads) || !Array.isArray(threads)
+    || !(nextBefore === null || isId(nextBefore)) || !Array.isArray(mentionable) || !mentionable.every(isPerson)
+    || typeof canComment !== "boolean") {
+    throw new CommentsScopeError();
+  }
+  return {
+    access: received,
+    record: { kind, id: recordId, title: record.title, controlId: record.controlId },
+    total,
+    openThreads,
+    threads: threads.map(decodeCommentThread),
+    nextBefore,
+    mentionable,
+    canComment,
+  };
+}
+
+/** Reads one page of a record's threads, newest first, with the members who may be mentioned there. */
+export async function loadComments(
+  access: WorkspaceAccess,
+  kind: RecordKind,
+  recordId: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<RecordComments> {
+  const params = new URLSearchParams({ recordKind: kind, recordId });
+  if (before) params.set("before", before);
+  const response = await fetch(`${commentsPath}?${params}`, { signal, cache: "no-store" });
+  if (!response.ok) throw await readApiError(response);
+  const payload: unknown = await response.json().catch(() => undefined);
+  return decodeRecordComments(payload, access, kind, recordId);
+}
+
+/** How many threads that are not resolved each record of a kind has, by record ID; a record not listed has none. */
+export async function loadOpenThreadCounts(
+  access: WorkspaceAccess,
+  kind: RecordKind,
+  signal: AbortSignal,
+): Promise<ReadonlyMap<string, number>> {
+  const params = new URLSearchParams({ recordKind: kind });
+  const response = await fetch(`${commentsPath}/open-threads?${params}`, { signal, cache: "no-store" });
+  if (!response.ok) throw await readApiError(response);
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!isRecord(payload) || payload.recordKind !== kind || !Array.isArray(payload.records)) throw new CommentsScopeError();
+  if (!sameMemberScope(decodeWorkspaceAccess(payload.access), access)) throw new CommentsScopeError();
+  const counts = new Map<string, number>();
+  for (const entry of payload.records) {
+    if (!isRecord(entry) || !isRecordId(kind, entry.recordId) || !isNonNegativeSafeInteger(entry.openThreads)) {
+      throw new CommentsScopeError();
+    }
+    counts.set(entry.recordId, entry.openThreads);
+  }
+  return counts;
+}
+
+async function post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    signal,
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await readApiError(response);
+  return response.json().catch(() => undefined);
+}
+
+/**
+ * Adds a comment to a record, mentioning `mentionMemberIds`: a new thread, or with `replyToId` a reply in the thread
+ * that comment opened. An exact retry with the same request ID answers the saved comment.
+ */
+export async function addComment(
+  access: WorkspaceAccess,
+  input: {
+    kind: RecordKind;
+    recordId: string;
+    body: string;
+    mentionMemberIds: readonly string[];
+    requestId: string;
+    replyToId: string | null;
+  },
+  signal: AbortSignal,
+): Promise<RecordComment> {
+  const body: Schemas["NewComment"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId: input.requestId,
+    recordKind: input.kind,
+    recordId: input.recordId,
+    body: input.body,
+    mentionMemberIds: [...input.mentionMemberIds],
+    ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+  };
+  return decodeComment(await post(commentsPath, body, signal));
+}
+
+/** Marks the signed-in member's mention in a comment done; it leaves their My work. */
+export async function markMentionDone(access: WorkspaceAccess, commentId: string, signal: AbortSignal): Promise<RecordComment> {
+  const body: Schemas["MentionDone"] = { workspaceId: access.workspaceId, memberId: access.memberId };
+  return decodeComment(await post(`${commentsPath}/${encodeURIComponent(commentId)}/done`, body, signal));
+}
+
+/** Resolves (`resolve`) or reopens the thread that comment `commentId` opened; answers the thread as it now stands. */
+export async function changeThreadResolution(
+  access: WorkspaceAccess,
+  commentId: string,
+  change: "resolve" | "reopen",
+  signal: AbortSignal,
+): Promise<CommentThread> {
+  const body: Schemas["ThreadResolutionChange"] = { workspaceId: access.workspaceId, memberId: access.memberId };
+  return decodeCommentThread(await post(`${commentsPath}/${encodeURIComponent(commentId)}/${change}`, body, signal));
+}
+
+/** A record's open threads as a register row fact, such as "2 open threads"; nothing when it has none. */
+export function openThreadsFact(count: number | undefined): string | null {
+  if (!count) return null;
+  return count === 1 ? "1 open thread" : `${count.toLocaleString("en")} open threads`;
+}
+
+/** How the composer writes a mention token into its draft before it is sent: `<@member-id>`. */
+const MENTION_TOKEN = /<@([^<>\s]+)>/g;
+
+/** The serialized token the composer inserts for a mentioned member. */
+export function mentionToken(memberId: string): string {
+  return `<@${memberId}>`;
+}
+
+/**
+ * Turns the composer's draft into what is sent: each mention token becomes `@Name` in the text, and
+ * the mentioned members are listed once each, in the order named.
+ */
+export function draftToComment(draft: string, people: readonly CommentPerson[]): { body: string; mentionMemberIds: string[] } {
+  const byId = new Map(people.map((person) => [person.id, person]));
+  const mentioned: string[] = [];
+  const body = draft.replace(MENTION_TOKEN, (token, id: string) => {
+    const person = byId.get(id);
+    if (!person) return token;
+    if (!mentioned.includes(id)) mentioned.push(id);
+    return `@${person.displayName || "member"}`;
+  }).trim();
+  return { body, mentionMemberIds: mentioned };
+}
+
+/** A comment's text in parts, with each `@Name` of a member it mentions marked, for display. */
+export function commentParts(comment: Pick<RecordComment, "body" | "mentions">): { text: string; mention?: CommentPerson }[] {
+  const named = comment.mentions
+    .filter((person) => person.displayName.trim().length > 0)
+    .sort((left, right) => right.displayName.length - left.displayName.length);
+  if (named.length === 0) return [{ text: comment.body }];
+  const parts: { text: string; mention?: CommentPerson }[] = [];
+  let rest = comment.body;
+  let plain = "";
+  while (rest.length > 0) {
+    const person = rest.startsWith("@") ? named.find((candidate) => rest.startsWith(`@${candidate.displayName}`)) : undefined;
+    if (person) {
+      if (plain) parts.push({ text: plain });
+      plain = "";
+      const text = `@${person.displayName}`;
+      parts.push({ text, mention: person });
+      rest = rest.slice(text.length);
+    } else {
+      plain += rest[0];
+      rest = rest.slice(1);
+    }
+  }
+  if (plain) parts.push({ text: plain });
+  return parts;
+}

@@ -10,7 +10,7 @@ workspace=approval-example
 owned=false
 
 compose() {
-    docker compose --env-file /dev/null -p "$project" -f compose.yaml -f compose.approval-example.yaml "$@"
+    docker compose --env-file /dev/null -p "$project" -f compose.yaml -f deploy/compose/approval-example.yaml "$@"
 }
 
 cleanup() {
@@ -121,10 +121,10 @@ request --fail --cookie "$operator_cookie" "$origin/api/check-summaries" >"$scra
 jq -e --arg workspace "$workspace" '.access.workspaceId == $workspace and (.checks | length == 3)' \
     "$scratch/checks.json" >/dev/null
 
-for fixture in 101:passed 102:failed 103:insufficient_evidence; do
+for fixture in 720:passed 712:failed 532:insufficient_evidence; do
     number=${fixture%:*}
     outcome=${fixture#*:}
-    check_id=$(jq -er --arg title "Synthetic change approval #$number" --arg outcome "$outcome" \
+    check_id=$(jq -er --arg title "Change approval #$number" --arg outcome "$outcome" \
         '[.checks[] | select(.title == $title and .status == $outcome)] | select(length == 1) | .[0].id' \
         "$scratch/checks.json")
     case "$check_id" in github-approval-*) ;; *) exit 1 ;; esac
@@ -139,15 +139,15 @@ for fixture in 101:passed 102:failed 103:insufficient_evidence; do
         .checkId == $id and .ruleVersion == "github.change-approval@1"
         and .recordedOutcome == $outcome and .outcome == $outcome
         and .source == {
-            kind: "synthetic_example", repository: "example/approval-demo", repositoryId: null,
+            kind: "synthetic_example", repository: "1lker/opencompliance", repositoryId: null,
             pullRequest: $number, url: null
         }
     ' "$scratch/verified.json" >/dev/null
     printf 'Verified synthetic pull request #%s offline as %s\n' "$number" "$outcome"
 done
 
-approved=$(cat "$scratch/101.id")
-failed=$(cat "$scratch/102.id")
+approved=$(cat "$scratch/720.id")
+failed=$(cat "$scratch/712.id")
 reviewer_cookie="$scratch/reviewer.cookies"
 sign_in "$reviewer_cookie" "$workspace" bundle-reviewer reviewer "$approved"
 test "$(bundle_request "$reviewer_cookie" "$failed" "$workspace" -o /dev/null -w '%{http_code}')" = 404
@@ -163,7 +163,7 @@ import tarfile
 from pathlib import Path
 
 scratch = Path(sys.argv[1])
-fixture = scratch / "101.tar"
+fixture = scratch / "720.tar"
 if fixture.stat().st_size > 2 * 1024 * 1024:
     raise SystemExit("Bundle fixture exceeds its test size limit")
 expected = {"manifest.json", "capture.json", "evidence.json"}

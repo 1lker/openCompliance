@@ -480,6 +480,7 @@ pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
 pub mod starter_controls;
+pub mod starter_risks;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -556,11 +557,15 @@ impl ControlSort {
 #[derive(Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ControlDefinition {
+    #[schema(max_length = 160)]
     title: String,
+    #[schema(max_length = 2000)]
     objective: String,
+    #[schema(max_length = 2000)]
     scope: String,
     owner_member_id: String,
     applicability: Applicability,
+    #[schema(max_length = 2000)]
     applicability_rationale: Option<String>,
     next_review_on: NaiveDate,
     #[serde(flatten)]

@@ -1,7 +1,9 @@
+import { recordCommentsHref } from "../comments/links";
+import type { RecordKind } from "../comments/transport";
 import { policyRecordHref } from "../policies/policyRoute";
 import { viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
 import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
-import type { ActivityEvent } from "./transport";
+import type { ActivityEvent, ActivityRecordCommentDetail } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 export type ActivityRecordLink = {
@@ -53,6 +55,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "snyk_",
   "sophos_central_",
   "snowflake_",
+  "tenable_vm_",
+  "qualys_vmdr_",
   "people_joins_",
 ] as const;
 
@@ -83,6 +87,30 @@ export function isProcessingEventKind(kind: string): boolean {
 function isConnectorEvent(event: ActivityEvent): boolean {
   return event.githubRepositoryName !== null
     || CONNECTOR_KIND_PREFIXES.some((prefix) => event.kind.startsWith(prefix));
+}
+
+/** What a record a comment is on is called in a sentence. */
+export function recordCommentNoun(kind: RecordKind): string {
+  return kind === "evidence_request" ? "evidence request" : kind;
+}
+
+/** The record type an Activity filter names a commented record by; an evidence request goes by its control. */
+function commentedRecordType(kind: RecordKind): ActivityRecordType {
+  return kind === "evidence_request" ? "control" : kind;
+}
+
+/**
+ * The comments of the record a comment event is about; none once the record no longer exists. An evidence request's
+ * link names its control as the record, which is how Activity filters it.
+ */
+export function recordCommentLink(comment: ActivityRecordCommentDetail): ActivityRecordLink | null {
+  if (comment.recordTitle === null) return null;
+  const isRequest = comment.recordKind === "evidence_request";
+  return {
+    href: recordCommentsHref(comment.recordKind, comment.recordId, comment.controlId),
+    recordType: commentedRecordType(comment.recordKind),
+    recordId: isRequest ? comment.controlId : comment.recordId,
+  };
 }
 
 /**
@@ -196,6 +224,12 @@ export function recordLinkFor(
 export function primaryRecordFilterTarget(
   event: ActivityEvent,
 ): { recordType: ActivityRecordType; recordId: string | null; label: string } | null {
+  // The record type filters find a comment on the record itself; one on an evidence request is not filtered by it.
+  if (event.recordComment !== null) {
+    const { recordKind, recordId, recordTitle } = event.recordComment;
+    if (recordKind === "evidence_request") return null;
+    return { recordType: recordKind, recordId, label: recordTitle ?? recordId };
+  }
   if (event.controlId !== null) {
     return {
       recordType: "control",
@@ -372,6 +406,10 @@ function openLinkFor(
  * Returns `null` when the target record has been deleted (title is `null`) or has no workspace route.
  */
 export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenLink | null {
+  if (event.recordComment !== null) {
+    const link = recordCommentLink(event.recordComment);
+    return link ? { href: link.href, label: "Open comments" } : null;
+  }
   if (event.controlId !== null) {
     return event.controlTitle !== null ? openLinkFor("control", event.controlId) : null;
   }

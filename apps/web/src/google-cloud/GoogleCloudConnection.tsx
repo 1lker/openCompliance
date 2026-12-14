@@ -14,6 +14,7 @@ import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   DividerRows,
@@ -26,7 +27,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -40,6 +40,7 @@ import type {
   GoogleCloudVerification,
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
@@ -379,8 +380,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={GCP_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Google Cloud"
+        <ConnectorNotSetUp
+          provider="google_cloud"
           labelledBy={headingId}
           consequence={CONSEQUENCE}
           access={access}
@@ -533,6 +534,16 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           {connection.credentialSource && (
             <MetadataListItem label="Credential">
               {CREDENTIAL_LABELS[connection.credentialSource]}
+            </MetadataListItem>
+          )}
+          {verification?.identity && (
+            <MetadataListItem label="Identity used">
+              <Identifier value={verification.identity} label="identity" isWhole />
+            </MetadataListItem>
+          )}
+          {verification?.sourceIdentity && (
+            <MetadataListItem label="Source identity">
+              <Identifier value={verification.sourceIdentity} label="source identity" isWhole />
             </MetadataListItem>
           )}
         </Facts>

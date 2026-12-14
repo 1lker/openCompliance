@@ -9,7 +9,8 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -20,6 +21,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import {
   Actions,
   ContentStack,
+  DetailRegion,
   Facts,
   InlineFacts,
   InlineRow,
@@ -37,6 +39,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
+import { WrittenText } from "../ui/WrittenText";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
 import { isHttpsLink, vendorMark } from "./catalog";
@@ -275,6 +278,7 @@ export function VendorRecord({
         endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -323,6 +327,10 @@ export function VendorRecord({
         {route.tab === "history" && (
           <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
             nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
+        )}
+        {route.tab === "comments" && (
+          <RecordComments key={`comments:${vendor.id}`} access={access} kind="vendor" recordId={vendor.id}
+            onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
         )}
       </TabPanel>
     </Page>
@@ -519,22 +527,13 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
   const agreement = agreementOnRecord
     ? vendor.dpaExemptionReason ? <>{agreementOnRecord}. Earlier reason there was none: {vendor.dpaExemptionReason}</> : agreementOnRecord
     : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded";
-  const shortItems: FactItem[] = [
+  const serviceItems: FactItem[] = [
     { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
     { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
     { label: "Country", value: vendor.country },
     { label: "Legal entity", value: vendor.legalEntity ?? "Not recorded" },
-    {
-      label: "Contract",
-      value: vendor.contractReference && vendor.contractSignedOn
-        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
-        : "No contract recorded",
-    },
-    { label: "Data processing agreement", value: agreement },
-    ...answers,
   ];
-  const longItems: FactItem[] = [
-    { label: "Service", value: vendor.service },
+  const agreementItems: FactItem[] = [
     {
       label: "Approval",
       value: vendor.approvedOn && vendor.approvedBy ? (
@@ -544,17 +543,41 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
         </TightStack>
       ) : "Not approved yet",
     },
+    {
+      label: "Contract",
+      value: vendor.contractReference && vendor.contractSignedOn
+        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
+        : "No contract recorded",
+    },
+    { label: "Data processing agreement", value: agreement },
     ...(vendor.endedOn && vendor.dataDisposition
       ? [{
         label: "Offboarding",
-        value: <>Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</>,
+        value: (
+          <TightStack>
+            <Text>Ended <DateText value={vendor.endedOn} /></Text>
+            <Text>{dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</Text>
+          </TightStack>
+        ),
       }]
       : []),
   ];
+  // Grouped the way a reviewer reads a vendor: what it does with our data, what is agreed with it, how its tier was
+  // answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
-      <Facts placement="pane" items={shortItems} />
-      <Facts placement="stack" items={longItems} />
+      <DetailRegion title="Service">
+        <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
+        <Facts placement="pane" aria-label="Service" items={serviceItems} />
+      </DetailRegion>
+      <Region title="Approval and contracts">
+        <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
+      </Region>
+      {answers.length > 0 && (
+        <Region title="Tier answers">
+          <Facts placement="stack" aria-label="Tier answers" items={answers} />
+        </Region>
+      )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
     </ContentStack>

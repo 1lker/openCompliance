@@ -14,6 +14,16 @@
   display: contents;
 }
 
+/*
+ * The page behind comes after the layer in the document, so anything on it stacked at the layer's level or above (a
+ * split view's resize handle at 2, a sticky table column at 3) would draw over the dialog. Each of its top-level
+ * boxes is flattened into one stacking context at level 0, under the layer, however its own content is stacked.
+ */
+.oc-settings-page-behind > * {
+  isolation: isolate;
+  z-index: 0;
+}
+
 .oc-settings-layer {
   position: fixed;
   inset: 0;

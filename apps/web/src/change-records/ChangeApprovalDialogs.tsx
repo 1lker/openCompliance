@@ -35,6 +35,7 @@ import type {
   CloseChangeDialogProps,
   EmergencyWindowSettingDialogProps,
 } from "./types";
+import { Notice } from "../ui/states";
 
 const WINDOW_RULE = "Enter a positive whole number of hours (1 or more).";
 
@@ -191,9 +192,8 @@ function SubmitForApprovalDialogContent({
       useFormLayout={false}
     >
       {error && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title="Could not submit change"
           description={error}
         />
@@ -1008,7 +1008,7 @@ function EmergencyWindowSettingDialogContent({
           {configuredHours !== null ? (
             <Text>{formatHours(configuredHours)}</Text>
           ) : (
-            <Text color="secondary">Not configured</Text>
+            <Text color="secondary">Not set</Text>
           )}
         </MetadataListItem>
         {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (

@@ -344,7 +344,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
       },
     });
   });
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-kinds$/, (route) => route.fulfill({
@@ -579,7 +579,7 @@ test("governance-only engagement shows review summary with consistent counts and
   };
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-gov-only$/, (route) => route.fulfill({
@@ -667,7 +667,7 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   }
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-ctrl-followup$/, (route) => route.fulfill({
@@ -1496,9 +1496,9 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   const missingRedactionItem = overview
     .getByRole("list", { name: "Status and blockers" })
     .getByRole("listitem")
-    .filter({ hasText: "1 document missing redacted derivative" });
+    .filter({ hasText: "1 document missing a redacted copy" });
   await expect(missingRedactionItem.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(1);
-  await overview.getByRole("link", { name: "1 document missing redacted derivative", exact: true }).click();
+  await overview.getByRole("link", { name: "1 document missing a redacted copy", exact: true }).click();
   await expect(page).toHaveURL(/section=evidence/);
 
   // 6. Governance-only waiting items link to Policies & scope rather than Selected evidence.

@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 169] {
+fn writers() -> [Writer; 174] {
     [
         Writer {
             name: "record a remediation fix",
@@ -256,6 +256,18 @@ fn writers() -> [Writer; 169] {
                 })
             },
             event: Some("risk_revised"),
+        },
+        Writer {
+            name: "edit an external finding",
+            method: Method::PUT,
+            path: "/api/external-findings/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "edit-finding",
+                    "title": "Edited finding",
+                })
+            },
+            event: Some("external_finding_updated"),
         },
         Writer {
             name: "rename the workspace",
@@ -732,6 +744,34 @@ fn writers() -> [Writer; 169] {
             path: "/api/connectors/snowflake/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("snowflake_schedule_configured"),
+        },
+        Writer {
+            name: "run the Tenable VM check",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("tenable_vm_collected"),
+        },
+        Writer {
+            name: "configure the Tenable VM schedule",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("tenable_vm_schedule_configured"),
+        },
+        Writer {
+            name: "run the Qualys VMDR check",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("qualys_vmdr_collected"),
+        },
+        Writer {
+            name: "configure the Qualys VMDR schedule",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("qualys_vmdr_schedule_configured"),
         },
         Writer {
             name: "record a control review",
@@ -3110,6 +3150,8 @@ async fn start_holding_tls_gitlab(
     let leaf_key = rcgen::KeyPair::generate().unwrap();
     let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
+    // rustls 0.23.48 deprecated ServerConfig::builder(); this test keeps the default provider.
+    #[allow(deprecated)]
     let server_config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(

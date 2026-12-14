@@ -366,7 +366,7 @@ export default function MembersView({
       if (result.message) {
         const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
         toast.failed(
-          isRefusal ? result.message : "Could not issue a sign-in code. Try again.",
+          isRefusal ? result.message : "Could not issue a new link. Try again.",
           isRefusal ? undefined : { retry: () => void reissue(member, fromPeek) },
         );
       }
@@ -604,6 +604,7 @@ export default function MembersView({
       <OverlayPresence value={codeTask}>
         {(active) => (
           <OneTimeCodeDialog
+            access={access}
             member={active.member}
             code={active.code}
             onClose={() => closeTask(active.returnTo)}
