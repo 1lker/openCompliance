@@ -1,0 +1,228 @@
+# Install Open Compliance on Google Cloud, AWS or Oracle Cloud
+
+Each package creates one server in your own cloud account and installs Open Compliance on it with:
+
+- HTTPS from Let's Encrypt, renewed automatically;
+- a fixed public address;
+- the database, evidence, secrets and certificates on a separate disk that survives replacing the server;
+- a backup every night, copied to a bucket in the same account that the server can add to but never delete from or overwrite;
+- generated passwords and encryption secret, so you type none;
+- `sudo opencompliance update` to move to a newer version, after a backup.
+
+You enter a few values: where to install, the domain for the app, an optional domain for the public
+Trust Center and your email. Leave the domain empty to get a free `<address>.sslip.io` name that works
+straight away. Nothing else is needed.
+
+| Cloud | Start | What it runs on | Monthly cost |
+| --- | --- | --- | --- |
+| Google Cloud | [![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/1lker/openCompliance&cloudshell_git_branch=main&cloudshell_workspace=deploy/cloud/gcp&cloudshell_tutorial=tutorial.md&show=terminal) | e2-small, Ubuntu 24.04 | about $15; the free e2-micro is an option |
+| AWS | [CloudFormation template](#aws) | t3.small, Ubuntu 24.04 | about $17 |
+| Oracle Cloud | [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/1lker/openCompliance/releases/latest/download/opencompliance-oracle-stack.zip) | VM.Standard.A1.Flex (Arm), 1 OCPU, 6 GB | $0 in the Always Free tier |
+
+Costs are list prices for the server, disks and address in a US region; check your cloud's pricing
+page. The app runs as the published image `ghcr.io/1lker/opencompliance` (amd64 and arm64), so the
+server never builds it.
+
+## After the install
+
+1. **Point your domain at the server.** If you entered a domain, create an A record for it (and for
+   the Trust Center domain) with the address the install prints, unless you let it create the record
+   in Cloud DNS or Route 53. The server asks Let's Encrypt for a certificate as soon as the name points
+   at it and tries again every 15 minutes until then. It serves a temporary self-signed certificate
+   meanwhile.
+2. **Become the first administrator.** About 10 minutes after the install, run the
+   `setup_link_command` it printed. It reads the server's console, where the server writes a one-time
+   setup link; no SSH is needed. Open the link, name the workspace and yourself, and invite everyone
+   else under **Settings > Members**.
+
+The setup link works once. On the server, `sudo opencompliance setup-link` prints a new one while no
+administrator exists. A version without setup links (before #701) writes a single-use access code for
+the `owner` member instead, valid for 15 minutes; after that, open a shell on the server and run
+`sudo opencompliance setup-link` for a new one.
+
+## Google Cloud
+
+Click **Open in Cloud Shell** above, or in any shell with `gcloud` and Terraform:
+
+```sh
+git clone https://github.com/1lker/openCompliance.git
+cd openCompliance/deploy/cloud/gcp
+./deploy.sh
+```
+
+`deploy.sh` asks its questions, writes `terraform.tfvars`, keeps the Terraform state in a versioned
+bucket of the project (`<project>-opencompliance-tfstate`) and applies. Run it again to change the
+install. You need the Owner or Editor role on a project with billing.
+
+- SSH reaches the server only through Identity-Aware Proxy: `terraform output -raw ssh_command`.
+- `free_tier = true` uses the Always Free e2-micro (1 GB) with standard disks in us-west1, us-central1
+  or us-east1. It is slow; use it to try the app.
+- Set `dns_zone` to a Cloud DNS zone of the project to have the A records created.
+
+## AWS
+
+Open [AWS CloudShell](https://console.aws.amazon.com/cloudshell/home) in the region you want and run,
+with your values:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/1lker/openCompliance/main/deploy/cloud/aws/opencompliance.yaml
+aws cloudformation deploy --stack-name opencompliance --template-file opencompliance.yaml \
+  --capabilities CAPABILITY_IAM \
+  --parameter-overrides AdminEmail=you@example.com DomainName=compliance.example.com
+aws cloudformation describe-stacks --stack-name opencompliance --query 'Stacks[0].Outputs' --output table
+```
+
+Or in the console: **CloudFormation > Create stack > With new resources > Upload a template file**,
+choose `opencompliance.yaml` (also attached to every release), fill in the form and create the stack.
+
+- There is no SSH port. Open a shell with Session Manager: the `ShellCommand` output.
+- Set `HostedZoneId` to have the A records created in Route 53.
+- Deleting the stack keeps the backup bucket and leaves a snapshot of the data volume.
+- The template has a `Demo` parameter for the public demo.
+
+A Terraform version of the same install is in [`aws/terraform`](aws/terraform), for teams that
+manage AWS with Terraform. It also picks the arm64 image for Graviton types such as `t4g.small`.
+
+## Oracle Cloud
+
+Click **Deploy to Oracle Cloud** above. Resource Manager opens with a form; fill in the email and
+domains, click **Create** and then **Apply**. The defaults stay in the
+[Always Free tier](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
+
+- The Always Free Arm allowance is 2 OCPUs and 12 GB of memory in all, across every A1 server in the
+  tenancy, which allows at most two servers of 1 OCPU each. Two installs of 1 OCPU and 6 GB (for
+  example a public demo and your real workspace) use all of it; check the current figures on Oracle's
+  [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm) page.
+- Always Free block storage is 200 GB in all, boot volumes included, and a boot volume is at least
+  47 GB. Each server's boot volume takes 50 GB and its data volume 50 GB more. Turn off
+  **Keep the data on its own block volume** to keep the data on the boot volume instead, for example
+  for a demo.
+- Always Free Object Storage is 20 GB. Backups are kept 14 days by default; keep the days times one
+  backup's size below 20 GB.
+- If the Arm shape reports "Out of host capacity", choose another availability domain or try later.
+- A tenancy may hold only one reserved public address. For a second install, turn off
+  **Reserved public address** to use an ephemeral one; it changes if that server is replaced, so point
+  DNS at the new address then.
+- The setup link is read with the OCI CLI in Cloud Shell: the `setup_link_command` output.
+- Give an SSH public key to open port 22 for the `ubuntu` user; without one it stays closed.
+
+From the CLI, put `tenancy_ocid`, `compartment_ocid`, `region` and `admin_email` in
+`deploy/cloud/oracle/terraform.tfvars` and run `terraform init && terraform apply` there.
+
+## A public demo
+
+Every package has a demo option (`demo` in Terraform, `Demo` in CloudFormation, **Public demo with
+fictional records** on Oracle). It runs
+`compose.demo.yaml`: anyone can look around the fictional workspace, nobody can sign up, and nothing
+is backed up. Use it to show Open Compliance, never for real records. The demo cannot also publish a
+separate Trust Center site; its Trust Center is at `/trust/<workspace>` on the demo's own address.
+
+## Run the server
+
+Open a shell on the server and run `sudo opencompliance help`:
+
+| Command | What it does |
+| --- | --- |
+| `status` | Containers, health, certificates, the last backup |
+| `setup-link` | A new one-time administrator setup link while no administrator exists |
+| `logs [app\|db\|proxy] [-f]` | Recent logs |
+| `backup` | Back up now and copy the backup to the bucket |
+| `update [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION` |
+| `check` | `check-deployment --live`: sign-in, certificates, connectors, clock and disk |
+| `compose ...` | `docker compose` with this server's settings |
+
+### Settings
+
+The install writes its settings to `/etc/opencompliance/deploy.env`. Add your own Open Compliance
+settings, such as SMTP for email invitations or single sign-on, to
+`/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see
+[Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
+disk, so it is kept across updates and a replaced server.
+
+Containers cannot reach the cloud's metadata service, where the server's own credentials are. A
+Google Cloud connector that should use the server's identity
+(`OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY`) needs `OC_ALLOW_METADATA='true'` in `deploy.env`.
+
+The Trust Center domain needs a version with `compose.trust-center.yaml` (#693); an older version
+ignores it and says so in the install log.
+
+### Updates
+
+- `version_tag` (`VersionTag` on AWS) chooses what the server runs: `latest` is the newest release,
+  `main` follows the main branch (every push), and a release such as `1.2.3` stays on that release.
+  For a workspace your company relies on, choose `latest` or a release, never `main`.
+- `sudo opencompliance update` takes a backup, pulls the newest image of that tag, moves the server's
+  copy of the repository to the commit the image was built from, and restarts.
+  `sudo opencompliance update 1.3.0` moves to another release.
+- With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
+  default, so the server never changes on its own.
+- Database migrations only go forward. To return to an older version, restore the backup taken
+  before the update into a new install.
+
+### Backups
+
+Every night at about 02:30 UTC the server runs `scripts/workspace-recovery.sh backup`, which takes a
+consistent snapshot of the database and the evidence volume while the app keeps running, and copies
+it to the bucket under `<domain>/<time>/`. The server keeps its last three backups locally under
+`/var/lib/opencompliance/backups`.
+
+The server can only add to the bucket: on Google Cloud it may create and read objects but not replace
+them, on AWS it may only put them and versioning keeps anything it replaces, and on Oracle it writes
+through a write-only pre-authenticated request, again with versioning. The bucket deletes backups,
+and replaced versions, after the retention period.
+
+`terraform destroy` deletes the server and the data disk, then stops at a backup bucket that still
+holds backups (Google Cloud, AWS). Deleting the AWS stack keeps the bucket and snapshots the data
+volume.
+
+The backup does not contain the encryption secret. Keep a copy of
+`/var/lib/opencompliance/secrets/encryption-secret` in your password manager: without it, stored
+connector credentials and handoff signing keys cannot be opened after a restore. To restore, follow
+[Backup, restore, and upgrade](../../docs/workspace-recovery.md) on a new install.
+
+### Replace the server
+
+The data disk keeps the database, evidence, secrets and certificates. Delete the server only
+(`terraform apply -replace=...` or replace the instance in the console) and the new one formats
+nothing: it finds the disk, reuses the secrets and starts the same workspace.
+
+## How it works
+
+The templates create the network, firewall, address, data disk, backup bucket and a server whose first
+boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
+`/etc/opencompliance/deploy.env`, clones this repository and runs
+[`host/install.sh`](host/install.sh), which:
+
+1. formats and mounts the data disk at `/var/lib/opencompliance` (once), and adds swap on small servers;
+2. installs Docker Engine from download.docker.com and certbot, with Docker's data on the data disk;
+3. pulls the image and checks out the commit it was built from;
+4. generates the database password and encryption secret (once);
+5. writes `.env` for Compose with `compose.yaml`, `compose.image.yaml`, `compose.evidence-store.yaml`,
+   `compose.encryption-secret.yaml`, `compose.https.yaml`, `compose.trust-center.yaml` when a Trust
+   Center domain is set, and [`host/compose.host.yaml`](host/compose.host.yaml);
+6. starts the stack, gets the Let's Encrypt certificates and writes the setup link to the console;
+7. installs the systemd timers for certificates, backups and, if on, updates.
+
+`install.sh` checks what is already there, so running it again changes nothing.
+`deploy/cloud/test/host-config.sh` checks the Compose settings it writes, and
+`deploy/cloud/test/host-e2e.sh` runs its steps against a real Docker with an image built from the
+commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
+deployment and a second run. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
+runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
+the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
+Run workflow), to save Actions minutes.
+
+## For maintainers
+
+- The [Image](../../.github/workflows/image.yml) workflow publishes `ghcr.io/1lker/opencompliance` on
+  every push to `main` (`main`, `sha-<commit>`) and for every `vX.Y.Z` tag (`X.Y.Z`, `X.Y`, `latest`),
+  with build provenance: `gh attestation verify oci://ghcr.io/1lker/opencompliance:latest --repo 1lker/openCompliance`.
+  The installs default to `latest`, so they need a first release. After the first run, make the
+  package public once under the package's **Package settings**, so servers can pull it without a
+  login. Its arm64 build needs GitHub's Arm runners, which are free for public repositories.
+- The [Release](../../.github/workflows/release.yml) workflow attaches
+  `opencompliance-oracle-stack.zip` and `opencompliance-aws.yaml` to every release as it creates it
+  (so immutable releases can stay on). The Oracle button installs the latest release's stack, so it
+  works once the first release is published.
+- Keep `cloud-init.sh.tftpl` identical in `host/` and in each cloud's directory; the test fails
+  otherwise. The CloudFormation template carries the same script inline.

@@ -10,7 +10,8 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { vendorMark } from "./catalog";
-import { vendorRecordHref, type VendorRoute } from "./route";
+import { canReadReviewQuestions } from "./questionnaireRules";
+import { vendorQuestionnaireHref, vendorRecordHref, type VendorRoute } from "./route";
 import {
   changeVendor,
   tierLabels,
@@ -20,7 +21,7 @@ import {
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
-import { primaryLabels, primaryTask } from "./VendorRecord";
+import { awaitsFirstReview, primaryLabel, primaryTask, vendorMenuItems } from "./VendorRecord";
 
 /**
  * Side peek over the Vendors register (DESIGN.md 1.2 & 1.3): shows the vendor's lifecycle state,
@@ -70,16 +71,11 @@ export function VendorPeek({
     ? `${vendor.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor"} · Revision ${vendor.revision}`
     : undefined;
 
+  // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
+  const startsAtQuestionnaire = vendor !== null && primary === "review" && awaitsFirstReview(vendor)
+    && canReadReviewQuestions(access) && vendor.tier !== null;
   const menuItems: MoreMenuProps["items"] = vendor && detail && canManage
-    ? vendor.status === "ended"
-      ? [{ label: "Reopen vendor", onClick: () => onTask("reopen") }]
-      : [
-        { label: "Edit details", onClick: () => onTask("edit") },
-        ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => onTask("tier") }] : []),
-        ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => onTask("review") }] : []),
-        { type: "divider" as const },
-        { label: "Offboard", variant: "destructive" as const, onClick: () => onTask("offboard") },
-      ]
+    ? vendorMenuItems(vendor, primary, { canApprove, startsAtQuestionnaire }, onTask)
     : [];
 
   const footer = vendor ? (
@@ -91,13 +87,21 @@ export function VendorPeek({
           href={vendorRecordHref(route, vendor.id)}
         />
       </NavigationRoot>
-      {primary && (
+      {primary && vendor && (startsAtQuestionnaire ? (
+        <NavigationRoot onClick={onNavigate}>
+          <Button
+            label={primaryLabel(primary, vendor)}
+            variant="primary"
+            href={vendorQuestionnaireHref(route, vendor.id)}
+          />
+        </NavigationRoot>
+      ) : (
         <Button
-          label={primaryLabels[primary] ?? ""}
+          label={primaryLabel(primary, vendor)}
           variant="primary"
           onClick={() => onTask(primary)}
         />
-      )}
+      ))}
     </>
   ) : undefined;
 

@@ -37,6 +37,16 @@ type ProviderDisplay = {
    * (null while the guide has no section for it, so the link opens the guide's top).
    */
   setup: { view: WorkspaceView | null; href: string | null; label: string; guideAnchor: string | null };
+  /**
+   * Short reason shown on Tests when this provider's test is disabled; omit for standard
+   * connectors, which read `<label> is not connected`.
+   */
+  disabledTestReason?: string;
+  /**
+   * Guidance shown on a control's Automated test section when this source is not connected;
+   * omit for standard connectors.
+   */
+  connectControlPrompt?: string;
 };
 
 function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string | null): ProviderDisplay["setup"] {
@@ -271,11 +281,37 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     setup: connectorSetup("snyk", "Open Snyk", "snyk-setup"),
   },
+  sophos_central: {
+    label: "Sophos Central",
+    resources: "Endpoints",
+    category: "security",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "sophos-central-setup" },
+  },
+  snowflake: {
+    label: "Snowflake",
+    resources: "Account and users",
+    category: "cloud",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
+  },
+  tenable_vm: {
+    label: "Tenable VM",
+    resources: "Assets and vulnerability findings",
+    category: "security",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "tenable-vulnerability-management-setup" },
+  },
+  qualys_vmdr: {
+    label: "Qualys VMDR",
+    resources: "Hosts and vulnerability detections",
+    category: "security",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",
     category: "people",
-    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
+    setup: connectorSetup("people-joins", "Open People joins", "people-joins-setup"),
+    disabledTestReason: "Needs HR roster and imports",
+    connectControlPrompt: "Connect an HR system and import records to run this test.",
   },
 };
 

@@ -1,0 +1,52 @@
+# API tokens
+
+A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. The token's value is shown once, when it is created, and cannot be shown again; the server keeps only its public start and a keyed SHA-256 digest of its secret part. Send it as a bearer token:
+
+```sh
+curl -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" http://127.0.0.1:3000/api/v1/status
+```
+
+The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's checks passed, failed or lack evidence, and when the latest was checked. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
+
+Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
+
+## Custom rules and pushed results
+
+A custom rule covers a check no connector makes, such as a backup restore test. A member who manages the program defines it on **Tests** with an identifier, what it checks, when it passes, when it fails and how many hours may pass between results. A token with the `push_results` scope names the custom rules it reports for, and sends each result to that rule:
+
+```sh
+curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempotency-Key: restore-2026-12-06-orders" \
+  -H "Content-Type: application/json" http://127.0.0.1:3000/api/v1/custom-rules/backups.restore-tested/results \
+  -d '{"subject":"orders-db","observedAt":"2026-12-06T04:00:00Z","outcome":"passed","coverage":{"state":"complete"},
+       "observations":[{"label":"Restore","detail":"Restored 48 tables and read every one back."}]}'
+```
+
+The result is stored as a check labelled self-reported with the token's name. Only `"coverage": {"state": "complete"}` keeps the reported outcome; `{"state": "incomplete", "reason": "…"}` keeps a failure and turns anything else into insufficient evidence, and a result with no coverage statement is insufficient evidence. The same `Idempotency-Key` from the same token stores one result: a repeat answers `200` with it, and a different body under that key `409 idempotency_key_reused`. A coverage statement with any other member, an observation time outside the years 1 to 9999 and a request with more than one `Idempotency-Key` are refused with `400`. A rule outside the token's scope, or a path that names no rule, is refused with `403 scope_not_granted`, and a push token reads no status, evidence or record. A rule with no result within its interval shows as not reported. **Tests** lists custom rules from `GET /api/test-catalog/custom-rules`, a page at a time, with how many subjects' latest results passed, failed, lacked evidence or did not apply.
+
+## Evidence files uploaded through a token
+
+A token with the `upload_evidence` scope names the controls and the evidence requests it uploads files to, and sends the file's bytes to one of them:
+
+```sh
+curl -X POST -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" -H "Idempotency-Key: access-review-2026-12" \
+  -H "Content-Type: application/pdf" --data-binary @access-review.pdf \
+  "http://127.0.0.1:3000/api/v1/evidence-requests/42/files?title=Access%20review&classification=internal&fileName=access-review.pdf&sha256=sha256:$(shasum -a 256 access-review.pdf | cut -d' ' -f1)&evidenceOn=2026-12-01"
+```
+
+The file goes through the document library's own checks: the same allow-listed types, size limit, file name rules and declared SHA-256. A token acts only within its creator's current rights: its creator can scope it only to controls and evidence requests they may upload to in the browser, and if the creator is deactivated or loses those rights (or the control or request is reassigned away), the token stops working with the same `401 api_token_invalid` as an unknown token. It is stored as a document under the token's creator and names the token, and every screen that shows it says it came through the API token. A file sent to `/api/v1/controls/{controlId}/files` is pinned to the control's current revision; one sent to `/api/v1/evidence-requests/{evidenceRequestId}/files` is submitted to the request for review, with `coversFrom` and `coversTo` when the request names no period of its own, and a request that is not waiting for a submission is refused with `409 evidence_request_already_submitted`. The same `Idempotency-Key` from the same token stores one file: a repeat answers `200` with it, and a different upload under that key `409 idempotency_key_reused`. A control or request outside the token's scope is refused with `403 scope_not_granted`, and an upload token reads no status, evidence or record. Activity records the upload, the pin and the submission under the token's name.
+
+## AI assistants (MCP server)
+
+`POST /api/v1/mcp` is a read-only MCP server (streamable HTTP, one JSON answer per request). An administrator turns it on in Settings, AI assistants; until then it refuses every call. Every member, auditors, testers and participants included, connects their own assistant, which reads only what that member's role reads and changes nothing. Activity records every tool call.
+
+An assistant connects in one of two ways:
+
+- **A pasted token.** Claude Code, Claude Desktop and Cursor send an AI assistant token, which the member creates in Settings, AI assistants, as `Authorization: Bearer oct_…`.
+- **Sign-in (OAuth 2.1).** ChatGPT, claude.ai and other clients that cannot hold a pasted token sign the member in. The deployment is its own authorization server, and its issuer is `APP_ORIGIN`:
+  - The client reads `/.well-known/oauth-protected-resource` (also under `/api/v1/mcp`) and `/.well-known/oauth-authorization-server`. The MCP server's `401` names the first in `WWW-Authenticate`.
+  - It registers itself at `POST /api/oauth/register` (RFC 7591). It is a public client and proves each code with PKCE (`S256`). The deployment takes at most 100 new clients an hour.
+  - It sends the member's browser to `/settings/ai-assistants`. There the member allows or refuses it, and the browser returns to the client with a one-time code (5 minutes) and `iss` (RFC 9207).
+  - It trades the code at `POST /api/oauth/token` for an access token (1 hour) and a refresh token. Each refresh replaces both tokens. The connection ends `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` after its last refresh, and never later than `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` after it was allowed.
+  - The connection shows up as one of the member's AI assistant tokens, under the client's name. Revoking it there stops reads and refreshes. A code traded twice revokes the token it was traded for.
+
+A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has to be reachable from the internet over HTTPS.

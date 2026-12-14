@@ -33,6 +33,7 @@ mod submit;
 mod types;
 
 pub use queries::{PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields};
+pub(crate) use queries::{REQUEST_UNANSWERED, request_period_covered};
 pub use submit::{__path_submit, submit};
 pub use types::{
     BulkCreateEvidenceRequest, BulkEvidenceRequestResponse, CreateEvidenceRequest,

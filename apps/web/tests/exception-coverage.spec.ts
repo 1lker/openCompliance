@@ -3,7 +3,6 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException, type CoveredRun, type CoveringException } from "../src/check-exceptions/transport";
 import { routeChecks } from "./support/checkRoutes";
-import { fieldError } from "./support/fields";
 
 const operator = { workspaceId: "northwind", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "reviewer-primary", role: "reviewer" } satisfies WorkspaceAccess;
@@ -221,7 +220,8 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
   await form.getByRole("radio", { name: exceptionReasons.RESIDUAL_RISK_WITHIN_APPETITE.shortLabel }).check();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The evidence moved; the gap is the same.");
-  await form.getByLabel("Expires at (UTC)").fill("2027-01-05T09:00");
+  await form.getByLabel("Expiry date (UTC)").fill("2027-01-05");
+  await form.getByLabel("Expiry time (UTC)").fill("09:00");
   await form.getByRole("button", { name: "Propose exception", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ reasonCode: "RESIDUAL_RISK_WITHIN_APPETITE" });
@@ -319,38 +319,82 @@ test("an approved exception lists the later runs it covered, newest first, with 
   expect(pages).toEqual([null, coveredRuns[1]!.checkId]);
 });
 
+/** Opens the renewal form of an expired exception; the server's limit is 4 Sep 2027, 09:30 UTC, and it refuses every proposal. */
+async function openRenewal(page: Page) {
+  const expired = { ...exception, state: "expired" as const, expiresAt: "2026-11-30T00:00:00Z" };
+  // The limit and its wording come from the server's read.
+  await workspace(page, later, {
+    exception: null, earlier: [expired], latestExpiresAt: "2027-09-04T09:30:00.123456Z", maximumMonths: 9,
+  });
+  const writes: Record<string, unknown>[] = [];
+  await page.route(new RegExp(`/api/checks/${later.id}/exceptions$`), (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ status: 400, json: { error: "expiry_beyond_maximum" } });
+  });
+  await page.goto(`/?view=evidence&check=${later.id}`);
+  await governance(page).getByRole("button", { name: "Renew exception", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Renew exception", exact: true });
+  await form.getByRole("combobox", { name: /^Exception owner/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
+  await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.shortLabel }).check();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
+  return {
+    form,
+    writes,
+    expiryDate: form.getByLabel("Expiry date (UTC)"),
+    expiryTime: form.getByLabel("Expiry time (UTC)"),
+    renew: form.getByRole("button", { name: "Renew exception", exact: true }),
+  };
+}
+
 test("the expiry picker stops at the server's limit and a renewal from a later run names the earlier exception",
   async ({ page }) => {
-    const expired = { ...exception, state: "expired" as const, expiresAt: "2026-11-30T00:00:00Z" };
-    // The limit and its wording come from the server's read.
-    await workspace(page, later, {
-      exception: null, earlier: [expired], latestExpiresAt: "2027-09-04T09:30:00.123456Z", maximumMonths: 9,
-    });
-    const writes: Record<string, unknown>[] = [];
-    await page.route(new RegExp(`/api/checks/${later.id}/exceptions$`), (request) => {
-      if (request.request().method() !== "POST") return request.fallback();
-      writes.push(request.request().postDataJSON());
-      return request.fulfill({ status: 400, json: { error: "expiry_beyond_maximum" } });
-    });
-    await page.goto(`/?view=evidence&check=${later.id}`);
-    await governance(page).getByRole("button", { name: "Renew exception", exact: true }).click();
-    const form = page.getByRole("dialog", { name: "Renew exception", exact: true });
-    const expiry = form.getByLabel("Expires at (UTC)");
-    await expect(expiry).toHaveAttribute("max", "2027-09-04T09:30");
+    const { form, writes, expiryDate, expiryTime, renew } = await openRenewal(page);
     await expect(form.getByText("At most 9 months, until 4 Sep 2027, 09:30 UTC.", { exact: false })).toBeVisible();
-    await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-    await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
-    await form.getByRole("radio", { name: exceptionReasons.PROPORTIONALITY_COST_VS_IMPACT.shortLabel }).check();
-    await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill("The rule changed; the gap is the same.");
-    await expiry.fill("2027-09-05T09:00");
-    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
-    await expect(fieldError(form, "Choose an expiry within 9 months. Renew with a new decision after that.")).toBeVisible();
+    // The picker refuses a day after the limit, so the form holds the save and the date field takes focus.
+    await expiryDate.fill("2027-09-05");
+    await expiryTime.fill("09:00");
+    await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+    await renew.click();
+    await expect(expiryDate).toBeFocused();
     expect(writes).toEqual([]);
-    await expiry.fill("2027-09-04T09:00");
-    await form.getByRole("button", { name: "Renew exception", exact: true }).click();
+    // The limit's own day is offered, but not a time after the limit.
+    await expiryDate.fill("2027-09-04");
+    await expect(expiryDate).not.toHaveAttribute("aria-invalid", "true");
+    await expiryTime.fill("09:45");
+    await renew.click();
+    await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+    expect(writes).toEqual([]);
+    await expiryTime.fill("09:00");
+    await renew.click();
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).toMatchObject({
       reasonCode: "PROPORTIONALITY_COST_VS_IMPACT", renewsExceptionId: exception.id, expiresAt: "2027-09-04T09:00:00.000Z",
     });
-    await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveText("Choose an expiry within 9 months. Renew with a new decision after that.");
+    // The server's refusal of the expiry shows on the expiry field, which takes focus.
+    await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+    await expect(expiryDate).toBeFocused();
   });
+
+test("any change to the expiry's date or time takes back the server's refusal of the expiry", async ({ page }) => {
+  const { writes, expiryDate, expiryTime, renew } = await openRenewal(page);
+  await expiryDate.fill("2027-09-04");
+  await expiryTime.fill("09:00");
+  await renew.click();
+  await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+  await expect(expiryDate).toBeFocused();
+
+  // The refusal is of the whole expiry, so changing only the time clears it from the date field.
+  await expiryTime.fill("08:00");
+  await expect(expiryDate).not.toHaveAttribute("aria-invalid", "true");
+  await expect(expiryTime).not.toHaveAttribute("aria-invalid", "true");
+  await renew.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(expiryDate).toHaveAttribute("aria-invalid", "true");
+
+  // Changing only the date clears it too.
+  await expiryDate.fill("2027-09-03");
+  await expect(expiryDate).not.toHaveAttribute("aria-invalid", "true");
+  await expect(expiryTime).not.toHaveAttribute("aria-invalid", "true");
+});

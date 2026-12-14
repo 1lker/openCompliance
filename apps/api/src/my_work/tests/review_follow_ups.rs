@@ -109,11 +109,13 @@ fn follow_up_items(body: &Value) -> Vec<&Value> {
 }
 
 fn all_follow_up_items(body: &Value) -> Vec<&Value> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| body["groups"][group]["items"].as_array().unwrap().iter())
-        .filter(|item| item["kind"] == "review_follow_up")
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| body["groups"][group]["items"].as_array().unwrap().iter())
+    .filter(|item| item["kind"] == "review_follow_up")
+    .collect()
 }
 
 #[tokio::test]

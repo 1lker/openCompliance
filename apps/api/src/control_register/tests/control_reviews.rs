@@ -738,11 +738,13 @@ async fn a_needs_work_item_links_to_its_control_and_closes_by_decision() {
     // The fix owner's My work opens the control the review belongs to.
     let (status, work) = call(&app, "/api/my-work", Some(&deputy), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    let item = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .iter()
-        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-        .find(|item| item["kind"] == "remediation_task" && item["id"] == json!(task))
-        .unwrap_or_else(|| panic!("{work}"));
+    let item = [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .iter()
+    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+    .find(|item| item["kind"] == "remediation_task" && item["id"] == json!(task))
+    .unwrap_or_else(|| panic!("{work}"));
     assert_eq!(item["parentId"], json!(control), "{item}");
     assert_eq!(item["revision"], 1, "{item}");
     assert_eq!(item["checkId"], Value::Null, "{item}");
@@ -833,10 +835,12 @@ async fn a_needs_work_item_links_to_its_control_and_closes_by_decision() {
     );
     let (_, work) = call(&app, "/api/my-work", Some(&owner), None).await;
     assert!(
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-            .all(|item| !(item["kind"] == "remediation_task" && item["id"] == json!(task))),
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate"
+        ]
+        .iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .all(|item| !(item["kind"] == "remediation_task" && item["id"] == json!(task))),
         "{work}"
     );
 }
@@ -1140,7 +1144,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
     assert_eq!(listed["nextReviewOn"], json!(past));
     assert!(my_control_reviews(&app, &owner).await.is_empty());
     assert!(overview_overdue_reviews(&app, &owner).await.is_empty());
-    for state in ["overdue", "due_soon", "upcoming"] {
+    for state in ["overdue", "due_today", "due_soon", "upcoming"] {
         assert!(
             registered_with_review_state(&app, &owner, state)
                 .await

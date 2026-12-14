@@ -1,16 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
 import { useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
+import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
+import { SearchPicker, type SearchAnswer, type SearchPickerWords } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
 import type { UploadTargetPage } from "./transport";
@@ -33,6 +32,8 @@ export type UploadTargets<T> = {
   outOfScope: boolean;
   /** Starts a read the person asked for, unless the list is withdrawn. */
   readByHand: (read: () => unknown) => void;
+  /** Withdraws the list for a failure its own read did not see, such as the picker's search. */
+  withdraw: (failure: unknown) => void;
 };
 
 /**
@@ -48,7 +49,7 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
   onAccessChange: (error?: ApiError) => void;
 }): UploadTargets<T> {
   const key = apiTokenUploadTargetKeys.list(name, access);
-  const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
+  const { withdrawn: outOfScope, readByHand, withdraw } = useScopeWithdrawal({
     queryKey: key,
     onWithdraw: (failure) => {
       onWithdrawn();
@@ -66,7 +67,7 @@ export function useUploadTargets<T>({ name, access, enabled, read, onWithdrawn, 
     () => (outOfScope ? [] : query.data?.pages.flatMap((page) => page.items) ?? []),
     [outOfScope, query.data],
   );
-  return { query, choices, outOfScope, readByHand };
+  return { query, choices, outOfScope, readByHand, withdraw };
 }
 
 /** Why the form cannot be sent while neither list has a target to choose, or nothing when one has. */
@@ -85,26 +86,28 @@ export function noUploadTargetToChoose(lists: ReadonlyArray<{
   return "A token that uploads evidence needs at least one evidence request or control.";
 }
 
-export type TargetChoice = { value: string; label: string; description?: string };
-
-/** One list of targets with the states it passes through: loading, failed, empty, out of scope, more to read. */
-export function UploadTargetChoices<T>({ label, description, subject, emptyTitle, emptyDescription, loadMoreLabel, targets, choices,
-  value, isDisabled, status, onChange }: {
+/** One list of targets with the states it passes through: loading, failed, empty, out of scope. Once the first
+ * targets are read, the person picks from a search that asks the server, so every target can be found. */
+export function UploadTargetChoices<T>({ access, label, description, subject, emptyTitle, emptyDescription, targets, search,
+  toItem, words, value, isDisabled, status, onChange, onAccessChange }: {
+  access: WorkspaceAccess;
   label: string;
   description: string;
   /** The plural the messages name: "evidence requests". */
   subject: string;
   emptyTitle: string;
   emptyDescription: string;
-  loadMoreLabel: string;
   targets: UploadTargets<T>;
-  choices: TargetChoice[];
-  value: string[];
+  search: (access: WorkspaceAccess, text: string, signal: AbortSignal) => Promise<SearchAnswer<T>>;
+  toItem: (target: T) => SearchableItem;
+  words: SearchPickerWords;
+  value: SearchableItem[];
   isDisabled: boolean;
-  status: ComponentProps<typeof CheckboxList>["status"];
-  onChange: (next: string[]) => void;
+  status: TypeaheadStatus | undefined;
+  onChange: (next: SearchableItem[]) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
-  const { query, outOfScope, readByHand } = targets;
+  const { query, choices, outOfScope, readByHand } = targets;
   if (outOfScope) {
     return (
       <PageFailure
@@ -139,39 +142,26 @@ export function UploadTargetChoices<T>({ label, description, subject, emptyTitle
   return (
     <>
       {refreshError}
-      <CheckboxList label={label} description={description} value={value} isDisabled={isDisabled} status={status}
-        onChange={onChange}>
-        {choices.map((choice) => (
-          // Nodes, not bare strings: CheckboxListItem truncates string labels and descriptions to one line,
-          // and two waiting requests for the same control need distinct accessible names.
-          <CheckboxListItem
-            key={choice.value}
-            value={choice.value}
-            align="first-line"
-            label={(
-              <>
-                <Text as="span" dir="auto">{choice.label}</Text>
-                {choice.description && <VisuallyHidden> — {choice.description}</VisuallyHidden>}
-              </>
-            )}
-            description={choice.description ? <Text type="supporting" dir="auto">{choice.description}</Text> : undefined}
-          />
-        ))}
-      </CheckboxList>
-      {query.isFetchNextPageError && (
-        <PageFailure
-          kind="load"
-          title={`Could not load more ${subject}.`}
-          action={(
-            <Button label="Retry" aria-label={`Retry loading more ${subject}`} variant="secondary"
-              isLoading={query.isFetchingNextPage} onClick={() => readByHand(query.fetchNextPage)} />
-          )}
-        />
-      )}
-      {query.hasNextPage && !query.isFetchNextPageError && (
-        <Button label={loadMoreLabel} variant="ghost" isLoading={query.isFetchingNextPage}
-          onClick={() => readByHand(query.fetchNextPage)} />
-      )}
+      <SearchPicker<T> access={access} label={label} description={description} isMultiple value={value}
+        isDisabled={isDisabled} status={status} search={search} toItem={toItem} words={words} onChange={onChange}
+        onAccessError={(failure) => {
+          // A search out of scope withdraws the list and what was chosen from it, as the list's own read does.
+          targets.withdraw(failure);
+          if (isAuthError(failure)) onAccessChange(failure);
+        }} />
     </>
   );
+}
+
+/**
+ * The chosen targets a settled read shows are gone: the read lists targets by ID, so a chosen ID that it passed over,
+ * or that a read with nothing after it does not hold, no longer exists for this member. Chosen targets past the read
+ * stay: only the server knows about them.
+ */
+export function withoutGoneTargets(chosen: SearchableItem[], read: ReadonlyArray<{ id: string }>, readsAll: boolean) {
+  if (!chosen.length) return chosen;
+  const shown = new Set(read.map(({ id }) => id));
+  const last = read.length ? BigInt(read[read.length - 1]!.id) : null;
+  const kept = chosen.filter(({ id }) => shown.has(id) || (!readsAll && (last === null || BigInt(id) > last)));
+  return kept.length === chosen.length ? chosen : kept;
 }

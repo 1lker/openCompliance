@@ -23,7 +23,6 @@ import {
   Rows,
   type FactItem,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -41,6 +40,7 @@ import ConnectDialog from "./ConnectDialog";
 import DigitalOceanTestsTable from "./DigitalOceanTestsTable";
 import type { DigitaloceanConnection, DigitaloceanTargetMismatch } from "./transport";
 import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const DIGITALOCEAN_MARK = { kind: "connector", id: "digitalocean" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs read the connected DigitalOcean team at this interval, in UTC, until you turn the schedule off.";
@@ -160,8 +160,8 @@ export default function DigitalOceanConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DIGITALOCEAN_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="DigitalOcean"
+        <ConnectorNotSetUp
+          provider="digitalocean"
           labelledBy={headingId}
           access={access}
           consequence="DigitalOcean posture tests are unavailable in this workspace."
@@ -188,8 +188,8 @@ export default function DigitalOceanConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={DIGITALOCEAN_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="DigitalOcean"
+        <ConnectorNotSetUp
+          provider="digitalocean"
           labelledBy={headingId}
           access={access}
           consequence="DigitalOcean posture tests cannot run until the server administrator configures a custom-scoped read-only Personal Access Token file for this workspace."

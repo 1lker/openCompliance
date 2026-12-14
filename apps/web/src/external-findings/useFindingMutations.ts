@@ -7,7 +7,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   buildFindingsRouteSearch,
   createErrorMessage,
-  DEFAULT_RETEST_OUTCOME,
   filterFindings,
   mergeUniqueFindings,
   mergeUniqueReports,
@@ -94,7 +93,7 @@ export function useFindingMutations({
   const [documentReference, setDocumentReference] = useState("");
   const [documentDigest, setDocumentDigest] = useState("");
   const [reportSummary, setReportSummary] = useState("");
-  const [retestOutcome, setRetestOutcome] = useState<RetestOutcome>(DEFAULT_RETEST_OUTCOME);
+  const [retestOutcome, setRetestOutcome] = useState<RetestOutcome | null>(null);
   const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -132,7 +131,7 @@ export function useFindingMutations({
     setDocumentReference("");
     setDocumentDigest("");
     setReportSummary("");
-    setRetestOutcome(DEFAULT_RETEST_OUTCOME);
+    setRetestOutcome(null);
     setReportSubmitted(false);
     setSubmittingReport(false);
     setReportError("");
@@ -246,7 +245,7 @@ export function useFindingMutations({
     ? (detailState.latestReport ?? detailState.details.reports[0])
     : undefined;
   const isRetest = latestReport !== undefined;
-  const effectiveOutcome: ReportOutcome = isRetest ? retestOutcome : "finding_confirmed";
+  const effectiveOutcome: ReportOutcome | null = isRetest ? retestOutcome : "finding_confirmed";
   const fileLimits = detailState.kind === "ready" ? detailState.details.reportFileLimits : null;
   const effectiveDocumentMode: ReportDocumentMode = fileLimits === null ? "custodian" : documentMode;
   const reportValidation = validateRecordReport(
@@ -255,6 +254,7 @@ export function useFindingMutations({
     reportSummary,
     isRetest,
     latestReport?.assessedOn,
+    retestOutcome,
   );
 
   async function submitReport() {
@@ -262,7 +262,7 @@ export function useFindingMutations({
     const findingId = detailState.details.id;
     setReportSubmitted(true);
     setReportError("");
-    if (!reportValidation.isValid) return;
+    if (!reportValidation.isValid || effectiveOutcome === null) return;
 
     reportPendingRef.current = true;
     setSubmittingReport(true);

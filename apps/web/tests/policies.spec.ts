@@ -1,8 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { expectSelectedTabPanel } from "./support/tabs";
+import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -69,6 +71,11 @@ type FixtureOptions = {
   currentRevision?: Revision;
   history?: Revision[];
 };
+
+/** The value of the fact labelled `label` inside `scope`. */
+function factValue(scope: Locator, label: string) {
+  return scope.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+}
 
 async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   const {
@@ -179,7 +186,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(strip).toContainText("2 Nov 2027");
   await expect(strip).toContainText("Revision 2");
   const current = page.getByRole("region", { name: "Current revision" });
-  await expect(current).toContainText("Drafted by Marcus Lee");
+  await expect(factValue(current, "Drafted")).toContainText("Marcus Lee");
   await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
@@ -202,7 +209,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   expect(comparisonAria).not.toMatch(/[+\u2212=]\s*(Added|Removed|Unchanged)/);
 
   // History lists revisions as expandable views without a row button and without links that repeat the tabs.
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion.getByRole("button", { name: /^View revision/ })).toHaveCount(0);
   const first = historyRegion.getByRole("button", { name: /^Revision 1\b/ });
@@ -219,10 +226,10 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(first).toHaveAttribute("aria-expanded", "false");
   await expect(historyRegion.getByText("Access is reviewed yearly.")).toBeHidden();
 
-  // Controls tab also leaves no closed Link policy drawer in the DOM.
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  // Controls tab also leaves no closed Link controls drawer in the DOM.
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Controls this policy supports", level: 2 })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Link policy", includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Link controls", includeHidden: true })).toHaveCount(0);
 
   // Returning via breadcrumb restores focus to the opened policy row.
   await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
@@ -235,6 +242,38 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(page.getByRole("main").getByText("In force", { exact: true })).toHaveCount(1);
   await expect(strip.getByText(/Revision 3/)).toHaveCount(1);
   await expect(strip).toContainText("1 Oct 2025");
+});
+
+test("History lists the owner changes of a policy, with the reason a member handover gave", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  const dana = person("dana-okafor", "Dana Okafor");
+  const priya = person("priya-shah", "Priya Shah");
+  const governance = {
+    policyId: "49", previousReviewIntervalMonths: 12, reviewIntervalMonths: 12,
+    changedByMemberId: actor.memberId, changedBy: person(actor.memberId, "Marcus Lee"),
+  };
+  await page.route(/\/api\/program\/policies\/49\/governance\/revisions(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: actor,
+      revisions: [
+        { ...governance, revision: 3, previousOwnerMemberId: dana.id, previousOwner: dana, ownerMemberId: priya.id, owner: priya,
+          changedAt: "2026-12-10T09:00:00Z", handover: { reason: "Dana Okafor is leaving; Priya Shah takes over her policies." } },
+        { ...governance, revision: 2, previousOwnerMemberId: priya.id, previousOwner: priya, ownerMemberId: priya.id, owner: priya,
+          previousReviewIntervalMonths: 6, changedAt: "2026-12-05T09:00:00Z" },
+      ],
+      nextBefore: null,
+    },
+  }));
+  await open(page);
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+
+  const changes = page.getByRole("region", { name: "Revision history" }).getByRole("list", { name: "Policy owner changes", exact: true });
+  const items = changes.getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("Handed over from Dana Okafor to Priya Shah");
+  await expect(items.first()).toContainText("Dana Okafor is leaving; Priya Shah takes over her policies.");
+  await expect(items.first()).toContainText("Marcus Lee");
+  await expect(items.first().locator('time[datetime="2026-12-10T09:00:00Z"]')).toBeVisible();
 });
 
 test("changing a policy's owner posts only the owner to its owner endpoint, shows the owner the reply names and keeps focus on the owner", async ({ page }) => {
@@ -336,7 +375,7 @@ test("approving another author's revision skips self-approval confirmation and D
   const drawer = page.getByRole("dialog", { name: "Review revision" });
   const approve = drawer.getByRole("radio", { name: /^Approve/ });
   const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
-  const effectiveFrom = drawer.getByLabel("Effective from");
+  const effectiveFrom = drawer.getByLabel("Effective from", { exact: true });
   const nextReview = drawer.getByLabel("Next review");
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
   const status = drawer.getByRole("status").filter({ hasText: /\S/ });
@@ -608,7 +647,7 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   await open(page);
   await expect(page).toHaveURL("/policies/49");
 
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page).toHaveURL("/policies/49?tab=history");
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
@@ -678,9 +717,25 @@ test("a policy record keeps its URL and tab across reload, Back and copied links
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
   // Returning to the default Revision tab drops the tab query parameter while keeping the record address.
-  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await page.getByRole("tab", { name: "Revision", exact: true }).click();
   await expect(page).toHaveURL("/policies/49");
   await expect(page.getByRole("region", { name: "Current revision", exact: true })).toBeVisible();
+});
+
+test("a policy record's sections are tabs that each name the panel they show", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await open(page);
+  await expectSelectedTabPanel(page, "Policy sections", "Revision");
+
+  const tablist = page.getByRole("tablist", { name: "Policy sections", exact: true });
+  await tablist.getByRole("tab", { name: "Revision", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tablist.getByRole("tab", { name: "Acknowledgements", exact: true })).toBeFocused();
+
+  await tablist.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expectSelectedTabPanel(page, "Policy sections", "History");
+  await expect(page.getByRole("tabpanel").getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 });
 
 test("a missing, malformed or unreadable policy shows the not-found state with a link back to Policies", async ({ page }) => {
@@ -717,4 +772,27 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   await page.goto("/policies/888");
   await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+});
+
+test("with text at 200%, a policy record keeps its header actions, facts and status whole inside the screen", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await page.goto("/policies/49");
+  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
+  await expect(heading).toBeVisible();
+  await doubleTextSize(page);
+
+  const header = page.locator("header", { has: heading });
+  const facts = page.getByRole("region", { name: "Policy facts", exact: true });
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect(header.getByRole("button", { name: "More policy actions", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => clippedButtons(header)).toEqual([]);
+  // The header's buttons end above the tabs under it.
+  const firstTab = page.getByRole("tab").first();
+  await expect.poll(async () => {
+    const tabTop = (await firstTab.boundingBox())?.y ?? 0;
+    const bottoms = await header.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom));
+    return bottoms.filter((bottom) => bottom > tabTop + 1).length;
+  }).toBe(0);
+  await expect.poll(() => clippedStatuses(facts)).toEqual([]);
+  await expect.poll(() => splitWords(facts)).toEqual([]);
 });

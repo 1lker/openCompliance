@@ -374,7 +374,7 @@ fn compose_external_pg_omits_nonexistent_network_and_uses_existing_network() {
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -412,7 +412,7 @@ fn compose_external_pg_omits_nonexistent_network_and_uses_existing_network() {
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -588,6 +588,8 @@ fn looks_like_secret_var(name: &str) -> bool {
         || name.contains("TLS_KEY")
         || name.contains("TLS_CERT")
         || name.ends_with("_PAT_FILE")
+        || name.contains("ACCESS_KEY")
+        || name.ends_with("_USERNAME_FILE")
 }
 
 fn extract_quoted_literals(code: &str) -> Vec<String> {
@@ -982,7 +984,7 @@ fn secret_manifest_reports_unmounted_files_missing_and_resolves_bind_mounted_dir
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -1535,7 +1537,7 @@ fn compose_external_pg_mounts_tls_files_in_docker_and_rewrites_for_host_client()
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -1621,7 +1623,7 @@ fn compose_external_pg_mounts_tls_files_in_docker_and_rewrites_for_host_client()
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -1697,7 +1699,7 @@ fn external_pg_selects_matching_major_version_and_refuses_unsupported_before_wri
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[
@@ -1733,7 +1735,7 @@ fn external_pg_selects_matching_major_version_and_refuses_unsupported_before_wri
             "-f",
             "compose.yaml",
             "-f",
-            "compose.external-postgres.yaml",
+            "deploy/compose/external-postgres.yaml",
         ],
         &path_env,
         &[

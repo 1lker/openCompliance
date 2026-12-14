@@ -108,7 +108,7 @@ function emptyWork(access: WorkspaceAccess): MyWork {
     asOf: new Date().toISOString(),
     dueSoonDays: 7,
     asked: ["control_review", "evidence_request"],
-    groups: { overdue: group, dueSoon: group, upcoming: group, waiting: group, noDate: group },
+    groups: { overdue: group, dueToday: group, dueSoon: group, upcoming: group, waiting: group, noDate: group },
   } as MyWork;
 }
 
@@ -187,7 +187,8 @@ test("a fresh workspace shows every stage at 0 with each stage's action on Home,
   await expect(headings.nth(2)).toHaveText("Setup checklist");
   await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length);
   await expect(region(page).getByText("0 of 9 stages done", { exact: true })).toBeVisible();
-  await expect(stageRow(page, "Frameworks and scope").getByText(`0 of ${SHIPPED_PACKS} frameworks active`)).toBeVisible();
+  // With none active, how many could be is still on the row.
+  await expect(stageRow(page, "Frameworks and scope")).toContainText(`${SHIPPED_PACKS} available`);
   await expect(stageRow(page, "Frameworks and scope").getByText("0 of 3 scope kinds", { exact: false })).toBeVisible();
   for (const [stage, action, href] of freshActions) {
     const row = stageRow(page, stage);
@@ -232,7 +233,16 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents");
 });
 
-test("a step whose source has not shipped reads not available yet and never holds the checklist open", async ({ page }) => {
+test("an active framework is named on the frameworks stage, with how many more could be activated", async ({ page }) => {
+  await routeHome(page, operator, adopted);
+  await page.goto("/");
+  const frameworks = stageRow(page, "Frameworks and scope");
+  await expect(frameworks).toContainText("SOC 2 Security");
+  await expect(frameworks).toContainText(`${SHIPPED_PACKS - 1} more`);
+  await expect(frameworks.getByText(/\b1 of \d+ frameworks/)).toHaveCount(0);
+});
+
+test("a step whose source has not shipped is neither listed nor counted, and never holds the checklist open", async ({ page }) => {
   const peopleAndAuditDone = checklist({
     policies_acknowledged: step("policies_acknowledged", [count(8, 8)]),
     auditor_invited: step("auditor_invited", [count(1, 1)], "done"),
@@ -240,15 +250,30 @@ test("a step whose source has not shipped reads not available yet and never hold
   await routeHome(page, operator, peopleAndAuditDone);
   await page.goto("/");
   await openDoneStages(page);
+  await expect(region(page).getByText(/not available/i)).toHaveCount(0);
   const people = stageRow(page, "People");
-  await expect(people.getByText("Training: not available yet")).toBeVisible();
   await expect(people.getByText("Done", { exact: true })).toBeVisible();
+  await expect(people.getByText(/training/i)).toHaveCount(0);
   const risks = stageRow(page, "Risks");
-  await expect(risks.getByText("Risk approval: not available yet")).toBeVisible();
   await expect(risks.getByText("Not started", { exact: true })).toBeVisible();
+  await expect(risks.getByText(/approval/i)).toHaveCount(0);
   const audit = stageRow(page, "Audit");
-  await expect(audit.getByText("Auditor request list: not available yet")).toBeVisible();
   await expect(audit.getByText("Done", { exact: true })).toBeVisible();
+  await expect(audit.getByText(/request list/i)).toHaveCount(0);
+});
+
+test("a stage with nothing the product can do yet is left out of the list and the count", async ({ page }) => {
+  const withUnavailableStage: Checklist = {
+    ...fresh,
+    stages: fresh.stages.map((stage) => stage.key === "audit"
+      ? { key: "audit", steps: [notAvailable("auditor_request_list_ready")] }
+      : stage),
+  };
+  await routeHome(page, operator, withUnavailableStage);
+  await page.goto("/");
+  await expect(region(page).getByText("0 of 8 stages done", { exact: true })).toBeVisible();
+  await expect(region(page).getByRole("listitem")).toHaveCount(freshActions.length - 1);
+  await expect(region(page).getByRole("listitem", { name: "Audit", exact: true })).toHaveCount(0);
 });
 
 test("once every step that can be done is done, Home goes back to its queue", async ({ page }) => {
@@ -543,8 +568,8 @@ const destinations: Array<[answer: Checklist, stage: string, action: string, url
   [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
   [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
   [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
-  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audit engagements"],
-  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audit engagements"],
+  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audits"],
+  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audits"],
 ];
 
 test("every action the checklist offers opens the page where its work is done", async ({ page }) => {
@@ -559,6 +584,16 @@ test("every action the checklist offers opens the page where its work is done", 
     const heading = title === null ? page.getByRole("heading", { level: 1 }) : page.getByRole("heading", { level: 1, name: title, exact: true });
     await expect(heading, action).toBeVisible();
   }
+});
+
+test("on a phone the Program scope action opens that section of Settings, not the Settings list", { tag: "@narrow" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "The Settings sheet applies below 640 px.");
+  await routeHome(page, operator, adopted);
+  await page.goto("/");
+  await stageRow(page, "Frameworks and scope").getByRole("link", { name: "Record program scope", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/program-scope$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Program scope", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(0);
 });
 
 test("a step whose records exist names the work left on them, not the work of adding more", async ({ page }) => {

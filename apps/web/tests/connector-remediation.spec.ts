@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
+import { TEXT_MAX } from "../src/shared/limits";
 import { routeChecks } from "./support/checkRoutes";
 import { chosenPerson } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -131,6 +132,44 @@ test("an operator assigns an owner, a severity and a different due date with a r
   await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
 });
 
+test("a reason longer than the text limit is refused on its field before anything is sent", async ({ page }) => {
+  let current: RemediationTask | null = null;
+  await workspace(page, operator, () => current);
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    current = task;
+    return request.fulfill({ json: task });
+  });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${owner.displayName}`) }).click();
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  const due = drawer.getByRole("combobox", { name: /^Due date/ });
+  await due.fill("2037-01-15");
+  await due.press("Tab");
+  const reason = drawer.getByRole("textbox", { name: /^Reason for a different date/ });
+  const assign = drawer.getByRole("button", { name: "Assign owner", exact: true });
+
+  // The text area's counter does not stop typing, so the save is where the limit holds.
+  await reason.fill("r".repeat(TEXT_MAX + 1));
+  await expect(assign).toBeEnabled();
+  await assign.click();
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  await expect(reason).toBeFocused();
+  expect(writes).toEqual([]);
+
+  await reason.fill("r".repeat(TEXT_MAX));
+  await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+  await assign.click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({ ownerMemberId: owner.id, dueOn: "2037-01-15", dueReason: "r".repeat(TEXT_MAX) });
+  await expect(drawer).toHaveCount(0);
+});
+
 test("the severity's default due date is pre-filled and saved without a reason", async ({ page }) => {
   let current: RemediationTask | null = null;
   const medium: RemediationTask = { ...task, severity: "medium", defaultDueOn: "2027-03-02", dueOn: "2027-03-02", dueReason: null };
@@ -189,6 +228,25 @@ test("a later failing run of the same subject shows the open task, and changing 
   await expect.poll(() => writes.length).toBe(1);
   expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
     sourceKind: "connector_check", sourceId: check.id, ownerMemberId: assigner.id, severity: "high" }]);
+});
+
+test("an owner change a member handover wrote reads as handed over from the former owner, with the reason given", async ({ page }) => {
+  const successor = { id: "operator-successor", displayName: "Lena Fischer", active: true };
+  const handedOver: RemediationTask = {
+    ...task, owner: successor,
+    history: [...task.history, { kind: "assigned", actor: assigner, owner: successor, recordedAt: "2026-12-10T09:00:00Z",
+      handover: { reason: "Priya Shah is leaving; Lena Fischer takes over her open work.", from: owner } }],
+  };
+  await workspace(page, operator, () => handedOver);
+  await page.goto(route);
+  const history = section(page).getByRole("list", { name: "Task history" });
+  const items = history.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("Owner changed");
+  await expect(items.nth(0)).toContainText("Handed over from Priya Shah to Lena Fischer");
+  await expect(items.nth(0)).toContainText("Priya Shah is leaving; Lena Fischer takes over her open work.");
+  await expect(items.nth(1)).toContainText("Assigned to Priya Shah");
+  await expect(items.nth(1)).not.toContainText("Handed over");
 });
 
 test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {

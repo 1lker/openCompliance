@@ -30,22 +30,27 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     }
     for (overlay, setting, secret_path) in [
         (
-            "compose.heroku.yaml",
+            "deploy/compose/heroku.yaml",
             "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
             "/run/secrets/heroku_api_token",
         ),
         (
-            "compose.render.yaml",
+            "deploy/compose/render.yaml",
             "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
             "/run/secrets/render_api_token",
         ),
         (
-            "compose.digitalocean.yaml",
+            "deploy/compose/render-org-audit.yaml",
+            "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+            "/run/secrets/render_org_audit_token",
+        ),
+        (
+            "deploy/compose/digitalocean.yaml",
             "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
             "/run/secrets/digitalocean_api_token",
         ),
         (
-            "compose.mongodb-atlas.yaml",
+            "deploy/compose/mongodb-atlas.yaml",
             "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
             "/run/secrets/mongodb_atlas_client_secret",
         ),
@@ -62,10 +67,11 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     }
     let guide = read("docs/connector-setup.md");
     for expected in [
-        "compose.heroku.yaml",
-        "compose.render.yaml",
-        "compose.digitalocean.yaml",
-        "compose.mongodb-atlas.yaml",
+        "deploy/compose/heroku.yaml",
+        "deploy/compose/render.yaml",
+        "deploy/compose/render-org-audit.yaml",
+        "deploy/compose/digitalocean.yaml",
+        "deploy/compose/mongodb-atlas.yaml",
     ] {
         assert!(
             guide.contains(expected),
@@ -925,12 +931,12 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         origin: "http://127.0.0.1:3000".to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -974,6 +980,10 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1344,12 +1354,12 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         origin: "http://127.0.0.1:3000".to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1389,6 +1399,10 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1870,6 +1884,409 @@ async fn snyk_probe_reports_configured_unreadable_refusals_and_workspace_scope()
     assert_probe(
         &snyk::probes(&setup, Scope::Workspace("other")).await[0],
         ProbeId::SnykConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn tenable_vm_probe_reports_configured_unreadable_refusals_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = tenable_vm::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &tenable_vm::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = tenable_vm::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &tenable_vm::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    for shared_oidc in [true, false] {
+        let approval_setup = tenable_vm::load_with(
+            &approval,
+            shared_oidc,
+            lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
+        );
+        assert_probe(
+            &tenable_vm::probes(&approval_setup, Scope::Installation).await[0],
+            ProbeId::TenableVmConnection,
+            Status::Failed,
+            "approval_example",
+        );
+    }
+
+    let no_oidc = tenable_vm::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &tenable_vm::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let access_path = dir.path().join("tenable-access");
+    let secret_path = dir.path().join("tenable-secret");
+
+    for (settings, scope, expected_code, expected_setting, other_hidden) in [
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "demo"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Installation,
+            "workspace_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE",
+            false,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "access_key_file_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "secret_key_file_missing",
+            "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "evilcloud"),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                    access_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                    secret_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "deployment_invalid",
+            "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+            true,
+        ),
+    ] {
+        let refused = tenable_vm::load_with(&policy, true, lookup(&settings));
+        let probes = tenable_vm::probes(&refused, scope).await;
+        let probe = &probes[0];
+        assert_probe(
+            probe,
+            ProbeId::TenableVmConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(probe.hint.unwrap().contains(expected_setting), "{probe:?}");
+        let refused_json = serde_json::to_string(probe).unwrap();
+        assert!(!refused_json.contains(access_path.to_str().unwrap()));
+        assert!(!refused_json.contains(secret_path.to_str().unwrap()));
+        assert!(
+            !Report::new(probes).ready,
+            "a refused Tenable VM setting must keep the report from being ready"
+        );
+        if other_hidden {
+            let other = tenable_vm::probes(&refused, Scope::Workspace("other")).await;
+            assert_probe(
+                &other[0],
+                ProbeId::TenableVmConnection,
+                Status::Skipped,
+                "not_enabled",
+            );
+            assert!(Report::new(other).ready);
+        }
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT", "fedcloud"),
+        (
+            "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+            access_path.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+            secret_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = tenable_vm::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &tenable_vm::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Failed,
+        "access_key_unreadable",
+    );
+
+    std::fs::write(&access_path, "valid-tenable-access-key-sentinel\n").unwrap();
+    assert_probe(
+        &tenable_vm::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Failed,
+        "secret_key_unreadable",
+    );
+
+    std::fs::write(&secret_path, "valid-tenable-secret-key-sentinel\n").unwrap();
+    let ok_probe = tenable_vm::probes(&setup, Scope::Workspace("northwind"))
+        .await
+        .remove(0);
+    assert_probe(
+        &ok_probe,
+        ProbeId::TenableVmConnection,
+        Status::Ok,
+        "configured",
+    );
+    let ok_json = serde_json::to_string(&ok_probe).unwrap();
+    assert!(!ok_json.contains("valid-tenable-access-key-sentinel"));
+    assert!(!ok_json.contains("valid-tenable-secret-key-sentinel"));
+    assert!(!ok_json.contains(access_path.to_str().unwrap()));
+    assert!(!ok_json.contains(secret_path.to_str().unwrap()));
+    assert_probe(
+        &tenable_vm::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::TenableVmConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn qualys_vmdr_probe_reports_configured_unreadable_refusals_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut approval = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    approval.approval_example = true;
+
+    let disabled = qualys_vmdr::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &qualys_vmdr::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::QualysVmdrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo_setup = qualys_vmdr::load_with(
+        &demo,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &qualys_vmdr::probes(&demo_setup, Scope::Installation).await[0],
+        ProbeId::QualysVmdrConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    for shared_oidc in [true, false] {
+        let approval_setup = qualys_vmdr::load_with(
+            &approval,
+            shared_oidc,
+            lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
+        );
+        assert_probe(
+            &qualys_vmdr::probes(&approval_setup, Scope::Installation).await[0],
+            ProbeId::QualysVmdrConnection,
+            Status::Failed,
+            "approval_example",
+        );
+    }
+
+    let no_oidc = qualys_vmdr::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &qualys_vmdr::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::QualysVmdrConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let user_path = dir.path().join("qualys-user");
+    let pass_path = dir.path().join("qualys-pass");
+
+    for (settings, scope, expected_code, expected_setting, other_hidden) in [
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "demo"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Installation,
+            "workspace_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",
+            false,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "XX9"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "platform_invalid",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+                    pass_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "username_file_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+            true,
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+                (
+                    "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+                    user_path.to_str().unwrap(),
+                ),
+            ],
+            Scope::Workspace("northwind"),
+            "password_file_missing",
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+            true,
+        ),
+    ] {
+        let refused = qualys_vmdr::load_with(&policy, true, lookup(&settings));
+        let probes = qualys_vmdr::probes(&refused, scope).await;
+        let probe = &probes[0];
+        assert_probe(
+            probe,
+            ProbeId::QualysVmdrConnection,
+            Status::Failed,
+            expected_code,
+        );
+        assert!(probe.hint.unwrap().contains(expected_setting), "{probe:?}");
+        let refused_json = serde_json::to_string(probe).unwrap();
+        assert!(!refused_json.contains(user_path.to_str().unwrap()));
+        assert!(!refused_json.contains(pass_path.to_str().unwrap()));
+        assert!(
+            !Report::new(probes).ready,
+            "a refused Qualys VMDR setting must keep the report from being ready"
+        );
+        if other_hidden {
+            let other = qualys_vmdr::probes(&refused, Scope::Workspace("other")).await;
+            assert_probe(
+                &other[0],
+                ProbeId::QualysVmdrConnection,
+                Status::Skipped,
+                "not_enabled",
+            );
+            assert!(Report::new(other).ready);
+        }
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM", "US2"),
+        (
+            "OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE",
+            user_path.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE",
+            pass_path.to_str().unwrap(),
+        ),
+    ];
+    let setup = qualys_vmdr::load_with(&policy, true, lookup(&entries));
+    assert_probe(
+        &qualys_vmdr::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::QualysVmdrConnection,
+        Status::Failed,
+        "username_unreadable",
+    );
+
+    std::fs::write(&user_path, "qualys_reader_sentinel\n").unwrap();
+    assert_probe(
+        &qualys_vmdr::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::QualysVmdrConnection,
+        Status::Failed,
+        "password_unreadable",
+    );
+
+    std::fs::write(&pass_path, "qualys-password-sentinel-never-print\n").unwrap();
+    let ok_probe = qualys_vmdr::probes(&setup, Scope::Workspace("northwind"))
+        .await
+        .remove(0);
+    assert_probe(
+        &ok_probe,
+        ProbeId::QualysVmdrConnection,
+        Status::Ok,
+        "configured",
+    );
+    let ok_json = serde_json::to_string(&ok_probe).unwrap();
+    assert!(!ok_json.contains("qualys_reader_sentinel"));
+    assert!(!ok_json.contains("qualys-password-sentinel-never-print"));
+    assert!(!ok_json.contains(user_path.to_str().unwrap()));
+    assert!(!ok_json.contains(pass_path.to_str().unwrap()));
+    assert_probe(
+        &qualys_vmdr::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::QualysVmdrConnection,
         Status::Skipped,
         "not_enabled",
     );

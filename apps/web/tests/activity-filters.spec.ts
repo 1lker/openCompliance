@@ -565,7 +565,7 @@ test("disables export on an empty scope and closes the export dialog on 401 or 4
   sessionAccess = undefined;
   await dialog.getByRole("button", { name: "Download CSV", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the activity log" })).toBeVisible();
 });
 
 test("keeps filter bar, search focus, and loaded rows during filter changes and HTTP 500 errors, and suppresses unavailable peek on 500", async ({ page }) => {

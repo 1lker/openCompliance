@@ -180,6 +180,9 @@ pub(crate) struct ActivityEvent {
     /// Why a request with the API token was refused: expired, revoked or out_of_scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) api_token_refusal: Option<String>,
+    /// The MCP tool an AI assistant called, such as list_controls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ai_assistant_tool: Option<String>,
     /// The test whose setting changed, by its rule ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) test_rule_id: Option<String>,
@@ -675,7 +678,7 @@ fn select_prefix() -> String {
                 COALESCE(tc_doc.public_title, document.title) AS document_title,
                 statement.title AS statement_title,
                 resolved.github_repository_name,
-                api_token.name AS api_token_name, a.api_token_refusal,
+                api_token.name AS api_token_name, a.api_token_refusal, a.ai_assistant_tool,
                 a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
                 a.custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
@@ -1042,6 +1045,7 @@ pub async fn list(
         record_type: query.record_type.as_deref(),
         record_id: query.record_id.as_deref(),
         kind: query.kind.as_deref(),
+        exclude_kind: query.exclude_kind.as_deref(),
         from: query.from.as_deref(),
         to: query.to.as_deref(),
         reads: query.reads,
@@ -1099,6 +1103,7 @@ pub async fn export(
         to: query.to.as_deref(),
         reads: query.reads,
         q: query.q.as_deref(),
+        ..Default::default()
     })?;
 
     let mut encoder = export::ActivityExportEncoder::new(
@@ -1207,6 +1212,7 @@ mod tests {
             github_repository_name: None,
             api_token_name: None,
             api_token_refusal: None,
+            ai_assistant_tool: None,
             test_rule_id: None,
             test_title: None,
             test_setting: None,

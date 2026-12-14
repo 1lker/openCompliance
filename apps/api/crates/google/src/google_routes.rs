@@ -203,17 +203,18 @@ impl Config {
 
     /// The connector read through `read`, which gives a setting by its full name. None when no
     /// setting of the connector is set, an error when they are incomplete or malformed, so the
-    /// server does not start with a setting it would ignore.
+    /// server does not start the connector with a setting it would ignore. A refused setting is
+    /// a [`ConfigError`] inside the error, which names the setting or the cause.
     pub fn from_settings(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
         read: Lookup<'_>,
     ) -> io::Result<Option<Arc<Self>>> {
-        let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
-        let values = keys.map(|key| value(read, &format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
-        let legacy = value(read, "OPEN_COMPLIANCE_GOOGLE_USER_IDS");
-        let ac_file = value(read, "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE");
-        let ac_admin = value(read, "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN");
+        let keys = [WORKSPACE, CUSTOMER, CLIENT_ID, CLIENT_SECRET_FILE];
+        let values = keys.map(|key| value(read, key));
+        let legacy = value(read, USER_IDS);
+        let ac_file = value(read, ALERT_CENTER_CREDENTIALS_FILE);
+        let ac_admin = value(read, ALERT_CENTER_DELEGATED_ADMIN);
         if values.iter().all(Option::is_none)
             && legacy.is_none()
             && ac_file.is_none()
@@ -221,36 +222,74 @@ impl Config {
         {
             return Ok(None);
         }
-        let invalid = || io::Error::other("Invalid Google Workspace connector configuration");
-        let [Some(workspace), Some(customer), Some(client), Some(file)] = values else {
-            return Err(invalid());
+        if policy.public_demo {
+            return Err(ConfigError::PublicDemo.into());
+        }
+        if !shared_oidc {
+            return Err(ConfigError::SignInRequired.into());
+        }
+        let refused = |setting: &'static str, problem: &'static str| {
+            io::Error::from(ConfigError::Setting { setting, problem })
         };
-        if !shared_oidc
-            || policy.public_demo
-            || !crate::valid_id(&workspace)
-            || workspace == access::DEMO_WORKSPACE
-            || !valid_customer(&customer)
+        if let Some((key, _)) = keys
+            .into_iter()
+            .zip(&values)
+            .find(|(_, value)| value.is_none())
         {
-            return Err(invalid());
+            return Err(refused(
+                key,
+                "is required for the Google Workspace connector",
+            ));
+        }
+        let [workspace, customer, client, file] = values.map(Option::unwrap_or_default);
+        if !crate::valid_id(&workspace) || workspace == access::DEMO_WORKSPACE {
+            return Err(refused(
+                WORKSPACE,
+                "must name the private workspace that owns the connector",
+            ));
+        }
+        if !valid_customer(&customer) {
+            return Err(refused(
+                CUSTOMER,
+                "must be the Google Workspace customer ID (letters, digits, '-' or '_'), not my_customer",
+            ));
         }
         let alert_center = match (ac_file, ac_admin) {
             (None, None) => None,
             (Some(file), Some(admin)) => {
                 let file = file.trim();
                 let admin = admin.trim();
-                if file.is_empty()
-                    || !open_compliance_google_workspace::alert_center::valid_email(admin)
-                {
-                    return Err(invalid());
+                if file.is_empty() {
+                    return Err(refused(
+                        ALERT_CENTER_CREDENTIALS_FILE,
+                        "must name the service account key file",
+                    ));
+                }
+                if !open_compliance_google_workspace::alert_center::valid_email(admin) {
+                    return Err(refused(
+                        ALERT_CENTER_DELEGATED_ADMIN,
+                        "must be the email address of the administrator the service account acts as",
+                    ));
                 }
                 Some(AlertCenterConfig::new(
                     std::path::PathBuf::from(file),
                     admin.to_owned(),
                     open_compliance_google_workspace::alert_center::AlertCenterClient::new()
-                        .map_err(|_| invalid())?,
+                        .map_err(|_| io::Error::other("no HTTPS client for Google Workspace"))?,
                 ))
             }
-            _ => return Err(invalid()),
+            (Some(_), None) => {
+                return Err(refused(
+                    ALERT_CENTER_DELEGATED_ADMIN,
+                    "is required with OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE",
+                ));
+            }
+            (None, Some(_)) => {
+                return Err(refused(
+                    ALERT_CENTER_CREDENTIALS_FILE,
+                    "is required with OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN",
+                ));
+            }
         };
         let legacy_user_ids = legacy
             .map(|ids| {
@@ -259,7 +298,12 @@ impl Config {
                     ids.split(',').map(|s| s.trim().to_owned()).collect(),
                 )
                 .map(|scope| scope.user_ids().to_vec())
-                .map_err(|_| invalid())
+                .map_err(|_| {
+                    refused(
+                        USER_IDS,
+                        "must list distinct Google user IDs separated by commas",
+                    )
+                })
             })
             .transpose()?;
         let redirect = format!("{}{CALLBACK}", policy.origin());
@@ -267,10 +311,21 @@ impl Config {
             &customer, &workspace, &client, &redirect,
         ))?)
         .to_vec();
-        let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
+        let secret = std::fs::read_to_string(&file)
+            .map_err(|_| refused(CLIENT_SECRET_FILE, "could not be read"))?;
         if secret.trim().is_empty() {
-            return Err(invalid());
+            return Err(refused(CLIENT_SECRET_FILE, "names an empty file"));
         }
+        let oauth = if client.trim().is_empty() {
+            Err(refused(CLIENT_ID, "must be the OAuth client ID"))
+        } else {
+            OAuth::new(&client, &redirect).map_err(|_| {
+                refused(
+                    "APP_ORIGIN",
+                    "must be an HTTPS origin, or a loopback HTTP origin, for the Google Workspace OAuth redirect",
+                )
+            })
+        }?;
         let seal = crate::server_secret::configure()?.map(|secret| grant::TokenSeal::new(&secret));
         Ok(Some(Arc::new(Self {
             workspace,
@@ -278,14 +333,67 @@ impl Config {
             legacy_user_ids,
             secret_file: file,
             fingerprint,
-            oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
+            oauth,
             secret: ClientSecret::new(secret.trim().to_owned()),
-            directory: Directory::new().map_err(|_| invalid())?,
+            directory: Directory::new()
+                .map_err(|_| io::Error::other("no HTTPS client for Google Workspace"))?,
             seal,
             alert_center,
         })))
     }
 }
+
+const WORKSPACE: &str = "OPEN_COMPLIANCE_GOOGLE_WORKSPACE";
+const CUSTOMER: &str = "OPEN_COMPLIANCE_GOOGLE_CUSTOMER";
+const CLIENT_ID: &str = "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID";
+const CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE";
+const USER_IDS: &str = "OPEN_COMPLIANCE_GOOGLE_USER_IDS";
+const ALERT_CENTER_CREDENTIALS_FILE: &str = "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE";
+const ALERT_CENTER_DELEGATED_ADMIN: &str = "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN";
+
+/// Why the Google Workspace settings were refused. It names the setting or the cause and holds
+/// no value of a setting or a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigError {
+    PublicDemo,
+    SignInRequired,
+    /// A setting is missing or holds something the connector cannot use.
+    Setting {
+        setting: &'static str,
+        problem: &'static str,
+    },
+}
+
+impl ConfigError {
+    /// The refusal inside an error [`Config::from_settings`] returned, when it is one.
+    pub fn of(error: &io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref::<Self>().copied()
+    }
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::PublicDemo => formatter
+                .write_str("the Google Workspace connector is unavailable in public demo mode"),
+            Self::SignInRequired => formatter.write_str(
+                "configure shared OIDC sign-in before enabling the Google Workspace connector",
+            ),
+            Self::Setting { setting, problem } => write!(formatter, "{setting} {problem}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl From<ConfigError> for io::Error {
+    fn from(error: ConfigError) -> Self {
+        io::Error::other(error)
+    }
+}
+
+#[cfg(test)]
+mod config_tests;
 
 /// One setting; an empty value, which is how the compose file passes an unset one, counts as
 /// unset.

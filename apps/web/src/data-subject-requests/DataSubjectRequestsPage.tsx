@@ -31,7 +31,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { NO_OWNER_LABEL, personFact } from "../ui/Person";
+import { PersonFact } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -53,6 +53,8 @@ import {
   DSR_VERIFICATION_STATUSES,
   dsrDisplayTitle,
   dsrFullTitle,
+  dsrSummaryMatch,
+  isDsrClosed,
   isIdentityVerifiedForAcceptance,
   outcomeLabel,
   queueStateLabel,
@@ -355,7 +357,8 @@ export function DataSubjectRequestsPage({
 
   // One column of two-line rows at every width (list-row spec): the title with its queue state at the end of the
   // title line, over owner, a verification that still blocks acceptance (before the date, so a short line keeps it)
-  // and the received date, with the statutory deadline at the end of that line, under the status.
+  // and the received date, with the statutory deadline at the end of that line, under the status. While the search
+  // term is in a request's summary, a third muted line starts at that term.
   const columns: TableColumn<DataSubjectRequestSummary>[] = [{
     key: "request",
     header: "Request",
@@ -367,15 +370,16 @@ export function DataSubjectRequestsPage({
         meta={(
           <InlineFacts
             items={[
-              row.owner ? personFact(row.owner) : NO_OWNER_LABEL,
+              <PersonFact key="owner" person={row.owner} />,
               isIdentityVerifiedForAcceptance(row.identityVerificationStatus)
                 ? null
-                : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} />,
+                : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} closed={isDsrClosed(row)} />,
               <InlineFact key="received">Received <DateText value={row.receivedOn} /></InlineFact>,
             ]}
           />
         )}
         date={<DsrDeadlineFact request={row} />}
+        note={dsrSummaryMatch(row.summary, filters.search) ?? undefined}
       />
     ),
   }];

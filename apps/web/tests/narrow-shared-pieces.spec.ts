@@ -289,7 +289,7 @@ async function mockPolicyInspectEngagement(page: Page) {
 
   await mockSession(page, reviewer);
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route(`**/api/audit-engagements/${engagementId}`, (route) =>
     route.fulfill({
@@ -838,12 +838,14 @@ test("region actions fit beside their title or wrap under it, form drawer, info 
   }
   await retireCancel.click();
   await expect(retireDialog).toBeHidden();
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
+  // The account area sits behind Settings, so Settings closes first.
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
 
   // 5. InfoDialog footer (About Open Compliance).
   const accountArea = await openAccountArea(page);
-  await accountArea.getByRole("button", { name: "Operator", exact: true }).click();
+  await accountArea.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "About", exact: true }).click();
   const infoDialog = page.getByRole("dialog", { name: "About Open Compliance" });
   await expect(infoDialog).toBeVisible();
@@ -903,6 +905,7 @@ test("VendorPeek keeps its NavigationRoot footer link and primary action on one 
     vendors: [payrollVendor],
     total: 1,
     nextBefore: null,
+    hasMore: false,
     owners: [priya],
   };
   const vendorDetail: VendorDetail = {
@@ -1632,7 +1635,7 @@ test("RetireScopeDialog and FormDrawer keep focus and button identity on Cancel 
   await expect(formDrawer).toBeHidden();
 });
 
-test("VendorRecord header keeps Review questionnaire reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
+test("VendorRecord header keeps Start review reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const tieringWithQuestions: Tiering = {
     ...vendorTiering,
@@ -1661,7 +1664,7 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
   let currentVendor: Vendor = {
     ...payrollVendor,
     id: "19",
-    name: "Untiered Relay",
+    name: "Relay Mail",
     status: "proposed",
     dataShared: "none",
     tier: null,
@@ -1719,7 +1722,7 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
   await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
   const vendorHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: currentVendor.name }) });
   await expect(vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true })).toBeVisible();
-  await expect(vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(vendorHeader.getByRole("link", { name: "Start review", exact: true })).toHaveCount(0);
 
   await vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true }).click();
   const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
@@ -1732,12 +1735,12 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
 
   releaseReload();
 
-  const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
+  const startReviewLink = vendorHeader.getByRole("link", { name: "Start review", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
   await expect(vendorMoreBtn).toBeVisible();
+  await expect(startReviewLink).toBeVisible();
   if (viewportWidth < 640) {
-    // Below 640 px the link is an item of the menu, and the menu shares the title's line.
-    await expect(reviewQuestionnaireBtn).toHaveCount(0);
+    // Below 640 px the menu shares the title's line, and a review can still be recorded from it.
     const [titleBox, menuBox] = await Promise.all([
       vendorHeader.getByRole("heading", { level: 1 }).boundingBox(),
       vendorMoreBtn.boundingBox(),
@@ -1745,10 +1748,8 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
     expect(menuBox!.y, "More actions shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
     expect(menuBox!.y + menuBox!.height, "More actions shares the title line").toBeGreaterThan(titleBox!.y);
     await vendorMoreBtn.click();
-    await expect(page.getByRole("menuitem", { name: "Review questionnaire", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Record review", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-  } else {
-    await expect(reviewQuestionnaireBtn).toBeVisible();
   }
 });
 

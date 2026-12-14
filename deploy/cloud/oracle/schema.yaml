@@ -1,0 +1,154 @@
+# Form that Oracle Resource Manager shows for this stack.
+title: Open Compliance
+description: Open Compliance on one server with HTTPS, a reserved address and nightly backups. Runs in the Always Free tier by default.
+schemaVersion: 1.1.0
+version: "20261214"
+locale: en
+
+variableGroups:
+  - title: Open Compliance
+    variables:
+      - admin_email
+      - domain
+      - trust_center_domain
+      - demo
+  - title: Server
+    variables:
+      - shape
+      - ocpus
+      - memory_gb
+      - availability_domain_number
+      - create_data_volume
+      - data_volume_gb
+      - reserved_public_ip
+      - ssh_public_key
+      - ssh_source_cidr
+  - title: Updates and backups
+    variables:
+      - version_tag
+      - auto_update
+      - backup_retention_days
+  - title: Advanced
+    visible: false
+    variables:
+      - name
+      - image
+      - repository
+      - repository_ref
+      - acme_staging
+  - title: Hidden
+    visible: false
+    variables:
+      - tenancy_ocid
+      - compartment_ocid
+      - region
+
+variables:
+  admin_email:
+    type: string
+    title: Administrator email
+    description: For Let's Encrypt expiry notices.
+    required: true
+    pattern: "^[^@\\s'\"]+@[^@\\s'\"]+\\.[^@\\s'\"]+$"
+  domain:
+    type: string
+    title: Domain for the app
+    description: Such as compliance.example.com. Point its A record at the address the stack prints. Leave empty to use a free <address>.sslip.io name.
+    required: false
+  trust_center_domain:
+    type: string
+    title: Domain for the public Trust Center (optional)
+    description: Such as trust.example.com.
+    required: false
+  demo:
+    type: boolean
+    title: Public demo with fictional records
+    description: Anyone can look around, nobody signs up, nothing is backed up. Leave off for your real workspace.
+    default: false
+  shape:
+    type: enum
+    title: Shape
+    description: VM.Standard.A1.Flex is in the Always Free tier up to 2 OCPUs and 12 GB in all, at most two servers of 1 OCPU.
+    enum:
+      - VM.Standard.A1.Flex
+      - VM.Standard.E4.Flex
+      - VM.Standard.E5.Flex
+    default: VM.Standard.A1.Flex
+    required: true
+  ocpus:
+    type: integer
+    title: OCPUs
+    minimum: 1
+    maximum: 8
+    default: 1
+  memory_gb:
+    type: integer
+    title: Memory (GB)
+    minimum: 2
+    maximum: 64
+    default: 6
+  availability_domain_number:
+    type: integer
+    title: Availability domain
+    description: Try 2 or 3 if the Always Free shape reports "Out of host capacity".
+    minimum: 1
+    maximum: 3
+    default: 1
+  create_data_volume:
+    type: boolean
+    title: Keep the data on its own block volume
+    description: It survives replacing the server. Each volume takes at least 50 GB of the 200 GB Always Free block storage.
+    default: true
+  data_volume_gb:
+    visible: create_data_volume
+    type: integer
+    title: Data volume (GB)
+    description: The boot volume takes 50 GB; Always Free covers 200 GB in all.
+    minimum: 50
+    default: 50
+  reserved_public_ip:
+    type: boolean
+    title: Reserved public address
+    description: Stays when the server is replaced. Turn off for an ephemeral address if the tenancy's reserved addresses are used up; point DNS at the new address after a replacement.
+    default: true
+  ssh_public_key:
+    type: oci:core:ssh:publickey
+    title: SSH public key (optional)
+    description: Without one, port 22 stays closed.
+    required: false
+  ssh_source_cidr:
+    type: string
+    title: Addresses that may reach SSH
+    default: 0.0.0.0/0
+    visible:
+      not:
+        - eq:
+            - ssh_public_key
+            - ""
+  version_tag:
+    type: string
+    title: Version
+    description: latest is the newest release, main follows the main branch, a release such as 1.2.3 stays on it.
+    default: latest
+  auto_update:
+    type: boolean
+    title: Update automatically every week (after a backup)
+    default: false
+  backup_retention_days:
+    type: integer
+    title: Days to keep each nightly backup
+    description: Always Free covers 20 GB of Object Storage; keep days times one backup's size below that.
+    minimum: 1
+    default: 14
+    visible:
+      not:
+        - demo
+  tenancy_ocid:
+    type: string
+  compartment_ocid:
+    type: oci:identity:compartment:id
+    title: Compartment
+    required: true
+  region:
+    type: oci:identity:region:name
+    required: true

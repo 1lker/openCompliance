@@ -30,6 +30,7 @@ import {
   firstSentence,
   lastCompleteRun,
   runInsufficientReason,
+  setupActionLabel,
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
@@ -219,7 +220,7 @@ export default function TestPeek({
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
-                  <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+                  <Link href={provider.setup.href} hasUnderline>{setupActionLabel(entry)}</Link>
                 )}
               </TightStack>
             </MetadataListItem>
@@ -282,7 +283,12 @@ export default function TestPeek({
               <Text color="secondary">
                 {peopleJoinsStatus.data?.setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
               </Text>
-              <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+              {/* A disabled test's Connection fact already links the screen. */}
+              {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
+                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+              ) : (
+                <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+              )}
             </TightStack>
           ) : (
             <Text color="secondary">

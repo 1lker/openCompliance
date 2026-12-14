@@ -174,17 +174,16 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
 
   if (notSetUp) {
     return (
-      <ContentStack as="section" aria-label={CAPABILITY}>
+      <Region title={CAPABILITY} headingId={HEADING_ID}>
         <NotSetUp
-          capability={CAPABILITY}
+          labelledBy={HEADING_ID}
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
-          headingLevel={2}
           inSetupCheck={false}
           onSetupCheckAdvice="Ask your server administrator to enable audit handoff signing on this server."
         />
         {body}
-      </ContentStack>
+      </Region>
     );
   }
 

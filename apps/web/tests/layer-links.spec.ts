@@ -216,6 +216,7 @@ test("drawer and peek links navigate inside the app while API download links kee
     documentStorageAvailable: true,
     settings: {
       slug: operator.workspaceId,
+      publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
       title: "Trust Center",
       summary: null,
       subprocessorsEnabled: false,
@@ -586,6 +587,7 @@ test("remediation task drawer omits Open request on that request's detail page a
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: { total: 1, items: [dsrWorkItem], nextCursor: null },
       waiting: emptyGroup,

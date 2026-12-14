@@ -203,7 +203,7 @@ export function HandoffExportPanel({
           role="alert"
           title={error}
           description={missingRedactions.length > 0
-            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
+            ? `Prepare redacted copies of these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
             : undefined}
           collapsible={false}
         />
@@ -298,7 +298,7 @@ export function HandoffExportPanel({
       {restricted.length > 0 && (
         <PeekBlock title="Restricted export">
           <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>
-          <Text color="secondary">Redacted derivatives only.</Text>
+          <Text color="secondary">Redacted copies only.</Text>
         </PeekBlock>
       )}
       {!notSetUp && (

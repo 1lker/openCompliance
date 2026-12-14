@@ -25,7 +25,8 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, render_connector, rippling, snyk, supabase,
+    onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk,
+    sophos_central, supabase, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -182,7 +183,11 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
         Provider::Snyk => ScopeKind::Organization,
+        Provider::SophosCentral => ScopeKind::Tenant,
         Provider::PeopleJoins => ScopeKind::Workspace,
+        Provider::Snowflake => ScopeKind::Account,
+        Provider::TenableVm => ScopeKind::Account,
+        Provider::QualysVmdr => ScopeKind::Account,
     }
 }
 
@@ -208,7 +213,11 @@ pub(super) struct Configured {
     jira_decided: BTreeSet<&'static str>,
     linear_decided: BTreeSet<&'static str>,
     snyk_decided: BTreeSet<&'static str>,
+    sophos_central_decided: bool,
+    snowflake_decided: BTreeSet<&'static str>,
     people_joins_decided: BTreeSet<&'static str>,
+    tenable_vm_decided: BTreeSet<&'static str>,
+    qualys_vmdr_decided: BTreeSet<&'static str>,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -644,6 +653,99 @@ impl Configured {
             }
         }
         listed.push((Provider::Snyk, Listed::Only(snyk_scopes)));
+        let mut sophos_central_scopes = BTreeSet::new();
+        let mut sophos_central_decided = false;
+        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
+            names.insert(
+                (
+                    Provider::SophosCentral.as_str(),
+                    ScopeKind::Tenant,
+                    sophos_central::TARGET_ID.to_owned(),
+                ),
+                sophos_central::TARGET_NAME.to_owned(),
+            );
+            sophos_central_scopes.insert(sophos_central::TARGET_ID.to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &sophos_central::PARAMETERS).await?;
+            sophos_central_decided =
+                sophos_central::latest_run_decided(connection, workspace, &settings).await?;
+        }
+        listed.push((Provider::SophosCentral, Listed::Only(sophos_central_scopes)));
+        let mut snowflake_scopes = BTreeSet::new();
+        let mut snowflake_decided = BTreeSet::new();
+        if let Some(config) = snowflake::routes::configured_for(&platforms.snowflake, workspace) {
+            let account = config.account().to_owned();
+            names.insert(
+                (
+                    Provider::Snowflake.as_str(),
+                    ScopeKind::Account,
+                    account.clone(),
+                ),
+                config.target_name(),
+            );
+            snowflake_scopes.insert(account.clone());
+            for rule in snowflake::RULES {
+                if snowflake::rule_scope_decided(connection, workspace, &account, rule.id).await? {
+                    snowflake_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Snowflake, Listed::Only(snowflake_scopes)));
+        // Tenable VM reads assets and vulnerability exports from the deployment's official cloud
+        // origin (`cloud` or `fedcloud`). Keeping that scope listed preserves unread scopes,
+        // partial reasons, unset settings, and earlier complete run times while
+        // `tenable_vm_decided` keeps each rule uncovered unless current settings and the latest
+        // run are decided.
+        let mut tenable_vm_scopes = BTreeSet::new();
+        let mut tenable_vm_decided = BTreeSet::new();
+        if let Some(config) = tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace) {
+            let scope_id = config.scope_id();
+            let display_name = format!("Tenable VM ({})", config.deployment().as_str());
+            names.insert(
+                (
+                    Provider::TenableVm.as_str(),
+                    ScopeKind::Account,
+                    scope_id.clone(),
+                ),
+                display_name,
+            );
+            tenable_vm_scopes.insert(scope_id.clone());
+            for rule in tenable_vm::rules::RULES {
+                if tenable_vm::rule_scope_decided(connection, workspace, &scope_id, rule.id).await?
+                {
+                    tenable_vm_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::TenableVm, Listed::Only(tenable_vm_scopes)));
+        // Qualys VMDR reads hosts and VM detections from the deployment's official regional pod.
+        // Keeping that scope listed preserves unread scopes, partial reasons, unset settings, and
+        // earlier complete run times while `qualys_vmdr_decided` keeps each rule uncovered unless
+        // current settings and the latest run are decided.
+        let mut qualys_vmdr_scopes = BTreeSet::new();
+        let mut qualys_vmdr_decided = BTreeSet::new();
+        if let Some(config) = qualys_vmdr::routes::configured_for(&platforms.qualys_vmdr, workspace)
+        {
+            let scope_id = config.scope_id();
+            let display_name = format!("Qualys VMDR {}", config.platform().as_str());
+            names.insert(
+                (
+                    Provider::QualysVmdr.as_str(),
+                    ScopeKind::Account,
+                    scope_id.clone(),
+                ),
+                display_name,
+            );
+            qualys_vmdr_scopes.insert(scope_id.clone());
+            for rule in qualys_vmdr::rules::RULES {
+                if qualys_vmdr::rule_scope_decided(connection, workspace, &scope_id, rule.id)
+                    .await?
+                {
+                    qualys_vmdr_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::QualysVmdr, Listed::Only(qualys_vmdr_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
@@ -876,7 +978,11 @@ impl Configured {
             jira_decided,
             linear_decided,
             snyk_decided,
+            sophos_central_decided,
+            snowflake_decided,
             people_joins_decided,
+            tenable_vm_decided,
+            qualys_vmdr_decided,
             sending_domains,
             parked_domains,
             ado_organization: ado.organization,
@@ -925,7 +1031,11 @@ impl Configured {
             Provider::Jira => self.jira_decided.contains(rule_id),
             Provider::Linear => self.linear_decided.contains(rule_id),
             Provider::Snyk => self.snyk_decided.contains(rule_id),
+            Provider::SophosCentral => self.sophos_central_decided,
+            Provider::Snowflake => self.snowflake_decided.contains(rule_id),
             Provider::PeopleJoins => self.people_joins_decided.contains(rule_id),
+            Provider::TenableVm => self.tenable_vm_decided.contains(rule_id),
+            Provider::QualysVmdr => self.qualys_vmdr_decided.contains(rule_id),
             _ => true,
         }
     }

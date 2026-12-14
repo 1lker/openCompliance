@@ -34,7 +34,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -55,6 +54,7 @@ import {
   type OktaRosterEntry,
   type OktaRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const OKTA_MARK = { kind: "connector", id: "okta" } as const;
 
@@ -574,8 +574,12 @@ export default function OktaConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={OKTA_MARK} headingId={headingId} actions={null}>
-        <NotSetUp capability="Okta" labelledBy={headingId} access={access}
-          consequence="The administrator multi-factor check cannot run until the server administrator connects an Okta org through a read-only API service app." />
+        <ConnectorNotSetUp
+          provider="okta"
+          labelledBy={headingId}
+          access={access}
+          consequence="The administrator multi-factor check cannot run until the server administrator connects an Okta org through a read-only API service app."
+        />
       </Page>
     );
   }

@@ -50,6 +50,8 @@ export const kindFilterLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
   policy_acknowledgements_overdue: "Overdue acknowledgements",
   policy_acknowledgement_renewal: "Acknowledgement renewal",
+  training: "Training",
+  mention: "Mention",
 };
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
@@ -81,6 +83,8 @@ export function groupTitle(key: WorkGroupKey, scope: WorkScope): string {
       return "Overdue";
     case "waiting":
       return scope === "mine" ? "Waiting for you" : "Waiting";
+    case "dueToday":
+      return "Due today";
     case "dueSoon":
       return "Due soon";
     case "upcoming":

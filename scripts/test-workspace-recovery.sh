@@ -333,7 +333,7 @@ def run(scratch):
         transient_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
                                           "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
         contents = compose(source, "exec", "-T", "db", "pg_restore", "--list", data=transient_dump.read_bytes())
-        for table in ["sessions", "access_codes", "oidc_login_attempts"]:
+        for table in ["sessions", "access_codes", "oidc_login_attempts", "identity_invitations", "first_setup_token"]:
             require(f"TABLE DATA public {table} ".encode() in contents,
                     f"Expected transient TABLE DATA entry for {table} in the test fixture")
         (transient / "manifest").write_text(f"{FORMAT} {sha256_file(transient_dump)}\n")
@@ -460,7 +460,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
                 "Recovered evidence did not replay to the original result and provenance")
         print("Restored reviewer grant, export and database-free offline replay passed", flush=True)
 
-        phase = "verifying external PostgreSQL overlay backup and restore (compose.external-postgres.yaml)"
+        phase = "verifying external PostgreSQL overlay backup and restore (deploy/compose/external-postgres.yaml)"
         pg_image = "postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
         ext_network = prefix + "-ext-net"
         ext_pg = prefix + "-ext-pg"
@@ -500,7 +500,7 @@ networks:
 """)
         ext_env = {**environment, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
         ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
-                    "-f", "compose.external-postgres.yaml", "-f", str(ext_override)]
+                    "-f", "deploy/compose/external-postgres.yaml", "-f", str(ext_override)]
         ext_cleanup["projects"].append((ext_opts, ext_env))
         execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
         ext_id = json.loads(execute(

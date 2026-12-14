@@ -448,7 +448,7 @@ export default function ExceptionGovernance({
       <OverlayPresence value={showingForm && mode === "proposal"}>
         <ExceptionForm access={access} checkTitle={checkTitle} renewsExceptionId={vm.renewsExceptionId}
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
-          onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
+          expiryError={vm.expiryError} onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       </OverlayPresence>
     </Region>
   );

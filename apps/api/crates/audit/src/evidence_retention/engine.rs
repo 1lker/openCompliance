@@ -404,7 +404,7 @@ async fn due_candidates(
             EvidenceRetentionClass::PeopleRecords => {
                 let profiles: Vec<TextPkCandidateRow> = sqlx::query_as(
                     "SELECT member_id AS pk_text,
-                            COALESCE(display_name, member_id) AS label,
+                            COALESCE(display_name, contact_email, member_id) AS label,
                             deactivated_at AS recorded_at,
                             retention_due_at
                      FROM workspace_member_profiles
@@ -3515,6 +3515,13 @@ pub async fn run_manual(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let scoped_classes: &[EvidenceRetentionClass] = match input.evidence_class.as_ref() {
+        Some(class) => std::slice::from_ref(class),
+        None => &EvidenceRetentionClass::ALL,
+    };
+    for &class in scoped_classes {
+        super::require_class_read_access(&member, class)?;
+    }
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }

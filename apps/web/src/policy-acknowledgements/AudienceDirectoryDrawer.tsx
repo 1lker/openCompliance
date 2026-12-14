@@ -83,8 +83,9 @@ export default function AudienceDirectoryDrawer({
   onScopeError,
 }: {
   access: WorkspaceAccess;
-  policyId: string;
-  policyTitle: string;
+  /** The policy the directory is opened from; left out on the People page, where exclusions are workspace-wide. */
+  policyId?: string;
+  policyTitle?: string;
   isOpen: boolean;
   onClose: () => void;
   onChanged: () => void;
@@ -145,7 +146,8 @@ export default function AudienceDirectoryDrawer({
   const [leaveReason, setLeaveReason] = useState("");
 
   const [excludePersonId, setExcludePersonId] = useState<string | null>(null);
-  const [excludeScope, setExcludeScope] = useState<"policy" | "workspace">("policy");
+  const defaultExcludeScope = policyId ? "policy" : "workspace";
+  const [excludeScope, setExcludeScope] = useState<"policy" | "workspace">(defaultExcludeScope);
   const [excludeReason, setExcludeReason] = useState("");
 
   const groupsAbortRef = useRef<AbortController | null>(null);
@@ -606,7 +608,7 @@ export default function AudienceDirectoryDrawer({
     subOpenerRef.current = recordExclusionBtnRef.current;
     dialogRequestRef.current = undefined;
     setExcludePersonId(null);
-    setExcludeScope("policy");
+    setExcludeScope(defaultExcludeScope);
     setExcludeReason("");
     setDialogError("");
     setDialog({ kind: "new_exclusion" });
@@ -796,7 +798,7 @@ export default function AudienceDirectoryDrawer({
       } else if (dialog.kind === "new_exclusion" && excludePersonId) {
         const input = {
           personId: excludePersonId,
-          policyId: excludeScope === "policy" ? policyId : null,
+          policyId: excludeScope === "policy" && policyId ? policyId : null,
           reason: excludeReason.trim(),
         };
         const requestId = dialogRequestId(JSON.stringify(["new_exclusion", input]));
@@ -858,8 +860,10 @@ export default function AudienceDirectoryDrawer({
   return (
     <>
       <InfoDrawer
-        title="Audience directory & exclusions"
-        subtitle={`Workspace groups, people, and exclusions for ${policyTitle}`}
+        title={policyTitle ? "Audience directory & exclusions" : "Groups, people & exclusions"}
+        subtitle={policyTitle
+          ? `Workspace groups, people, and exclusions for ${policyTitle}`
+          : "The workspace directory that policies and trainings are assigned from"}
         isOpen={isOpen && dialog === null}
         onClose={onClose}
         isBusy={actionBusy}
@@ -1086,7 +1090,7 @@ export default function AudienceDirectoryDrawer({
                           label={
                             <Person
                               person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
-                              secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
+                              secondary={[person.email, person.department]}
                             />
                           }
                           endContent={
@@ -1201,7 +1205,7 @@ export default function AudienceDirectoryDrawer({
                           label={
                             <Person
                               person={{ id: exclusion.memberId ?? exclusion.personId, displayName: exclusion.personDisplayName }}
-                              secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies"}
+                              secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies and trainings"}
                             />
                           }
                           endContent={
@@ -1528,7 +1532,7 @@ export default function AudienceDirectoryDrawer({
           onSubmit={() => void submitDialog()}
           submitLabel="Record exclusion"
           isSubmitting={dialogSubmitting}
-          isDirty={Boolean(excludePersonId !== null || excludeScope !== "policy" || excludeReason.trim())}
+          isDirty={Boolean(excludePersonId !== null || excludeScope !== defaultExcludeScope || excludeReason.trim())}
           disabledReason={
             !excludePersonId
               ? "Select a person to exclude."
@@ -1583,15 +1587,17 @@ export default function AudienceDirectoryDrawer({
               </Actions>
             )}
           </TightStack>
-          <RadioList
-            label="Scope"
-            value={excludeScope}
-            isDisabled={dialogSubmitting}
-            onChange={(value) => setExcludeScope(value as "policy" | "workspace")}
-          >
-            <RadioListItem value="policy" label={`Only ${policyTitle}`} align="first-line" />
-            <RadioListItem value="workspace" label="All policies in this workspace" align="first-line" />
-          </RadioList>
+          {policyTitle && (
+            <RadioList
+              label="Scope"
+              value={excludeScope}
+              isDisabled={dialogSubmitting}
+              onChange={(value) => setExcludeScope(value as "policy" | "workspace")}
+            >
+              <RadioListItem value="policy" label={`Only ${policyTitle}`} align="first-line" />
+              <RadioListItem value="workspace" label="All policies and trainings in this workspace" align="first-line" />
+            </RadioList>
+          )}
           <TextArea
             label="Reason"
             placeholder="For example Contractor with no access to production systems"

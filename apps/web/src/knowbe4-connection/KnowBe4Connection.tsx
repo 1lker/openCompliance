@@ -12,7 +12,6 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -40,6 +39,7 @@ import {
   scheduleKnowBe4Check,
   type Knowbe4Connection as Connection,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 type Load =
   | { kind: "loading" }
@@ -243,15 +243,17 @@ export default function KnowBe4Connection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={KNOWBE4_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="KnowBe4"
+        <ConnectorNotSetUp
+          provider="knowbe4"
           labelledBy={headingId}
           access={access}
           consequence="Security awareness training completion checks cannot run until the server administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
-        />
-        <KnowBe4AccessRegion
-          scopes={connection.scopes}
-          description="Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API)."
+          permissions={(
+            <KnowBe4AccessRegion
+              scopes={connection.scopes}
+              description="Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API)."
+            />
+          )}
         />
       </Page>
     );

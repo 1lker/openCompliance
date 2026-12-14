@@ -187,6 +187,8 @@ export type ActivityEvent = Omit<
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The MCP tool an AI assistant called, such as list_controls. */
+  aiAssistantTool: string | null;
   /** The test whose setting changed, by rule ID, title, and setting label. */
   testRuleId: string | null;
   testTitle: string | null;
@@ -838,12 +840,19 @@ function decodeScopeFirstDayCorrection(
 }
 
 /** The token name, refusal reason, and custom rule identifiers the server adds to token and rule events. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleId, customRuleTitle }: Record<string, unknown>) {
+function decodeApiToken({
+  apiTokenName,
+  apiTokenRefusal,
+  aiAssistantTool,
+  customRuleId,
+  customRuleTitle,
+}: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
   return {
     apiTokenName: optionalText(apiTokenName),
     apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    aiAssistantTool: optionalText(aiAssistantTool),
     customRuleId: optionalText(customRuleId),
     customRuleTitle: optionalText(customRuleTitle),
   };

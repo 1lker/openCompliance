@@ -29,7 +29,7 @@ function emptyQueue(access: WorkspaceAccess): MyWork {
     asOf: "2026-12-03T09:15:00Z",
     dueSoonDays: 7,
     asked: askedOf[access.role],
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+    groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
   };
 }
 
@@ -126,7 +126,7 @@ test.describe("each role starts on its own work", () => {
     test(`a ${access.role} signing in with a code lands on My work without reading Overview`, async ({ page }) => {
       const reads = await routeWorkspace(page, access, { signedIn: false });
       await page.goto("/");
-      await page.getByLabel("Access code").fill("a".repeat(64));
+      await page.getByLabel("Sign-in link or code").fill("a".repeat(64));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
@@ -159,8 +159,8 @@ test.describe("each role starts on its own work", () => {
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
     for (const [path, expectedUrl, heading] of [
-      ["/audits/engagements", "/audits/engagements", "Audit engagements"],
-      ["/audit-engagements", "/audits/engagements", "Audit engagements"],
+      ["/audits/engagements", "/audits/engagements", "Audits"],
+      ["/audit-engagements", "/audits/engagements", "Audits"],
       ["/evidence", "/evidence", "Evidence"],
       ["/?view=evidence", "/evidence", "Evidence"],
     ] as const) {
@@ -218,7 +218,7 @@ test.describe("one shell for every role", () => {
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
-      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role], exact: true });
+      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role] });
       await expect(accountTrigger).toBeVisible();
       await accountTrigger.click();
       await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
@@ -238,9 +238,9 @@ test.describe("one shell for every role", () => {
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
+      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(roleLabels[access.role]) });
       await expect(collapsedTrigger).toBeVisible();
-      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
+      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(roleLabels[access.role]));
       await expect(collapsedTrigger).not.toHaveAccessibleName(new RegExp(access.workspaceId));
     });
   }
@@ -472,7 +472,7 @@ test.describe("sign-in explains how access is obtained", () => {
       await routeWorkspace(page, reviewer, { signedIn: false, oidc });
       await page.goto("/");
       const form = page.locator("form");
-      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Access code");
+      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Sign-in link or code");
       const submit = form.getByRole("button", { name: oidc ? "Continue with SSO" : "Sign in", exact: true });
       await expect(field).toBeVisible();
       // The form opens with how to get access, before its field.

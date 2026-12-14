@@ -409,8 +409,10 @@ test("opens every workspace view at its own path", async () => {
         expect(route.options.errorComponent, `${label} errorComponent`).toBe(WorkspaceRouteError);
         expect((await runBeforeLoad(route, { pathname: path })).ok, `${label} stays on path when signed out`).toBe(true);
 
-        const denied = await runBeforeLoad(route, { access: participant, pathname: path });
-        expect(denied.ok, `${label} must deny participant`).toBe(false);
+        // Every member outside the demo workspace reaches Settings (its AI assistants section).
+        const deniedAccess = view === "settings" ? demoParticipant : participant;
+        const denied = await runBeforeLoad(route, { access: deniedAccess, pathname: path });
+        expect(denied.ok, `${label} must deny ${deniedAccess.workspaceId} ${deniedAccess.role}`).toBe(false);
         const thrown = denied.ok ? undefined : denied.thrown;
         expect(thrown, `${label} must throw ViewRestrictedError`).toBeInstanceOf(ViewRestrictedError);
         if (thrown instanceof ViewRestrictedError) expect(thrown.view, `${label} ViewRestrictedError view`).toBe(view);
@@ -498,7 +500,7 @@ test("opens every workspace view at its own path", async () => {
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
   await page.goto("/risk-register");
-  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
+  await expect(signInHeading(page, "Sign in to view risks")).toBeVisible();
 
   await page.goto("/?view=controls&control=701&revision=2");
   await expect(page).toHaveURL("/controls?control=701&revision=2");
@@ -510,7 +512,7 @@ test("redirects a legacy view link to its path with every parameter and no extra
 
   await page.goto("/missing-page?view=risk-register");
   await expect(page).toHaveURL("/risk-register");
-  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
+  await expect(signInHeading(page, "Sign in to view risks")).toBeVisible();
 });
 
 test("handles /roadmap, which has no page any more, the way it handles any unknown path", async ({ page }) => {
@@ -632,12 +634,12 @@ test("returns to sign-in when the session expires during a risk register query",
   await page.goto("/risk-register");
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
 
-  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to view risks", exact: true })).toBeVisible();
   await expect(page.getByText(restoreRisk.title, { exact: true })).toHaveCount(0);
 });
 
-test("keeps the loaded risks under the failure banner and retries the older page", async ({ page }) => {
+test("keeps the risks read last under the failure and retries the next page in place", async ({ page }) => {
   await mockSession(page, () => operator);
   let olderAvailable = false;
   let olderReads = 0;
@@ -654,18 +656,22 @@ test("keeps the loaded risks under the failure banner and retries the older page
   const risks = page.getByRole("table", { name: "Recorded risks" });
   await expect(risks).toContainText(restoreRisk.title);
 
-  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
-  const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks" });
-  await expect(failure).toBeVisible();
+  const pages = page.getByRole("navigation", { name: "Risk pages" });
+  await pages.getByRole("button", { name: /next/i }).click();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
   await expect(risks).toContainText(restoreRisk.title);
-  // A 503 is read once more on its own before the banner shows.
+  // The failure and Retry sit where the pager is, under the rows read last, and the pager stays.
+  await expect(pages).toBeVisible();
+  // A 503 is read once more on its own before the failure shows.
   expect(olderReads).toBe(2);
 
   olderAvailable = true;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await retry.click();
   await expect(risks).toContainText(vendorRisk.title);
-  await expect(risks).toContainText(restoreRisk.title);
-  await expect(failure).toHaveCount(0);
+  await expect(risks).not.toContainText(restoreRisk.title);
+  await expect(retry).toHaveCount(0);
+  await expect(page).toHaveURL(/page=2/);
 });
 
 test("lists the risks on a direct link when the session answers after the screen's code has loaded", async ({ page }) => {

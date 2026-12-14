@@ -170,7 +170,7 @@ for (const connection of connections) {
       const reads = await routeConnectorScreen(page, operator);
       await page.goto(returnedPath(connection, connection.sessionEnded));
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(1);
-      await page.getByLabel("Access code").fill("one-time-code");
+      await page.getByLabel("Sign-in link or code").fill("one-time-code");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
       await expect(page).toHaveURL(connection.path);
@@ -265,10 +265,10 @@ for (const connection of connections) {
       await expect(main).toContainText(`${connection.name} was not connected`);
       await expect(page).toHaveURL(connection.path);
       const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-      await nav.getByRole("button", { name: "Reviewer", exact: true }).click();
+      await nav.getByRole("button", { name: "Reviewer" }).click();
       await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: /^Sign in to view/ })).toBeVisible();
-      await page.getByLabel("Access code").fill("one-time-code");
+      await page.getByLabel("Sign-in link or code").fill("one-time-code");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       // Whoever signs in next reads the view as any member of the role does, not a refusal they never met.
       await expect(main.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();

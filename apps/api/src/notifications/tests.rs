@@ -35,6 +35,7 @@ use crate::{
 
 mod destinations;
 mod github_installation;
+mod invitation_email;
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const TEST_SEND: &str = "/api/notifications/test";
@@ -682,6 +683,7 @@ fn fixture_groups() -> WorkGroups {
     let group = |items: Vec<Value>| json!({ "total": items.len(), "records": items.len(), "items": items, "nextCursor": null });
     serde_json::from_value(json!({
         "overdue": group(vec![item("Backup restore test", "2026-11-28")]),
+        "dueToday": group(vec![]),
         "dueSoon": group(vec![item("Access review", "2026-12-04")]),
         "upcoming": group(vec![]),
         "waiting": group(vec![]),
@@ -692,7 +694,7 @@ fn fixture_groups() -> WorkGroups {
 
 #[test]
 fn no_message_contains_evidence_text_a_digest_or_a_credential() {
-    let digest = Message::digest(DueWork::from_groups(fixture_groups())).unwrap();
+    let digest = Message::digest(DueWork::from_groups(fixture_groups(), Some(7))).unwrap();
     let messages = [
         digest,
         Message::CollectionIncomplete {
@@ -817,7 +819,7 @@ fn thresholds_are_settings_with_documented_defaults() {
             .is_none()
     );
 
-    let readme = include_str!("../../../../README.md");
+    let readme = include_str!("../../../../docs/notifications.md");
     for key in config::SETTINGS {
         assert!(readme.contains(key), "{key} is not documented");
     }

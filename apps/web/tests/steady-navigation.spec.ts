@@ -438,7 +438,7 @@ test(
       currentSession = { kind: "status", status: 401 };
       sessionGate = null;
       gate.release.resolve();
-      await expect(page.getByRole("heading", { name: "Sign in to view the risk register" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sign in to view risks" })).toBeVisible();
       await expect(page.getByText(initialRisk.title)).toHaveCount(0);
       riskHold.resolve();
     }
@@ -1033,6 +1033,7 @@ test(
         asked: ["control_review", "control_owner"],
         groups: {
           overdue: emptyGroup,
+          dueToday: emptyGroup,
           dueSoon: { total: 1, items: [queueItem], nextCursor: null },
           upcoming: emptyGroup,
           waiting: emptyGroup,

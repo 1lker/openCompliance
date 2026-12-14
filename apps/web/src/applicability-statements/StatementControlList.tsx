@@ -49,6 +49,7 @@ export default function StatementControlList({
   entries,
   total,
   showCount = true,
+  pageStart,
   pagination,
   controlHref,
   onOpenControl,
@@ -59,6 +60,8 @@ export default function StatementControlList({
   total: number;
   /** Callers that place the count in a `Region` heading set this to false so the count is shown once. */
   showCount?: boolean;
+  /** For a list shown one page at a time: how many controls come before this page, so the count names its range. */
+  pageStart?: number;
   pagination?: ReactNode;
   controlHref?: (entry: StatementEntry) => string;
   onOpenControl?: (entry: StatementEntry) => void;
@@ -92,7 +95,9 @@ export default function StatementControlList({
   return (
     <TightStack>
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-        Showing {entries.length} of {total} {total === 1 ? "control" : "controls"}
+        {pageStart !== undefined && (pageStart > 0 || entries.length < total)
+          ? `Showing ${entries.length > 0 ? pageStart + 1 : 0}–${pageStart + entries.length} of ${total} ${total === 1 ? "control" : "controls"}`
+          : `Showing ${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
       </Text>
       {rows}
     </TightStack>

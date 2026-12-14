@@ -22,10 +22,12 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
+import { SortMenu } from "../ui/SortMenu";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { vendorMark } from "./catalog";
 import {
   NO_TIER,
+  VENDOR_SORT_OPTIONS,
   VENDOR_STATUSES,
   VENDOR_TIER_FILTERS,
   vendorListHref,
@@ -45,9 +47,13 @@ import {
 import type { Loaded } from "./useVendors";
 import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
 
+/** A list change (search, filter, list or order) starts again on the first page. */
+const FIRST_PAGE = { before: null, page: 1 } as const;
+
 /**
- * The Vendors register table, filter bar (search, status, tier, owner kept in the URL with count),
- * and cursor Pagination with real page links (DESIGN.md 4.3).
+ * The Vendors register table, filter bar (search, status, tier, owner kept in the URL with count, the sort
+ * menu at its end), and Pagination with real page links (DESIGN.md 4.3): by cursor in the default newest
+ * order, by page number in every other order.
  */
 export function VendorList({
   route,
@@ -80,20 +86,24 @@ export function VendorList({
     || (route.view !== "subprocessors" && route.status.length > 0)
     || route.tier.length > 0
     || route.owner.length > 0;
-  const pageNumber = route.before ? 2 : 1;
+  const sorted = route.sort !== "newest";
+  const pageNumber = sorted ? route.page : route.before ? 2 : 1;
   const nextBefore = page?.nextBefore ?? null;
+  const hasMore = sorted ? (page?.hasMore ?? false) : nextBefore !== null;
+  const pastFirstPage = sorted ? route.page > 1 : Boolean(route.before);
 
   const searchBox = useDebouncedSearch(route.search, (committed) => {
-    onRoute({ search: committed, before: null }, true);
+    onRoute({ search: committed, ...FIRST_PAGE }, true);
   });
   const { discardPending } = searchBox;
-  const prevNavRef = useRef({ peekId: route.peekId, before: route.before });
+  const prevNavRef = useRef({ peekId: route.peekId, before: route.before, page: route.page });
   useEffect(() => {
-    if (prevNavRef.current.peekId !== route.peekId || prevNavRef.current.before !== route.before) {
-      prevNavRef.current = { peekId: route.peekId, before: route.before };
+    const previous = prevNavRef.current;
+    if (previous.peekId !== route.peekId || previous.before !== route.before || previous.page !== route.page) {
+      prevNavRef.current = { peekId: route.peekId, before: route.before, page: route.page };
       discardPending();
     }
-  }, [discardPending, route.before, route.peekId]);
+  }, [discardPending, route.before, route.page, route.peekId]);
 
   const updateListRoute = (patch: Partial<VendorRoute>) => {
     const search = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
@@ -151,7 +161,8 @@ export function VendorList({
   }];
 
   const showListChrome = hasFilters
-    || Boolean(route.before)
+    || sorted
+    || pastFirstPage
     || Boolean(page && (page.total > 0 || vendors.length > 0));
   const singular = route.view === "subprocessors" ? "subprocessor" : "vendor";
   // The count is a plain number; "of" appears only when this page holds part of what matches.
@@ -161,10 +172,19 @@ export function VendorList({
       : `${page.total} ${page.total === 1 ? singular : noun}`
     : undefined;
 
+  const sortControl = (
+    <SortMenu
+      options={VENDOR_SORT_OPTIONS}
+      value={route.sort}
+      onChange={(sort) => updateListRoute({ sort, ...FIRST_PAGE })}
+    />
+  );
+
   const toolbar = (
     <FilterBar
       label="Filter vendors"
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      endContent={sortControl}
     >
       <TextInput
         label="Search vendors"
@@ -184,7 +204,7 @@ export function VendorList({
           hasClear
           value={route.status}
           options={VENDOR_STATUSES.map((status) => ({ value: status, label: statusLabels[status] }))}
-          onChange={(values) => updateListRoute({ status: values as VendorStatus[], before: null })}
+          onChange={(values) => updateListRoute({ status: values as VendorStatus[], ...FIRST_PAGE })}
         />
       )}
       <MultiSelector
@@ -197,7 +217,7 @@ export function VendorList({
           value: tier,
           label: tier === NO_TIER ? "No tier" : tierLabels[tier],
         }))}
-        onChange={(values) => updateListRoute({ tier: values as VendorTierFilter[], before: null })}
+        onChange={(values) => updateListRoute({ tier: values as VendorTierFilter[], ...FIRST_PAGE })}
       />
       <MultiSelector
         label="Owner"
@@ -206,7 +226,7 @@ export function VendorList({
         hasClear
         value={route.owner}
         options={ownerOptions}
-        onChange={(values) => updateListRoute({ owner: values, before: null })}
+        onChange={(values) => updateListRoute({ owner: values, ...FIRST_PAGE })}
       />
     </FilterBar>
   );
@@ -216,7 +236,7 @@ export function VendorList({
     updateListRoute({
       view: nextView,
       ...(nextView === "subprocessors" ? { status: [] } : {}),
-      before: null,
+      ...FIRST_PAGE,
       peekId: null,
     });
   };
@@ -226,8 +246,8 @@ export function VendorList({
     <ViewTabs
       label="Vendor lists"
       tabs={[
-        { id: "all", label: "All vendors", href: vendorListHref(route, { view: "all", status: route.status, before: null, peekId: null }) },
-        { id: "subprocessors", label: "Subprocessors", href: vendorListHref(route, { view: "subprocessors", status: [], before: null, peekId: null }) },
+        { id: "all", label: "All vendors", href: vendorListHref(route, { view: "all", status: route.status, ...FIRST_PAGE, peekId: null }) },
+        { id: "subprocessors", label: "Subprocessors", href: vendorListHref(route, { view: "subprocessors", status: [], ...FIRST_PAGE, peekId: null }) },
       ]}
       currentId={route.view}
       onSelect={selectView}
@@ -267,27 +287,26 @@ export function VendorList({
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
-            pagination={(route.before || nextBefore) ? (
+            pagination={(pastFirstPage || hasMore) ? (
               <Pagination
                 variant="none"
                 label="Vendor pages"
                 page={pageNumber}
-                hasMore={nextBefore !== null}
+                hasMore={hasMore}
                 onChange={() => undefined}
-                getPageHref={(target) => vendorListHref(route, {
-                  before: target < pageNumber || !nextBefore ? null : nextBefore,
-                  peekId: null,
-                })}
+                getPageHref={(target) => vendorListHref(route, sorted
+                  ? { before: null, page: Math.max(target, 1), peekId: null }
+                  : { before: target < pageNumber || !nextBefore ? null : nextBefore, page: 1, peekId: null })}
               />
             ) : undefined}
           />
-        ) : page && route.before && page.total > 0 ? (
+        ) : page && pastFirstPage && page.total > 0 ? (
           <EmptyState
             isCompact
             headingLevel={2}
             title={`No ${noun} on this page`}
             description="The register changed since this page was read; it starts again on the first page."
-            actions={<Link href={vendorListHref(route, { before: null, peekId: null })}>Go to the first page</Link>}
+            actions={<Link href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })}>Go to the first page</Link>}
           />
         ) : page && hasFilters ? (
           <EmptyState
@@ -298,7 +317,7 @@ export function VendorList({
               <Button
                 label="Clear filters"
                 variant="secondary"
-                onClick={() => updateListRoute({ search: "", status: [], tier: [], owner: [], before: null })}
+                onClick={() => updateListRoute({ search: "", status: [], tier: [], owner: [], ...FIRST_PAGE })}
               />
             )}
           />

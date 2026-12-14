@@ -2,8 +2,10 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
-import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
+import { AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
+import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
+import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
@@ -11,10 +13,10 @@ import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { presetLabels } from "./members/transport";
+import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
-import { predictsInnerSidebar } from "./routes/innerSidebarRoutes";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
@@ -41,6 +43,7 @@ import {
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
+import { useSessionNames } from "./workspace-session/sessionNames";
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
@@ -139,10 +142,12 @@ function WorkspaceRailDock({
 }) {
   const roles = useExampleRoster(false);
   // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move.
-  const { isExampleWorkspace, displayName } = identity.settled
+  const { isExampleWorkspace, displayName: rosterName } = identity.settled
     ? identity
     : rememberedAccount ?? identity;
+  const names = useSessionNames(access);
   const { appearance, setAppearance } = useAppearance();
+  const displayName = names.displayName ?? rosterName;
   const person = displayName ? { id: access.memberId, displayName } : null;
   const switchRole =
     isExampleWorkspace && roles.state.kind === "ready" && roles.state.roster.workspaceId === access.workspaceId
@@ -168,6 +173,7 @@ function WorkspaceRailDock({
         <AccountMenu
           person={person}
           role={roleLabel}
+          workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
           workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
           layout={compactRail ? "collapsed" : "rail"}
@@ -241,7 +247,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { search, locationHref } = useWorkspaceRoute();
+  const { locationHref, search } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
@@ -385,15 +391,27 @@ export default function WorkspaceShell({
 
   const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
+  // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.
+  const areaTitle = isAuditsView(view)
+    ? auditsAreaTitle(view, access, search)
+    : isConnectorAreaView(view)
+      ? connectorsAreaTitle(view, access, locationHref)
+      : isPrivacyView(view)
+        ? privacyAreaTitle(view, access, search, locationHref)
+        : undefined;
 
   const provider = view === undefined ? undefined : providerOfScreen(workspaceHref(view));
-  const mark: MarkRef | undefined = provider
-    ? { kind: "connector", id: provider }
-    : view === "prowler-scans"
-      ? { kind: "scanner", id: "prowler" }
-      : undefined;
+  // A page titled with its area shows no mark of its own, as its screen shows none.
+  const mark: MarkRef | undefined = areaTitle !== undefined
+    ? undefined
+    : provider
+      ? { kind: "connector", id: provider }
+      : view === "prowler-scans"
+        ? { kind: "scanner", id: "prowler" }
+        : undefined;
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
+  const appearanceCommands = useAppearanceCommands();
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -409,19 +427,15 @@ export default function WorkspaceShell({
     <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
   );
 
-  // Predict inner-sidebar routes synchronously on render 1 until the mounted screen reports,
-  // so cold loads, redirects, and area sub-navigation hold collapsed state without bouncing.
-  const expectInnerSidebar = predictsInnerSidebar(view, search, locationHref, access);
-
   return (
     <WorkspaceShellFrame
+      commands={appearanceCommands}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}
-      expectInnerSidebar={expectInnerSidebar}
       onNavigate={onNavigate}
       overlays={(
         <OverlayPresence value={aboutOpen}>
@@ -431,7 +445,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title, headingId: pageHeadingId, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, actions },
           banners,
         }}
       >

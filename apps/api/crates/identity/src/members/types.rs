@@ -76,19 +76,36 @@ impl From<MemberError> for AppError {
 
 pub enum SignInSetup<'a> {
     AccessCode,
-    Identity { issuer: &'a str, subject: &'a str },
+    /// An identity sign-in workspace, and no subject given: the member gets an invitation whose
+    /// first identity sign-in links their identity.
+    IdentityInvitation,
+    Identity {
+        issuer: &'a str,
+        subject: &'a str,
+    },
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum SignInMethod {
+pub enum SignInMethod {
     AccessCode,
     Oidc,
 }
 
+impl SignInMethod {
+    /// Returns the workspace's active sign-in method from the deployment policy.
+    pub fn for_policy(policy: &crate::access::AccessPolicy) -> Self {
+        if policy.oidc.is_some() {
+            Self::Oidc
+        } else {
+            Self::AccessCode
+        }
+    }
+}
+
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MemberRow {
+pub struct MemberRow {
     pub(crate) member_id: String,
     #[schema(required = true)]
     pub(crate) display_name: Option<String>,
@@ -195,7 +212,9 @@ pub struct AddMember {
     /// before presets existed. Refused for an external role.
     #[serde(default)]
     pub presets: Vec<Preset>,
-    /// Required when the workspace signs in with OIDC; refused in access-code mode.
+    /// The member's subject at the identity provider, when the workspace signs in with OIDC and it
+    /// is known; refused in access-code mode. Left out in OIDC mode, the member gets an
+    /// invitation link instead, and their first identity sign-in links their identity.
     #[schema(min_length = 1, max_length = 255)]
     pub oidc_subject: Option<String>,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
@@ -284,7 +303,7 @@ pub struct ChangeRole {
 
 /// The presets named for `role`, each once and in matrix order. Only an internal member holds
 /// presets.
-pub(crate) fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<Preset>, AppError> {
+pub fn valid_presets(role: Role, mut presets: Vec<Preset>) -> Result<Vec<Preset>, AppError> {
     if role != Role::Operator && !presets.is_empty() {
         return Err(errors::invalid());
     }

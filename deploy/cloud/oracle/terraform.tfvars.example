@@ -1,0 +1,8 @@
+# Resource Manager fills the first three itself.
+tenancy_ocid        = "ocid1.tenancy.oc1..aaaa"
+compartment_ocid    = "ocid1.compartment.oc1..aaaa"
+region              = "eu-frankfurt-1"
+admin_email         = "admin@example.com"
+domain              = "compliance.example.com" # empty: <address>.sslip.io
+trust_center_domain = ""                       # optional: trust.example.com
+ssh_public_key      = ""                       # optional

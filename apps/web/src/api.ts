@@ -87,11 +87,13 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   ) {
     throw new Error("Invalid workspace session payload");
   }
-  const { presets, capabilities } = value;
+  const { presets, capabilities, displayName, workspaceName } = value;
   if (
     (presets !== undefined
       && (!Array.isArray(presets) || !presets.every((preset) => typeof preset === "string" && validPresets.has(preset))))
     || (capabilities !== undefined && (!Array.isArray(capabilities) || !capabilities.every(isGrant)))
+    || (displayName !== undefined && typeof displayName !== "string")
+    || (workspaceName !== undefined && typeof workspaceName !== "string")
   ) {
     throw new Error("Invalid workspace session payload");
   }
@@ -103,6 +105,9 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
     // An internal member's presets and what they grant, so views hide what they may not do.
     ...(presets !== undefined && { presets: presets as WorkspaceAccess["presets"] }),
     ...(capabilities !== undefined && { capabilities: capabilities as Grant[] }),
+    // The names the account row shows: the member's own, and the workspace's once an administrator has set it.
+    ...(displayName !== undefined && { displayName }),
+    ...(workspaceName !== undefined && { workspaceName }),
   };
 }
 
@@ -488,6 +493,23 @@ export async function loadAuthentication(signal?: AbortSignal): Promise<boolean>
     throw new Error("Invalid authentication configuration");
   }
   return configuration.oidc;
+}
+
+/** How this deployment signs people in, and its one workspace's ID when identity sign-in can name it. */
+export type SignInOptions = { oidc: boolean; workspaceId: string | null };
+
+export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOptions> {
+  const response = await fetch("/api/authentication", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+
+  const configuration: unknown = await response.json();
+  if (!isRecord(configuration) || typeof configuration.oidc !== "boolean") {
+    throw new Error("Invalid authentication configuration");
+  }
+  const workspaceId = typeof configuration.workspaceId === "string" && configuration.workspaceId.trim()
+    ? configuration.workspaceId
+    : null;
+  return { oidc: configuration.oidc, workspaceId };
 }
 
 export async function changeSession(code?: string): Promise<void> {

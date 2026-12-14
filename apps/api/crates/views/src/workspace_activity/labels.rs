@@ -5,6 +5,7 @@
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
+    "ai_assistant_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -43,10 +44,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
+    ("ai_assistant_read", "Read by an AI assistant"),
+    (
+        "ai_assistant_access_changed",
+        "AI assistant access turned on or off",
+    ),
     (
         "api_token_result_pushed",
         "Self-reported result pushed with an API token",
@@ -79,6 +86,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("external_finding_read", "External finding viewed"),
     ("external_finding_created", "External finding created"),
+    ("external_finding_updated", "External finding edited"),
     ("external_report_recorded", "External report recorded"),
     (
         "external_report_file_downloaded",
@@ -214,6 +222,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("document_downloaded", "Document downloaded"),
     ("document_access_denied", "Document access refused"),
     ("custom_rule_created", "Custom rule defined"),
+    ("custom_rule_revised", "Custom rule edited"),
+    ("custom_rule_retired", "Custom rule retired"),
     ("test_setting_changed", "Test setting changed"),
     ("risk_acceptance_proposed", "Risk acceptance proposed"),
     ("risk_acceptance_approved", "Risk acceptance approved"),
@@ -600,6 +610,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("bamboohr_schedule_configured", "BambooHR schedule updated"),
     ("deel_collected", "Deel check run"),
     ("deel_schedule_configured", "Deel schedule updated"),
+    ("sophos_central_collected", "Sophos Central check run"),
+    (
+        "sophos_central_schedule_configured",
+        "Sophos Central schedule updated",
+    ),
     (
         "iso27001_soa_draft_created",
         "ISO 27001 Statement of Applicability draft created",
@@ -684,6 +699,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("snyk_collected", "Snyk check run"),
     ("snyk_schedule_configured", "Snyk schedule updated"),
+    ("snowflake_collected", "Snowflake check run"),
+    (
+        "snowflake_schedule_configured",
+        "Snowflake schedule updated",
+    ),
     (
         "people_joins_screening_imported",
         "Pre-employment screening import recorded",
@@ -718,6 +738,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "notification_delivery_retried",
         "Notification delivery retried",
+    ),
+    ("tenable_vm_collected", "Tenable VM check run"),
+    (
+        "tenable_vm_schedule_configured",
+        "Tenable VM schedule updated",
+    ),
+    ("qualys_vmdr_collected", "Qualys VMDR check run"),
+    (
+        "qualys_vmdr_schedule_configured",
+        "Qualys VMDR schedule updated",
     ),
 ];
 
@@ -803,9 +833,12 @@ mod tests {
         }
     }
 
+    const LATEST_ACCESS_EVENTS_MIGRATION: &str =
+        include_str!("../../../../migrations/0239_tenable_vm_and_qualys_vmdr_connectors.sql");
+
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0222_control_retirement.sql");
+        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

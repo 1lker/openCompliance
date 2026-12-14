@@ -576,7 +576,7 @@ test("opens a scoped control from anywhere on its row, and Back returns to the e
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title]);
 });
 
-test("pages through scoped controls, starts over when the counts move, and keeps keyboard focus across a slow page", async ({ page }) => {
+test("pages through scoped controls one page at a time, starts over when the counts move, and keeps keyboard focus across a slow page", async ({ page }) => {
   await mockSession(page);
   await mockScopeEntries(page);
   const heldLastPage = deferred();
@@ -618,52 +618,93 @@ test("pages through scoped controls, starts over when the counts move, and keeps
   await block.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
 
-  const loadMore = block.getByRole("button", { name: "Load more scoped controls", exact: true });
-  await loadMore.press("Enter");
+  const next = block.getByRole("button", { name: "Go to next page", exact: true });
+  const previous = block.getByRole("button", { name: "Go to previous page", exact: true });
+  await expect(previous).toBeDisabled();
+  await next.press("Enter");
   await expect(fact(block, "Missing evidence")).toHaveText("1");
   await expect(fact(block, "Current evidence")).toHaveText("3 of 5");
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
-  await expect(loadMore).toBeFocused();
+  await expect(next).toBeFocused();
 
-  await loadMore.press("Enter");
-  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title, controlMissing.title]);
-  await expect(loadMore).toBeFocused();
+  await next.press("Enter");
+  await expect(scopedLinks(block)).toHaveText([controlMissing.title]);
+  await expect(next).toBeFocused();
+
+  await previous.press("Enter");
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
+  await expect(previous).toBeFocused();
+  await next.press("Enter");
+  await expect(scopedLinks(block)).toHaveText([controlMissing.title]);
 
   const lastPageRequest = page.waitForRequest((req) => readinessPath.test(req.url())
     && new URL(req.url()).searchParams.get("before") === controlMissing.id);
-  const close = peekOf(page, primaryScope).getByRole("button", { name: "Close", exact: true });
+  const close = peekOf(page, primaryScope).getByRole("button", { name: "Back to Program scope", exact: true });
   try {
-    await loadMore.press("Enter");
+    await next.press("Enter");
     await lastPageRequest;
     await close.focus();
   } finally {
     heldLastPage.resolve();
   }
-  await expect(scopedLinks(block)).toHaveText([
-    controlCurrent.title, controlEarlierOnly.title, controlMissing.title, controlFourth.title, controlFifth.title,
-  ]);
+  await expect(scopedLinks(block)).toHaveText([controlFourth.title, controlFifth.title]);
   await expect(close).toBeFocused();
-  await expect(loadMore).toHaveCount(0);
+  await expect(next).toBeDisabled();
 });
 
-test("moves focus to the first control a last page adds when the button that read it leaves", async ({ page }) => {
+test("a scoped controls page that fails offers Retry where the pager is, with the page read last above it", async ({ page }) => {
   await mockSession(page);
   await mockScopeEntries(page);
+  const counts = { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 };
+  let secondPageFailures = 1;
   await page.route(readinessPath, (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("before");
-    const counts = { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 };
+    if (!cursor) {
+      return route.fulfill({ json: readinessPayload(primaryScope, counts, [controlCurrent, controlMissing], controlMissing.id) });
+    }
+    if (secondPageFailures-- > 0) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: readinessPayload(primaryScope, counts, [controlFourth], null) });
+  });
+
+  const block = await openEvidence(page);
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
+  await block.getByRole("button", { name: "Go to next page", exact: true }).click();
+  const retry = block.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
+  await expect(fact(block, "Missing evidence")).toHaveText("1");
+
+  await retry.click();
+  await expect(scopedLinks(block)).toHaveText([controlFourth.title]);
+  await expect(retry).toHaveCount(0);
+  await block.getByRole("button", { name: "Go to previous page", exact: true }).click();
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
+});
+
+test("a refresh puts the controls back on the first page", async ({ page }) => {
+  await mockSession(page);
+  await mockScopeEntries(page);
+  let reads = 0;
+  await page.route(readinessPath, (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("before");
+    reads += 1;
+    const counts = reads > 2
+      ? { currentEvidence: 3, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 }
+      : { currentEvidence: 2, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0 };
+    if (cursor) return route.fulfill({ json: readinessPayload(primaryScope, counts, [controlFourth], null) });
     return route.fulfill({
-      json: cursor
-        ? readinessPayload(primaryScope, counts, [controlFourth], null)
+      json: reads > 2
+        ? readinessPayload(primaryScope, counts, [controlCurrent, controlFourth, controlFifth], null)
         : readinessPayload(primaryScope, counts, [controlCurrent, controlMissing], controlMissing.id),
     });
   });
 
   const block = await openEvidence(page);
-  await expect(scopedLinks(block)).toHaveCount(2);
-  await block.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
-  await expect(scopedLinks(block)).toHaveCount(3);
-  await expect(block.getByRole("link", { name: controlFourth.title, exact: true })).toBeFocused();
+  await block.getByRole("button", { name: "Go to next page", exact: true }).click();
+  await expect(scopedLinks(block)).toHaveText([controlFourth.title]);
+  await block.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlFourth.title, controlFifth.title]);
+  await expect(block.getByRole("navigation", { name: "Scoped control pages" })).toHaveCount(0);
 });
 
 test("a read that ends after the peek moved to another scope entry does not replace that entry's controls", async ({ page }) => {

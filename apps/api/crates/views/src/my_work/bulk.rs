@@ -25,7 +25,7 @@ use crate::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES},
         reviews::{review_due_date_movable, review_due_on},
-        revisions::{move_next_review_revision, reassign_owner_revision},
+        revisions::{hand_over_owner_revision, move_next_review_revision, reassign_owner_revision},
     },
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     github_inventory,
@@ -37,7 +37,7 @@ use crate::{
 };
 
 /// Internal members of the workspace in any preset (for risks and vendors).
-const ANY_OPERATOR: Admits = Admits {
+pub(crate) const ANY_OPERATOR: Admits = Admits {
     internal: Internal::Anyone,
     external: &[],
 };
@@ -133,10 +133,10 @@ pub struct BulkMoveWorkDueDate {
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
-struct ParsedItem {
-    kind: WorkKind,
-    id: i64,
-    parent_id: Option<i64>,
+pub(crate) struct ParsedItem {
+    pub(crate) kind: WorkKind,
+    pub(crate) id: i64,
+    pub(crate) parent_id: Option<i64>,
 }
 
 impl ParsedItem {
@@ -356,7 +356,11 @@ async fn require_eligible_owner(
 
 /// Locks every parent record referenced by `items` in deterministic canonical table and ascending
 /// ID order. Returns `404 not_found` if any record does not exist in `member.workspace_id`.
-async fn lock_targets(
+///
+/// Lock order: records first, members' rows after. A record's writer locks the record, then its
+/// owner's membership row (`FOR SHARE`), so a caller locks no membership row for update before
+/// this. A member handover locks the departing member's row only after these, and without waiting.
+pub(crate) async fn lock_targets(
     connection: &mut PgConnection,
     member: &Member,
     items: &[ParsedItem],
@@ -521,12 +525,15 @@ async fn record_nonconformity_event(
     Ok(())
 }
 
-async fn assign_control_owner(
+/// Changes a control's owner; a member handover from `handed_over_from` also moves the control's
+/// evidence assignee when it is that member.
+pub(crate) async fn assign_control_owner(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
     owner_member_id: &str,
     per_item_request_id: &str,
+    handed_over_from: Option<&str>,
 ) -> Result<Option<BulkSkipReason>, AppError> {
     let retired: bool = sqlx::query_scalar(
         "SELECT retired_at IS NOT NULL FROM program_controls WHERE workspace_id = $1 AND id = $2",
@@ -540,19 +547,34 @@ async fn assign_control_owner(
     if retired {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
-    let reassigned = reassign_owner_revision(
-        connection,
-        member,
-        control_id,
-        owner_member_id,
-        per_item_request_id,
-    )
-    .await?;
+    let reassigned = match handed_over_from {
+        Some(from) => {
+            hand_over_owner_revision(
+                connection,
+                member,
+                control_id,
+                from,
+                owner_member_id,
+                per_item_request_id,
+            )
+            .await?
+        }
+        None => {
+            reassign_owner_revision(
+                connection,
+                member,
+                control_id,
+                owner_member_id,
+                per_item_request_id,
+            )
+            .await?
+        }
+    };
     Ok(reassigned.is_none().then_some(BulkSkipReason::Unchanged))
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn assign_evidence_request_owner(
+pub(crate) async fn assign_evidence_request_owner(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
@@ -626,7 +648,7 @@ async fn assign_evidence_request_owner(
     Ok(None)
 }
 
-async fn assign_remediation_owner(
+pub(crate) async fn assign_remediation_owner(
     connection: &mut PgConnection,
     member: &Member,
     task_id: i64,
@@ -692,7 +714,7 @@ async fn assign_remediation_owner(
     Ok(None)
 }
 
-async fn assign_corrective_action_owner(
+pub(crate) async fn assign_corrective_action_owner(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     nc_id: i64,
@@ -770,7 +792,7 @@ async fn assign_corrective_action_owner(
     Ok(None)
 }
 
-async fn assign_risk_owner(
+pub(crate) async fn assign_risk_owner(
     connection: &mut PgConnection,
     member: &Member,
     risk_id: i64,
@@ -1188,6 +1210,7 @@ pub async fn bulk_assign_owner(
                         item.id,
                         &input.owner_member_id,
                         &per_item_req,
+                        None,
                     )
                     .await?;
                     if skip.is_none() {

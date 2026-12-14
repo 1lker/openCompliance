@@ -46,7 +46,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
   const trimmed = trimProgramText(reason);
   const dayError = !isScopeDay(retiredOn) ? "Choose the first day out of scope."
     : retiredOn < entry.inScopeFrom ? "Choose a day on or after the day the entry entered scope." : "";
-  const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
+  const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.` : "";
 
   function submit() {
     setSubmitted(true);

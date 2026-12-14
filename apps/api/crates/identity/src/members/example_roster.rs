@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use super::{store, types::MemberError};
 use crate::access::{self, AccessPolicy, Role, WORKSPACE};
 
-/// A synthetic member that the example role switch may enter.
+/// A member that the example role switch may enter.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RosterMember {
@@ -17,31 +17,36 @@ pub struct RosterMember {
     pub role: Role,
 }
 
+/// What the example workspace is called: the example is the Open Compliance project's own
+/// compliance program, so the account row has a name to show beside the roster's.
+pub const WORKSPACE_NAME: &str = "Open Compliance";
+
 pub const OPERATOR: &str = "example-operator";
 pub const REVIEWER: &str = "example-reviewer";
 pub const TESTER: &str = "example-tester";
 pub const PARTICIPANT: &str = "example-participant";
 
-/// The only members the role switch can enter, one per workspace role.
+/// The only members the role switch can enter, one per workspace role: the project's two
+/// maintainers by their first names, and the outside roles by what they do.
 pub const ROSTER: [RosterMember; 4] = [
     RosterMember {
         member_id: OPERATOR,
-        display_name: "Priya Shah",
+        display_name: "ilker",
         role: Role::Operator,
     },
     RosterMember {
         member_id: REVIEWER,
-        display_name: "Daniel Okafor",
+        display_name: "External auditor",
         role: Role::Reviewer,
     },
     RosterMember {
         member_id: TESTER,
-        display_name: "Lena Fischer",
+        display_name: "Penetration tester",
         role: Role::Tester,
     },
     RosterMember {
         member_id: PARTICIPANT,
-        display_name: "Marco Alvarez",
+        display_name: "Caner",
         role: Role::Participant,
     },
 ];
@@ -54,7 +59,7 @@ pub fn find(member_id: &str) -> Option<RosterMember> {
 
 /// Roster members are part of the example itself, so member management may not change
 /// their role, sign-in code or membership.
-pub(crate) fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {
+pub fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {
     policy.approval_example && workspace == WORKSPACE && find(member_id).is_some()
 }
 
@@ -81,5 +86,11 @@ pub async fn ensure(connection: &mut PgConnection) -> Result<(), Box<dyn Error>>
         )
         .await?;
     }
+    // A name an administrator gave the workspace since stays.
+    sqlx::query("UPDATE workspaces SET display_name = $2 WHERE id = $1 AND display_name IS NULL")
+        .bind(WORKSPACE)
+        .bind(WORKSPACE_NAME)
+        .execute(&mut *connection)
+        .await?;
     Ok(())
 }

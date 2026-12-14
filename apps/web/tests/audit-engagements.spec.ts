@@ -4,7 +4,13 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType, routeContinuity } from "./support/engagementAssurance";
 import {
-  checkCandidate, chooseEvidenceTypes, reportCandidate, routeEvidenceCandidates, showTrayItems, trayCount,
+  checkCandidate,
+  chooseEvidenceTypes,
+  reportCandidate,
+  routeEvidenceCandidates,
+  showTrayItems,
+  trayCount,
+  continueToEvidence,
 } from "./support/engagementPicker";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { notifications } from "./support/toast";
@@ -177,7 +183,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
     },
   }));
 
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     const req = route.request();
     if (req.method() === "GET") {
       listCalls += 1;
@@ -315,6 +321,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(page);
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
   await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
@@ -466,7 +473,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await routeContinuity(page, reviewerScope);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: {
       access: reviewerScope,
       engagements: revoked
@@ -645,6 +652,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Disposition retry keeps same requestId, rotates on input change, and retires drawer immediately before refresh
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByLabel("Disposition rationale").fill("First rationale");
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer.getByText("Could not record disposition. Try again.")).toBeVisible();
@@ -693,7 +701,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
 
 test("clears stale engagement state on access mismatch and handles direct URL 404", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: {
       access: { workspaceId: "beta", memberId: "other-auditor", role: "reviewer" },
       engagements: [
@@ -719,8 +727,8 @@ test("clears stale engagement state on access mismatch and handles direct URL 40
   await expect(page.getByText("Foreign engagement")).toHaveCount(0);
 
   // Verify direct URL 404 renders Engagement unavailable.
-  await page.unroute("**/api/audit-engagements");
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.unroute("**/api/audit-engagements*");
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/missing-id", (route) => route.fulfill({
@@ -735,7 +743,7 @@ test("clears stale engagement state on access mismatch and handles direct URL 40
 
 test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },
   }));
 
@@ -767,7 +775,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await routeContinuity(page, reviewerScope);
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (narrowedScope) await holdRefresh;
     await route.fulfill({
       json: { access: reviewerScope, engagements: narrowedScope ? [permitted] : [permitted, revoked], nextAfter: null },
@@ -829,7 +837,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await routeContinuity(page, reviewerScope);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [engagement], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-404-evidence", (route) => {
@@ -922,7 +930,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
     await route.fulfill({ json: operatorAccess });
   });
   await routeContinuity(page, operatorAccess);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-inrecord", (route) => {
@@ -1091,7 +1099,7 @@ test("shows a record-shaped loading skeleton without register header flash while
     await route.fulfill({ json: operatorAccess });
   });
   await routeContinuity(page, operatorAccess);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-record-skeleton", (route) => route.fulfill({

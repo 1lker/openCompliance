@@ -433,11 +433,13 @@ mod tests {
                 "microsoft-defender-endpoint-sensor-coverage",
                 "microsoft-intune.antimalware-policy",
                 "microsoft-intune.defender-protection-state",
+                "sophos-central-sensor-coverage",
             ])
         );
         for rule in [
             "crowdstrike-falcon-sensor-coverage",
             "microsoft-defender-endpoint-sensor-coverage",
+            "sophos-central-sensor-coverage",
         ] {
             assert_eq!(
                 direct_codes(rule),
@@ -799,7 +801,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 197);
+        assert_eq!(count, 198);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -947,6 +949,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         assert_eq!(
@@ -979,6 +982,7 @@ mod tests {
                 "render-admins-mfa",
                 "render-all-members-mfa",
                 "mongodb-atlas-org-mfa-required",
+                "snowflake.users-mfa-or-sso",
             ])
         );
         assert_eq!(
@@ -1283,6 +1287,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         assert_eq!(
@@ -1614,6 +1619,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
@@ -2575,6 +2581,42 @@ mod tests {
         for rule_id in [
             "snyk.critical-high-within-sla",
             "snyk.repositories-monitored",
+        ] {
+            assert!(
+                find(SHIPPED, rule_id).is_some(),
+                "{rule_id} missing from SHIPPED"
+            );
+            assert_eq!(direct_codes(rule_id), expected, "{rule_id}");
+            for omitted in [
+                ("eu-gdpr", "ART-32"),
+                ("uk-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-dora", "RTS-1774-ART-16"),
+            ] {
+                let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+                assert!(
+                    !direct_codes(rule_id).contains(&pair),
+                    "{rule_id} must not carry {pair:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tenable_vm_and_qualys_vmdr_rules_map_strictly_direct_vulnerability_management_requirements()
+    {
+        let expected = codes(&[
+            ("aicpa-soc2-security", "CC7.1"),
+            ("iso-iec-27001", "A.8.8"),
+            ("eu-nis2", "CIR-6.10.1"),
+            ("eu-dora", "RTS-1774-ART-10"),
+            ("eu-dora", "RTS-1774-ART-34"),
+        ]);
+        for rule_id in [
+            "tenable-vm.assets-scanned",
+            "tenable-vm.critical-high-within-sla",
+            "qualys-vmdr.hosts-scanned",
+            "qualys-vmdr.critical-high-within-sla",
         ] {
             assert!(
                 find(SHIPPED, rule_id).is_some(),

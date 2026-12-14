@@ -49,6 +49,8 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
   "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
+  "access-reviews": new Set(["status", "page"]),
+  people: new Set(["tab", "q", "status", "overdue", "group", "page"]),
   controls: new Set(["evidence", "owner", "review", "q", "applicability", "sort", "page"]),
   "program-scope": new Set(["show"]),
   incidents: new Set(["q", "kind", "severity", "state", "mode", "before"]),
@@ -87,16 +89,14 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "trust-center": new Set(["status"]),
 };
 
-const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section"]);
+const EVIDENCE_DOCUMENTS_LIST_PARAMS: ReadonlySet<string> = new Set(["section", "classification", "page"]);
 const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
   "section",
   "state",
   "owner",
   "framework",
   "control",
-  "afterDueOn",
-  "afterControlId",
-  "afterId",
+  "page",
 ]);
 
 function allowedListParams(targetView: WorkspaceView, targetSearch: string): ReadonlySet<string> {

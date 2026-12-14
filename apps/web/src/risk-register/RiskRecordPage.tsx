@@ -7,11 +7,22 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
+import {
+  ContentStack,
+  Facts,
+  InlineFacts,
+  MachineText,
+  Page,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  useTabPanelIds,
+} from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -20,7 +31,7 @@ import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
-import { riskListHref, type RiskTab } from "./route";
+import { riskListHref, type RiskList, type RiskTab } from "./route";
 import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
@@ -30,7 +41,7 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
 /**
  * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
  * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
- * TabList (Treatment controls, Exceptions, Acceptance, Details, History) → active tab section.
+ * TabList (Treatment controls, Exceptions, Acceptance, Details, History, Comments) → active tab section.
  */
 export type RiskRecordRefreshFailure = {
   loadedAt?: number;
@@ -45,6 +56,7 @@ export default function RiskRecordPage({
   refreshFailure,
   tab,
   searchQuery,
+  list,
   formOpen,
   loading,
   staleTreatmentPins,
@@ -66,6 +78,8 @@ export default function RiskRecordPage({
   refreshFailure?: RiskRecordRefreshFailure;
   tab: RiskTab;
   searchQuery?: string;
+  /** The register list the record was opened from, which its breadcrumb returns to; a closed risk returns to Closed. */
+  list?: RiskList;
   formOpen: boolean;
   loading: boolean;
   staleTreatmentPins: ReadonlySet<string>;
@@ -85,13 +99,14 @@ export default function RiskRecordPage({
   useRecordTitle(risk?.title);
   const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
+  const { tabId, panelId } = useTabPanelIds<RiskTab>();
   const loadedId = risk?.id;
 
   useLayoutEffect(() => {
     if (loadedId) heading.current?.focus();
   }, [loadedId]);
 
-  const listHref = riskListHref(searchQuery);
+  const listHref = riskListHref(searchQuery, risk?.closure ? "closed" : list);
   const crumbs = (current: string) => (
     <Breadcrumbs label="Risk navigation">
       <BreadcrumbItem href={listHref}>Risks</BreadcrumbItem>
@@ -152,16 +167,31 @@ export default function RiskRecordPage({
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
   const tabs = (
-    <TabList value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
-      <Tab value="controls" label="Treatment controls" />
+    <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Treatment controls" />
       {hasExceptionsTab && (
-        <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
+        <Tab
+          id={tabId("exceptions")}
+          panelId={panelId("exceptions")}
+          value="exceptions"
+          label="Exceptions"
+          endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>}
+        />
       )}
-      {hasAcceptanceTab && <Tab value="acceptance" label="Acceptance" />}
-      <Tab value="details" label="Details" />
+      {hasAcceptanceTab && (
+        <Tab id={tabId("acceptance")} panelId={panelId("acceptance")} value="acceptance" label="Acceptance" />
+      )}
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       {canReadHistory && (
-        <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
+        <Tab
+          id={tabId("history")}
+          panelId={panelId("history")}
+          value="history"
+          label="History"
+          endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>}
+        />
       )}
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -237,6 +267,7 @@ export default function RiskRecordPage({
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       notice={refreshFailure ? (
         <PageFailure
           kind="refresh"
@@ -295,6 +326,9 @@ export default function RiskRecordPage({
       {activeTab === "details" && <RiskDetails access={access} risk={risk} />}
       {activeTab === "history" && canReadHistory && (
         <RiskHistory key={`${risk.id}:${risk.revision}`} current={risk} access={access} onAccessError={onAccessError} />
+      )}
+      {activeTab === "comments" && (
+        <RecordComments key={`comments:${risk.id}`} access={access} kind="risk" recordId={risk.id} onAccessError={onAccessError} />
       )}
     </Page>
   );

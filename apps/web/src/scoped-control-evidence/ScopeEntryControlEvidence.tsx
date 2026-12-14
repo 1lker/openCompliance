@@ -2,11 +2,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
-import { Actions, ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName } from "../ui/personName";
@@ -145,34 +145,11 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
 }) {
   const evidence = useScopedControlEvidence(access, scopeEntryId);
   const { data } = evidence;
-  const listRef = useRef<HTMLDivElement>(null);
-  const loadMoreRef = useRef<HTMLButtonElement>(null);
-  // Set when the last page of controls is read from the button that was focused: the button leaves with it.
-  const pendingFocus = useRef<{ known: Set<string> } | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    const move = pendingFocus.current;
-    pendingFocus.current = undefined;
-    if (!move || !data || data.nextBefore !== null) return;
-    if (document.activeElement !== document.body) return;
-    const firstNew = data.controls.find((control) => !move.known.has(control.id));
-    const row = firstNew
-      ? listRef.current?.querySelector<HTMLElement>(`a[href="${scopedControlHref(firstNew.id, firstNew.revision)}"]`)
-      : undefined;
-    row?.focus();
-  }, [data]);
-
-  function loadMore() {
-    if (data && document.activeElement === loadMoreRef.current) {
-      pendingFocus.current = { known: new Set(data.controls.map((control) => control.id)) };
-    }
-    evidence.loadMore();
-  }
 
   const controlsLink = lacksViewCapability(access, "controls")
     ? undefined
     : <Link href={workspaceHref("controls")} type="inherit" hasUnderline>Controls</Link>;
-  const busy = evidence.isLoading || evidence.isRefreshing || evidence.isLoadingMore;
+  const busy = evidence.isLoading || evidence.isRefreshing || evidence.isReadingPage;
 
   const freshness = data?.counts.freshness;
   const freshnessTotal = freshness
@@ -192,7 +169,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
         />
       )}
     >
-      <ContentStack containerRef={listRef}>
+      <ContentStack>
         {evidence.isLoading && (
           <PendingBox label="Loading control evidence">
             <ConnectionSkeletonBody />
@@ -213,15 +190,6 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
             title="Control evidence could not be refreshed"
             loadedAt={evidence.loadedAt}
             onRetry={evidence.refresh}
-          />
-        )}
-        {data && !evidence.failed && evidence.loadMoreFailed && (
-          <PageFailure
-            kind="refresh"
-            headingLevel={3}
-            title="More scoped controls could not be loaded"
-            onRetry={loadMore}
-            isRetrying={evidence.isLoadingMore}
           />
         )}
         {data && (
@@ -312,17 +280,17 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               </EmptyState>
             )}
 
-            {data.nextBefore && !evidence.failed && (
-              <Actions stretchBelow="narrow">
-                <Button
-                  ref={loadMoreRef}
-                  label="Load more scoped controls"
-                  variant="secondary"
-                  isLoading={evidence.isLoadingMore}
-                  isDisabled={evidence.isRefreshing}
-                  onClick={loadMore}
-                />
-              </Actions>
+            {!evidence.failed && (
+              <RecordPages
+                label="Scoped control pages"
+                page={evidence.pageNumber}
+                hasMore={data.nextBefore !== null}
+                isDisabled={busy}
+                onChange={evidence.goTo}
+                failure={evidence.pageFailed
+                  ? { title: "More scoped controls could not be loaded", onRetry: evidence.retryPage, isRetrying: evidence.isReadingPage }
+                  : undefined}
+              />
             )}
           </>
         )}

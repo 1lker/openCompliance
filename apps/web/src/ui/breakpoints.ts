@@ -76,7 +76,7 @@ export function isShortViewportNow(): boolean {
   return mediaMatches || matchesShortRootRem();
 }
 
-/** True right now when `Page`, `InnerNavLayout`, and `SplitView` unpin the header so the whole page scrolls. */
+/** True right now when `Page` and `SplitView` unpin the header so the whole page scrolls. */
 export function isAutoHeightViewportNow(): boolean {
   if (typeof window === "undefined") return false;
   const narrowMatches = typeof window.matchMedia === "function" && window.matchMedia(NARROW_MEDIA_QUERY).matches;

@@ -1,5 +1,5 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
-import type { components } from "../generated/schema";
+import type { components, paths } from "../generated/schema";
 import { ApiError, readApiError } from "../shared/apiError";
 import {
   isNonEmptyString,
@@ -16,7 +16,13 @@ import { withRequestTimeout } from "../shared/timeouts";
 
 export type Vendor = components["schemas"]["Vendor"];
 export type VendorOwnerRef = components["schemas"]["PersonRef"];
-export type VendorPage = Omit<components["schemas"]["VendorPage"], "owners"> & { owners?: VendorOwnerRef[] };
+export type VendorPage = Omit<components["schemas"]["VendorPage"], "owners" | "hasMore"> & {
+  owners?: VendorOwnerRef[];
+  /** Whether another page follows; a payload without the field reads it from `nextBefore`. */
+  hasMore?: boolean;
+};
+/** The register's order; every order but `newest` pages by page number instead of the cursor. */
+export type VendorSort = NonNullable<NonNullable<paths["/api/vendors"]["get"]["parameters"]["query"]>["sort"]>;
 export type VendorDetail = components["schemas"]["VendorDetail"];
 export type VendorReview = components["schemas"]["VendorReview"];
 export type VendorFinding = components["schemas"]["VendorFinding"];
@@ -554,6 +560,7 @@ function decodeVendorPage(value: unknown): VendorPage {
     || !isNullableString(value.nextBefore)
     || !isNonNegativeSafeInteger(value.total)
     || (value.owners !== undefined && !Array.isArray(value.owners))
+    || (value.hasMore !== undefined && typeof value.hasMore !== "boolean")
   ) {
     throw new ApiError(500);
   }
@@ -563,6 +570,7 @@ function decodeVendorPage(value: unknown): VendorPage {
     vendors: value.vendors.map(decodeVendor),
     total: value.total,
     nextBefore: value.nextBefore,
+    hasMore: typeof value.hasMore === "boolean" ? value.hasMore : value.nextBefore !== null,
     ...(value.owners !== undefined ? { owners: value.owners.map(decodePersonRef) } : {}),
   };
 }
@@ -628,9 +636,11 @@ export interface VendorQuery {
   tier?: readonly (VendorTier | "none")[];
   owner?: readonly string[];
   catalogVendorId?: string;
+  sort?: VendorSort;
 }
 
-export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal): Promise<VendorPage> {
+/** One page of vendors: the cursor pages the default newest order, `page` (from 1) every other order. */
+export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal, page = 1): Promise<VendorPage> {
   const params = new URLSearchParams();
   if (query.view !== "all") params.set("view", query.view);
   if (query.search.trim()) params.set("search", query.search.trim());
@@ -638,7 +648,9 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (query.tier && query.tier.length > 0) params.set("tier", query.tier.join(","));
   if (query.owner && query.owner.length > 0) params.set("owner", query.owner.join(","));
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
+  if (query.sort && query.sort !== "newest") params.set("sort", query.sort);
   if (before) params.set("before", before);
+  else if (page > 1) params.set("page", String(page));
   const suffix = params.size > 0 ? `?${params}` : "";
   return decodeVendorPage(await readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
@@ -1006,7 +1018,7 @@ export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "
 
 /** Words for the server's refusal reasons that a person can act on. */
 export const reasonMessages: Record<string, string> = {
-  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
+  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference or link, or record why there is none.",
   revision_changed: "The vendor changed since you opened it. Reload it and try again.",
   vendor_ended: "This vendor has ended and can no longer change.",
   vendor_not_ended: "Only an ended vendor can be reopened.",

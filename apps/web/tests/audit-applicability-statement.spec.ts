@@ -6,7 +6,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chooseEvidenceTypes, statementCandidate, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, statementCandidate, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -26,7 +26,7 @@ const entry = {
 } satisfies components["schemas"]["StatementEntry"];
 const older = { ...entry, controlId: "1", controlTitle: "Oldest exact control" };
 const currentEntries = Array.from({ length: 30 }, (_, index) => ({ ...entry, controlId: String(31 - index) }));
-const auditPath = "**/api/audit-engagements";
+const auditPath = "**/api/audit-engagements*";
 const detailPath = "**/api/audit-engagements/audit-statement-1";
 const pinnedPath = /\/api\/audit-engagements\/audit-statement-1\/applicability-statement(?:\?|$)/;
 const cataloguePath = /\/api\/program\/applicability-statements(?:\/|\?|$)/;
@@ -95,6 +95,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await form.getByLabel("Audit period end").fill("2026-10-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
   await chooseEvidenceTypes(page, ["Applicability statement"], form);
@@ -158,19 +159,60 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
   await expect(details).toContainText(entry.controlTitle);
   await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await details.getByRole("button", { name: "Go to next page" }).click();
   await expect(details).toContainText(older.controlTitle);
+  await expect(details).not.toContainText(entry.controlTitle);
   await pinned.getByRole("button", { name: "Hide pinned statement" }).click();
   await pinned.getByRole("button", { name: "View pinned statement" }).click();
   await expect(details).toContainText(entry.controlTitle);
   revoked = true;
-  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await details.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(details).toHaveCount(0);
   await expect(page.getByText(entry.controlScope, { exact: true })).toHaveCount(0);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["2", "2"]);
   expect(catalogueReads).toBe(0);
   expect(feedbackReads).toBe(0);
+});
+
+test("a pinned statement's controls page by number, and a page that fails offers Retry where the pager is", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const reads: Array<string | null> = [];
+  let olderFailures = 1;
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagement, selections: [], applicabilityStatement: statement } }));
+  await page.route(pinnedPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    if (before && olderFailures-- > 0) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: {
+      access: reviewer, statement, entries: before ? [older] : currentEntries, nextBefore: before ? null : "2",
+    } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-statement-1&section=governance");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  const details = pinned.getByRole("region", { name: "Pinned statement details" });
+  const rows = details.getByRole("list", { name: "Statement controls" }).getByRole("listitem");
+  await expect(rows).toHaveCount(30);
+  await expect(details.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+
+  await details.getByRole("button", { name: "Go to next page" }).click();
+  const retry = details.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(rows).toHaveCount(30);
+  await retry.click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(older.controlTitle);
+  await expect(retry).toHaveCount(0);
+  await expect(details.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await details.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(rows).toHaveCount(30);
+  expect(reads).toEqual([null, "2", "2", null]);
 });
 
 test("rechecks a missing statement once and waits for an explicit retry", async ({ page }) => {

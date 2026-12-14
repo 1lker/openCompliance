@@ -12,14 +12,14 @@ publish = false
 # names a dependency with `workspace = true` and may only add features.
 [workspace.dependencies]
 axum = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["serde"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "system-config", "dnssec-ring"] }
 sha2 = "0.10"
-similar = { version = "2", default-features = false, features = ["text"] }
+similar = { version = "3", default-features = false, features = ["text"] }
 url = "2"
 jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
 hmac = "0.12"
@@ -38,7 +38,7 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["compression-gzip", "fs", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
-utoipa = { version = "5", features = ["chrono"] }
+utoipa = { version = "6", features = ["chrono"] }
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
@@ -116,6 +116,10 @@ open-compliance-pagerduty = { path = "apps/api/crates/pagerduty" }
 open-compliance-jira = { path = "apps/api/crates/jira" }
 open-compliance-linear = { path = "apps/api/crates/linear" }
 open-compliance-snyk = { path = "apps/api/crates/snyk" }
+open-compliance-sophos-central = { path = "apps/api/crates/sophos-central" }
+open-compliance-snowflake = { path = "apps/api/crates/snowflake" }
+open-compliance-tenable-vm = { path = "apps/api/crates/tenable-vm" }
+open-compliance-qualys-vmdr = { path = "apps/api/crates/qualys-vmdr" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

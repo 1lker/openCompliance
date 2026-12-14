@@ -25,7 +25,7 @@ use crate::{
 
 use super::{
     clock::notification_deadline,
-    constants::{MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
+    constants::{MAX_SELECTIONS, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     store::{
         INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
         check_readable, compute_summary, db_now, list_activity, list_follow_ups, list_incidents,
@@ -38,9 +38,10 @@ use super::{
         ChangeIncidentSeverity, ChangeIncidentState, CloseIncident, CompleteFollowUp,
         CreateIncident, ExerciseFilter, IncidentActivityPage, IncidentDetailResponse,
         IncidentFollowUpPage, IncidentFollowUpResponse, IncidentKind, IncidentPage,
-        IncidentSettingsResponse, IncidentSeverity, IncidentState, IncidentTimelineEntryResponse,
-        IncidentTimelinePage, NotificationDecision, PinIncidentEngagement, TimelineEntryKind,
-        UpdateIncident, UpdateIncidentSettings, UpsertBreachAssessment,
+        IncidentSettingsResponse, IncidentSeverity, IncidentSort, IncidentState,
+        IncidentTimelineEntryResponse, IncidentTimelinePage, NotificationDecision,
+        PinIncidentEngagement, TimelineEntryKind, UpdateIncident, UpdateIncidentSettings,
+        UpsertBreachAssessment,
     },
     validation::{
         bind_request, normalize_art33_checklist, normalize_art34_checklist, normalize_breach_types,
@@ -76,6 +77,8 @@ pub struct ListIncidentsQuery {
     pub breach_status: Option<String>,
     pub owner: Option<String>,
     pub engagement_id: Option<String>,
+    pub sort: Option<IncidentSort>,
+    pub page: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +99,7 @@ pub struct FollowUpListQuery {
 #[utoipa::path(
     get, path = "/api/incidents", operation_id = "listIncidents",
     params(
-        ("before" = Option<String>, Query, description = "Cursor from nextBefore on the preceding page"),
+        ("before" = Option<String>, Query, description = "Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page)"),
         ("search" = Option<String>, Query, description = "Case-insensitive substring search (title and reference for reviewers; also description for operators)"),
         ("kind" = Option<String>, Query, description = "Comma-separated incident kinds: security, personal_data_breach, both"),
         ("severity" = Option<String>, Query, description = "Comma-separated severities: critical, high, medium, low"),
@@ -104,11 +107,13 @@ pub struct FollowUpListQuery {
         ("exercises" = Option<ExerciseFilter>, Query, description = "exclude (default, real incidents only), only (drills only), or include"),
         ("breachStatus" = Option<String>, Query, description = "Comma-separated breach filters: open_breach, decision_pending, due_soon, past_deadline, notified_on_time, notified_late, not_required"),
         ("owner" = Option<String>, Query, description = "Filter by owner member ID"),
-        ("engagementId" = Option<String>, Query, description = "Filter to incidents pinned to this audit engagement")
+        ("engagementId" = Option<String>, Query, description = "Filter to incidents pinned to this audit engagement"),
+        ("sort" = inline(Option<IncidentSort>), Query, description = "Order of the page: newest (default), severity_desc, severity_asc or deadline_asc"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
     ),
     responses(
-        (status = 200, description = "Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements", body = IncidentPage),
-        (status = 400, description = "Invalid filter or page cursor", body = ApiError),
+        (status = 200, description = "Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements", body = IncidentPage),
+        (status = 400, description = "Invalid filter, page cursor, sort or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Incidents unavailable in this scope", body = ApiError),
@@ -122,7 +127,18 @@ pub async fn list(
 ) -> Result<Json<IncidentPage>, AppError> {
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let sort = query.sort.unwrap_or_default();
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let page = query.page.as_deref().map(positive_id).transpose()?;
+    if before.is_some() && (page.is_some() || sort != IncidentSort::Newest) {
+        return Err(invalid());
+    }
+    let offset = match page {
+        Some(number) => (number - 1)
+            .checked_mul(PAGE_SIZE as i64)
+            .ok_or_else(invalid)?,
+        None => 0,
+    };
     let search = query
         .search
         .as_deref()
@@ -155,6 +171,8 @@ pub async fn list(
 
     let filters = ListFilters {
         before,
+        sort,
+        offset,
         search,
         kinds,
         severities,
@@ -175,7 +193,7 @@ pub async fn list(
         settings.breach_due_soon_hours,
     )
     .await?;
-    let (mut incidents, total, next_before) = list_incidents(
+    let (mut incidents, total, next_before, has_more) = list_incidents(
         &mut tx,
         &member,
         reader,
@@ -192,6 +210,7 @@ pub async fn list(
         as_of: now,
         total,
         next_before,
+        has_more,
         summary,
         settings,
         incidents,
@@ -878,15 +897,11 @@ pub async fn change_state(
     .await
     .map_err(errors::database_input)?;
 
-    let summary = format!(
-        "State changed from {} to {}",
-        current_state.as_str(),
-        input.state.as_str()
-    );
+    let summary = state_change_summary(current_state, input.state);
     let body = input
         .reason
         .clone()
-        .unwrap_or_else(|| format!("Incident moved to {}.", input.state.as_str()));
+        .unwrap_or_else(|| format!("Incident moved to {}.", input.state.label()));
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -1165,13 +1180,13 @@ pub async fn change_severity(
 
     let summary = format!(
         "Severity changed from {} to {}",
-        current_severity.as_str(),
-        input.severity.as_str()
+        current_severity.label(),
+        input.severity.label()
     );
     let body = input
         .reason
         .clone()
-        .unwrap_or_else(|| format!("Incident severity set to {}.", input.severity.as_str()));
+        .unwrap_or_else(|| format!("Incident severity set to {}.", input.severity.label()));
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -1998,14 +2013,7 @@ pub async fn close(
         .map_err(errors::database_input)?;
     }
 
-    let closure_body = if input.follow_up_items.is_empty() {
-        "Incident closed with closing review recorded.".to_owned()
-    } else {
-        format!(
-            "Incident closed with closing review and {} follow-up item(s).",
-            input.follow_up_items.len()
-        )
-    };
+    let closure_text = closure_body(input.follow_up_items.len());
     append_system_timeline_entry(
         &mut tx,
         &member.workspace_id,
@@ -2015,7 +2023,7 @@ pub async fn close(
         TimelineEntryKind::Closure,
         Some(super::types::CsfFunction::Identify),
         "Incident closed",
-        &closure_body,
+        &closure_text,
         "close",
         &input.request_id,
         &digest,
@@ -2617,4 +2625,30 @@ pub async fn update_settings(
         access: member,
         settings,
     }))
+}
+
+/// The timeline summary of a state change, in the words the incident record shows.
+fn state_change_summary(from: IncidentState, to: IncidentState) -> String {
+    format!("Status changed from {} to {}", from.label(), to.label())
+}
+
+/// The timeline body of a closure: one follow-up item, or a count of them.
+fn closure_body(follow_ups: usize) -> String {
+    match follow_ups {
+        0 => "Incident closed with closing review recorded.".to_owned(),
+        1 => "Incident closed with closing review and 1 follow-up item.".to_owned(),
+        count => format!("Incident closed with closing review and {count} follow-up items."),
+    }
+}
+
+#[cfg(test)]
+mod timeline_wording_tests {
+    use super::*;
+
+    #[test]
+    fn a_closure_names_follow_up_items_only_when_there_are_some_and_counts_them() {
+        assert!(!closure_body(0).contains("follow-up"));
+        assert!(closure_body(1).ends_with("1 follow-up item."));
+        assert!(closure_body(3).ends_with("3 follow-up items."));
+    }
 }

@@ -679,7 +679,7 @@ test("restore drill detail deep link retries transient failure once and shows op
   await expect(encryptionTerm.locator("+ dd")).not.toBeEmpty();
 
   // Opening a drill whose report omits encryptionSecret does not render an Encryption check row.
-  await peek.getByRole("button", { name: "Close" }).click();
+  await peek.getByRole("button", { name: "Back to Workspace", exact: true }).click();
   await expect(peek).toBeHidden();
   await page.getByRole("region", { name: "Restore drills" }).getByRole("link").first().click();
   await expect(peek).toBeVisible();

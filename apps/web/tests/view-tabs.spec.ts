@@ -55,6 +55,7 @@ function queue(scope: string): MyWork {
     asked: ["control_review", "evidence_request"],
     groups: {
       overdue: { total: items.length, items, nextCursor: null },
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: emptyGroup,
       waiting: emptyGroup,

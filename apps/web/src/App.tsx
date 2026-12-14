@@ -1,15 +1,13 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
-import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -29,7 +27,12 @@ import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicTrustCenterPath } from "./routes/paths";
+import { isSettingsDialogView } from "./settings/sections";
+import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
+import { trustCenterSiteSlug } from "./trust-center/public/embedded";
+import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
+import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -41,9 +44,10 @@ import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import { viewDescription, type View } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+import { Notice } from "./ui/states";
 
 const accessGuidance =
-  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+  "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
 const demoAccessGuidance =
   "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 
@@ -188,44 +192,38 @@ function WorkspaceApp({
     content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register">
-          <PageFailure
-            kind="denied"
-            headingLevel={2}
-            title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
-            description={(
-              <>
-                {checkView
-                  ? "You do not have permission to view these checks."
-                  : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-                {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-              </>
-            )}
-          />
-        </Page>
-      </>
+      <Page type="register">
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+          description={(
+            <>
+              {checkView
+                ? "You do not have permission to view these checks."
+                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            </>
+          )}
+        />
+      </Page>
     );
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-          <ContentStack as="section" aria-label={errorTitle}>
-            <PageFailure
-              kind="load"
-              headingLevel={2}
-              title={errorTitle}
-              description={checkView
-                ? "The checks could not be retrieved. Try again."
-                : "Your workspace session could not be verified. Try again."}
-              onRetry={refresh}
-            />
-          </ContentStack>
-        </Page>
-      </>
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
+            description={checkView
+              ? "The checks could not be retrieved. Try again."
+              : "Your workspace session could not be verified. Try again."}
+            onRetry={refresh}
+          />
+        </ContentStack>
+      </Page>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
@@ -240,11 +238,13 @@ function WorkspaceApp({
       (!verifyingNavigation && (
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
         || (view === "risk-register" && access?.role === "operator")
+        || (view === "people" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "frameworks" && access?.role === "operator")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
@@ -260,10 +260,20 @@ function WorkspaceApp({
     );
   }
 
+  // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
+  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+    && !(protectedView && (state.kind === "denied" || state.kind === "error"))
+    && isSettingsDialogView(view)
+    ? view
+    : undefined;
+  if (settingsDialogView) {
+    content = <SettingsShell view={settingsDialogView}>{content}</SettingsShell>;
+  }
+
   const shellBanners = (
     <>
       {signOutState.error && (
-        <Banner status="error" role="alert" title={signOutState.error} />
+        <Notice status="error" title={signOutState.error} />
       )}
       <ExampleRoleNotice />
       {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
@@ -409,13 +419,44 @@ function WorkspaceRoot() {
   );
 }
 
+const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
+  .then((module) => ({ default: module.PublicTrustCenterView })));
+
+/**
+ * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
+ * at `/`, with no router, workspace session or sign-in.
+ */
+function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <LayerProvider>
+        <PublicAppearanceProvider menu={appearanceMenu}>
+          <Suspense fallback={(
+            <PublicTrustCenterShell>
+              <PublicTrustCenterSkeleton />
+            </PublicTrustCenterShell>
+          )}
+          >
+            <PublicTrustCenterView slug={slug} />
+          </Suspense>
+        </PublicAppearanceProvider>
+      </LayerProvider>
+    </Theme>
+  );
+}
+
 const queryClient = createWorkspaceQueryClient();
-const router = createWorkspaceRouter(WorkspaceRoot);
+const siteSlug = trustCenterSiteSlug();
+const router = siteSlug === null ? createWorkspaceRouter(WorkspaceRoot) : null;
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {siteSlug !== null
+        ? <TrustCenterSiteRoot slug={siteSlug} />
+        : router && <RouterProvider router={router} />}
     </QueryClientProvider>
   );
 }

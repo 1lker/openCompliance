@@ -20,7 +20,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, RiskReadScope, Role},
     control_register::{
-        ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+        ControlQuery, PAGE_SIZE,
+        handover::{self, HandedOver},
+        invalid, not_found, positive_id,
         revisions::{
             OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
         },
@@ -37,8 +39,10 @@ pub struct ReviseProgramRisk {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     request_id: String,
     /// Up to 160 characters after trimming.
+    #[schema(max_length = 160)]
     title: String,
     /// Up to 2,000 characters after trimming.
+    #[schema(max_length = 2000)]
     risk_statement: String,
     owner_member_id: String,
     /// Up to 30 program scope entry IDs.
@@ -86,6 +90,19 @@ pub struct ProgramRiskRevisionPage {
     next_before: Option<String>,
     /// Close and reopen lifecycle transitions recorded on the revisions in this page, newest first.
     lifecycle_events: Vec<closure::RiskLifecycleEvent>,
+    /// Why the risk was handed to its new owner, for each revision in this page a member handover
+    /// wrote, newest first.
+    handovers: Vec<RiskRevisionHandover>,
+}
+
+/// The reason a member handover gave for the owner change a risk revision records.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskRevisionHandover {
+    /// The revision the handover wrote.
+    revision: i32,
+    /// The reason the administrator gave when handing the risk over.
+    reason: String,
 }
 
 #[utoipa::path(
@@ -150,6 +167,22 @@ pub async fn list(
     let lifecycle_events =
         closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
             .await?;
+    let numbers: Vec<i32> = revisions.iter().map(|risk| risk.revision).collect();
+    let handovers = handover::revision_notes(
+        &mut tx,
+        &member.workspace_id,
+        HandedOver::Risk,
+        id,
+        &numbers,
+    )
+    .await?
+    .into_iter()
+    .rev()
+    .map(|(revision, note)| RiskRevisionHandover {
+        revision,
+        reason: note.reason,
+    })
+    .collect();
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
@@ -157,6 +190,7 @@ pub async fn list(
         revisions,
         next_before,
         lifecycle_events,
+        handovers,
     }))
 }
 
@@ -242,6 +276,17 @@ pub async fn append(
             &input.request_id,
         )
         .await?;
+        // A risk adopted from the starter library stops being a draft at its first reassessment.
+        sqlx::query(
+            "UPDATE starter_risk_adoption_entries SET reassessed_revision = $3
+             WHERE workspace_id = $1 AND risk_id = $2 AND reassessed_revision IS NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(revision)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         let saved = by_request(&mut tx, &member, id, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;

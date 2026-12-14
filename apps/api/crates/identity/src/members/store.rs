@@ -21,6 +21,51 @@ pub struct IssuedCode {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Minutes a sign-in code lasts for a member who has signed in before, and for the codes the
+/// `issue-access` command prints on the deployment host.
+pub const SIGN_IN_CODE_MINUTES: i32 = 15;
+/// Minutes an invitation lasts: a code issued in the app to a member who has never signed in.
+/// The person often reads it later, so it lasts seven days; it still works once.
+pub const INVITATION_CODE_MINUTES: i32 = 7 * 24 * 60;
+
+/// How long a new sign-in code lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeLifetime {
+    SignIn,
+    Invitation,
+}
+
+impl CodeLifetime {
+    const fn minutes(self) -> i32 {
+        match self {
+            Self::SignIn => SIGN_IN_CODE_MINUTES,
+            Self::Invitation => INVITATION_CODE_MINUTES,
+        }
+    }
+
+    /// An invitation for a member who has never signed in, otherwise a sign-in code.
+    pub async fn for_member(
+        connection: &mut PgConnection,
+        workspace: &str,
+        member: &str,
+    ) -> Result<Self, sqlx::Error> {
+        let signed_in: bool = sqlx::query_scalar(
+            "SELECT first_signed_in_at IS NOT NULL FROM workspace_members
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(member)
+        .fetch_optional(connection)
+        .await?
+        .unwrap_or(false);
+        Ok(if signed_in {
+            Self::SignIn
+        } else {
+            Self::Invitation
+        })
+    }
+}
+
 struct Event<'a> {
     workspace: &'a str,
     member: &'a str,
@@ -124,6 +169,7 @@ pub async fn issue_code(
     member: &str,
     actor: Option<&str>,
     check: Option<&str>,
+    lifetime: CodeLifetime,
 ) -> Result<IssuedCode, MemberError> {
     if !oidc_store::require_preview_policy(connection).await? {
         return Err(MemberError::SignInMethodUnavailable);
@@ -137,12 +183,14 @@ pub async fn issue_code(
         .execute(&mut *connection)
         .await?;
     let expires_at = sqlx::query_scalar(
-        "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES ($1, $2, $3)
+        "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(mins => $4))
          RETURNING expires_at",
     )
     .bind(digest.as_slice())
     .bind(workspace)
     .bind(member)
+    .bind(lifetime.minutes())
     .fetch_one(&mut *connection)
     .await?;
     record(
@@ -172,6 +220,20 @@ pub async fn replace_unused_code(
     member: &str,
     actor: &str,
 ) -> Result<Option<IssuedCode>, MemberError> {
+    let invitation: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2
+         )",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if invitation {
+        return issue_identity_invitation(connection, workspace, member, actor)
+            .await
+            .map(Some);
+    }
     let unused: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM access_codes WHERE workspace_id = $1 AND member_id = $2)",
     )
@@ -182,9 +244,140 @@ pub async fn replace_unused_code(
     if !unused {
         return Ok(None);
     }
-    issue_code(connection, workspace, member, Some(actor), None)
+    let lifetime = CodeLifetime::for_member(connection, workspace, member).await?;
+    issue_code(connection, workspace, member, Some(actor), None, lifetime)
         .await
         .map(Some)
+}
+
+/// Issues an invitation to a member of a workspace that signs in through an identity provider
+/// and has no linked identity yet. The first identity sign-in that presents its code links that
+/// identity to the member. It replaces an earlier invitation of the member, works once and lasts
+/// as long as an access-code invitation. Only its digest is stored; the code is returned once.
+pub async fn issue_identity_invitation(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: &str,
+) -> Result<IssuedCode, MemberError> {
+    locked_role(connection, workspace, member).await?;
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM oidc_identities WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if linked {
+        return Err(MemberError::IdentityTaken);
+    }
+    let code = access::random_token().map_err(|_| MemberError::Entropy)?;
+    let digest = access::digest_token(&code).ok_or(MemberError::Entropy)?;
+    sqlx::query("DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    let expires_at = sqlx::query_scalar(
+        "INSERT INTO identity_invitations (digest, workspace_id, member_id, expires_at)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(mins => $4))
+         RETURNING expires_at",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(INVITATION_CODE_MINUTES)
+    .fetch_one(&mut *connection)
+    .await?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "access_issued",
+            actor: Some(actor),
+            check: None,
+            previous_role: None,
+            role: None,
+            previous_presets: None,
+            presets: None,
+        },
+    )
+    .await?;
+    Ok(IssuedCode { code, expires_at })
+}
+
+/// The workspace a live identity invitation belongs to.
+pub async fn invitation_workspace(
+    connection: &mut PgConnection,
+    digest: &[u8],
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT workspace_id FROM identity_invitations
+         WHERE digest = $1 AND expires_at > statement_timestamp()",
+    )
+    .bind(digest)
+    .fetch_optional(connection)
+    .await
+}
+
+/// How an identity sign-in claims a member's invitation.
+pub enum InvitationClaim<'a> {
+    /// The digest of the code in the invitation link the sign-in started from.
+    Code(&'a [u8]),
+    /// The email address the provider verified, which must be the contact email of exactly one
+    /// invited member. An email alone never grants access: the administrator's invitation does.
+    VerifiedEmail(&'a str),
+}
+
+/// Links a provider identity that belongs to no member yet to the invited member it claims, ends
+/// the invitation, and returns the member. `None` when no live invitation matches, more than one
+/// invited member has that email, or the identity or the member is already linked.
+pub async fn accept_identity_invitation(
+    connection: &mut PgConnection,
+    workspace: &str,
+    issuer: &str,
+    subject: &str,
+    claim: InvitationClaim<'_>,
+) -> Result<Option<String>, MemberError> {
+    let candidates: Vec<String> = match claim {
+        InvitationClaim::Code(digest) => {
+            sqlx::query_scalar(
+                "SELECT i.member_id FROM identity_invitations i
+                 JOIN workspace_members m USING (workspace_id, member_id)
+                 WHERE i.digest = $1 AND i.workspace_id = $2
+                   AND i.expires_at > statement_timestamp()
+                 FOR UPDATE OF m, i",
+            )
+            .bind(digest)
+            .bind(workspace)
+            .fetch_all(&mut *connection)
+            .await?
+        }
+        InvitationClaim::VerifiedEmail(email) => {
+            sqlx::query_scalar(
+                "SELECT i.member_id FROM identity_invitations i
+                 JOIN workspace_members m USING (workspace_id, member_id)
+                 JOIN workspace_member_profiles p USING (workspace_id, member_id)
+                 WHERE i.workspace_id = $1 AND i.expires_at > statement_timestamp()
+                   AND lower(p.contact_email) = lower($2)
+                 ORDER BY i.member_id
+                 FOR UPDATE OF m, i",
+            )
+            .bind(workspace)
+            .bind(email)
+            .fetch_all(&mut *connection)
+            .await?
+        }
+    };
+    let [member] = candidates.as_slice() else {
+        return Ok(None);
+    };
+    match link_identity(connection, workspace, member, issuer, subject, None, None).await {
+        Ok(()) => Ok(Some(member.clone())),
+        Err(MemberError::IdentityTaken) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Links an external identity to an existing member.
@@ -215,7 +408,19 @@ pub async fn link_identity(
     }
     oidc_store::link(connection, workspace, member, issuer, subject)
         .await
-        .map_err(MemberError::InputDatabase)?;
+        .map_err(|error| match &error {
+            // Another sign-in linked this identity a moment ago.
+            sqlx::Error::Database(database) if database.is_unique_violation() => {
+                MemberError::IdentityTaken
+            }
+            _ => MemberError::InputDatabase(error),
+        })?;
+    // A linked member needs no invitation, however the link was made.
+    sqlx::query("DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
     record(
         connection,
         Event {
@@ -362,9 +567,21 @@ pub async fn add(
     )
     .await?;
     match sign_in {
-        SignInSetup::AccessCode => issue_code(connection, workspace, member, Some(actor), None)
-            .await
-            .map(Some),
+        SignInSetup::AccessCode => issue_code(
+            connection,
+            workspace,
+            member,
+            Some(actor),
+            None,
+            CodeLifetime::Invitation,
+        )
+        .await
+        .map(Some),
+        SignInSetup::IdentityInvitation => {
+            issue_identity_invitation(connection, workspace, member, actor)
+                .await
+                .map(Some)
+        }
         SignInSetup::Identity { issuer, subject } => {
             link_identity(
                 connection,
@@ -552,9 +769,14 @@ pub(crate) async fn page(
                         SELECT 1 FROM oidc_identities i
                         WHERE i.workspace_id = $1 AND i.member_id = m.member_id
                     ) AS identity_linked,
-                    (SELECT max(c.expires_at) FROM access_codes c
-                     WHERE c.workspace_id = $1 AND c.member_id = m.member_id
-                       AND c.expires_at > statement_timestamp()) AS code_expires_at,
+                    GREATEST(
+                        (SELECT max(c.expires_at) FROM access_codes c
+                         WHERE c.workspace_id = $1 AND c.member_id = m.member_id
+                           AND c.expires_at > statement_timestamp()),
+                        (SELECT i.expires_at FROM identity_invitations i
+                         WHERE i.workspace_id = $1 AND i.member_id = m.member_id
+                           AND i.expires_at > statement_timestamp())
+                    ) AS code_expires_at,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
@@ -585,7 +807,7 @@ pub(crate) async fn page(
     .await
 }
 
-pub(crate) async fn row(
+pub async fn row(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,

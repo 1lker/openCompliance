@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::{
-    DataDisposition, DataShared, Draft, ProcessingRole, Tier, VendorStatus, VendorView, catalog,
+    DataDisposition, DataShared, Draft, ProcessingRole, Tier, VendorSort, VendorStatus, VendorView,
+    catalog,
 };
 use crate::{
     AppError, ErrorCode,
@@ -33,6 +34,8 @@ pub struct ListQuery {
     pub(super) status: Option<String>,
     pub(super) tier: Option<String>,
     pub(super) owner: Option<String>,
+    pub(super) sort: Option<VendorSort>,
+    pub(super) page: Option<String>,
 }
 
 /// Comma-separated values of a list filter; an absent or empty filter matches everything.
@@ -247,7 +250,7 @@ pub struct EditVendor {
     pub(super) fields: VendorFields,
     /// Why the vendor receives personal data without a data processing agreement, up to 2,000
     /// characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
-    /// data needs either this or a data processing agreement reference.
+    /// data needs either this, a data processing agreement reference, or a link to one.
     #[serde(default)]
     pub(super) dpa_exemption_reason: Option<String>,
 }
@@ -270,7 +273,7 @@ pub struct ApproveVendor {
     /// Conditions of the approval, up to 2,000 characters.
     #[serde(default)]
     pub(super) conditions: Option<String>,
-    /// Required when the vendor receives personal data and has no data processing agreement reference.
+    /// Required when the vendor receives personal data and has no data processing agreement reference or link.
     #[serde(default)]
     pub(super) dpa_exemption_reason: Option<String>,
 }

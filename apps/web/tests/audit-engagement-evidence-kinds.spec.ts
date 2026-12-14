@@ -21,6 +21,7 @@ import {
   routeEvidenceCandidates,
 } from "./support/evidenceCandidates";
 import { person } from "./support/people";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -343,7 +344,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
       },
     });
   });
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-kinds$/, (route) => route.fulfill({
@@ -578,7 +579,7 @@ test("governance-only engagement shows review summary with consistent counts and
   };
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-gov-only$/, (route) => route.fulfill({
@@ -666,7 +667,7 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   }
 
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: currentAccess, engagements: [currentEngagement()], nextAfter: null },
   }));
   await page.route(/\/api\/audit-engagements\/eng-ctrl-followup$/, (route) => route.fulfill({
@@ -936,7 +937,7 @@ test("Policy-only Selected evidence renders empty state linking to Policies & sc
   // 1. Policy-only Selected evidence (0) renders a non-blank empty state linking to Policies & scope.
   await page.goto("/?view=engagements&engagement=eng-policy-only&section=evidence");
   const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
-  await expect(nav.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Selected evidence", exact: true }) })).toContainText("0");
+  await expect(nav.getByRole("link", { name: /^Selected evidence/ })).toContainText("0");
   const selectedRegion = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
   await expect(selectedRegion.getByRole("heading", { name: "No evidence items selected", exact: true })).toBeVisible();
   await selectedRegion.getByRole("link", { name: "Open Policies & scope", exact: true }).click();
@@ -1220,7 +1221,15 @@ test("Reviewer journey inspects from follow-up with Back, steps with arrows and 
   await page.getByRole("button", { name: "Record disposition", exact: true }).click();
   const dispDrawer = page.getByRole("dialog", { name: "Record disposition", exact: true });
   await expect(dispDrawer).toBeVisible();
+  // The drawer opens with no disposition picked: a rationale alone does not record one, and nothing is sent.
+  await expect(dispDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await dispDrawer.getByLabel("Disposition rationale").fill("Verified approval record.");
+  const dispSubmit = dispDrawer.getByRole("button", { name: "Record disposition", exact: true });
+  await expectBlockedWithReason(dispDrawer, dispSubmit);
+  await dispSubmit.dispatchEvent("click");
+  await expect(dispDrawer).toBeVisible();
+  expect(postedDispositions).toHaveLength(0);
+  await dispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
   await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(dispDrawer).toHaveCount(0);
   await expect(page).toHaveURL(/check=check-3/);
@@ -1487,9 +1496,9 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   const missingRedactionItem = overview
     .getByRole("list", { name: "Status and blockers" })
     .getByRole("listitem")
-    .filter({ hasText: "1 document missing redacted derivative" });
+    .filter({ hasText: "1 document missing a redacted copy" });
   await expect(missingRedactionItem.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(1);
-  await overview.getByRole("link", { name: "1 document missing redacted derivative", exact: true }).click();
+  await overview.getByRole("link", { name: "1 document missing a redacted copy", exact: true }).click();
   await expect(page).toHaveURL(/section=evidence/);
 
   // 6. Governance-only waiting items link to Policies & scope rather than Selected evidence.

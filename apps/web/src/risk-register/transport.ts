@@ -6,7 +6,16 @@ import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
+import {
+  isHandoverNote,
+  isNonNegativeSafeInteger,
+  isOneOf,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+  isTrimmedText,
+  trimProgramText,
+} from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import type { PersonRecord } from "../ui/Person";
@@ -50,6 +59,7 @@ export type RiskStatusFilter = NonNullable<RiskListQueryParams["status"]>;
 export type RiskRatingFilter = NonNullable<RiskListQueryParams["rating"]>;
 export type RiskSort = NonNullable<RiskListQueryParams["sort"]>;
 export type RiskClosure = OptionalPeople<components["schemas"]["RiskClosure"], "closedBy">;
+export type RiskRevisionHandover = components["schemas"]["RiskRevisionHandover"];
 export type RiskLifecycleEventKind = components["schemas"]["RiskLifecycleEventKind"];
 export type RiskLifecycleEvent = OptionalPeople<components["schemas"]["RiskLifecycleEvent"], "recordedBy">;
 export type RiskTreatmentItem = OptionalPeople<
@@ -72,11 +82,14 @@ export type RiskListFilters = {
   rating?: RiskRatingFilter;
   sort?: RiskSort;
 };
+/** How many risks the Open and Closed lists hold under the search and filters; absent from older servers. */
+export type RiskListCounts = { open: number; closed: number };
 export type RiskListPage = {
   items: Risk[];
   nextBefore: string | null;
   hasMore: boolean;
   owners: PersonRecord[];
+  counts?: RiskListCounts;
 };
 export type RiskTreatmentItemInput = {
   title: string;
@@ -364,6 +377,12 @@ function decodeClosure(value: unknown): RiskClosure | null {
   return { closedAt, closedByMemberId, reason, ...(closedBy ? { closedBy } : {}) };
 }
 
+function decodeRevisionHandover(value: unknown): RiskRevisionHandover {
+  const raw = record(value);
+  if (!isPositiveSafeInteger(raw.revision) || !isHandoverNote(raw)) throw new ControlScopeError();
+  return { revision: raw.revision, reason: raw.reason };
+}
+
 function decodeLifecycleEvent(value: unknown): RiskLifecycleEvent {
   const raw = record(value);
   const { id, riskRevision, kind, reason, recordedAt, recordedByMemberId } = raw;
@@ -426,7 +445,8 @@ function decodeRisk(value: unknown): Risk {
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)
-    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX) {
+    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
+    || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
     throw new ControlScopeError();
   }
   const annexACodes = decodeAnnexACodes(raw.annexACodes);
@@ -449,6 +469,7 @@ function decodeRisk(value: unknown): Risk {
     closure,
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
+    ...(raw.draft === true ? { draft: true } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };
@@ -505,7 +526,15 @@ export async function listRisks(
     : Array.isArray(payload.owners)
       ? payload.owners.map(decodeOwnerRef)
       : (() => { throw new ControlScopeError(); })();
-  return { items, nextBefore, hasMore, owners };
+  const counts = payload.counts === undefined ? undefined : decodeListCounts(payload.counts);
+  return { items, nextBefore, hasMore, owners, ...(counts ? { counts } : {}) };
+}
+
+function decodeListCounts(value: unknown): RiskListCounts {
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.open) || !isNonNegativeSafeInteger(value.closed)) {
+    throw new ControlScopeError();
+  }
+  return { open: value.open, closed: value.closed };
 }
 
 function isReassignedRisk(value: unknown): value is ReassignedRisk {
@@ -619,7 +648,13 @@ export async function listRiskRevisions(access: WorkspaceAccess, current: Risk, 
     : Array.isArray(rawEvents)
       ? rawEvents.map(decodeLifecycleEvent)
       : (() => { throw new ControlScopeError(); })();
-  return { revisions: snapshots, nextBefore, lifecycleEvents };
+  const rawHandovers = payload.handovers;
+  const handovers = rawHandovers === undefined
+    ? []
+    : Array.isArray(rawHandovers)
+      ? rawHandovers.map(decodeRevisionHandover)
+      : (() => { throw new ControlScopeError(); })();
+  return { revisions: snapshots, nextBefore, lifecycleEvents, handovers };
 }
 
 export async function closeRisk(

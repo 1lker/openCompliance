@@ -31,6 +31,7 @@ import type {
   ManagementReviewDecision,
   ManagementReviewInputItem,
   Nonconformity,
+  NonconformityRevision,
 } from "./types";
 
 type FieldChange = {
@@ -86,7 +87,7 @@ function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNo
       entry.auditorAffiliation,
       linkageLabel,
     ].filter((part): part is string => Boolean(part));
-    return <Person person={entry.auditor} secondary={parts.length > 0 ? parts.join(" · ") : undefined} inline />;
+    return <Person person={entry.auditor} secondary={parts} inline />;
   }
   const parts = [entry.auditorName, entry.auditorAffiliation, linkageLabel]
     .filter((part): part is string => Boolean(part));
@@ -798,7 +799,7 @@ export function NonconformityRevisionItem({
   previous,
   effectivenessReviews,
 }: {
-  rev: Nonconformity;
+  rev: NonconformityRevision;
   previous: Nonconformity | undefined;
   effectivenessReviews: readonly EffectivenessReview[];
 }) {
@@ -826,6 +827,7 @@ export function NonconformityRevisionItem({
           <Text type="label">Revision {rev.revision}</Text>
           <NonconformityStatusText status={rev.status} />
           {rev.revision === 1 && <Text type="supporting" color="secondary">Created</Text>}
+          {rev.handover && <Text type="supporting" color="secondary">Handed over</Text>}
         </InlineRow>
       )}
       description={(
@@ -838,6 +840,7 @@ export function NonconformityRevisionItem({
           {rev.revision > 1 && (
             <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={false} />
           )}
+          {rev.handover && <WrittenText as="p">{rev.handover.reason}</WrittenText>}
           <FullRevisionCollapsible facts={snapshot} />
         </ContentStack>
       )}

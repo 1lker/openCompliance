@@ -118,6 +118,10 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   jira: { label: "Jira Cloud site", identifier: false },
   linear: { label: "Linear workspace", identifier: false },
   snyk: { label: "Snyk organization", identifier: false },
+  sophos_central: { label: "Sophos Central tenant", identifier: false },
+  snowflake: { label: "Snowflake account", identifier: false },
+  tenable_vm: { label: "Tenable VM deployment", identifier: false },
+  qualys_vmdr: { label: "Qualys VMDR platform", identifier: false },
   people_joins: { label: "People joins", identifier: false },
 };
 

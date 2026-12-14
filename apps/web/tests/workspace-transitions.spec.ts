@@ -143,7 +143,7 @@ test("keeps navigation and protected data hidden during initial session loading"
   }
 
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(checksRequests).toBe(0);
   expect(overviewRequests).toBe(0);
@@ -189,7 +189,7 @@ test("retains the authenticated workspace shell across native navigation links",
   let active = "Home";
   for (const [name, linkHref, expectedPath, expectedHeading] of [
     ["Evidence", "/evidence", "/evidence", "Evidence"],
-    ["Audits", "/audits", "/audits/engagements", compact ? "Audits" : "Audit engagements"],
+    ["Audits", "/audits", "/audits/engagements", "Audits"],
     ["Home", "/", "/", "Home"],
   ] as const) {
     const navigation = await openNavigation();
@@ -338,8 +338,7 @@ test("verifies session scope on protected links and history transitions without 
   // Navigating to Audit engagements and returning via Back after expiry must not flash cached Reviewer evidence.
   await clickNav("Audits");
   await expect(page).toHaveURL("/audits/engagements");
-  const auditsHeading = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "Audit engagements";
-  await expect(page.getByRole("heading", { name: auditsHeading, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
   await page.evaluate(() => {
@@ -763,7 +762,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     // --- Case B: Held /api/session 401 is released WHILE 503 /api/check-summaries Retry is STILL in flight ---
     checksMode = "ok";
     sessionStatus = 503;
-    await page.getByLabel("Access code").fill("synthetic-code");
+    await page.getByLabel("Sign-in link or code").fill("synthetic-code");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();

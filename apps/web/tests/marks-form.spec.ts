@@ -103,11 +103,12 @@ test("every connector has the glyph for what it reads, only non-brand connectors
     github: "code", azure_devops: "code", bitbucket: "code", gitlab: "code", jira: "code", linear: "code", snyk: "code",
     google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", jumpcloud: "directory",
     intune: "directory", jamf_pro: "directory", kandji: "directory",
-    crowdstrike_falcon: "directory", microsoft_defender_endpoint: "directory", knowbe4: "directory", onepassword: "directory",
+    crowdstrike_falcon: "directory", microsoft_defender_endpoint: "directory", sophos_central: "directory", knowbe4: "directory", onepassword: "directory",
     bamboohr: "directory", deel: "directory", people_joins: "directory",
     google_cloud: "cloud", azure: "cloud", aws: "cloud",
     supabase: "cloud", vercel: "cloud", cloudflare: "cloud", netlify: "cloud",
-    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud", datadog: "cloud", pagerduty: "cloud",
+    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud", datadog: "cloud", pagerduty: "cloud", snowflake: "cloud",
+    tenable_vm: "cloud", qualys_vmdr: "cloud",
     slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual([...connectorProviders].sort());

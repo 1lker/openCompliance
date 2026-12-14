@@ -14,7 +14,6 @@ import {
   reviewerRecord,
 } from "./support/auditTeamMocks";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
 import { selectElementText } from "./support/selection";
 
 const operator: WorkspaceAccess = {
@@ -902,6 +901,7 @@ test(
         start: "2026-10-01",
         end: "2026-12-31",
         reassignedFromMemberId: null,
+        covered: false,
       },
       submission: null,
     };
@@ -963,14 +963,10 @@ test(
     );
 
     const openEngagementSection = async (sectionLabel: string) => {
-      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-        await page
-          .getByRole("navigation", { name: "Audit engagement sections", exact: true })
-          .getByRole("link", { name: sectionLabel, exact: true })
-          .click();
-        return;
-      }
-      await chooseSectionPicker(page, "Audit engagement sections", sectionLabel);
+      await page
+        .getByRole("navigation", { name: "Audit engagement sections", exact: true })
+        .getByRole("link", { name: sectionLabel, exact: true })
+        .click();
     };
 
     await page.goto("/?view=engagements&engagement=eng-1");
@@ -984,8 +980,15 @@ test(
       invitedTeamRow.locator(".oc-person"),
       invitedTeamRow,
       "Priya Shah",
-      ["Lead · Invited, not signed in yet"],
+      ["Lead", "Invited, not signed in yet"],
     );
+    // The reviewer's facts are separate items: copying or reading the row gives no "·" between them.
+    const invitedTeamPerson = invitedTeamRow.locator(".oc-person").first();
+    const teamCopy = await selectElementText(invitedTeamPerson);
+    expect(teamCopy).toContain("Lead");
+    expect(teamCopy).toContain("Invited, not signed in yet");
+    expect(teamCopy).not.toContain("·");
+    expect(await invitedTeamPerson.ariaSnapshot()).not.toContain("·");
     const removedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Mina Kaya" });
     await expectPersonAndSecondaryUnclipped(
       removedTeamRow.locator(".oc-person"),
@@ -1004,9 +1007,8 @@ test(
     const feedbackAuthor = feedbackRow.getByText("Priya Shah");
     await expect(feedbackAuthor).toBeVisible();
     const feedbackMetaLayout = await feedbackRow.evaluate((row) => {
-      const secondarySpan = [...row.querySelectorAll("span")].find(
-        (el) => el.textContent?.trim().startsWith("Reviewer ·") && el.querySelector("time") !== null,
-      );
+      // The role, the time and the item are separate facts, so the line holds no "·" of its own.
+      const secondarySpan = [...row.querySelectorAll(".oc-fact")].find((el) => el.textContent?.trim() === "Reviewer");
       const lineBox = secondarySpan?.parentElement ?? null;
       const metaContainer = lineBox?.closest<HTMLElement>("[title]") ?? null;
       const secondaryBefore = secondarySpan ? getComputedStyle(secondarySpan, "::before").content : "";
@@ -1031,6 +1033,13 @@ test(
     expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );
+    // Copying the author's line gives the role, the time and the item without a "·" of its own.
+    const feedbackPerson = feedbackRow.locator(".oc-person").first();
+    const feedbackCopy = await selectElementText(feedbackPerson);
+    expect(feedbackCopy).toContain("Reviewer");
+    expect(feedbackCopy).toContain("Production change approval");
+    expect(feedbackCopy).not.toContain("·");
+    expect(await feedbackPerson.ariaSnapshot()).not.toContain("·");
     await expectNoHorizontalOverflow();
   },
 );

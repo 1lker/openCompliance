@@ -32,12 +32,15 @@ export type PageHostOverrides = {
   breadcrumbSuffix?: string;
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
   areaTabs?: ReactNode;
-  /** Below-1024 section picker (`Selector`) supplied by `InnerNavLayout`, rendered below `PageHeader` inside `Page`'s header. */
-  sectionPicker?: ReactNode;
   /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
   isNarrowPane?: boolean;
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
+  /**
+   * The step the page's `<h1>` is drawn at. `"section"` draws it at the section-heading step (D6), for a page hosted in
+   * a pane under a frame that already carries the large title, such as a section in the Settings dialog.
+   */
+  titleSize?: "page" | "section";
 };
 
 export type PageHostProviderProps = PageHostOverrides & {
@@ -47,8 +50,8 @@ export type PageHostProviderProps = PageHostOverrides & {
 const PageHostContext = createContext<PageHostOverrides | undefined>(undefined);
 
 /**
- * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, section picker,
- * arrival back link, and page type/header overrides). Nested providers merge
+ * Provides area-level host chrome to a hosted `<Page>` (breadcrumbs, area tabs, arrival back link,
+ * and page type/header overrides). Nested providers merge
  * cleanly: explicitly supplied fields override parent values while omitted fields inherit.
  */
 export function PageHostProvider({
@@ -61,9 +64,9 @@ export function PageHostProvider({
   areaBreadcrumbs,
   breadcrumbSuffix,
   areaTabs,
-  sectionPicker,
   isNarrowPane,
   arrivalBack,
+  titleSize,
   children,
 }: PageHostProviderProps) {
   const parent = useContext(PageHostContext);
@@ -79,9 +82,9 @@ export function PageHostProvider({
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
       breadcrumbSuffix: breadcrumbSuffix !== undefined ? breadcrumbSuffix : parent?.breadcrumbSuffix,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
-      sectionPicker: sectionPicker !== undefined ? sectionPicker : parent?.sectionPicker,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
+      titleSize: titleSize !== undefined ? titleSize : parent?.titleSize,
     }),
     [
       parent,
@@ -94,9 +97,9 @@ export function PageHostProvider({
       areaBreadcrumbs,
       breadcrumbSuffix,
       areaTabs,
-      sectionPicker,
       isNarrowPane,
       arrivalBack,
+      titleSize,
     ],
   );
 

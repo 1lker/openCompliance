@@ -30,7 +30,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -57,6 +56,7 @@ import {
   type CrowdstrikeFalconConnection as Connection,
   type CrowdstrikeFalconRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const CROWDSTRIKE_FALCON_MARK = { kind: "connector", id: "crowdstrike_falcon" } as const;
 
@@ -510,16 +510,18 @@ export default function CrowdStrikeFalconConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={CROWDSTRIKE_FALCON_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="CrowdStrike Falcon"
+        <ConnectorNotSetUp
+          provider="crowdstrike_falcon"
           labelledBy={headingId}
           access={access}
           consequence="CrowdStrike Falcon checks cannot run until an administrator connects a tenant with a server secret file."
-        />
-        <CrowdStrikeFalconAccessRegion
-          scopes={connection.scopes}
-          configured={false}
-          description="Read-only scopes for the Falcon API client. Credentials stay in the server secret file, never in Open Compliance."
+          permissions={(
+            <CrowdStrikeFalconAccessRegion
+              scopes={connection.scopes}
+              configured={false}
+              description="Read-only scopes for the Falcon API client. Credentials stay in the server secret file, never in Open Compliance."
+            />
+          )}
         />
       </Page>
     );

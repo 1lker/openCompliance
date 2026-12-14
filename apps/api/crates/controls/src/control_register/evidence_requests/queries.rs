@@ -1,3 +1,5 @@
+use std::{fmt, sync::LazyLock};
+
 use chrono::NaiveDate;
 use sqlx::PgConnection;
 
@@ -7,8 +9,10 @@ use crate::{
     access::{Member, Role},
     capabilities::Preset,
     control_register::{
-        ControlActivity, date_overdue, evidence_schedule::periods::person,
-        manual_evidence::stored_file_json, record_activity,
+        ControlActivity, date_overdue,
+        evidence_schedule::periods::{period_covered, person},
+        manual_evidence::stored_file_json,
+        record_activity,
     },
     errors::{self, forbidden, invalid, invalid_code, not_found, unprocessable},
     valid_id,
@@ -31,14 +35,47 @@ pub fn pinned_request_fields() -> String {
     )
 }
 
-/// SQL predicate on a `request` row: it waits for the assignee to submit evidence. Nothing was
-/// submitted yet, or the reviewer returned the latest submission.
-pub const REQUEST_AWAITING_SUBMISSION: &str = "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
+/// SQL predicate on a `request` row: the assignee has not answered it. Nothing was submitted
+/// yet, or the reviewer returned the latest submission.
+pub(crate) const REQUEST_UNANSWERED: &str = "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
     WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
       AND NOT EXISTS (SELECT 1 FROM control_evidence_request_reviews returned
           WHERE (returned.workspace_id,returned.control_id,returned.evidence_request_id,returned.attempt)
               =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
             AND returned.decision='returned'))";
+
+/// SQL predicate on a `request` row: it was made for a schedule period that passing evidence on
+/// its control now covers ([`period_covered`]), whoever added that evidence. A failed or
+/// insufficient check never closes it.
+pub(crate) fn request_period_covered(request: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM control_evidence_request_periods requested
+                 WHERE (requested.workspace_id,requested.control_id,requested.evidence_request_id)
+                     =({request}.workspace_id,{request}.control_id,{request}.id)
+                   AND {})",
+        period_covered("requested")
+    )
+}
+
+/// SQL text built once, used inline in `format!` like a string constant.
+pub struct Sql(LazyLock<String>);
+
+impl fmt::Display for Sql {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// SQL predicate on a `request` row: it waits for the assignee to submit evidence. The assignee
+/// has not answered it ([`REQUEST_UNANSWERED`]), and passing evidence does not cover the period
+/// it asks for ([`request_period_covered`]): passing evidence another member added for that period
+/// closes it.
+pub static REQUEST_AWAITING_SUBMISSION: Sql = Sql(LazyLock::new(|| {
+    format!(
+        "({REQUEST_UNANSWERED} AND NOT {})",
+        request_period_covered("request")
+    )
+}));
 
 pub const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
     LEFT JOIN program_control_revisions revision
@@ -83,7 +120,7 @@ pub(super) fn request_select_workspace() -> String {
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open'
          WHEN review.decision='returned' THEN 'returned'
          ELSE 'submitted' END::control_evidence_request_status AS status,
-    (submission.evidence_request_id IS NULL OR review.decision IS NOT DISTINCT FROM 'returned') AND {overdue} AS overdue,
+    {REQUEST_AWAITING_SUBMISSION} AND {overdue} AS overdue,
     {assignee} AS assignee,
     {requested_by} AS requested_by,
     CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE {submission} END AS submission,
@@ -92,7 +129,8 @@ pub(super) fn request_select_workspace() -> String {
         'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
     ) END AS follows_up_on,
     COALESCE((SELECT jsonb_build_object('start',period.period_start,'end',period.period_end,
-                               'reassignedFromMemberId',period.reassigned_from_member_id)
+                               'reassignedFromMemberId',period.reassigned_from_member_id,
+                               'covered',{covered})
      FROM control_evidence_request_periods period
      WHERE (period.workspace_id,period.control_id,period.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     ),'null'::jsonb) AS period,
@@ -143,6 +181,7 @@ pub(super) fn request_select_workspace() -> String {
         moved_to = person("moved.to_member_id"),
         moved_by = person("moved.reassigned_by_member_id"),
         changed_by = person("changed.changed_by_member_id"),
+        covered = period_covered("period"),
     )
 }
 

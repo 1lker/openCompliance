@@ -14,7 +14,7 @@ import { Contrast, LogOut } from "lucide-react";
 import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
-import { Person, type PersonRecord } from "./Person";
+import { Person, personName, type PersonRecord } from "./Person";
 import "./account-menu.css";
 
 export type AccountMenuLayout = "rail" | "collapsed" | "topbar";
@@ -26,7 +26,7 @@ export type AccountMenuRoleOption = {
 };
 
 export type AccountMenuProps = {
-  /** Signed-in person, or null when only the role is known. */
+  /** Signed-in person, or null when no name is known: the row then reads "Name not set". */
   person: PersonRecord | null;
   /** Human-readable role label (e.g. "Operator", "Reviewer", "Tester", "Participant"). */
   role: string;
@@ -117,29 +117,27 @@ export function AccountMenu({
   signOutBusy = false,
 }: AccountMenuProps) {
   const trimmedName = person?.displayName.trim() ?? "";
-  const hasPersonName = trimmedName.length > 0;
-  const primaryName = hasPersonName ? trimmedName : role;
-  const resolvedPerson: PersonRecord = hasPersonName
-    ? { ...person!, displayName: trimmedName }
-    : { id: person?.id ?? "", displayName: role };
+  const primaryName = personName({ id: "", displayName: trimmedName });
+  // The row never shows the member ID, so a person with no name carries no ID for `Person` to put beside it.
+  const resolvedPerson: PersonRecord = person && trimmedName
+    ? { ...person, displayName: trimmedName }
+    : { id: "", displayName: "" };
   const workspaceLabel = workspace?.trim() || undefined;
-  const supportingParts = [hasPersonName ? role : null, workspaceLabel].filter(Boolean);
-  const supporting = supportingParts.length > 0 ? supportingParts.join(" · ") : undefined;
-  const triggerLabel = [
-    primaryName,
-    supporting,
-    isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null,
-  ].filter(Boolean).join(" · ");
+  const supporting = [role, workspaceLabel].filter(Boolean);
+  const exampleTag = isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null;
+  // A visible label is part of the accessible name (WCAG 2.5.3): the name and the facts, as they read on the row.
+  const triggerLabel = [primaryName, ...supporting, exampleTag].filter(Boolean).join(" ");
+  const collapsedLabel = [primaryName, supporting.join(" · "), exampleTag].filter(Boolean).join(" · ");
 
   const { placement, alignment } = menuPlacements[layout];
   const button: DropdownMenuButtonProps = layout === "collapsed"
     ? {
-        label: triggerLabel,
-        tooltip: triggerLabel,
+        label: collapsedLabel,
+        tooltip: collapsedLabel,
         variant: "ghost",
         size: "md",
         className: "oc-account-trigger-collapsed",
-        children: <Avatar name={primaryName} size="sm" tooltip={false} aria-hidden />,
+        children: <Avatar name={trimmedName || undefined} size="sm" tooltip={false} aria-hidden />,
       }
     : layout === "topbar"
       ? {

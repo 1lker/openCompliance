@@ -7,11 +7,13 @@ import type { WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
 import { awaitsSubmission, readEvidenceRequest } from "../controls/evidenceRequestTransport";
+import { AssignFindingRemediationDrawer } from "../external-findings/AssignFindingRemediationDrawer";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
+import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
@@ -29,6 +31,7 @@ import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./tr
 import {
   isPeekableWorkItem,
   kindLabels,
+  opensFindingAssignment,
   opensTaskInPlace,
   Why,
   type OpenItem,
@@ -245,6 +248,8 @@ export default function WorkItemPeek({
     [actionItem],
   );
 
+  const findingAssignment = actionItem && opensFindingAssignment(actionItem, access) ? actionItem : null;
+
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
   const activePeek = useMemo(() => {
     if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
@@ -285,6 +290,24 @@ export default function WorkItemPeek({
               else onCloseAction();
               onMutated(message, false);
             }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={findingAssignment}>
+        {(finding) => (
+          <AssignFindingRemediationDrawer
+            access={access}
+            findingId={finding.id}
+            findingTitle={finding.title}
+            remediationOwner={finding.owner ?? null}
+            isConfirmed
+            task={null}
+            onClose={onCloseAction}
+            onAssigned={() => {
+              onCloseAction();
+              onMutated("Remediation assigned.", false);
+            }}
+            onAccessChange={onAccessError}
           />
         )}
       </OverlayPresence>
@@ -394,6 +417,27 @@ export default function WorkItemPeek({
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
                 onStartAction={onStartAction}
+              />
+            );
+          }
+
+          if (peekItem.kind === "training") {
+            return (
+              <MyTrainingPeek
+                key={focusKey}
+                access={access}
+                trainingId={peekItem.id}
+                fallbackTitle={peekItem.title}
+                focusKey={focusKey}
+                onPrevious={onPrevious}
+                onNext={onNext}
+                hasNavigation={hasNavigation}
+                onClose={onClosePeek}
+                onAccessError={onAccessError}
+                onCompleted={(message) => {
+                  onClosePeek();
+                  onMutated(message, false);
+                }}
               />
             );
           }

@@ -70,9 +70,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/health/live"
             || template == "/api/health/ready"
             || template == "/api/authentication"
+            || template == "/api/setup"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
             || template == "/api/my-work"
+            // A participant lists the trainings assigned to them and completes their own.
+            || template == "/api/trainings/mine"
         {
             continue;
         }
@@ -87,6 +90,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     || template == "/api/changes/systems"
                     || template == "/api/changes/settings")
             {
+                continue;
+            }
+            // IAN-930: every member reads the AI assistant switch and their own tokens.
+            if method == "get" && template == "/api/ai-assistant" {
                 continue;
             }
             let request = Request::builder()
@@ -122,7 +129,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     let (status, queue) = call(&app, "/api/my-work", Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{queue}");
     assert!(
-        ["overdue", "dueSoon", "upcoming", "noDate"]
+        ["overdue", "dueToday", "dueSoon", "upcoming", "noDate"]
             .into_iter()
             .all(|group| {
                 queue["groups"][group]["items"]
@@ -735,18 +742,19 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
     // Operator sees their own assignment in /api/my-work and /api/policy-acknowledgements.
     let (status, my_work) = call(&app, "/api/my-work", Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{my_work}");
-    let has_ack_in_my_work = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .any(|group| {
-            my_work["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|item| {
-                    item["kind"] == "policy_acknowledgement"
-                        && item["id"] == op_assignment_id.as_str()
-                })
-        });
+    let has_ack_in_my_work = [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .any(|group| {
+        my_work["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| {
+                item["kind"] == "policy_acknowledgement" && item["id"] == op_assignment_id.as_str()
+            })
+    });
     assert!(
         has_ack_in_my_work,
         "operator must see own policy assignment in /api/my-work: {my_work}"

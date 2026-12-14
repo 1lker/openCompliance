@@ -320,7 +320,7 @@ async function openTest(page: Page, entry: Entry = superAdmins) {
 
 async function openSettings(page: Page, entry: Entry = superAdmins) {
   await openTest(page, entry);
-  await page.getByRole("button", { name: /^Settings\b/ }).click();
+  await page.getByRole("tab", { name: /^Settings\b/ }).click();
   return page.getByRole("region", { name: "Settings" });
 }
 
@@ -403,7 +403,7 @@ for (const [who, access] of [["an administrator", administrator], ["a compliance
       await page.getByRole("dialog", { name: superAdmins.title }).getByRole("link", { name: "Open full record" }).click();
     }
     await expect(page.getByRole("heading", { name: superAdmins.title, level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: /^Settings\b/ }).click();
+    await page.getByRole("tab", { name: /^Settings\b/ }).click();
     const section = page.getByRole("region", { name: "Settings" });
     await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
     const dialog = page.getByRole("dialog");
@@ -418,8 +418,8 @@ for (const [who, access] of [["an administrator", administrator], ["a compliance
 test("a reviewer whose test carries no settings sees no Settings section and no error", async ({ page }) => {
   await mockTest(page, reviewer, { withSettings: false });
   await openTest(page);
-  await expect(page.getByRole("button", { name: /^Mappings\b/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Mappings\b/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Settings\b/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
@@ -461,9 +461,15 @@ test("a number of days and a label are checked before they are sent, and show as
   await expect(row(section, "Days to resolve")).toContainText("30 days");
 
   await menu(page, section, "Security label", "Change security label");
-  const label = dialog.getByRole("textbox", { name: "Label" });
+  // The field carries the setting's own name, and says what is missing only once the member has edited it.
+  const label = dialog.getByRole("textbox", { name: "Security label" });
+  const missing = dialog.getByRole("status").filter({ hasText: /\S/ });
+  await expect(save).toBeDisabled();
+  await expect(missing).toHaveCount(0);
+  await label.fill("x");
   await label.fill("   ");
   await expect(save).toBeDisabled();
+  await expect(missing).toHaveCount(1);
   await label.fill(" security ");
   await save.click();
   await expect(dialog).toHaveCount(0);
@@ -584,7 +590,7 @@ test("settings the API sends malformed fail the read with Retry, never the whole
     await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
     await retry.click();
     await expect(page.getByRole("heading", { name: superAdmins.title, level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Settings\b/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Settings\b/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
 });
@@ -597,10 +603,10 @@ test("a change still in flight when the settings close is cancelled, and its out
   await expect.poll(() => api.changes.length).toBe(1);
   const sessionReads = api.sessionReads();
   const cancelled = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
-  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
   await cancelled;
 
-  await page.getByRole("button", { name: /^Settings\b/ }).click();
+  await page.getByRole("tab", { name: /^Settings\b/ }).click();
   await menu(page, section, "Break-glass accounts", "Confirm none");
   await expect(row(section, "Break-glass accounts").getByText("None", { exact: true })).toBeVisible();
   expect(api.changes).toEqual([put("break_glass_accounts", { state: "none" }), put("break_glass_accounts", { state: "none" })]);
@@ -629,8 +635,8 @@ test("a test with no settings has no Settings section", async ({ page }) => {
   await mockTest(page, complianceManager, { entries: [superAdmins, changeApproval] });
   await page.goto("/?view=tests&rule=github.change-approval");
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Mappings\b/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Mappings\b/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Settings\b/ })).toHaveCount(0);
 });
 
 test("Essential Eight hours, bounded days, and boolean controls enforce API bounds, start unset, and send exact PUT payloads", async ({ page }) => {
@@ -1006,7 +1012,7 @@ test("role affordances for Essential Eight settings match the API route guards",
   await page.unrouteAll({ behavior: "wait" });
   await mockTest(page, reviewer, { entries: [awsBackupResilience], withSettings: false });
   await openTest(page, awsBackupResilience);
-  await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Settings\b/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^More actions for/ })).toHaveCount(0);
 
   // Contributor, Tester, and Participant are refused /tests and send zero catalog or setting requests.
@@ -1021,7 +1027,7 @@ test("role affordances for Essential Eight settings match the API route guards",
     });
     await page.goto("/tests");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Settings\b/ })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /^Settings\b/ })).toHaveCount(0);
     expect(catalogReads).toBe(0);
   }
 });
@@ -1059,7 +1065,7 @@ test("malformed TestSettingView control, bounds, or options metadata fails the r
     await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
     await retry.click();
     await expect(page.getByRole("heading", { name: awsAppControlLogging.title, level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Settings\b/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Settings\b/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
 });

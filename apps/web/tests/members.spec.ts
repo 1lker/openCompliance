@@ -3,12 +3,20 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { EMAIL_MAX } from "../src/shared/limits";
 import { scanAccessibility } from "./support/accessibility";
+import { chosenPerson, memberPage } from "./support/personPicker";
 import { dismissToasts, notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
+type OwnedGroup = components["schemas"]["OwnedWorkGroup"];
 const membersPath = /\/api\/members(?:\?|$)/;
 const operator = { workspaceId: "members-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
+/** An operator who manages members and holds no other preset: no control ownership and no assignment picker. */
+const administrator = {
+  ...operator,
+  presets: ["administrator"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+} satisfies WorkspaceAccess;
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   presets: ["administrator", "compliance_manager"],
@@ -49,8 +57,45 @@ async function mockDirectory(
   rows: Row[],
   writes: Array<{ path: string; body: unknown }> = [],
   failures: { deactivate?: number; vanished?: string } = {},
+  owned: Record<string, OwnedGroup[]> = {},
 ) {
   let members = [...rows];
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/owned-work(?:\?|$)/, (route) => {
+    const memberId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+    const groups = owned[memberId] ?? [];
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
+      ...group, memberMayOwn: role === null || (role === "participant" && group.kind === "evidence_request"),
+    })) } });
+  });
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/handover$/, (route) => {
+    const url = new URL(route.request().url());
+    const body = route.request().postDataJSON() as {
+      assignments: Array<{ kind: string; id?: string; parentId?: string; ownerMemberId: string }>;
+      memberChange?: { action: "deactivate" | "change_role"; role?: Row["role"]; presets?: Row["presets"] };
+    };
+    writes.push({ path: url.pathname, body });
+    const memberId = url.pathname.split("/")[3] ?? "";
+    // An item's own assignment wins over its group's.
+    const moved = (owned[memberId] ?? []).flatMap((group) => group.items.flatMap((item) => {
+      const assignment = body.assignments.find((entry) => entry.kind === group.kind && entry.id === item.id)
+        ?? body.assignments.find((entry) => entry.kind === group.kind && entry.id === undefined);
+      return assignment ? [{
+        kind: group.kind, id: item.id, ...(item.parentId ? { parentId: item.parentId } : {}), ownerMemberId: assignment.ownerMemberId,
+      }] : [];
+    }));
+    owned[memberId] = (owned[memberId] ?? []).map((group) => {
+      const items = group.items.filter((item) => !moved.some((entry) => entry.kind === group.kind && entry.id === item.id));
+      return { ...group, items, total: group.total - (group.items.length - items.length) };
+    }).filter((group) => group.total > 0);
+    const current = members.find((row) => row.memberId === memberId);
+    const change = body.memberChange;
+    const member: Row | null = !change || !current ? null
+      : change.action === "deactivate" ? { ...current, role: null, presets: [], deactivatedAt: "2026-12-03T10:00:00Z" }
+        : { ...current, role: change.role ?? current.role, presets: change.presets ?? current.presets };
+    if (member) members = members.map((row) => row.memberId === memberId ? member : row);
+    return route.fulfill({ status: 201, json: { access: operator, handedOver: moved, skipped: [], member } });
+  });
   let deactivateFailures = failures.deactivate ?? 0;
   let vanished = failures.vanished;
   await page.route(membersPath, (route) => {
@@ -120,9 +165,9 @@ test("operators add a member without typing an ID and see the one-time code once
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
 
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Paula Participant" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Paula Participant" });
   await expect(codeDialog.getByText(code)).toBeVisible();
-  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
   await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
@@ -131,7 +176,7 @@ test("operators add a member without typing an ID and see the one-time code once
     displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null, requestId,
   } });
   expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
   await expect(page.getByText(code)).toHaveCount(0);
@@ -160,14 +205,14 @@ test("operators add an operator with the permissions they choose", async ({ page
   await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
   await dialog.getByRole("checkbox", { name: /Approver/ }).check();
   await dialog.getByRole("button", { name: "Add member" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Omar Haddad" });
   await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId,
     displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner", "approver"], oidcSubject: null, requestId,
   } });
   expect("newMemberId" in (writes[0]!.body as Record<string, unknown>)).toBe(false);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner, Approver", { exact: true })).toBeVisible();
 });
@@ -190,7 +235,7 @@ test("adding an operator without changing the default permissions grants no admi
   await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).not.toBeChecked();
 
   await dialog.getByRole("button", { name: "Add member" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Nadia Contributor" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Nadia Contributor" });
   await expect(codeDialog).toBeVisible();
 
   expect(writes).toHaveLength(1);
@@ -200,7 +245,7 @@ test("adding an operator without changing the default permissions grants no admi
   expect(body.presets).not.toContain("administrator");
   expect(body.presets).not.toContain("compliance_manager");
 
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(table.getByRole("row").filter({ hasText: "Nadia Contributor" }).getByText("Contributor", { exact: true })).toBeVisible();
 });
@@ -281,21 +326,73 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await page.goto("/?view=members");
 
   await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Tess Tester" });
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(codeDialog.getByText(code)).toBeVisible();
-  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
   expect(writes.at(-1)).toEqual({ path: "/api/members/tess/access-code", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId,
   } });
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
   await expect(page.getByText(code)).toHaveCount(0);
   expect(page.url()).not.toContain(code);
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("an invitation link goes out by email when the server can send it, and Done then needs no copy", async ({ page }) => {
+  await mockSession(page);
+  const tessWithEmail: Row = { ...tester, contactEmail: "tess@example.test" };
+  await mockDirectory(page, [owner, tessWithEmail], []);
+  const sent: unknown[] = [];
+  let reply = 502;
+  await page.route("**/api/invitations/email", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { available: true } });
+    sent.push(route.request().postDataJSON());
+    return reply === 204
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: reply, json: { error: "invitation_email_failed" } });
+  });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
+  const email = codeDialog.getByRole("button", { name: "Email it to tess@example.test" });
+  await email.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(email).toBeEnabled();
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
+
+  reply = 204;
+  await email.click();
+  await expect(email).toHaveCount(0);
+  await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
+  expect(sent).toEqual([{ code }, { code }]);
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+});
+
+test("without server email the invitation link offers no email action", async ({ page }) => {
+  await mockSession(page);
+  await mockDirectory(page, [owner, { ...tester, contactEmail: "tess@example.test" }], []);
+  let asked = 0;
+  await page.route("**/api/invitations/email", (route) => {
+    asked += 1;
+    return route.fulfill({ json: { available: false } });
+  });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await expect.poll(() => asked).toBe(1);
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: /Email it to/ })).toHaveCount(0);
 });
 
 test("a member with no display name reads Name not set, with the ID as plain text, in the table, the menu and both dialogs", async ({ page }) => {
@@ -331,10 +428,10 @@ test("a member with no display name reads Name not set, with the ID as plain tex
   await roleDialog.getByRole("button", { name: "Cancel" }).click();
 
   await openMenu(page, `Name not set (${nameless.memberId})`);
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Name not set" });
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Name not set" });
   await expect(codeDialog).toContainText(nameless.memberId);
-  await expect(codeDialog).toContainText("Share it with this member through a private channel");
+  await expect(codeDialog).toContainText("Send it to this member through a private channel");
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);
 });
@@ -804,9 +901,9 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
 
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Zoe Zimmerman" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Zoe Zimmerman" });
   await expect(codeDialog).toBeVisible();
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
 
@@ -861,10 +958,10 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 
   // 409 refusal while vm.status === "error" surfaces an error toast without stacking a second banner.
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
   const toastRegion = notifications(page);
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  await expect(toastRegion).toContainText(/sign-in code/i);
+  await expect(toastRegion).toContainText(/sign-in links are not used/i);
   await expect(toastRegion.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -875,9 +972,9 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   // 500 failure while vm.status === "error" surfaces an error toast with Retry that recovers with the same requestId.
   outcome = "500";
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  await expect(toastRegion).toContainText(/sign-in code|try again/i);
+  await expect(toastRegion).toContainText(/new link|try again/i);
   const retryButton = toastRegion.getByRole("button", { name: "Retry" });
   await expect(retryButton).toBeVisible();
   await expect(main.getByRole("alert")).toHaveCount(1);
@@ -885,12 +982,318 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 
   outcome = "200";
   await retryButton.click();
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Omar Haddad" });
   await expect(codeDialog).toBeVisible();
   await expect(codeDialog.getByText(code)).toBeVisible();
   expect(reissueRequestIds).toHaveLength(3);
   expect(reissueRequestIds[2]).toBe(reissueRequestIds[1]);
-  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("checkbox", { name: "I copied this link" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
+});
+
+const lena: Row = { ...omar, memberId: "lena", displayName: "Lena Leaver", presets: ["control_owner", "contributor"] };
+const lenasWork = (): OwnedGroup[] => [
+  { kind: "control", total: 2, memberMayOwn: true, nextAfter: null, items: [
+    { id: "11", title: "Access reviews", detail: null },
+    { id: "12", title: "Backups", detail: null },
+  ] },
+  { kind: "evidence_request", total: 1, memberMayOwn: true, nextAfter: null, items: [
+    { id: "21", parentId: "11", title: "Quarterly access list", detail: "Export of every account with admin rights" },
+  ] },
+];
+
+/** The members who may take over each kind of work, as the members route lists them; `reads` collects each request. */
+async function mockHandoverOwners(page: Page, reads: string[] = []) {
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/handover-owners\?/, (route) => {
+    const url = new URL(route.request().url());
+    reads.push(`${url.pathname}${url.search}`);
+    return route.fulfill({ json: memberPage(operator, [["lena", "Lena Leaver"], ["omar", "Omar Haddad"], ["tess", "Tess Tester"]]) });
+  });
+}
+
+test("deactivating a member who owns work hands it over first and leaves the rest only by choice", async ({ page }) => {
+  await mockSession(page);
+  await mockHandoverOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await drawer.getByRole("button", { name: "2 controls" }).click();
+  await expect(drawer.getByRole("list", { name: "Controls" }).getByText("Access reviews")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "1 evidence request" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Deactivate member" })).toBeDisabled();
+
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await expect(page.getByRole("option", { name: /Lena Leaver/ })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(drawer.getByRole("button", { name: "Hand over and deactivate" })).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: "Leave 1 item without an active owner" }).check();
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover"]);
+  expect(writes[0]?.body).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
+    assignments: [{ kind: "control", ownerMemberId: "omar" }], memberChange: { action: "deactivate" },
+  });
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Lena Leaver" });
+  await expect(row.getByText("Ended")).toBeVisible();
+});
+
+test("a role change that would leave work its owner can no longer hold asks for new owners first", async ({ page }) => {
+  await mockSession(page);
+  await mockHandoverOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/owned-work")) reads.push(new URL(request.url()).search);
+  });
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Change role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Change role for Lena Leaver" });
+  await roleDialog.getByRole("combobox", { name: /New role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await roleDialog.getByRole("button", { name: "Change role" }).click();
+
+  // A participant may still answer evidence requests, so only the controls need a new owner.
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await expect(drawer.getByRole("button", { name: "2 controls" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "1 evidence request" })).toHaveCount(0);
+  expect(reads).toEqual(["?role=participant"]);
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Moving to a participant role");
+  await drawer.getByRole("button", { name: "Hand over and change role" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover"]);
+  expect((writes[0]?.body as { memberChange?: unknown } | undefined)?.memberChange).toEqual({ action: "change_role", role: "participant" });
+});
+
+test("an operator who holds only Administrator chooses new owners and hands the work over with the deactivation", async ({ page }) => {
+  await mockSession(page, administrator);
+  // The assignment picker is closed to an operator without Control owner or more, as the API answers them.
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  const ownerReads: string[] = [];
+  await mockHandoverOwners(page, ownerReads);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("combobox", { name: /New evidence request assignee/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(ownerReads).toEqual(expect.arrayContaining([
+    "/api/members/lena/handover-owners?kind=control",
+    "/api/members/lena/handover-owners?kind=evidence_request",
+  ]));
+  expect(writes).toEqual([{
+    path: "/api/members/lena/handover",
+    body: {
+      workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
+      assignments: [{ kind: "control", ownerMemberId: "omar" }, { kind: "evidence_request", ownerMemberId: "omar" }],
+      memberChange: { action: "deactivate" },
+    },
+  }]);
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Lena Leaver" });
+  await expect(row.getByText("Ended")).toBeVisible();
+});
+
+/**
+ * The first save moves the controls and answers that the evidence request stayed (`skipped`), so the member's change
+ * waits; `owned` then lists what the member still owns. Later saves reach the directory's own handover mock.
+ */
+async function holdBackFirstHandover(
+  page: Page,
+  writes: Array<{ path: string; body: unknown }>,
+  owned: { lena: OwnedGroup[] },
+  skipped: { reason: "owner_deactivated" | "not_owned"; remaining: OwnedGroup[] },
+) {
+  let held = true;
+  await page.route(/\/api\/members\/lena\/handover$/, (route) => {
+    if (!held) return route.fallback();
+    held = false;
+    writes.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    owned.lena = skipped.remaining;
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        handedOver: [{ kind: "control", id: "11", ownerMemberId: "omar" }, { kind: "control", id: "12", ownerMemberId: "omar" }],
+        skipped: [{ kind: "evidence_request", id: "21", parentId: "11", ownerMemberId: "omar", reason: skipped.reason }],
+        member: null,
+      },
+    });
+  });
+}
+
+test("a handover held back by a deactivated new owner keeps the member active, says what moved and finishes with another owner", async ({ page }) => {
+  await mockSession(page);
+  await mockHandoverOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const owned = { lena: lenasWork() };
+  await mockDirectory(page, [owner, omar, lena], writes, {}, owned);
+  await holdBackFirstHandover(page, writes, owned, {
+    reason: "owner_deactivated", remaining: owned.lena.filter((group) => group.kind === "evidence_request"),
+  });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("combobox", { name: /New evidence request assignee/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  // The controls moved and are gone from the drawer; the member is still active; the evidence request's owner is refused.
+  await expect(drawer.getByText("Lena Leaver is still active.")).toBeVisible();
+  await expect(drawer.getByText(/Controls \(2\) were handed over/)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "2 controls" })).toHaveCount(0);
+  const evidence = drawer.getByRole("region", { name: "Evidence requests" });
+  await expect(evidence.getByText("Deactivated after being chosen. Choose another owner.")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Deactivate member" })).toBeDisabled();
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Lena Leaver" });
+  await expect(row.getByText("Ended")).toHaveCount(0);
+
+  await chosenPerson(evidence, "New evidence request assignee").click();
+  await page.keyboard.type("Tess");
+  await page.getByRole("option", { name: /Tess Tester/ }).click();
+  await expect(evidence.getByText("Deactivated after being chosen. Choose another owner.")).toHaveCount(0);
+  await expect(drawer.getByRole("textbox", { name: /Reason/ })).toHaveValue("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/handover"]);
+  expect(writes[1]?.body).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
+    assignments: [{ kind: "evidence_request", ownerMemberId: "tess" }], memberChange: { action: "deactivate" },
+  });
+  await expect(row.getByText("Ended")).toBeVisible();
+});
+
+test("when a held-back handover leaves nothing to hand over, the drawer says so and its save only deactivates", async ({ page }) => {
+  await mockSession(page);
+  await mockHandoverOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const owned = { lena: lenasWork() };
+  await mockDirectory(page, [owner, omar, lena], writes, {}, owned);
+  // The evidence request was handed over by someone else meanwhile, so the work this member owns is now empty.
+  await holdBackFirstHandover(page, writes, owned, { reason: "not_owned", remaining: [] });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("combobox", { name: /New evidence request assignee/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer.getByText("Lena Leaver is still active.")).toBeVisible();
+  await expect(drawer.getByText("Nothing is left to hand over.")).toBeVisible();
+  await expect(drawer.getByRole("combobox")).toHaveCount(0);
+  await expect(drawer.getByRole("checkbox")).toHaveCount(0);
+  await expect(drawer.getByRole("textbox", { name: /Reason/ })).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Hand over and deactivate" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Deactivate member" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/deactivate"]);
+  expect(writes[1]?.body).toEqual({ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId });
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Lena Leaver" });
+  await expect(row.getByText("Ended")).toBeVisible();
+});
+
+test("an item can take its own new owner beside its group's, and only the items no choice covers need leaving", async ({ page }) => {
+  await mockSession(page);
+  await mockHandoverOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+
+  // An evidence request given its own owner counts as handed over although its group has none.
+  await drawer.getByRole("button", { name: "1 evidence request" }).click();
+  await drawer.getByRole("button", { name: "Choose owner for Quarterly access list" }).click();
+  await drawer.getByRole("combobox", { name: /New owner of Quarterly access list/ }).click();
+  await page.getByRole("option", { name: /Tess Tester/ }).click();
+  await expect(drawer.getByRole("checkbox", { name: "Leave 2 items without an active owner" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Hand over and deactivate" })).toBeDisabled();
+
+  // A group's owner covers its items; one item can still take another owner, and go back to the group's.
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(drawer.getByRole("checkbox", { name: /^Leave / })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "2 controls" }).click();
+  await drawer.getByRole("button", { name: "Choose owner for Backups" }).click();
+  await drawer.getByRole("combobox", { name: /New owner of Backups/ }).click();
+  await page.getByRole("option", { name: /Tess Tester/ }).click();
+  await drawer.getByRole("button", { name: "Choose owner for Access reviews" }).click();
+  await drawer.getByRole("combobox", { name: /New owner of Access reviews/ }).click();
+  await page.getByRole("option", { name: /Tess Tester/ }).click();
+  await drawer.getByRole("button", { name: "Use group owner for Access reviews" }).click();
+  await expect(drawer.getByRole("combobox", { name: /New owner of Access reviews/ })).toHaveCount(0);
+
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover"]);
+  expect(writes[0]?.body).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
+    assignments: [
+      { kind: "control", ownerMemberId: "omar" },
+      { kind: "control", id: "12", ownerMemberId: "tess" },
+      { kind: "evidence_request", id: "21", parentId: "11", ownerMemberId: "tess" },
+    ],
+    memberChange: { action: "deactivate" },
+  });
+});
+
+test("with identity sign-in, a member added without a subject gets an invitation link", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() === "POST") return route.fallback();
+    return route.fulfill({ json: { access: operator, signInMethod: "oidc", members: [owner, tester], nextAfter: null } });
+  });
+  await page.goto("/?view=members");
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Iris Identity");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+
+  const linkDialog = page.getByRole("alertdialog", { name: "Invitation link for Iris Identity" });
+  await expect(linkDialog.getByText(code)).toBeVisible();
+  expect(writes.at(-1)?.body).toMatchObject({ displayName: "Iris Identity", oidcSubject: null });
 });

@@ -298,6 +298,8 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(statusBanner).toHaveCount(1);
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const closeSettings = page.getByRole("button", { name: "Close settings", exact: true });
+  await closeSettings.click();
   await nav.getByRole("link", { name: "Controls", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
@@ -311,11 +313,18 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   // 4. Switching workspace clears any undismissed Send test banner instead of leaking it across workspaces.
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(statusBanner).toHaveCount(1);
-  await nav.getByRole("button", { name: "Operator", exact: true }).click();
+  await closeSettings.click();
+  await nav.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-  await expect(page.getByLabel("Access code")).toBeVisible();
-  await page.getByLabel("Access code").fill("southwind-code");
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
+  await page.getByLabel("Sign-in link or code").fill("southwind-code");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings sections", exact: true })
+    .getByRole("link", { name: "Notifications", exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: "Notifications", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Delivery log" })).toContainText(/webhook/i);
   await expect(statusBanner).toHaveCount(0);

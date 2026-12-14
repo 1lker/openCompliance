@@ -63,7 +63,7 @@ export default function BulkDueDateDialog({
   const reasonError = !trimmed || trimmed.includes("\0")
     ? "Enter the reason for the new due date."
     : codePointLength(trimmed) > TEXT_MAX
-      ? "Use up to 2,000 characters."
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
       : "";
 
   const tooMany = items.length > REGISTER_PAGE_SIZE;

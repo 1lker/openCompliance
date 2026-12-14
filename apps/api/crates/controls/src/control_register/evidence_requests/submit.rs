@@ -92,7 +92,7 @@ pub async fn submit(
     }
     require_not_retired(&mut tx, &member, control_id).await?;
     if !request.awaiting_submission() {
-        return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
+        return Err(request.not_waiting(ErrorCode::EvidenceRequestAlreadySubmitted));
     }
     let revision = request.control_revision;
     let declared = input.submission.declared();
@@ -298,7 +298,7 @@ pub(crate) async fn prepare_token_upload(
 ) -> Result<PreparedTokenSubmission, AppError> {
     let request = by_id(connection, actor, control_id, request_id).await?;
     if !request.awaiting_submission() {
-        return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
+        return Err(request.not_waiting(ErrorCode::EvidenceRequestAlreadySubmitted));
     }
     let requested = requested_period_dates(connection, actor, control_id, request_id).await?;
     let dates = match covers {

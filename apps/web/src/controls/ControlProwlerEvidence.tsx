@@ -34,6 +34,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -757,160 +758,162 @@ export default function ControlProwlerEvidence({
         </ContentStack>
       )}
 
-      {vm.verificationState.kind !== "closed" && (
-        <InfoDrawer
-          isOpen
-          wholeTimes
-          title={vm.verificationState.finding.checkTitle}
-          subtitle={`Scan #${vm.verificationState.finding.scanId} · Finding #${vm.verificationState.finding.findingIndex}`}
-          onClose={vm.closeVerification}
-          footer={vm.verificationState.kind === "ready" ? (
-            <>
-              <Link href={prowlerScanRecordHref(vm.verificationState.finding.scanId)} hasUnderline>
-                Open scan #{vm.verificationState.finding.scanId}
-              </Link>
-              <Button
-                label="Download receipt"
-                variant="secondary"
-                onClick={() => {
-                  if (vm.verificationState.kind === "ready") {
-                    downloadVerificationReceipt(vm.verificationState.receipt, vm.verificationState.finding);
+      <OverlayPresence value={vm.verificationState.kind !== "closed" ? vm.verificationState : null}>
+        {(verification) => (
+          <InfoDrawer
+            isOpen
+            wholeTimes
+            title={verification.finding.checkTitle}
+            subtitle={`Scan #${verification.finding.scanId} · Finding #${verification.finding.findingIndex}`}
+            onClose={vm.closeVerification}
+            footer={verification.kind === "ready" ? (
+              <>
+                <Link href={prowlerScanRecordHref(verification.finding.scanId)} hasUnderline>
+                  Open scan #{verification.finding.scanId}
+                </Link>
+                <Button
+                  label="Download receipt"
+                  variant="secondary"
+                  onClick={() => {
+                    if (verification.kind === "ready") {
+                      downloadVerificationReceipt(verification.receipt, verification.finding);
+                    }
+                  }}
+                />
+              </>
+            ) : undefined}
+          >
+            {verification.kind === "loading" && (
+              <PeekSkeleton label="Loading offline verification receipt" />
+            )}
+
+            {verification.kind === "error" && (
+              <PageFailure
+                kind="load"
+                title={verification.message}
+                onRetry={verification.retryable ? () => {
+                  if (verification.kind === "error") {
+                    void vm.openVerification(verification.finding);
                   }
-                }}
+                } : undefined}
               />
-            </>
-          ) : undefined}
-        >
-          {vm.verificationState.kind === "loading" && (
-            <PeekSkeleton label="Loading offline verification receipt" />
-          )}
+            )}
 
-          {vm.verificationState.kind === "error" && (
-            <PageFailure
-              kind="load"
-              title={vm.verificationState.message}
-              onRetry={vm.verificationState.retryable ? () => {
-                if (vm.verificationState.kind === "error") {
-                  void vm.openVerification(vm.verificationState.finding);
-                }
-              } : undefined}
-            />
-          )}
-
-          {vm.verificationState.kind === "ready" && (
-            <>
-              <PeekBlock title="Finding status">
-                <ContentStack>
-                  <InlineRow>
-                    <ProwlerVerdictMark verdict={vm.verificationState.finding.effectiveVerdict} />
-                    {vm.verificationState.finding.superseded && (
-                      <LifecycleText kind="record" state="superseded" />
+            {verification.kind === "ready" && (
+              <>
+                <PeekBlock title="Finding status">
+                  <ContentStack>
+                    <InlineRow>
+                      <ProwlerVerdictMark verdict={verification.finding.effectiveVerdict} />
+                      {verification.finding.superseded && (
+                        <LifecycleText kind="record" state="superseded" />
+                      )}
+                      <Text type="supporting" color="secondary">
+                        Raw status: {verification.receipt.finding.rawStatusCode}
+                      </Text>
+                    </InlineRow>
+                    {verification.finding.scannerSuppressed && (
+                      <Text color="secondary">
+                        {verification.finding.suppressionNote
+                          ?? `Muted in scanner (${verification.finding.rawStatusCode}).`}
+                      </Text>
                     )}
-                    <Text type="supporting" color="secondary">
-                      Raw status: {vm.verificationState.receipt.finding.rawStatusCode}
-                    </Text>
-                  </InlineRow>
-                  {vm.verificationState.finding.scannerSuppressed && (
-                    <Text color="secondary">
-                      {vm.verificationState.finding.suppressionNote
-                        ?? `Muted in scanner (${vm.verificationState.finding.rawStatusCode}).`}
-                    </Text>
-                  )}
-                  {vm.verificationState.finding.superseded && vm.verificationState.finding.supersededByScanId && (
-                    <Text color="secondary">
-                      Superseded by{" "}
-                      <Link
-                        href={prowlerScanRecordHref(vm.verificationState.finding.supersededByScanId)}
-                        hasUnderline
-                      >
-                        Scan #{vm.verificationState.finding.supersededByScanId}
-                      </Link>
-                      .
-                    </Text>
-                  )}
-                  <Link href={evidenceHref(vm.verificationState.finding.checkId)} hasUnderline>
-                    Open recorded check in Evidence
-                  </Link>
-                </ContentStack>
-              </PeekBlock>
+                    {verification.finding.superseded && verification.finding.supersededByScanId && (
+                      <Text color="secondary">
+                        Superseded by{" "}
+                        <Link
+                          href={prowlerScanRecordHref(verification.finding.supersededByScanId)}
+                          hasUnderline
+                        >
+                          Scan #{verification.finding.supersededByScanId}
+                        </Link>
+                        .
+                      </Text>
+                    )}
+                    <Link href={evidenceHref(verification.finding.checkId)} hasUnderline>
+                      Open recorded check in Evidence
+                    </Link>
+                  </ContentStack>
+                </PeekBlock>
 
-              <PeekBlock title="Receipt summary">
-                <Facts placement="peek">
-                  <MetadataListItem label="Format">
-                    <MachineText>{vm.verificationState.receipt.format}</MachineText>
-                  </MetadataListItem>
-                  <MetadataListItem label="Scanner">
-                    <Text>
-                      Prowler {vm.verificationState.receipt.finding.scannerVersion} · OCSF{" "}
-                      {vm.verificationState.receipt.finding.ocsfSchemaVersion}
-                    </Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="AWS account">
-                    <MachineText><bdi>{vm.verificationState.receipt.finding.accountId}</bdi></MachineText>
-                  </MetadataListItem>
-                  <MetadataListItem label="Reported">
-                    <ProwlerVerdictMark
-                      verdict={
-                        vm.verificationState.receipt.finding.reportedVerdict === "pass"
-                          ? "passed"
-                          : vm.verificationState.receipt.finding.reportedVerdict === "fail"
-                            ? "failed"
-                            : "insufficient_evidence"
-                      }
-                    />
-                  </MetadataListItem>
-                  <MetadataListItem label="Observed">
-                    <DateText value={vm.verificationState.receipt.finding.observedAt} withTime />
-                  </MetadataListItem>
-                </Facts>
-              </PeekBlock>
+                <PeekBlock title="Receipt summary">
+                  <Facts placement="peek">
+                    <MetadataListItem label="Format">
+                      <MachineText>{verification.receipt.format}</MachineText>
+                    </MetadataListItem>
+                    <MetadataListItem label="Scanner">
+                      <Text>
+                        Prowler {verification.receipt.finding.scannerVersion} · OCSF{" "}
+                        {verification.receipt.finding.ocsfSchemaVersion}
+                      </Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="AWS account">
+                      <MachineText><bdi>{verification.receipt.finding.accountId}</bdi></MachineText>
+                    </MetadataListItem>
+                    <MetadataListItem label="Reported">
+                      <ProwlerVerdictMark
+                        verdict={
+                          verification.receipt.finding.reportedVerdict === "pass"
+                            ? "passed"
+                            : verification.receipt.finding.reportedVerdict === "fail"
+                              ? "failed"
+                              : "insufficient_evidence"
+                        }
+                      />
+                    </MetadataListItem>
+                    <MetadataListItem label="Observed">
+                      <DateText value={verification.receipt.finding.observedAt} withTime />
+                    </MetadataListItem>
+                  </Facts>
+                </PeekBlock>
 
-              <PeekBlock title="Attested finding">
-                <Facts placement="peek">
-                  <MetadataListItem label="Prowler check">
-                    <MachineText>
-                      <bdi>
-                        <BreakAtSeparators value={vm.verificationState.receipt.finding.prowlerCheckId} />
-                      </bdi>
-                    </MachineText>
-                  </MetadataListItem>
-                  <MetadataListItem label="Region & service">
-                    <Text>{vm.verificationState.receipt.finding.region} · {vm.verificationState.receipt.finding.service}</Text>
-                  </MetadataListItem>
-                  <MetadataListItem label="Resource">
-                    <MachineText>
-                      <bdi>
-                        <BreakAtSeparators value={vm.verificationState.receipt.finding.resourceId} />
-                      </bdi>
-                    </MachineText>
-                  </MetadataListItem>
-                  <MetadataListItem label="Source">
-                    <Identifier
-                      value={vm.verificationState.receipt.finding.sourceDigest}
-                      label="source fingerprint"
-                    />
-                  </MetadataListItem>
-                  <MetadataListItem label="Check">
-                    <Identifier
-                      value={vm.verificationState.receipt.finding.checkId}
-                      label="check fingerprint"
-                    />
-                  </MetadataListItem>
-                </Facts>
-              </PeekBlock>
+                <PeekBlock title="Attested finding">
+                  <Facts placement="peek">
+                    <MetadataListItem label="Prowler check">
+                      <MachineText>
+                        <bdi>
+                          <BreakAtSeparators value={verification.receipt.finding.prowlerCheckId} />
+                        </bdi>
+                      </MachineText>
+                    </MetadataListItem>
+                    <MetadataListItem label="Region & service">
+                      <Text>{verification.receipt.finding.region} · {verification.receipt.finding.service}</Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="Resource">
+                      <MachineText>
+                        <bdi>
+                          <BreakAtSeparators value={verification.receipt.finding.resourceId} />
+                        </bdi>
+                      </MachineText>
+                    </MetadataListItem>
+                    <MetadataListItem label="Source">
+                      <Identifier
+                        value={verification.receipt.finding.sourceDigest}
+                        label="source fingerprint"
+                      />
+                    </MetadataListItem>
+                    <MetadataListItem label="Check">
+                      <Identifier
+                        value={verification.receipt.finding.checkId}
+                        label="check fingerprint"
+                      />
+                    </MetadataListItem>
+                  </Facts>
+                </PeekBlock>
 
-              <PeekBlock title="Offline verification">
-                <Text as="p" color="secondary">
-                  Download this receipt and the stored report from Scan #
-                  {vm.verificationState.finding.scanId}, then run{" "}
-                  <Code size="inherit">verify-prowler-evidence</Code> offline without database or
-                  network access.
-                </Text>
-              </PeekBlock>
-            </>
-          )}
-        </InfoDrawer>
-      )}
+                <PeekBlock title="Offline verification">
+                  <Text as="p" color="secondary">
+                    Download this receipt and the stored report from Scan #
+                    {verification.finding.scanId}, then run{" "}
+                    <Code size="inherit">verify-prowler-evidence</Code> offline without database or
+                    network access.
+                  </Text>
+                </PeekBlock>
+              </>
+            )}
+          </InfoDrawer>
+        )}
+      </OverlayPresence>
     </Region>
   );
 }

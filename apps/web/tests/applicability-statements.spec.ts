@@ -289,7 +289,7 @@ test("clears statement details on an unreadable older success and blocks restric
   const operatorReads = reads;
   active = undefined;
   await page.goto("/?view=applicability-statements");
-  await expect(page.getByRole("heading", { name: "Sign in to view applicability statements" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the Statement of Applicability" })).toBeVisible();
   for (const restricted of [{ ...operator, role: "reviewer" }, { ...operator, role: "tester" }, { ...operator, workspaceId: "demo" }] as const) {
     active = restricted;
     await page.goto("/?view=applicability-statements");

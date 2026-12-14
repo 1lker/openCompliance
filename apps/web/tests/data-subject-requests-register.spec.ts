@@ -291,6 +291,134 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("DSR-2026-002");
 });
 
+test("a search that hits a request's summary shows the summary from the match on that row", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const marketingRow = makeSummary({
+    id: "105",
+    requesterRef: "DSR-2026-005",
+    requestTypes: ["objection"],
+    summary: "Customer wrote in twice. Stop all marketing emails to this address.",
+    queueState: "on_track",
+  });
+
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
+    const filtered = [overdueRow, dueSoonRow, marketingRow].filter(
+      (row) => !search || row.requesterRef.toLowerCase().includes(search) || row.summary.toLowerCase().includes(search),
+    );
+    return route.fulfill({ json: makePage(privacyOperator, filtered, { total: filtered.length }) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const searchBox = page.getByRole("searchbox", { name: "Search requests" });
+  await expect(table).toContainText("DSR-2026-005");
+  await expect(table).not.toContainText("Stop all marketing emails");
+
+  // The term is in the summary only: the row shows the sentence that holds it, and no other row shows a summary.
+  await searchBox.fill("MARKETING");
+  const row = table.getByRole("row").filter({ hasText: "DSR-2026-005" });
+  await expect(row).toContainText("marketing emails to this address.");
+  await expect(row).not.toContainText("Customer wrote in twice");
+  await expect(table).not.toContainText("DSR-2026-001");
+
+  // The term is in the reference, not the summary: the row is found by its title and shows no summary.
+  await searchBox.fill("DSR-2026-005");
+  await expect(row).toBeVisible();
+  await expect(table).not.toContainText("DSR-2026-001");
+  await expect(row).not.toContainText("Stop all marketing emails");
+
+  // Clearing the search takes the summary line away again.
+  await searchBox.fill("marketing");
+  await expect(row).toContainText("marketing emails to this address.");
+  await searchBox.fill("");
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).not.toContainText("Stop all marketing emails");
+});
+
+test(
+  "a search term late in a long summary is on the row's note line, inside the row",
+  { tag: ["@narrow", "@webkit"] },
+  async ({ page }) => {
+    await mockSession(page, privacyOperator);
+    const term = "retention schedule";
+    const lateRow = makeSummary({
+      id: "106",
+      requesterRef: "DSR-2026-006",
+      requestTypes: ["access"],
+      summary: "Customer wrote in several times over the spring about invoices, delivery addresses, newsletter "
+        + "preferences and the cookie banner on the shop, and then asked in a separate message to our support team, "
+        + "which was forwarded twice before it reached privacy, what the retention schedule is for their order history.",
+      queueState: "on_track",
+    });
+    await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+      route.fulfill({ json: makePage(privacyOperator, [lateRow], { total: 1 }) }),
+    );
+
+    await page.goto("/data-subject-requests");
+    const row = page.getByRole("table", { name: "Data subject requests" }).getByRole("row").filter({ hasText: "DSR-2026-006" });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText(term);
+
+    await page.getByRole("searchbox", { name: "Search requests" }).fill(term.toUpperCase());
+    const note = row.getByText(new RegExp(term, "i"));
+    await expect(note).toBeVisible();
+    await expect(note).toContainText(term);
+
+    // The term is drawn inside the note's one line, and the note does not run past its row.
+    const boxes = await note.evaluate((element, wanted) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.textContent ?? "").toLowerCase().indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        const edges = (box: DOMRect) => ({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+        return {
+          term: edges(range.getBoundingClientRect()),
+          note: edges(element.getBoundingClientRect()),
+          row: edges(element.closest("tr, [role='row']")!.getBoundingClientRect()),
+        };
+      }
+      return null;
+    }, term);
+    expect(boxes).not.toBeNull();
+    const { term: termBox, note: noteBox, row: rowBox } = boxes!;
+    expect(termBox.right).toBeGreaterThan(termBox.left);
+    expect(termBox.left).toBeGreaterThanOrEqual(noteBox.left - 1);
+    expect(termBox.right).toBeLessThanOrEqual(noteBox.right + 1);
+    expect(termBox.top).toBeGreaterThanOrEqual(noteBox.top - 1);
+    expect(termBox.bottom).toBeLessThanOrEqual(noteBox.bottom + 1);
+    expect(noteBox.right).toBeLessThanOrEqual(rowBox.right + 1);
+  },
+);
+
+test("a summary with a capital that lower-cases to two characters still shows its match", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const row = makeSummary({
+    id: "107",
+    requesterRef: "DSR-2026-007",
+    requestTypes: ["objection"],
+    summary: "İstanbul office asks us to stop marketing emails to this address.",
+    queueState: "on_track",
+  });
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: makePage(privacyOperator, [row], { total: 1 }) }),
+  );
+
+  await page.goto("/data-subject-requests");
+  const line = page.getByRole("table", { name: "Data subject requests" }).getByRole("row").filter({ hasText: "DSR-2026-007" });
+  const searchBox = page.getByRole("searchbox", { name: "Search requests" });
+  await expect(line).toBeVisible();
+
+  // The server lower-cases a character at a time, so "istanbul" finds "İstanbul" and the text after it is not shifted.
+  await searchBox.fill("istanbul");
+  await expect(line.getByText("İstanbul office asks us to stop marketing emails to this address.", { exact: true })).toBeVisible();
+  await searchBox.fill("marketing");
+  await expect(line).toContainText("…marketing emails to this address.");
+});
+
 const unableToVerifyRow = makeSummary({
   id: "104",
   requesterRef: "DSR-2026-004",
@@ -303,12 +431,16 @@ const unableToVerifyRow = makeSummary({
 });
 
 test("a request row names identity verification only while it blocks acceptance", { tag: "@narrow" }, async ({ page }) => {
+  // A closed request never had its identity checked, so its row says so, as the record and the peek do.
+  const closed = { outcome: "fulfilled", queueState: "closed_on_time", closedAt: "2026-11-20T16:00:00Z" } as const;
   const states = [
     { status: "requested", words: "Verification requested" },
     { status: "pending", words: "Verification pending" },
     { status: "unable_to_verify", words: "Unable to verify" },
     { status: "verified", words: null },
     { status: "not_needed", words: null },
+    { status: "requested", words: "Not verified", closed },
+    { status: "pending", words: "Not verified", closed },
   ] as const;
   const rows = states.map((state, index) =>
     makeSummary({
@@ -316,6 +448,7 @@ test("a request row names identity verification only while it blocks acceptance"
       requesterRef: `DSR-2026-02${index}`,
       identityVerificationStatus: state.status,
       queueState: "on_track",
+      ...("closed" in state ? state.closed : {}),
     }),
   );
   await mockSession(page, privacyOperator);
@@ -333,6 +466,8 @@ test("a request row names identity verification only while it blocks acceptance"
     await expect(row).toBeVisible();
     if (state.words) {
       await expect(row).toContainText(state.words);
+      // A closed request is not waiting for a check.
+      if ("closed" in state) await expect(row).not.toContainText(/Verification (?:pending|requested)/);
     } else {
       await expect(row).not.toContainText(/Verif/);
     }

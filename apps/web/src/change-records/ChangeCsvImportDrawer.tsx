@@ -29,6 +29,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   CHANGE_ACTION_NOT_FOUND_MESSAGES,
+  CHANGE_CATEGORIES,
   CHANGE_CATEGORY_SHORT_LABELS,
   CHANGE_SOURCE_NAME_MAX,
   CHANGE_TYPE_LABELS,
@@ -68,12 +69,12 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
   not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvPreview,
 };
 
 const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
+  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
   request_id_reused: "This import request could not be reused. Try importing again.",
   not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvImport,
 };
@@ -102,6 +103,11 @@ function downloadTemplateCsv() {
 }
 
 type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;
+
+/** The server's row error ("unknown category 'x'") as a sentence, the way every other message on the screen reads. */
+function sentenceCase(message: string): string {
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
 
 /**
  * Two-step wide FormDrawer for importing non-code changes from a ticketing system CSV
@@ -175,7 +181,7 @@ function ChangeCsvImportDrawerContent({
   const { desktopColumns, narrowColumns } = useMemo(() => {
     const detailText = (row: PreviewTableRow) => (
       row.status === "invalid"
-        ? (row.error ?? "Invalid row")
+        ? (row.error ? sentenceCase(row.error) : "Invalid row")
         : row.status === "duplicate"
           ? "Already imported; will be skipped"
           : "Will be imported"
@@ -425,9 +431,7 @@ function ChangeCsvImportDrawerContent({
   return (
     <FormDrawer
       title="Import changes from CSV"
-      subtitle={preview
-        ? "Step 2 of 2 · Review parsed rows before importing into the register."
-        : "Step 1 of 2 · Upload or paste a CSV from your ticketing system to preview rows first."}
+      subtitle={preview ? "Step 2 of 2 · Review rows" : "Step 1 of 2 · Source and file"}
       size="wide"
       onClose={onClose}
       onSubmit={() => {
@@ -446,7 +450,7 @@ function ChangeCsvImportDrawerContent({
         <Button
           type="button"
           label="Back"
-          variant="secondary"
+          variant="ghost"
           isDisabled={busy}
           onClick={() => {
             setPreview(null);
@@ -530,7 +534,7 @@ function ChangeCsvImportDrawerContent({
           >
             <TightStack>
               <Text color="secondary">
-                Required columns: title, category, change_type (standard, normal, or emergency).
+                {`Required columns: title, category (${CHANGE_CATEGORIES.join(", ")}), change_type (standard, normal, or emergency).`}
               </Text>
               <Text color="secondary">
                 Optional columns: external_ref, description, system, planned_at, actual_at, approved_at, outcome (successful, rolled_back, failed), risk_impact_note, testing_note, rollback_plan, linked_ticket_ref.

@@ -11,7 +11,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
@@ -20,15 +20,18 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import {
   ContentStack,
+  DetailRegion,
   Facts,
   type FactItem,
   IndentedRow,
+  InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
+  ProseMeasure,
   Region,
   RegisterTable,
   Rows,
@@ -38,6 +41,7 @@ import {
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -188,20 +192,19 @@ function CompleteFollowUpDialog({
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
-  const supportingKind = entry.csfFunction
-    ? `${TIMELINE_KIND_LABELS[entry.entryKind]} (${CSF_FUNCTION_LABELS[entry.csfFunction]})`
-    : TIMELINE_KIND_LABELS[entry.entryKind];
   return (
     <ListItem
       label={<Text weight="semibold">{entry.summary}</Text>}
       description={(
         <ItemLines>
-          <InlineRow>
-            <Person person={entry.author} inline />
-            <Text type="supporting" color="secondary">
-              · <DateText value={entry.occurredAt} withTime /> · {supportingKind}
-            </Text>
-          </InlineRow>
+          <InlineFacts
+            items={[
+              <Person key="author" person={entry.author} inline />,
+              <DateText key="at" value={entry.occurredAt} withTime />,
+              TIMELINE_KIND_LABELS[entry.entryKind],
+              entry.csfFunction ? `${CSF_FUNCTION_LABELS[entry.csfFunction]} phase` : false,
+            ]}
+          />
           {entry.redacted ? (
             <Text color="secondary">Redacted for audit review.</Text>
           ) : entry.body ? (
@@ -449,18 +452,12 @@ function BreachAssessmentTab({
     ? [{ label: "Reasoning", value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
     : [];
 
-  const impactProseItems: FactItem[] = redacted
-    ? []
-    : [
-      ...(assessment.likelyConsequences ? [{ label: "Likely consequences", value: <WrittenText>{assessment.likelyConsequences}</WrittenText> }] : []),
-      ...(assessment.measuresTaken ? [{ label: "Measures taken", value: <WrittenText>{assessment.measuresTaken}</WrittenText> }] : []),
-    ];
-
   const hasImpactDetails = !redacted && Boolean(
     subjectsSummary
     || recordsSummary
     || assessment.dpoContact
-    || impactProseItems.length > 0,
+    || assessment.likelyConsequences
+    || assessment.measuresTaken,
   );
 
   const impactShortItems: FactItem[] = hasImpactDetails
@@ -493,7 +490,7 @@ function BreachAssessmentTab({
       <Region title="Supervisory authority notification" meta="GDPR Art. 33(1) and 33(5)">
         <ContentStack>
           <Facts placement="page" items={authoritySummaryItems} />
-          {authorityProseItems.length > 0 && <Facts placement="stack" items={authorityProseItems} />}
+          {authorityProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={authorityProseItems} /></ProseMeasure>}
           {redacted && <Text color="secondary">Restricted reasoning and notification references are redacted for audit review.</Text>}
         </ContentStack>
       </Region>
@@ -501,23 +498,32 @@ function BreachAssessmentTab({
       <Region title="Data subject notification" meta="GDPR Art. 34">
         <ContentStack>
           <Facts placement="page" items={dataSubjectSummaryItems} />
-          {dataSubjectProseItems.length > 0 && <Facts placement="stack" items={dataSubjectProseItems} />}
+          {dataSubjectProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={dataSubjectProseItems} /></ProseMeasure>}
           {redacted && <Text color="secondary">Restricted decision reasoning is redacted for audit review.</Text>}
         </ContentStack>
       </Region>
 
-      <Region title="Affected people, data, and impact">
+      <Region title="Affected people and data">
         {redacted ? (
           <Text color="secondary">Redacted for audit review.</Text>
         ) : !hasImpactDetails ? (
           <Text color="secondary">No affected people, data categories, consequences, or measures recorded.</Text>
         ) : (
-          <ContentStack>
-            {impactShortItems.length > 0 && <Facts placement="page" items={impactShortItems} />}
-            {impactProseItems.length > 0 && <Facts placement="stack" items={impactProseItems} />}
-          </ContentStack>
+          <Facts placement="page" items={impactShortItems} />
         )}
       </Region>
+
+      {!redacted && assessment.likelyConsequences && (
+        <DetailRegion title="Likely consequences">
+          <WrittenText>{assessment.likelyConsequences}</WrittenText>
+        </DetailRegion>
+      )}
+
+      {!redacted && assessment.measuresTaken && (
+        <DetailRegion title="Measures taken">
+          <WrittenText>{assessment.measuresTaken}</WrittenText>
+        </DetailRegion>
+      )}
 
       <Region
         title="Authority notification checklist"
@@ -531,8 +537,9 @@ function BreachAssessmentTab({
               <ListItem
                 key={item.id}
                 label={art33Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} detail={citation} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} detail={citation} />}
+                  ? <StatusMark form="done" appearance="plain" label={label} />
+                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
+                description={citation}
               />
             );
           })}
@@ -548,8 +555,9 @@ function BreachAssessmentTab({
               <ListItem
                 key={item.id}
                 label={art34Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} detail={citation} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} detail={citation} />}
+                  ? <StatusMark form="done" appearance="plain" label={label} />
+                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
+                description={citation}
               />
             );
           })}
@@ -686,91 +694,37 @@ function DetailsTab({
     ...(incident.closedAt ? [{ label: "Closed", value: <DateText value={incident.closedAt} withTime /> }] : []),
   ];
 
+  // The closing review reads as headed regions in the order it was written: why it happened, what was done, what was
+  // learned. A reviewer of a redacted closed incident still sees that the root cause and lessons exist.
   const hasClosingReview = incident.state === "closed" || Boolean(incident.correctiveActions);
-  const closingProseItems: FactItem[] = [
+  const redactedText = <Text color="secondary">Redacted for audit review.</Text>;
+  const closingProse: { title: string; text: ReactNode }[] = [
     ...(redacted && hasClosingReview
-      ? [{ label: "Root cause", value: <Text color="secondary">Redacted for audit review.</Text> }]
+      ? [{ title: "Root cause", text: redactedText }]
       : incident.rootCause
-        ? [{ label: "Root cause", value: <WrittenText>{incident.rootCause}</WrittenText> }]
+        ? [{ title: "Root cause", text: <WrittenText>{incident.rootCause}</WrittenText> }]
         : []),
     ...(incident.correctiveActions
-      ? [{ label: "Corrective actions", value: <WrittenText>{incident.correctiveActions}</WrittenText> }]
+      ? [{ title: "Corrective actions", text: <WrittenText>{incident.correctiveActions}</WrittenText> }]
       : []),
     ...(redacted && hasClosingReview
-      ? [{ label: "Lessons learned", value: <Text color="secondary">Redacted for audit review.</Text> }]
+      ? [{ title: "Lessons learned", text: redactedText }]
       : incident.lessonsLearned
-        ? [{ label: "Lessons learned", value: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
+        ? [{ title: "Lessons learned", text: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
         : []),
   ];
 
   return (
     <>
       {incident.description.trim() && (
-        <Region title="Description">
+        <DetailRegion title="Description">
           <WrittenText>{incident.description}</WrittenText>
-        </Region>
+        </DetailRegion>
       )}
 
-      {hasAnyLinks && (
-        <Region
-          title="Affected systems and links"
-          actions={canEditLinks
-            ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
-            : undefined}
-        >
-          <ContentStack>
-            {recordLinkItems.length > 0 && <Facts placement="page" items={recordLinkItems} />}
-            {incident.engagements.length > 0 && (
-              <Facts
-                placement="stack"
-                items={[
-                  {
-                    label: "Audit engagements",
-                    value: (
-                      <TightStack>
-                        {incident.engagements.map((pin) => (
-                          <InlineRow key={pin.engagementId} justify="between">
-                            <ItemLines>
-                              <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} color="inherit">
-                                {pin.title}
-                              </Link>
-                              <Text type="supporting" color="secondary">
-                                {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
-                              </Text>
-                            </ItemLines>
-                            {canManage && (
-                              <MoreMenu
-                                label={`More actions for ${pin.title}`}
-                                alignment="end"
-                                isDisabled={unpinningId === pin.engagementId}
-                                items={[
-                                  {
-                                    id: "unpin",
-                                    label: "Remove from engagement",
-                                    variant: "destructive",
-                                    onClick: () => onUnpinEngagement(pin.engagementId),
-                                  },
-                                ]}
-                              />
-                            )}
-                          </InlineRow>
-                        ))}
-                      </TightStack>
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </ContentStack>
-        </Region>
-      )}
-
-      <Region title={hasClosingReview || closingProseItems.length > 0 ? "Closing review and learning" : "Reporter and dates"}>
-        <ContentStack>
-          {closingProseItems.length > 0 && <Facts placement="stack" items={closingProseItems} />}
-          <Facts placement="page" items={closingMetadataItems} />
-        </ContentStack>
-      </Region>
+      {closingProse.map((item) => (
+        <DetailRegion key={item.title} title={item.title}>{item.text}</DetailRegion>
+      ))}
 
       {/* DESIGN-GATE check 6: each nested follow-up item gets its own indented row with state, Person with relationship label, DueText, and row MoreMenu. */}
       {incident.followUpItems.length > 0 && (
@@ -837,6 +791,64 @@ function DetailsTab({
           </Rows>
         </Region>
       )}
+
+      {hasAnyLinks && (
+        <Region
+          title="Affected systems and links"
+          actions={canEditLinks
+            ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
+            : undefined}
+        >
+          <ContentStack>
+            {recordLinkItems.length > 0 && <Facts placement="page" items={recordLinkItems} />}
+            {incident.engagements.length > 0 && (
+              <Facts
+                placement="stack"
+                items={[
+                  {
+                    label: "Audit engagements",
+                    value: (
+                      <TightStack>
+                        {incident.engagements.map((pin) => (
+                          <InlineRow key={pin.engagementId} justify="between">
+                            <ItemLines>
+                              <Link href={workspaceHref("engagements", { engagement: pin.engagementId })} color="inherit">
+                                {pin.title}
+                              </Link>
+                              <Text type="supporting" color="secondary">
+                                {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
+                              </Text>
+                            </ItemLines>
+                            {canManage && (
+                              <MoreMenu
+                                label={`More actions for ${pin.title}`}
+                                alignment="end"
+                                isDisabled={unpinningId === pin.engagementId}
+                                items={[
+                                  {
+                                    id: "unpin",
+                                    label: "Remove from engagement",
+                                    variant: "destructive",
+                                    onClick: () => onUnpinEngagement(pin.engagementId),
+                                  },
+                                ]}
+                              />
+                            )}
+                          </InlineRow>
+                        ))}
+                      </TightStack>
+                    ),
+                  },
+                ]}
+              />
+            )}
+          </ContentStack>
+        </Region>
+      )}
+
+      <Region title="Reporter and dates">
+        <Facts placement="page" items={closingMetadataItems} />
+      </Region>
     </>
   );
 }
@@ -1234,7 +1246,7 @@ export default function IncidentDetailPage({
         />
       )}
 
-      {canManage && drawer === "edit" && (
+      <OverlayPresence value={canManage && drawer === "edit"}>
         <IncidentFormDrawer
           access={access}
           isOpen
@@ -1244,9 +1256,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "links" && (
+      <OverlayPresence value={canManage && drawer === "links"}>
         <IncidentLinksDrawer
           access={access}
           isOpen
@@ -1255,9 +1267,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "timeline" && (
+      <OverlayPresence value={canManage && drawer === "timeline"}>
         <TimelineEntryDrawer
           access={access}
           isOpen
@@ -1271,9 +1283,9 @@ export default function IncidentDetailPage({
           }}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "breach" && (
+      <OverlayPresence value={canManage && drawer === "breach"}>
         <BreachAssessmentDrawer
           access={access}
           isOpen
@@ -1283,9 +1295,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "close" && (
+      <OverlayPresence value={canManage && drawer === "close"}>
         <CloseIncidentDrawer
           access={access}
           isOpen
@@ -1295,7 +1307,7 @@ export default function IncidentDetailPage({
           onOpenBreachAssessment={() => setDrawer("breach")}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
       {canManage && (
         <SingleFactDialogs
@@ -1309,20 +1321,22 @@ export default function IncidentDetailPage({
         />
       )}
 
-      {canManage && completingFollowUp && (
-        <CompleteFollowUpDialog
-          access={access}
-          incidentId={incident.id}
-          followUp={completingFollowUp}
-          onClose={() => setCompletingFollowUp(null)}
-          onCompleted={() => {
-            setCompletingFollowUp(null);
-            syncAfterFollowUpChange(incident.id);
-            toast.done("Follow-up item completed.");
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage ? completingFollowUp : null}>
+        {(followUp) => (
+          <CompleteFollowUpDialog
+            access={access}
+            incidentId={incident.id}
+            followUp={followUp}
+            onClose={() => setCompletingFollowUp(null)}
+            onCompleted={() => {
+              setCompletingFollowUp(null);
+              syncAfterFollowUpChange(incident.id);
+              toast.done("Follow-up item completed.");
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

@@ -13,7 +13,7 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "people_joins";
+export type ScreenlessConnectorProvider = "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr";
 export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
 
 export const PROVIDER_VIEW = {
@@ -53,6 +53,7 @@ export const PROVIDER_VIEW = {
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  people_joins: "people-joins",
 } as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
 
 export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];
@@ -98,19 +99,15 @@ export function isProwlerRecordPath(view: ConnectorAreaView, locationHref: strin
   return view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
 }
 
+/** The title of the Connectors page while its views are tabs under it; a connector's page or a scan record keeps its own. */
+export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAccess | undefined, locationHref: string): string | undefined {
+  return CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecordPath(view, locationHref) && visibleConnectorOverviewItems(access).length > 1
+    ? "Connectors"
+    : undefined;
+}
+
 export function visibleConnectorOverviewItems(
   access: WorkspaceAccess | undefined,
 ): readonly { view: ConnectorTabView; label: string }[] {
   return access ? CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)) : [];
-}
-
-/** True when this desktop Connectors route renders the multi-item Connectors inner sidebar. */
-export function connectorsRouteShowsInnerSidebar(
-  view: ConnectorAreaView,
-  locationHref: string,
-  access: WorkspaceAccess | undefined,
-): boolean {
-  if (!access || isRoleRestricted(access, view)) return false;
-  if (isProwlerRecordPath(view, locationHref)) return false;
-  return visibleConnectorOverviewItems(access).length > 1;
 }

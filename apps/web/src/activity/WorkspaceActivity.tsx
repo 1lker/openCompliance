@@ -103,10 +103,9 @@ function groupEventsByUtcDay(events: readonly ActivityEvent[]): DayGroup[] {
   return groups;
 }
 
-function countEventsText(count: number, hasMore: boolean): string {
+function countEventsText(count: number): string {
   if (count === 0) return "0 events";
-  const noun = count === 1 ? "event" : "events";
-  return hasMore ? `Showing ${count} ${noun} · newest first` : `${count} ${noun} · newest first`;
+  return `${count} ${count === 1 ? "event" : "events"} · newest first`;
 }
 
 function renderActivityActor(
@@ -551,7 +550,7 @@ export default function WorkspaceActivity({
   const toolbar = (
     <FilterBar
       label="Filter activity"
-      count={activity.data ? countEventsText(events.length, activity.hasMore) : undefined}
+      count={activity.data ? countEventsText(events.length) : undefined}
     >
       {searchInput}
       {narrow ? (

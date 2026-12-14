@@ -34,6 +34,7 @@ import {
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -44,6 +45,7 @@ import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
@@ -350,11 +352,10 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   if (!connection.configured) {
     return (
       <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null} notice={refreshNotice}>
-        <NotSetUp
-          capability="Slack"
+        <ConnectorNotSetUp
+          provider="slack"
           labelledBy={headingId}
           access={access}
-          inSetupCheck={false}
           consequence="Slack tests cannot run until the server has a Slack app set up for this workspace."
         />
       </Page>
@@ -471,7 +472,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
         onSave={save}
       />
 
-      {confirming && (
+      <OverlayPresence value={confirming}>
         <ConfirmDialog
           onClose={() => setConfirming(false)}
           title={`Disconnect ${connected?.teamName ?? "Slack"}?`}
@@ -480,7 +481,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
           isBusy={busy === "disconnect"}
           onConfirm={() => void act("disconnect", disconnectSlack).then(() => setConfirming(false))}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

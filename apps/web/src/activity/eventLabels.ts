@@ -56,16 +56,21 @@ const labels = new Map<string, string>([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["ai_assistant_read", "Read by an AI assistant"],
+  ["ai_assistant_access_changed", "AI assistant access turned on or off"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
   ["api_token_change_recorded", "Change record pushed with an API token"],
   ["test_setting_changed", "Test setting changed"],
   ["custom_rule_created", "Custom rule defined"],
+  ["custom_rule_revised", "Custom rule edited"],
+  ["custom_rule_retired", "Custom rule retired"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_roster_changed", "Microsoft Entra ID roster decision recorded"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
+  ["workspace_name_changed", "Workspace name changed"],
   ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
@@ -110,6 +115,7 @@ const labels = new Map<string, string>([
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
+  ["external_finding_updated", "External finding edited"],
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
   [reportFileDownloaded, "External report file downloaded"],
@@ -167,6 +173,14 @@ const labels = new Map<string, string>([
   ["linear_schedule_configured", "Linear schedule updated"],
   ["snyk_collected", "Snyk check run"],
   ["snyk_schedule_configured", "Snyk schedule updated"],
+  ["sophos_central_collected", "Sophos Central check run"],
+  ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
+  ["snowflake_collected", "Snowflake check run"],
+  ["snowflake_schedule_configured", "Snowflake schedule updated"],
+  ["tenable_vm_collected", "Tenable VM check run"],
+  ["tenable_vm_schedule_configured", "Tenable VM schedule updated"],
+  ["qualys_vmdr_collected", "Qualys VMDR check run"],
+  ["qualys_vmdr_schedule_configured", "Qualys VMDR schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],
@@ -330,6 +344,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
+  "ai_assistant_read",
   "evidence_read",
   "review_read",
   "external_finding_read",
@@ -696,6 +711,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.apiTokenRefusal !== null) {
     named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
   }
+  if (event.aiAssistantTool !== null) {
+    named.push({ label: "Tool", value: event.aiAssistantTool, supporting: true });
+  }
   if (event.lifecycleEvent !== null) {
     named.push(...lifecycleTargets(event));
   }
@@ -704,7 +722,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
 
 const DENIAL_REASON_LABELS: Record<string, string> = {
   withdrawn: "Record was withdrawn from the engagement",
-  unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
+  unredacted_export_restricted: "Engagement is restricted to redacted copies",
 };
 
 const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {

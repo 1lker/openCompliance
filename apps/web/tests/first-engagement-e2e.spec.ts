@@ -3,12 +3,11 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { components } from "../src/generated/schema";
-import { chooseEvidenceTypes } from "./support/engagementPicker";
+import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
-import { chooseSectionPicker } from "./support/sectionPicker";
-import { dismissToasts } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -233,7 +232,7 @@ async function expectStageDone(page: Page, stageTitle: string) {
 
 async function signInUi(page: Page, path: string, code: string) {
   await page.goto(path);
-  const input = page.getByLabel("Access code");
+  const input = page.getByLabel("Sign-in link or code");
   await expect(input).toBeVisible();
   await input.fill(code);
   const sessionCreated = page.waitForResponse(
@@ -259,11 +258,17 @@ async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp
 }
 
 async function selectPerson(page: Page, scope: Page | Locator, fieldLabel: string) {
-  const token = chosenPerson(scope, fieldLabel);
-  if (await token.isVisible()) return;
   const escaped = fieldLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await selectOption(page, scope, new RegExp(`^${escaped}`));
-  await expect(token).toBeFocused();
+  await expect(chosenPerson(scope, fieldLabel)).toBeFocused();
+}
+
+/**
+ * A form that names the signed-in member as owner. The field reads their name from the server first and shows them
+ * on a token that covers the search box, so a click before then lands on the token.
+ */
+async function expectSignedInOwner(scope: Page | Locator, fieldLabel: string) {
+  await expect(chosenPerson(scope, fieldLabel)).toBeVisible();
 }
 
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
@@ -378,7 +383,6 @@ test(
         [/^Environment\b/i, "Production", "Customer-facing production environment"],
       ];
       for (const [kindLabel, name, description] of scopeEntries) {
-        await closeAnyDialog(page);
         await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
         const scopeDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
         await expect(scopeDrawer).toBeVisible();
@@ -387,10 +391,11 @@ test(
         await scopeDrawer.getByLabel(/^Description/).fill(description);
         await scopeDrawer.getByRole("button", { name: "Save scope entry", exact: true }).click();
         await expect(scopeDrawer).toBeHidden();
-        // Saving opens the newly created entry's peek drawer; dismiss it before adding the next entry.
+        // Saving opens the newly created entry in the Settings pane; its back row returns to the list for the next entry.
         const entryPeek = page.getByRole("dialog", { name, exact: true });
         await expect(entryPeek).toBeVisible();
-        await closeAnyDialog(page);
+        await entryPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
+        await expect(entryPeek).toBeHidden();
       }
 
       const afterScope = await goHomeAndReadChecklist(page);
@@ -406,7 +411,7 @@ test(
       await controlDrawer.getByLabel(/^Title/).fill(controlTitle);
       await controlDrawer.getByLabel(/^Objective/).fill("Every production release is reviewed before deployment.");
       await controlDrawer.getByLabel(/^Scope/).fill("Production services");
-      await selectPerson(page, controlDrawer, "Control owner");
+      await expectSignedInOwner(controlDrawer, "Control owner");
       await fillDate(controlDrawer, /^Next review date/, nextYearUtc);
       await controlDrawer.getByRole("button", { name: "Save control", exact: true }).click();
       await expect(controlDrawer).toBeHidden();
@@ -465,12 +470,12 @@ test(
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Controls", exact: true }).click();
+      await page.getByRole("tab", { name: "Controls", exact: true }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
-      const linkControlsDrawer = page.getByRole("dialog", { name: "Link policy", exact: true });
+      const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
       await selectOption(page, linkControlsDrawer, /^Controls/, controlTitle);
-      await linkControlsDrawer.getByRole("button", { name: "Link policy", exact: true }).click();
+      await linkControlsDrawer.getByRole("button", { name: "Link controls", exact: true }).click();
       await expect(linkControlsDrawer).toBeHidden();
 
       await page.getByRole("button", { name: "Submit for review", exact: true }).click();
@@ -487,6 +492,9 @@ test(
       await expect(confirmApprove).toBeVisible();
       await confirmApprove.getByRole("button", { name: "Approve revision", exact: true }).click();
       await expect(reviewDrawer).toBeHidden();
+      // The confirmation follows a read of the record that starts after the drawer closes. Wait for it, as a person
+      // does, so that closing the toasts on the way home closes this one too.
+      await expect(notifications(page).getByText("Review recorded for revision 1.", { exact: true })).toBeVisible();
 
       const afterPolicy = await goHomeAndReadChecklist(page);
       expect(stepOf(afterPolicy, "policies_in_force").state).toBe("done");
@@ -561,7 +569,7 @@ test(
         await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+      await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
       // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
       const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
       if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -572,8 +580,8 @@ test(
           && response.status() === 200,
       );
       await (assignInMenu
-        ? page.getByRole("menuitem", { name: "Assign", exact: true })
-        : page.getByRole("button", { name: "Assign", exact: true })
+        ? page.getByRole("menuitem", { name: "Assign policy", exact: true })
+        : page.getByRole("button", { name: "Assign policy", exact: true })
       ).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
@@ -654,7 +662,7 @@ test(
       await expect(riskDrawer).toBeVisible();
       await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
       await riskDrawer.getByRole("textbox", { name: /^Risk statement/ }).fill("Unreviewed release disrupts production service.");
-      await selectPerson(page, riskDrawer, "Risk owner");
+      await expectSignedInOwner(riskDrawer, "Risk owner");
       await selectOption(page, riskDrawer, /^Likelihood/, /^Medium$/i);
       await selectOption(page, riskDrawer, /^Impact/, /^High$/i);
       await selectOption(page, riskDrawer, /^Treatment strategy/, /^Mitigate$/i);
@@ -678,6 +686,7 @@ test(
       await fillDate(engagementDrawer, "Audit period end", periodEndUtc);
       await fillDate(engagementDrawer, "Access starts", todayUtc);
       await fillDate(engagementDrawer, "Access ends", nextYearUtc);
+      await continueToEvidence(engagementDrawer);
       await chooseEvidenceTypes(page, ["Applicability statement"], engagementDrawer);
       await engagementDrawer.getByRole("checkbox", { name: statementTitle, exact: true }).check();
       await engagementDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();
@@ -692,11 +701,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-        await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
-      } else {
-        await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
-      }
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

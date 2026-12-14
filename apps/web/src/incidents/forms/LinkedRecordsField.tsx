@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
@@ -22,6 +21,7 @@ import {
   type PickerRecord,
 } from "../../ui/pickers/RecordPicker";
 import { MAX_LINKED_SELECTIONS } from "./formHelpers";
+import { Notice } from "../../ui/states";
 
 export type LinkedOption = {
   id: string;
@@ -229,7 +229,7 @@ function LinkedRecordPicker({
           ))}
         </TokenList>
       )}
-      {externalError && <Banner status="error" role="alert" title={externalError} />}
+      {externalError && <Notice status="error" title={externalError} />}
       {open && (
         <ContentStack id={panelId} containerRef={pickerRef} role="group" aria-labelledby={headingId}>
           <RecordPicker

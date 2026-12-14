@@ -6,7 +6,7 @@ import { createRequestId } from "../../shared/requestId";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
 import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
 
-export const RESPONSE_PHASE_HELPER = "Optional lifecycle stage for reporting and audit timelines.";
+export const RESPONSE_PHASE_HELPER = "Lifecycle stage for reporting and audit timelines.";
 
 /** Maps an active incident status to its default response phase so the two pickers stay aligned. */
 export function defaultCsfFunctionForState(state: Exclude<IncidentState, "closed">): CsfFunction {
@@ -170,6 +170,8 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
     write: (requestId: string, signal: AbortSignal) => Promise<T>,
     onSuccess: (result: T) => void,
     fallback?: string,
+    /** Returns true when the refusal names a field the form shows itself, so no banner carries it too. */
+    onRefused?: (failure: unknown) => boolean,
   ): Promise<void> {
     if (busy) return;
     setBusy(true);
@@ -191,6 +193,7 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_conflict") {
         rotateRequestId();
       }
+      if (onRefused?.(failure)) return;
       setError(incidentErrorMessage(failure, fallback));
     } finally {
       if (!controller.signal.aborted) setBusy(false);

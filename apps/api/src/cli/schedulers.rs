@@ -3,7 +3,9 @@
 use std::{error::Error, sync::Arc};
 
 use axum::{Extension, Router};
-use open_compliance_connectors::repository_scope::ScmDeploymentScope;
+use open_compliance_connectors::{
+    connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
+};
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -14,8 +16,9 @@ use crate::{
     google_routes, google_schedule, handoff_package, heroku_connector, intune, jamf_pro, jira,
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
-    pagerduty_connector, platform_migration, render_connector, rippling, signin_throttle,
-    slack_connector, snyk, supabase, vercel,
+    pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
+    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
+    vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -30,6 +33,8 @@ pub(super) struct StartupExtensions {
     pub(super) api_token_settings: open_compliance_core::api_tokens::Settings,
     pub(super) sign_in_throttle: signin_throttle::SignInThrottle,
     pub(super) metrics_settings: ops_metrics::Settings,
+    /// GitHub's settings were refused, so GitHub is off although they are set.
+    pub(super) github_refused: bool,
 }
 
 pub(super) struct BackgroundTasks {
@@ -45,6 +50,14 @@ impl BackgroundTasks {
     }
 }
 
+/// The workspace a connector's settings name, when they name a valid one. A refused connector
+/// still counts for it.
+fn named_workspace(key: &str) -> Option<String> {
+    crate::config::setting(key)
+        .map(|workspace| workspace.trim().to_owned())
+        .filter(|id| crate::valid_id(id) && id != crate::access::DEMO_WORKSPACE)
+}
+
 pub(super) async fn start_and_layer(
     state: &AppState,
     mut router: Router,
@@ -52,6 +65,8 @@ pub(super) async fn start_and_layer(
     hr_connectors: open_compliance_hr::LoadedHrConnectors,
 ) -> Result<(Router, BackgroundTasks), Box<dyn Error>> {
     let (rippling, bamboohr, deel) = hr_connectors;
+    // A connector whose settings are refused stays off; the server and the others start.
+    let oidc = state.oidc.is_some();
     let scheduler = if github_routes::connection(state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
@@ -72,7 +87,10 @@ pub(super) async fn start_and_layer(
         state.pool.clone(),
         Arc::clone(&dns),
     ));
-    let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let google = enabled_or_off(
+        "Google Workspace",
+        google_routes::Config::load(&state.access, oidc),
+    );
     if let Some(config) = google.as_deref()
         && let Some(user_ids) = config.legacy_user_ids()
     {
@@ -81,20 +99,29 @@ pub(super) async fn start_and_layer(
     let google_scheduler = google
         .clone()
         .map(|config| tokio::spawn(google_schedule::run(state.clone(), config)));
-    let google_cloud = google_cloud::Config::load(&state.access, state.oidc.is_some())?;
+    let google_cloud = enabled_or_off(
+        "Google Cloud",
+        google_cloud::Config::load(&state.access, oidc),
+    );
     let google_cloud_schedule = google_cloud
         .clone()
         .map(|config| tokio::spawn(google_cloud::schedule::run(state.pool.clone(), config)));
-    let slack = slack_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let slack = enabled_or_off("Slack", slack_connector::Config::load(&state.access, oidc));
     let slack_schedule = slack
         .clone()
         .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
-    let azure = azure::Config::load(&state.access, state.oidc.is_some())?;
-    let aws = aws_connector::Config::load(state.access.public_demo, state.oidc.is_some())?;
+    let azure = enabled_or_off("Azure", azure::Config::load(&state.access, oidc));
+    let aws = enabled_or_off(
+        "AWS",
+        aws_connector::Config::load(state.access.public_demo, oidc),
+    );
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
-    let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra = enabled_or_off(
+        "Microsoft Entra ID",
+        entra::Config::load(&state.access, oidc),
+    );
     entra::roster::apply_legacy_accounts_at_startup(
         &state.pool,
         entra.as_deref(),
@@ -114,101 +141,134 @@ pub(super) async fn start_and_layer(
     let entra_schedule = entra
         .clone()
         .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
-    let okta = okta_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let okta = enabled_or_off("Okta", okta_connector::Config::load(&state.access, oidc));
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
-    let jumpcloud = jumpcloud_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let jumpcloud = enabled_or_off(
+        "JumpCloud",
+        jumpcloud_connector::Config::load(&state.access, oidc),
+    );
     let jumpcloud_schedule = jumpcloud.clone().map(|config| {
         tokio::spawn(jumpcloud_connector::schedule::run(
             state.pool.clone(),
             config,
         ))
     });
-    let supabase = supabase::Config::load(&state.access, state.oidc.is_some())?;
+    let supabase = enabled_or_off("Supabase", supabase::Config::load(&state.access, oidc));
     let supabase_schedule = supabase
         .clone()
         .map(|config| tokio::spawn(supabase::schedule(state.pool.clone(), config)));
-    let vercel = vercel::Config::load(&state.access, state.oidc.is_some())?;
+    let vercel = enabled_or_off("Vercel", vercel::Config::load(&state.access, oidc));
     let vercel_schedule = vercel
         .clone()
         .map(|config| tokio::spawn(vercel::schedule(state.pool.clone(), config)));
-    let cloudflare = cloudflare::Config::load(&state.access, state.oidc.is_some())?;
+    let cloudflare = enabled_or_off("Cloudflare", cloudflare::Config::load(&state.access, oidc));
     let cloudflare_schedule = cloudflare
         .clone()
         .map(|config| tokio::spawn(cloudflare::schedule(state.pool.clone(), config)));
-    let netlify = netlify::Config::load(&state.access, state.oidc.is_some())?;
+    let netlify = enabled_or_off("Netlify", netlify::Config::load(&state.access, oidc));
     let netlify_schedule = netlify
         .clone()
         .map(|config| tokio::spawn(netlify::schedule(state.pool.clone(), config)));
-    let heroku = heroku_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let heroku = enabled_or_off(
+        "Heroku",
+        heroku_connector::Config::load(&state.access, oidc),
+    );
     let heroku_schedule = heroku
         .clone()
         .map(|config| tokio::spawn(heroku_connector::schedule(state.pool.clone(), config)));
-    let render = render_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let render = enabled_or_off(
+        "Render",
+        render_connector::Config::load(&state.access, oidc),
+    );
     let render_schedule = render
         .clone()
         .map(|config| tokio::spawn(render_connector::schedule(state.pool.clone(), config)));
-    let digitalocean = digitalocean_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let digitalocean = enabled_or_off(
+        "DigitalOcean",
+        digitalocean_connector::Config::load(&state.access, oidc),
+    );
     let digitalocean_schedule = digitalocean
         .clone()
         .map(|config| tokio::spawn(digitalocean_connector::schedule(state.pool.clone(), config)));
-    let mongodb_atlas = mongodb_atlas_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let mongodb_atlas = enabled_or_off(
+        "MongoDB Atlas",
+        mongodb_atlas_connector::Config::load(&state.access, oidc),
+    );
     let mongodb_atlas_schedule = mongodb_atlas.clone().map(|config| {
         tokio::spawn(mongodb_atlas_connector::schedule(
             state.pool.clone(),
             config,
         ))
     });
-    let intune = intune::Config::load(&state.access, state.oidc.is_some())?;
+    let intune = enabled_or_off(
+        "Microsoft Intune",
+        intune::Config::load(&state.access, oidc),
+    );
     let intune_schedule = intune
         .clone()
         .map(|config| tokio::spawn(intune::schedule(state.pool.clone(), config)));
-    let jamf_pro = jamf_pro::Config::load(&state.access, state.oidc.is_some())?;
+    let jamf_pro = enabled_or_off("Jamf Pro", jamf_pro::Config::load(&state.access, oidc));
     let jamf_pro_schedule = jamf_pro
         .clone()
         .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
-    let kandji = kandji::Config::load(&state.access, state.oidc.is_some())?;
+    let kandji = enabled_or_off("Kandji", kandji::Config::load(&state.access, oidc));
     let kandji_schedule = kandji
         .clone()
         .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
-    let azure_devops = azure_devops::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_devops = azure_devops::Config::load(&state.access, oidc);
+    let azure_devops_refused = azure_devops.is_err();
+    let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
     let azure_devops_schedule = azure_devops
         .clone()
         .map(|config| tokio::spawn(azure_devops::schedule(state.pool.clone(), config)));
-    let bitbucket = bitbucket::Config::load(&state.access, state.oidc.is_some())?;
+    let bitbucket = bitbucket::Config::load(&state.access, oidc);
+    let bitbucket_refused = bitbucket.is_err();
+    let bitbucket = enabled_or_off("Bitbucket", bitbucket);
     let bitbucket_schedule = bitbucket
         .clone()
         .map(|config| tokio::spawn(bitbucket::schedule(state.pool.clone(), config)));
-    let gitlab = gitlab::Config::load(&state.access, state.oidc.is_some())?;
+    let gitlab = gitlab::Config::load(&state.access, oidc);
+    let gitlab_refused = gitlab.is_err();
+    let gitlab = enabled_or_off("GitLab", gitlab);
     let gitlab_schedule = gitlab
         .clone()
         .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
-    let falcon = crowdstrike_falcon::Config::load(&state.access, state.oidc.is_some())?;
+    let falcon = enabled_or_off(
+        "CrowdStrike Falcon",
+        crowdstrike_falcon::Config::load(&state.access, oidc),
+    );
     let falcon_schedule = falcon
         .clone()
         .map(|config| tokio::spawn(crowdstrike_falcon::schedule(state.pool.clone(), config)));
-    let defender = microsoft_defender_endpoint::Config::load(&state.access, state.oidc.is_some())?;
+    let defender = enabled_or_off(
+        "Microsoft Defender for Endpoint",
+        microsoft_defender_endpoint::Config::load(&state.access, oidc),
+    );
     let defender_schedule = defender.clone().map(|config| {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
-    let datadog = datadog::Config::load(&state.access, state.oidc.is_some())?;
+    let datadog = enabled_or_off("Datadog", datadog::Config::load(&state.access, oidc));
     let datadog_schedule = datadog
         .clone()
         .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
-    let knowbe4 = knowbe4::Config::load(&state.access, state.oidc.is_some())?;
+    let knowbe4 = enabled_or_off("KnowBe4", knowbe4::Config::load(&state.access, oidc));
     let knowbe4_schedule = knowbe4
         .clone()
         .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
-    let onepassword = onepassword::Config::load(&state.access, state.oidc.is_some())?;
+    let onepassword = enabled_or_off("1Password", onepassword::Config::load(&state.access, oidc));
     let onepassword_schedule = onepassword
         .clone()
         .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
-    let pagerduty = pagerduty_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let pagerduty = enabled_or_off(
+        "PagerDuty",
+        pagerduty_connector::Config::load(&state.access, oidc),
+    );
     let pagerduty_schedule = pagerduty
         .clone()
         .map(|config| tokio::spawn(pagerduty_connector::schedule(state.pool.clone(), config)));
@@ -218,11 +278,11 @@ pub(super) async fn start_and_layer(
     let deel_schedule = deel
         .clone()
         .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));
-    let jira = jira::Config::load(&state.access, state.oidc.is_some())?;
+    let jira = enabled_or_off("Jira", jira::Config::load(&state.access, oidc));
     let jira_schedule = jira
         .clone()
         .map(|config| tokio::spawn(jira::schedule(state.pool.clone(), config)));
-    let linear = linear::Config::load(&state.access, state.oidc.is_some())?;
+    let linear = enabled_or_off("Linear", linear::Config::load(&state.access, oidc));
     let linear_schedule = linear
         .clone()
         .map(|config| tokio::spawn(linear::schedule(state.pool.clone(), config)));
@@ -242,12 +302,58 @@ pub(super) async fn start_and_layer(
         gitlab_workspace: gitlab
             .as_deref()
             .map(|config| config.workspace().to_owned()),
+        // A refused connector still holds repositories for the workspace its settings name, so
+        // the checks that read the repository scope treat it as missing rather than absent.
+        refused: [
+            (
+                Provider::Github,
+                startup.github_refused,
+                github_routes::WORKSPACE_SETTING,
+            ),
+            (
+                Provider::AzureDevops,
+                azure_devops_refused,
+                azure_devops::ENV_WORKSPACE,
+            ),
+            (
+                Provider::Bitbucket,
+                bitbucket_refused,
+                bitbucket::WORKSPACE_ENV,
+            ),
+            (Provider::Gitlab, gitlab_refused, gitlab::WORKSPACE_SETTING),
+        ]
+        .into_iter()
+        .filter(|(_, refused, _)| *refused)
+        .map(|(provider, _, key)| (provider, named_workspace(key)))
+        .collect(),
     });
-    let snyk = snyk::Config::load(&state.access, state.oidc.is_some())?;
+    let snyk = enabled_or_off("Snyk", snyk::Config::load(&state.access, oidc));
     let snyk_schedule = snyk.clone().map(|config| {
         let active_scm = scm_scope.for_workspace(config.workspace());
         tokio::spawn(snyk::schedule(state.pool.clone(), config, active_scm))
     });
+    let sophos_central = enabled_or_off(
+        "Sophos Central",
+        sophos_central::Config::load(&state.access, oidc),
+    );
+    let sophos_central_schedule = sophos_central
+        .clone()
+        .map(|config| tokio::spawn(sophos_central::schedule(state.pool.clone(), config)));
+    let snowflake = enabled_or_off("Snowflake", snowflake::Config::load(&state.access, oidc));
+    let snowflake_schedule = snowflake
+        .clone()
+        .map(|config| tokio::spawn(snowflake::schedule(state.pool.clone(), config)));
+    let tenable_vm = enabled_or_off("Tenable VM", tenable_vm::Config::load(&state.access, oidc));
+    let tenable_vm_schedule = tenable_vm
+        .clone()
+        .map(|config| tokio::spawn(tenable_vm::schedule(state.pool.clone(), config)));
+    let qualys_vmdr = enabled_or_off(
+        "Qualys VMDR",
+        qualys_vmdr::Config::load(&state.access, oidc),
+    );
+    let qualys_vmdr_schedule = qualys_vmdr
+        .clone()
+        .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
     let notifier = tokio::spawn(notifications::worker::run(
         state.clone(),
@@ -396,6 +502,18 @@ pub(super) async fn start_and_layer(
     if let Some(config) = snyk {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = sophos_central {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = snowflake {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = tenable_vm {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = qualys_vmdr {
+        router = router.layer(Extension(config));
+    }
 
     let handles = [
         scheduler,
@@ -438,6 +556,10 @@ pub(super) async fn start_and_layer(
         jira_schedule,
         linear_schedule,
         snyk_schedule,
+        sophos_central_schedule,
+        snowflake_schedule,
+        tenable_vm_schedule,
+        qualys_vmdr_schedule,
     ]
     .into_iter()
     .flatten()

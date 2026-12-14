@@ -17,6 +17,7 @@ test("a toast appears in the app's own viewport, not a fallback one", async ({ p
   await mockSession(page);
   let settings = {
     slug: operator.workspaceId,
+    publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
     title: "Trust Center",
     summary: null as string | null,
     subprocessorsEnabled: false,
@@ -66,7 +67,7 @@ test.describe("About", () => {
   test("opens from the account area with Open Compliance and Astryx license links, and returns focus on close", async ({ page }) => {
     await openNotificationsAsOperator(page);
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const opener = nav.getByRole("button", { name: "Operator", exact: true });
+    const opener = nav.getByRole("button", { name: "Operator" });
     await opener.focus();
     await opener.press("Enter");
     await page.getByRole("menuitem", { name: "About", exact: true }).click();

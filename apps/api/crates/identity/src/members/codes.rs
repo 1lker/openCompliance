@@ -14,7 +14,15 @@ pub async fn issue_code(
 ) -> Result<String, Box<dyn std::error::Error>> {
     let mut tx = pool.begin().await?;
     grant(&mut tx, workspace, member, role, check).await?;
-    let issued = store::issue_code(&mut tx, workspace, member, None, check).await?;
+    let issued = store::issue_code(
+        &mut tx,
+        workspace,
+        member,
+        None,
+        check,
+        store::CodeLifetime::SignIn,
+    )
+    .await?;
     tx.commit().await?;
     Ok(issued.code)
 }

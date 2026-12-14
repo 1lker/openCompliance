@@ -88,7 +88,7 @@ function saved(input: Attach, id: string): Reference {
   return { id, framework, edition, referenceCode, controlRevision: expectedRevision, mappedByMemberId: memberId, mappedAt: replay.mappedAt };
 }
 
-test("loads citations lazily, retries canonical input and keeps the original mapper on replay", { tag: "@narrow" }, async ({ page }) => {
+test("loads citations lazily, retries canonical input, keeps the original mapper and the page on screen on replay", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: Attach[] = [];
   const cursors: Array<string | null> = [];
@@ -115,10 +115,10 @@ test("loads citations lazily, retries canonical input and keeps the original map
   const section = await openMappingsTab(page);
   const list = section.getByRole("list", { name: "External references", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
-  await section.getByRole("button", { name: "Load older external references" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
-  expect(cursors.every((cursor) => cursor === null || cursor === replay.id)).toBe(true);
-  expect(cursors.filter((cursor) => cursor !== null)).toEqual([replay.id]);
+  await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toHaveCount(0);
+  expect(cursors).toEqual([null, replay.id]);
 
   const form = await addCitation(page, section, "NIST CSF", " 2.0 ", "https://fixture.invalid/citation");
   const submit = form.getByRole("button", { name: "Save external reference" });
@@ -134,18 +134,36 @@ test("loads citations lazily, retries canonical input and keeps the original map
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
   await expect(notifications(page).getByText("External reference already recorded.")).toBeVisible();
-  expect(writes).toEqual(Array.from({ length: 2 }, () => ({
-    workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 2,
-    framework: "nist_csf", edition: "2.0", referenceCode: "GV.OC-01",
-  })));
+  // The reference is on the first page: a 200 moves no rows, so the second page stays on screen.
+  await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
+  await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toHaveCount(0);
+  const previous = section.getByRole("button", { name: "Go to previous page" });
+  await previous.click();
   const current = list.getByRole("listitem").filter({ hasText: "NIST CSF" });
   await expect(current).toContainText("Edition 2.0");
+  // The answer to the write read nothing: only the walk between pages did.
+  expect(cursors).toEqual([null, replay.id, null]);
   await expect(list.getByText("another-operator")).toHaveCount(0);
   await expect(current.locator(`time[datetime="${replay.mappedAt}"]`)).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(previous).toBeDisabled();
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(list).not.toContainText(privateFields.sourceUrl);
   await expect(list).not.toContainText(privateFields.standardText);
+
+  // The first page holds the reference, so the same answer changes the row in place and reads nothing.
+  const again = await addCitation(page, section, "NIST CSF", "2.0", "GV.OC-01");
+  await again.getByRole("button", { name: "Save external reference" }).click();
+  await expect(again).toBeHidden();
+  await expect(current).toContainText("Edition 2.0");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
+  expect(cursors).toEqual([null, replay.id, null, replay.id]);
+  expect(writes).toEqual(Array.from({ length: 3 }, () => ({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 2,
+    framework: "nist_csf", edition: "2.0", referenceCode: "GV.OC-01",
+  })));
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -226,7 +244,7 @@ test("rejects an invalid successful receipt and an unreadable older page without
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
   await page.goto("/controls/12?tab=mappings");
-  await section.getByRole("button", { name: "Load older external references" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });

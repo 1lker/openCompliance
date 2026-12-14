@@ -241,7 +241,7 @@ function filterSignature(items: readonly ReactNode[]): string {
 export type FilterBarProps = {
   /** Accessible name for `role="search"`. */
   label?: string;
-  /** Result count text shown at the trailing end (for example `Showing 30 controls`). */
+  /** Result count text shown at the trailing end (for example `30 controls`). */
   count?: ReactNode;
   /** Optional trailing controls kept beside the count text. */
   endContent?: ReactNode;
@@ -359,7 +359,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     // A bar in the end slot of a list's tabs row (ViewTabs) shares that row on purpose: the pane is the row, so a
     // short end slot folds filters into "Filters" instead of wrapping them onto lines of their own.
     const paneWidth = bar.closest<HTMLElement>(".oc-view-tabs")?.clientWidth ?? availableWidth;
+    const tabsRowEnd = bar.closest<HTMLElement>(".oc-view-tabs-end");
     if (paneWidth < NARROW_PANE_THRESHOLD_PX) {
+      tabsRowEnd?.style.removeProperty("--oc-view-tabs-end-min");
       setIsNarrowPane(true);
       setVisibleFilterCount(filterItems.length);
       return;
@@ -429,6 +431,9 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     };
 
     const filterCount = filterItems.length;
+    // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
+    // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them.
+    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
       nextVisible = 0;

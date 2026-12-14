@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
@@ -27,6 +26,7 @@ import { EvidenceDates } from "./ManualEvidenceDetails";
 import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { isControlDate } from "./transport";
 import { reachesSection } from "../workspace-session/capabilities";
+import { Notice } from "../ui/states";
 
 type Method = "file" | "reference" | "existing";
 
@@ -114,7 +114,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = trimProgramText(title);
-    if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
+    if (!isValidText(name, TITLE_MAX)) next.title = `Enter a title of up to ${TITLE_MAX} characters.`;
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
@@ -144,7 +144,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   return (
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} (Revision ${request.controlRevision})`} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
-      isSubmitDisabled={method === "existing" && !existing} isDirty={dirty}
+      disabledReason={method === "existing" && !existing ? "Choose the evidence to submit." : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
@@ -164,7 +164,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       {method === "existing" ? (
         <TightStack>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
+          {problems.existing && <Notice status="error" title={problems.existing} />}
         </TightStack>
       ) : (
         <>
@@ -190,13 +190,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="Today or earlier."
+          <DateField label="Evidence date" utcSuffix={false} description="Today or earlier."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
-              <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
+              <DateField label="Covers from" utcSuffix={false} value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to"
+              <DateField label="Covers to" utcSuffix={false}
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

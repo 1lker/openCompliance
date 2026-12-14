@@ -225,7 +225,7 @@ test("sends a refused verification through the workspace's own sign-in and refus
 
   await page.goto("/?view=github");
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 

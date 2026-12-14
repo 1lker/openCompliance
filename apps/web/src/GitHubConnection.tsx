@@ -9,7 +9,7 @@ import { collectionBlock, CollectionNotice, collectionRefusals } from "./connect
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { providerDisplay } from "./connectors/providerDisplay";
-import { loadInventory, notifyInventoryNotLoaded, setConnected, type Connector } from "./connectors/transport";
+import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
 import { isRecord } from "./shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
@@ -568,9 +568,6 @@ export default function GitHubConnection() {
           withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS),
         );
         const unchanged = sameConnection(current, connection);
-        if (!connection.configured && !controller.signal.aborted) {
-          notifyInventoryNotLoaded({ ...connection, role: "operator" });
-        }
         const connector = connection.configured
           ? await loadGitHubConnector(
             connection,

@@ -96,6 +96,7 @@ const myWork: MyWork = {
         dueOn: "2026-11-28",
       }),
     ]),
+    dueToday: emptyGroup,
     dueSoon: emptyGroup,
     upcoming: group([
       item({ kind: "control_review", primaryAction: "review_control", id: "703", revision: 1, title: "Quarterly access review", dueOn: "2026-12-17", count: 3 }),
@@ -1138,6 +1139,7 @@ test("Home and My work show the same count of open work, a row of many reviews c
     ...myWork,
     groups: {
       overdue: { ...myWork.groups.overdue, records: 1 },
+      dueToday: { ...emptyGroup, records: 0 },
       dueSoon: { ...emptyGroup, records: 0 },
       upcoming: { ...myWork.groups.upcoming, records: 3 },
       waiting: { ...myWork.groups.waiting, records: 1 },

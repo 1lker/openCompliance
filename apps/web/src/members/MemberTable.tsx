@@ -1,4 +1,3 @@
-import { Avatar } from "@astryxdesign/core/Avatar";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -7,9 +6,11 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
 import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, InlineRow, ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
@@ -37,12 +38,12 @@ function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
   if (member.role === null) return null;
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
   }
   return (
     <>
-      Sign-in code
-      {member.codeExpiresAt && <>{"\u00a0· "}Unused code until <CheckTimestamp value={member.codeExpiresAt} /></>}
+      {signInLinkSummary(member)}
+      {member.codeExpiresAt && <>{"\u00a0· "}{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></>}
     </>
   );
 }
@@ -63,7 +64,6 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
   onOpenPeek?: (member: MemberRow) => void;
 }) {
   const name = memberLabel(member);
-  const avatar = <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />;
   const nameNode = onOpenPeek && peekHref ? (
     <Link
       href={peekHref}
@@ -78,22 +78,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       <bdi>{name}</bdi>
     </Link>
   ) : (
-    <Text><bdi>{name}</bdi></Text>
-  );
-  const heading = (
-    <InlineRow vAlign="center">
-      {nameNode}
-      {isSelf && <Text type="supporting" color="secondary">You</Text>}
-    </InlineRow>
-  );
-  const contactEmail = distinctContactEmail(member.displayName, member.contactEmail);
-  const details = (contactEmail || showId) && (
-    <InlineFacts
-      items={[
-        contactEmail || false,
-        showId ? <bdi>{member.memberId}</bdi> : false,
-      ]}
-    />
+    <bdi>{name}</bdi>
   );
   const exampleNote = showExampleTag && member.exampleRoster && member.role === null && (
     <Text type="supporting" color="secondary">
@@ -101,21 +86,25 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
     </Text>
   );
   return (
-    <InlineRow vAlign="start" wrap="nowrap" fill="end">
-      {avatar}
-      <ItemLines>
-        {heading}
-        {details}
-        <Text type="supporting" color="secondary">{narrowRole(member)}</Text>
-        {isNarrow && (
-          <MemberStatus
-            member={member}
-            detail={narrowDetail(member, signInDetail(member, method))}
-          />
-        )}
-        {exampleNote}
-      </ItemLines>
-    </InlineRow>
+    <Person
+      person={{ id: member.memberId, displayName: member.displayName ?? "", active: true }}
+      nameContent={nameNode}
+      markers={isSelf ? "You" : undefined}
+      secondary={distinctContactEmail(member.displayName, member.contactEmail)}
+      showId={showId}
+      lines={(
+        <ItemLines>
+          <Text type="supporting" color="secondary">{narrowRole(member)}</Text>
+          {isNarrow && (
+            <MemberStatus
+              member={member}
+              detail={narrowDetail(member, signInDetail(member, method))}
+            />
+          )}
+          {exampleNote}
+        </ItemLines>
+      )}
+    />
   );
 }
 
@@ -180,13 +169,13 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
   if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
   if (method === "oidc") {
-    return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
+    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked"}</Text>;
   }
   return (
     <TightStack>
-      <Text>Sign-in code</Text>
+      <Text>{signInLinkSummary(member)}</Text>
       {member.codeExpiresAt && (
-        <Text type="supporting">Unused code until <CheckTimestamp value={member.codeExpiresAt} /></Text>
+        <Text type="supporting">{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></Text>
       )}
     </TightStack>
   );
@@ -231,8 +220,8 @@ export default function MemberTable({
           items={[
             { label: "Change role", onClick: () => onAction(member, "role") },
             ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
-            ...(method === "accessCode"
-              ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
+            ...(method === "accessCode" || !member.identityLinked
+              ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),
             ...(member.memberId === selfId ? [] : [
               { type: "divider" as const },
@@ -246,7 +235,7 @@ export default function MemberTable({
   const memberColumn: TableColumn<MemberRow> = {
     key: "member",
     header: "Member",
-    width: proportional(2, { minWidth: 0 }),
+    width: proportional(3, { minWidth: 0 }),
     renderCell: (member) => (
       <MemberIdentity
         member={member}
@@ -264,17 +253,17 @@ export default function MemberTable({
   const signInColumn: TableColumn<MemberRow> = {
     key: "signIn",
     header: "Sign-in",
-    width: proportional(1, { minWidth: 0 }),
+    width: proportional(2, { minWidth: 0 }),
     renderCell: (member) => <SignIn member={member} method={method} />,
   };
   // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
-  // Sign-in and the row menu each keep room in the 960 px column without wrapping a value.
+  // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
   const columns: TableColumn<MemberRow>[] = [
     memberColumn,
     {
       key: "status",
       header: "Status",
-      width: proportional(1, { minWidth: 0 }),
+      width: proportional(2, { minWidth: 0 }),
       renderCell: (member) => (
         <TightStack>
           <MemberStatus member={member} />

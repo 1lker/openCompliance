@@ -10,16 +10,17 @@ import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import type { Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
+import { InlineFact, InlineFacts, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { adjustRiskTreatmentControlCount, riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -55,7 +56,7 @@ export default function TreatmentControls({
   const onNonAuthScopeError = useCallback((failure: unknown) => {
     if (!isAuthError(failure)) onAccessError(failure);
   }, [onAccessError]);
-  const links = usePagedRecordsQuery(queryKey, read, onNonAuthScopeError);
+  const links = usePagedRecordsQuery(queryKey, read, onNonAuthScopeError, { numbered: true });
   const attach = useMutation({
     mutationFn: ({ control, signal }: { control: Control; signal: AbortSignal }) =>
       attachTreatmentControl(access, risk, control, signal),
@@ -89,10 +90,13 @@ export default function TreatmentControls({
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
   const loading = links.status === "loading";
-  const cursor = links.page?.nextBefore ?? null;
+  const isPaged = links.pageNumber > 1 || links.hasNext;
   const all = links.page?.items ?? [];
   const active = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
+  // One page holds every link, or the risk says how many of its links are active: the pages mix active and ended links.
+  const activeCount = isPaged ? risk.treatmentControlCount : active.length;
+  const countOnPage = (count: number) => (isPaged ? `${count} on this page` : String(count));
 
   const formVisible = canManage && !needsReload && formOpen;
   const needsReloadRef = useRef(needsReload);
@@ -187,7 +191,7 @@ export default function TreatmentControls({
     <>
       <Region
         title="Treatment controls"
-        meta={links.page ? String(active.length) : undefined}
+        meta={links.page ? (activeCount === undefined ? countOnPage(active.length) : String(activeCount)) : undefined}
         actions={canManage && !needsReload && links.page ? (
           <Button
             ref={addButton}
@@ -247,7 +251,7 @@ export default function TreatmentControls({
               />
             ))}
           </Rows>
-        ) : links.page && (
+        ) : links.page && (activeCount === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -256,9 +260,59 @@ export default function TreatmentControls({
               ? "Link a control that mitigates or monitors this risk."
               : "No controls are linked to treat or monitor this risk."}
           />
+        ) : (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No active links on this page"
+            description="Use Previous or Next to find this risk's active treatment controls."
+          />
+        ))}
+        {ended.length > 0 && (
+          <Region title="Earlier links" level={3} meta={countOnPage(ended.length)}>
+            <Rows aria-label="Unlinked treatment controls">
+              {ended.map((link) => (
+                <ListItem
+                  key={link.id}
+                  label={canOpenControls ? (
+                    <Link
+                      href={controlHref(link.controlId, link.controlRevision)}
+                      onClick={onPeekControl ? (event) => {
+                        if (!isPlainLinkClick(event)) return;
+                        event.preventDefault();
+                        onPeekControl(link.controlId, link.controlRevision);
+                      } : undefined}
+                    >
+                      {link.controlTitle}
+                    </Link>
+                  ) : link.controlTitle}
+                  description={(
+                    <InlineFacts>
+                      <InlineFact>
+                        Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                        <DateText value={link.linkedAt} withTime />
+                      </InlineFact>
+                      <InlineFact>
+                        Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
+                        {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
+                      </InlineFact>
+                    </InlineFacts>
+                  )}
+                />
+              ))}
+            </Rows>
+          </Region>
         )}
-        <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
-          disabled={busy || formOpen} load={() => void links.load(cursor)} />
+        {links.status === "loading" && <RegionSkeleton label="Loading treatment controls" rows={2} />}
+        {links.status === "error" && (
+          <PageFailure kind="load" title="Could not load treatment controls." onRetry={() => links.load()}
+            isRetrying={links.busy} />
+        )}
+        <RecordPages label="Treatment control pages" page={links.pageNumber} hasMore={links.hasNext}
+          isDisabled={busy || formOpen || links.busy} onChange={links.goTo}
+          failure={links.pageFailed
+            ? { title: "Could not load more treatment controls.", onRetry: links.retryPage, isRetrying: links.busy }
+            : undefined} />
         <OverlayPresence value={formVisible}>
           <TreatmentControlForm
             access={access}
@@ -286,42 +340,6 @@ export default function TreatmentControls({
           )}
         </OverlayPresence>
       </Region>
-
-      {ended.length > 0 && (
-        <Region title="Earlier links" level={3} meta={String(ended.length)}>
-          <Rows aria-label="Unlinked treatment controls">
-            {ended.map((link) => (
-              <ListItem
-                key={link.id}
-                label={canOpenControls ? (
-                  <Link
-                    href={controlHref(link.controlId, link.controlRevision)}
-                    onClick={onPeekControl ? (event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onPeekControl(link.controlId, link.controlRevision);
-                    } : undefined}
-                  >
-                    {link.controlTitle}
-                  </Link>
-                ) : link.controlTitle}
-                description={(
-                  <InlineFacts>
-                    <InlineFact>
-                      Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
-                      <DateText value={link.linkedAt} withTime />
-                    </InlineFact>
-                    <InlineFact>
-                      Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
-                      {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
-                    </InlineFact>
-                  </InlineFacts>
-                )}
-              />
-            ))}
-          </Rows>
-        </Region>
-      )}
     </>
   );
 }

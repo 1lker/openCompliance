@@ -1,7 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "./api";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
+import { EditFindingDrawer } from "./external-findings/EditFindingDrawer";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
@@ -9,8 +11,12 @@ import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsLis
 import { buildFindingsRouteSearch, UNFILTERED_FINDINGS_KEY } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
+import { useFindingRemediation } from "./external-findings/useFindingRemediation";
 import { hrefForViewSearch } from "./routes/paths";
 import { Page, PageFailure } from "./ui/layout";
+import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { auditsListTabs } from "./audits/AuditsShell";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
 
 export interface ExternalFindingsProps {
@@ -42,6 +48,17 @@ export default function ExternalFindings({
     onNavigateSearch,
     onAccessChange,
   });
+  const shownDetails = vm.detailState.kind === "ready" && vm.detailState.details.id === vm.activeFindingId
+    ? vm.detailState
+    : null;
+  const remediation = useFindingRemediation({
+    access,
+    details: shownDetails?.details ?? null,
+    latestReport: shownDetails?.latestReport,
+    onAccessChange,
+  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const canEdit = vm.isOperator && access.workspaceId !== "demo";
 
   const reportDrawerProps = {
     isOpen: vm.reportForm.isOpen,
@@ -101,12 +118,32 @@ export default function ExternalFindings({
         loadingOlderReports={vm.loadingOlderReports}
         loadOlderReportsError={vm.loadOlderReportsError}
         staleBanner={staleBanner}
-        overlays={vm.isTester && vm.reportForm.isOpen ? <RecordReportDrawer {...reportDrawerProps} /> : undefined}
+        overlays={(
+          <>
+            <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
+              <RecordReportDrawer {...reportDrawerProps} />
+            </OverlayPresence>
+            <OverlayPresence value={canEdit && shownDetails && editingId === shownDetails.details.id ? shownDetails.details : null}>
+              {(finding) => (
+                <EditFindingDrawer
+                  access={access}
+                  finding={finding}
+                  onClose={() => setEditingId(null)}
+                  onSaved={vm.applyEditedFinding}
+                  onStale={vm.refreshDetail}
+                  onAccessChange={onAccessChange}
+                />
+              )}
+            </OverlayPresence>
+            {remediation.overlays}
+          </>
+        )}
         reportFormProps={reportDrawerProps}
+        remediation={remediation}
+        onEdit={canEdit && shownDetails ? () => setEditingId(shownDetails.details.id) : undefined}
         onTabChange={vm.setTab}
         onRetryDetail={vm.retryDetail}
         onReportPageChange={vm.onReportPageChange}
-        onAccessChange={onAccessChange}
       />
     );
   }
@@ -191,26 +228,31 @@ export default function ExternalFindings({
 
   const overlays = (
     <>
-      {vm.route.peekId !== null && (
-        <FindingPeek
-          isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
-          focusKey={vm.route.peekId}
-          summary={peekSummary}
-          detailState={vm.detailState}
-          isTester={vm.isTester}
-          isRetest={vm.reportForm.isRetest}
-          viewer={access}
-          fullRecordHref={peekRecordHref}
-          onClose={vm.closePeek}
-          onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
-          onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
-          hasNavigation={peekIndex >= 0 && findings.length > 1}
-          onRetry={vm.retryDetail}
-          onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
-        />
-      )}
+      <OverlayPresence value={vm.route.peekId}>
+        {(peekId) => (
+          <FindingPeek
+            isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen && !remediation.hasOpenOverlay}
+            focusKey={peekId}
+            summary={peekSummary}
+            detailState={vm.detailState}
+            isTester={vm.isTester}
+            isRetest={vm.reportForm.isRetest}
+            viewer={access}
+            fullRecordHref={peekRecordHref}
+            onClose={vm.closePeek}
+            onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
+            onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
+            hasNavigation={peekIndex >= 0 && findings.length > 1}
+            onRetry={vm.retryDetail}
+            onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
+            remediation={remediation}
+          />
+        )}
+      </OverlayPresence>
 
-      {vm.isOperator && vm.createForm.isOpen && (
+      {vm.route.peekId && remediation.overlays}
+
+      <OverlayPresence value={vm.isOperator && vm.createForm.isOpen}>
         <CreateFindingForm
           isOpen
           access={access}
@@ -235,56 +277,59 @@ export default function ExternalFindings({
             window.requestAnimationFrame(() => vm.newFindingButtonRef.current?.focus());
           }}
         />
-      )}
+      </OverlayPresence>
 
-      {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
+      <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
+        <RecordReportDrawer {...reportDrawerProps} />
+      </OverlayPresence>
     </>
   );
 
   return (
-    <Page
-      type="register"
-      primaryAction={vm.isOperator ? (
-        <Button
-          ref={vm.newFindingButtonRef}
-          label="New finding"
-          variant="primary"
-          onClick={vm.createForm.open}
-        />
-      ) : undefined}
-      toolbar={toolbar}
-      notice={notice}
-      overlays={overlays}
-    >
-      {isEmptyRegister ? (
-        vm.isOperator ? (
-          <EmptyState
-            title="No external findings yet"
-            description="Assign a scoped finding to an external tester to collect dated reports and retests."
-            headingLevel={2}
-            actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+    <PageHostProvider areaTabs={auditsListTabs(access, "findings", toolbar)}>
+      <Page
+        type="register"
+        primaryAction={vm.isOperator ? (
+          <Button
+            ref={vm.newFindingButtonRef}
+            label="New finding"
+            variant="primary"
+            onClick={vm.createForm.open}
           />
+        ) : undefined}
+        notice={notice}
+        overlays={overlays}
+      >
+        {isEmptyRegister ? (
+          vm.isOperator ? (
+            <EmptyState
+              title="No external findings yet"
+              description="Assign a scoped finding to an external tester to collect dated reports and retests."
+              headingLevel={2}
+              actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+            />
+          ) : (
+            <EmptyState
+              title="No assigned findings"
+              description="External findings assigned to you by a workspace operator will appear here."
+              headingLevel={2}
+            />
+          )
         ) : (
-          <EmptyState
-            title="No assigned findings"
-            description="External findings assigned to you by a workspace operator will appear here."
-            headingLevel={2}
+          <FindingsList
+            findings={findings}
+            busy={vm.listFetching}
+            route={vm.route}
+            selectedPeekId={vm.route.peekId}
+            viewer={access}
+            nextAfter={vm.listState.nextAfter}
+            pageNumber={vm.pageNumber}
+            getPageHref={vm.getPageHref}
+            onClearFilters={vm.clearFilters}
+            onOpenPeek={vm.openPeek}
           />
-        )
-      ) : (
-        <FindingsList
-          findings={findings}
-          busy={vm.listFetching}
-          route={vm.route}
-          selectedPeekId={vm.route.peekId}
-          viewer={access}
-          nextAfter={vm.listState.nextAfter}
-          pageNumber={vm.pageNumber}
-          getPageHref={vm.getPageHref}
-          onClearFilters={vm.clearFilters}
-          onOpenPeek={vm.openPeek}
-        />
-      )}
-    </Page>
+        )}
+      </Page>
+    </PageHostProvider>
   );
 }

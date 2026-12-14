@@ -10,12 +10,14 @@ impl Fixture {
     async fn exceptions_to_decide(&self, cookie: &str) -> Vec<String> {
         let (status, work) = self.call(MY_WORK, cookie, None).await;
         assert_eq!(status, StatusCode::OK, "{work}");
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .into_iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap())
-            .filter(|item| item["kind"] == "exception_decision")
-            .map(|item| item["id"].as_str().unwrap().to_owned())
-            .collect()
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap())
+        .filter(|item| item["kind"] == "exception_decision")
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
     }
 
     pub(super) async fn readiness(&self, scope: &str, cookie: &str) -> Value {

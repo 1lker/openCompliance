@@ -85,6 +85,8 @@ export function buildIncidentListParams(query: IncidentListQuery): URLSearchPara
   if (query.breachStatuses && query.breachStatuses.length > 0) params.set("breachStatus", query.breachStatuses.join(","));
   if (query.owner) params.set("owner", query.owner);
   if (query.engagementId) params.set("engagementId", query.engagementId);
+  if (query.sort && query.sort !== "newest") params.set("sort", query.sort);
+  if (!query.before && query.page && query.page > 1) params.set("page", String(query.page));
   return params;
 }
 

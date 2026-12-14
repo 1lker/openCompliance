@@ -6,7 +6,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceTypes, manualEvidenceCandidate, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, manualEvidenceCandidate, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -91,7 +91,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   });
   const writes: components["schemas"]["CreateAuditEngagement"][] = [];
   let created = false;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") return route.fulfill({
       json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
     });
@@ -113,6 +113,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   await form.getByLabel("Audit period end").fill("2026-11-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   await chooseEvidenceTypes(page, ["Manual evidence"], form);
   const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
   const outsideRow = pickerTable.getByRole("row").filter({ hasText: "Outside period register" });
@@ -157,7 +158,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
     privateReads += 1;
     return route.fulfill({ status: 404 });
   });
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: {
@@ -241,7 +242,7 @@ test("the pinned record names its stored file, and only an operator downloads it
   await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: currentAccess, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: currentAccess, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: currentAccess, engagement, selections: [], manualEvidenceSelections: [pinnedRecord] },
@@ -297,7 +298,7 @@ test("pinned manual evidence with no checksum omits the fingerprint row and supp
   const feedbackWrites: Array<Record<string, unknown>> = [];
   let recordedEntries: Array<typeof followUp> = [];
 
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: reviewer, engagement, selections: [], manualEvidenceSelections: [unhashedPinned] },

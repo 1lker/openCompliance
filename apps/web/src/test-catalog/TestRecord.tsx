@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +26,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  DetailRegion,
   Facts,
   InlineFact,
   InlineFacts,
@@ -35,7 +36,8 @@ import {
   PageFailure,
   Region,
   RegisterTable,
-  TabPanel,
+  TechnicalDetails,
+  useTabPanelIds,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -55,6 +57,7 @@ import {
   lastCompleteRun,
   restOfChecks,
   runInsufficientReason,
+  setupActionLabel,
   versionLabel,
 } from "./display";
 import { formatPermission } from "./permissions";
@@ -135,11 +138,14 @@ function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
 function NoRuns({
   entry,
   connects,
+  screenHref,
   reviewer,
   setupNote,
 }: {
   entry: TestCatalogEntry;
   connects: boolean;
+  /** The connector's own screen, when the member may open it and the page header does not already link it. */
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
 }) {
@@ -150,7 +156,9 @@ function NoRuns({
         headingLevel={2}
         isCompact
         description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
-        actions={<Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
+        actions={screenHref
+          ? <Link href={screenHref} hasUnderline>{providerDisplay.people_joins.setup.label}</Link>
+          : <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
       />
     );
   }
@@ -191,6 +199,7 @@ function Runs({
   runs,
   runHref,
   connects,
+  screenHref,
   reviewer,
   setupNote,
   page,
@@ -202,6 +211,7 @@ function Runs({
   runs: TestRun[];
   runHref: RunHrefResolver;
   connects: boolean;
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
   page: number;
@@ -240,7 +250,7 @@ function Runs({
       aria-label="Runs"
       data={runs}
       idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} reviewer={reviewer} setupNote={setupNote} />}
+      emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
@@ -434,6 +444,79 @@ function Mappings({
   );
 }
 
+/**
+ * The Details tab in three headed regions, read in the order a person needs them: how the result is decided, how to fix
+ * a failure, and what the test reads. The provider's own scope strings and the rule's identifier are for whoever grants
+ * the access or files a support request, so they sit folded at the end of the last region.
+ */
+function TestDetails({
+  entry,
+  current,
+  extraChecks,
+  setupNote,
+}: {
+  entry: TestCatalogEntry;
+  current: TestRuleVersion | undefined;
+  extraChecks: string;
+  setupNote?: string;
+}) {
+  const permissions = entry.permissions.map((permission) => formatPermission(permission, entry.provider));
+  const scoped = permissions.flatMap(({ label, raw }) => (raw ? [{ label, raw }] : []));
+  return (
+    <>
+      <DetailRegion title="How the result is decided">
+        {extraChecks && <Text>{extraChecks}</Text>}
+        {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
+      </DetailRegion>
+      <DetailRegion title="How to fix a failure">
+        <Text>{entry.howToFix}</Text>
+        {setupNote && (
+          <Facts placement="stack">
+            <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
+          </Facts>
+        )}
+      </DetailRegion>
+      <DetailRegion title="What it reads">
+        <Facts placement="stack">
+          <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
+          <MetadataListItem label="Provider permissions">
+            {permissions.length === 0 ? (
+              <Text color="secondary">None required</Text>
+            ) : (
+              <TightStack>
+                {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
+              </TightStack>
+            )}
+          </MetadataListItem>
+        </Facts>
+        <TechnicalDetails
+          facts={[
+            {
+              label: "Provider scopes",
+              value: scoped.length > 0 ? (
+                <TightStack>
+                  {scoped.map((permission) => (
+                    <ItemLines
+                      key={permission.raw}
+                      lead={<Text>{permission.label}</Text>}
+                      supporting={(
+                        <MachineText as="span" type="supporting" color="secondary">
+                          <BreakAtSeparators value={permission.raw} />
+                        </MachineText>
+                      )}
+                    />
+                  ))}
+                </TightStack>
+              ) : null,
+            },
+            { label: "Rule", value: <Identifier value={entry.version} label="rule version" isWhole /> },
+          ]}
+        />
+      </DetailRegion>
+    </>
+  );
+}
+
 type RunsPageState = {
   loadedAt: Date;
   page: number;
@@ -465,6 +548,7 @@ export default function TestRecord({
 }) {
   useOwnPageHeader(true);
   const narrow = useIsNarrow();
+  const { tabId, panelId } = useTabPanelIds<TestTab>();
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const read = useCallback((signal: AbortSignal) => readRule(access, ruleId, null, signal), [access, ruleId]);
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
@@ -556,7 +640,7 @@ export default function TestRecord({
   const connectorAction = (entry.state === "disabled" || entry.connectorHealth === "not_configured")
     && connects
     && setup.href !== null
-    ? <Button label={setup.label} variant="primary" href={setup.href} />
+    ? <Button label={setupActionLabel(entry)} variant="primary" href={setup.href} />
     : undefined;
 
   const runsTabCount = loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length);
@@ -607,46 +691,43 @@ export default function TestRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={activeTab}
       onChange={selectTab}
       size={narrow ? "sm" : "md"}
       aria-label="Test sections"
     >
       <Tab
+        id={tabId("runs")}
+        panelId={panelId("runs")}
         value="runs"
         label="Runs"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
       />
-      <Tab value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       {settings.length > 0 && (
         <Tab
+          id={tabId("settings")}
+          panelId={panelId("settings")}
           value="settings"
           label="Settings"
           endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
         />
       )}
-      {narrow && settings.length > 0 ? (
-        <TabMenu
-          label="More"
-          options={[
-            { value: "mappings", label: "Mappings" },
-            { value: "versions", label: "Versions" },
-          ]}
-        />
-      ) : (
-        <>
-          <Tab
-            value="mappings"
-            label="Mappings"
-            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
-          />
-          <Tab
-            value="versions"
-            label="Versions"
-            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
-          />
-        </>
-      )}
+      <Tab
+        id={tabId("mappings")}
+        panelId={panelId("mappings")}
+        value="mappings"
+        label="Mappings"
+        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
+      />
+      <Tab
+        id={tabId("versions")}
+        panelId={panelId("versions")}
+        value="versions"
+        label="Versions"
+        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+      />
     </TabList>
   );
 
@@ -694,6 +775,7 @@ export default function TestRecord({
         />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
     >
       {activeTab === "runs" && (
@@ -710,6 +792,7 @@ export default function TestRecord({
             runs={runs}
             runHref={runHref}
             connects={connects}
+            screenHref={connects && !connectorAction ? setup.href : null}
             reviewer={reviewer}
             setupNote={peopleJoinsStatus.data?.setupNote}
             page={runsPage}
@@ -720,42 +803,12 @@ export default function TestRecord({
         </ContentStack>
       )}
       {activeTab === "details" && (
-        <ContentStack as="section" aria-label="Details">
-          <Facts placement="stack">
-            {extraChecks && <MetadataListItem label="Additional detail">{extraChecks}</MetadataListItem>}
-            {current && conditionItems(current)}
-            <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
-            {entry.provider === "people_joins" && peopleJoinsStatus.data?.setupNote && (
-              <MetadataListItem label="Setup">{peopleJoinsStatus.data.setupNote}</MetadataListItem>
-            )}
-            <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-            <MetadataListItem label="Provider permissions">
-              {entry.permissions.length === 0 ? (
-                <Text color="secondary">None required</Text>
-              ) : (
-                <TightStack>
-                  {entry.permissions.map((permission) => {
-                    const formatted = formatPermission(permission, entry.provider);
-                    return (
-                      <ItemLines
-                        key={permission}
-                        lead={<Text>{formatted.label}</Text>}
-                        supporting={formatted.raw ? (
-                          <MachineText as="span" type="supporting" color="secondary">
-                            <BreakAtSeparators value={formatted.raw} />
-                          </MachineText>
-                        ) : undefined}
-                      />
-                    );
-                  })}
-                </TightStack>
-              )}
-            </MetadataListItem>
-            <MetadataListItem label="Rule">
-              <Identifier value={entry.version} label="rule version" isWhole />
-            </MetadataListItem>
-          </Facts>
-        </ContentStack>
+        <TestDetails
+          entry={entry}
+          current={current}
+          extraChecks={extraChecks}
+          setupNote={entry.provider === "people_joins" ? peopleJoinsStatus.data?.setupNote : undefined}
+        />
       )}
       {activeTab === "settings" && settings.length > 0 && (
         <TestSettingsSection
@@ -767,28 +820,22 @@ export default function TestRecord({
         />
       )}
       {activeTab === "mappings" && (
-        <TabPanel aria-label="Mappings">
-          <Mappings
-            detail={loaded}
-            reviewer={reviewer}
-            adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
-            activeFrameworks={activeFrameworks}
-          />
-        </TabPanel>
+        <Mappings
+          detail={loaded}
+          reviewer={reviewer}
+          adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
+          activeFrameworks={activeFrameworks}
+        />
       )}
-      {activeTab === "versions" && (
-        <TabPanel aria-label="Versions">
-          {entry.versions.map((version, index) => (
-            <Region
-              key={version.version}
-              level={2}
-              title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
-            >
-              <Conditions version={version} />
-            </Region>
-          ))}
-        </TabPanel>
-      )}
+      {activeTab === "versions" && entry.versions.map((version, index) => (
+        <Region
+          key={version.version}
+          level={2}
+          title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
+        >
+          <Conditions version={version} />
+        </Region>
+      ))}
     </Page>
   );
 }

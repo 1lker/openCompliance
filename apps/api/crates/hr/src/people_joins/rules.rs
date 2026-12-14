@@ -392,6 +392,18 @@ pub enum ImportState<T> {
     },
 }
 
+impl<T> ImportState<T> {
+    /// When the import this state was read from was recorded, if one was read.
+    pub fn imported_at(&self) -> Option<DateTime<Utc>> {
+        match self {
+            Self::Incomplete { imported_at, .. } | Self::Complete { imported_at, .. } => {
+                Some(*imported_at)
+            }
+            Self::Missing | Self::Unparseable { .. } => None,
+        }
+    }
+}
+
 /// Snapshot of the latest recorded HR roster stored in a people-joins receipt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1096,6 +1108,9 @@ impl BackgroundCheckJudgedInputs {
                 self.max_completed_accepted_days_late
                     .is_some_and(|days| days > u32::from(tol))
                     || self
+                        .max_completed_unclassified_days_late
+                        .is_some_and(|days| days > u32::from(tol))
+                    || self
                         .max_pending_days_past_start
                         .is_some_and(|days| days > u32::from(tol))
             });
@@ -1375,10 +1390,31 @@ pub fn evaluate_background_check(
     let mut hr_key_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut hr_known_keys: BTreeSet<String> = BTreeSet::new();
     for person in &recorded.roster.people {
-        let keys = person_match_keys(person, match_key);
-        for value in keys.all_keys() {
-            *hr_key_counts.entry(value.to_owned()).or_default() += 1;
-            hr_known_keys.insert(value.to_owned());
+        if match_key == ScreeningMatchKey::CandidateId {
+            // Keep `person_match_keys` on `person.candidate_id` so Active joiners never match a
+            // stale Leaver source, while indexing every contributing source's `candidate_id` once
+            // per person for known-key tracking and cross-person collision detection.
+            let mut person_candidate_ids: BTreeSet<String> = BTreeSet::new();
+            let keys = person_match_keys(person, match_key);
+            person_candidate_ids.extend(keys.all_keys().map(str::to_owned));
+            for source in &person.sources {
+                if let Some(raw) = source.candidate_id.as_deref() {
+                    let cand = raw.trim();
+                    if !cand.is_empty() {
+                        person_candidate_ids.insert(cand.to_owned());
+                    }
+                }
+            }
+            for cand in person_candidate_ids {
+                *hr_key_counts.entry(cand.clone()).or_default() += 1;
+                hr_known_keys.insert(cand);
+            }
+        } else {
+            let keys = person_match_keys(person, match_key);
+            for value in keys.all_keys() {
+                *hr_key_counts.entry(value.to_owned()).or_default() += 1;
+                hr_known_keys.insert(value.to_owned());
+            }
         }
     }
     for conflict in &recorded.roster.conflicts {
@@ -1397,7 +1433,21 @@ pub fn evaluate_background_check(
                     }
                 }
             }
-            ScreeningMatchKey::CandidateId => {}
+            ScreeningMatchKey::CandidateId => {
+                let mut conflict_candidate_ids: BTreeSet<String> = BTreeSet::new();
+                for rec in &conflict.records {
+                    if let Some(raw) = rec.candidate_id.as_deref() {
+                        let cand = raw.trim();
+                        if !cand.is_empty() {
+                            conflict_candidate_ids.insert(cand.to_owned());
+                        }
+                    }
+                }
+                for cand in conflict_candidate_ids {
+                    *hr_key_counts.entry(cand.clone()).or_default() += 1;
+                    hr_known_keys.insert(cand);
+                }
+            }
         }
     }
 
@@ -1867,15 +1917,30 @@ pub fn evaluate_background_check(
                     None => {
                         let _ = checked_inc(&mut judged.completed_unclassified_count);
                         update_max(&mut judged.max_completed_unclassified_days_late, days_late);
-                        summary_undecided_count = summary_undecided_count.saturating_add(1);
-                        (
-                            ScreeningPriority::Undecided,
-                            "Joiner screening waiting on accepted outcomes",
-                            format!(
-                                "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
-                                person.id, person_source
-                            ),
-                        )
+                        match tolerance {
+                            Some(tol) if days_late > u32::from(tol) => {
+                                failed_count = failed_count.saturating_add(1);
+                                (
+                                    ScreeningPriority::Failed,
+                                    "Joiner screening completed late",
+                                    format!(
+                                        "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} ({days_late} days after start, exceeding {tol}-day tolerance) with outcome '{outcome}'; accepted outcomes are not set.",
+                                        person.id, person_source
+                                    ),
+                                )
+                            }
+                            _ => {
+                                summary_undecided_count = summary_undecided_count.saturating_add(1);
+                                (
+                                    ScreeningPriority::Undecided,
+                                    "Joiner screening waiting on accepted outcomes",
+                                    format!(
+                                        "Person {} from {} (start {start}, screening {check_ref}) completed on {completed_on} with outcome '{outcome}' ({days_between} days vs start); accepted outcomes are not set.",
+                                        person.id, person_source
+                                    ),
+                                )
+                            }
+                        }
                     }
                     Some(accepted) if !accepted.contains(&outcome) => {
                         let _ = checked_inc(&mut judged.completed_rejected_count);

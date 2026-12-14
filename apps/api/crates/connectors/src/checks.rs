@@ -180,7 +180,8 @@ pub enum ResultCoverage {
 }
 
 /// The self-reported source of the check `check` of the workspace `workspace` as a JSON object, or
-/// NULL for a check no script reported.
+/// NULL for a check no script reported. The rule's title is the one of the version the result was
+/// reported under.
 pub fn self_reported_json(workspace: &str, check: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
@@ -188,8 +189,9 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
                      'tokenName', token.name, 'coverage', reported.coverage,
                      'coverageReason', reported.coverage_reason)
           FROM custom_rule_results reported
-          JOIN custom_rules rule
-            ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
+          JOIN custom_rule_versions rule
+            ON (rule.workspace_id, rule.rule_id, rule.version)
+             = (reported.workspace_id, reported.rule_id, reported.rule_version)
           JOIN api_tokens token
             ON (token.workspace_id, token.id) = (reported.workspace_id, reported.api_token_id)
           WHERE reported.workspace_id = {workspace} AND reported.check_id = {check})"
@@ -597,8 +599,9 @@ pub async fn summaries(
                 OR EXISTS (
                     SELECT 1
                     FROM custom_rule_results reported
-                    JOIN custom_rules rule
-                      ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
+                    JOIN custom_rule_versions rule
+                      ON (rule.workspace_id, rule.rule_id, rule.version)
+                       = (reported.workspace_id, reported.rule_id, reported.rule_version)
                     WHERE reported.workspace_id = checks.workspace_id
                       AND reported.check_id = checks.id
                       AND (strpos(lower(reported.rule_id), lower($4)) > 0

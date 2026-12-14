@@ -15,6 +15,7 @@ import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
+import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 export type PageType =
@@ -255,6 +256,11 @@ export type PageProps = Partial<PageHeaderProps> & {
   toolbar?: ReactNode;
   /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
   tabs?: ReactNode;
+  /**
+   * The current tab's panel, for `tabs` that switch the content in place (`TabList role="tablist"`): the content is
+   * wrapped in a `TabPanel` with this `id`, named by the tab whose `id` is `labelledBy` (`useTabPanelIds`).
+   */
+  tabPanel?: { id: string; labelledBy: string };
   /** Record-level or connection-level `Facts` strip rendered above regions with a divider between them. */
   facts?: ReactNode;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
@@ -277,7 +283,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  *
  * Responsive contract (LAYOUT-SPEC §6):
  * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 bottom bar whose More opens the rail in a sheet (`AppShell mobileNav.breakpoint="lg"`, `useIsNarrow` in `WorkspaceShellFrame`)
- * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `InnerNavLayout`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
+ * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
@@ -302,6 +308,7 @@ export function Page({
   headingRef,
   toolbar,
   tabs,
+  tabPanel,
   facts,
   notice,
   overlays,
@@ -501,9 +508,9 @@ export function Page({
           actions={resolvedActions}
           headingId={resolvedHeadingId}
           headingRef={headingRef}
+          titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
         />
-        {activeHost?.sectionPicker}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -544,7 +551,7 @@ export function Page({
         {notice}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {children}
+          {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
       </VStack>
     </LayoutContent>

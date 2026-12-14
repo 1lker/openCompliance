@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 157] {
+fn writers() -> [Writer; 174] {
     [
         Writer {
             name: "record a remediation fix",
@@ -169,6 +169,38 @@ fn writers() -> [Writer; 157] {
             event: Some("control_evidence_requested"),
         },
         Writer {
+            name: "reassign every matching evidence request",
+            method: Method::POST,
+            path: "/api/workspace/evidence-requests/reassign",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "register-reassign-lock-1",
+                    "matching": {"count": 1},
+                    "assigneeMemberId": member,
+                    "reason": "Covers the quarter.",
+                })
+            },
+            event: Some("control_evidence_request_reassigned"),
+        },
+        Writer {
+            name: "change the due date of every matching evidence request",
+            method: Method::POST,
+            path: "/api/workspace/evidence-requests/due-date",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "register-due-lock-1",
+                    "matching": {"count": 1},
+                    "dueOn": "2999-12-31",
+                    "reason": "Covers the quarter.",
+                })
+            },
+            event: Some("control_evidence_request_due_date_changed"),
+        },
+        Writer {
             name: "reassign policy owners in bulk",
             method: Method::POST,
             path: "/api/program/policies/reassign-owner",
@@ -224,6 +256,25 @@ fn writers() -> [Writer; 157] {
                 })
             },
             event: Some("risk_revised"),
+        },
+        Writer {
+            name: "edit an external finding",
+            method: Method::PUT,
+            path: "/api/external-findings/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "edit-finding",
+                    "title": "Edited finding",
+                })
+            },
+            event: Some("external_finding_updated"),
+        },
+        Writer {
+            name: "rename the workspace",
+            method: Method::PUT,
+            path: "/api/workspace/name",
+            body: |_, _| json!({"displayName": "Northwind Compliance"}),
+            event: Some("workspace_name_changed"),
         },
         Writer {
             name: "add a member",
@@ -667,6 +718,62 @@ fn writers() -> [Writer; 157] {
             event: Some("snyk_schedule_configured"),
         },
         Writer {
+            name: "run the Sophos Central check",
+            method: Method::POST,
+            path: "/api/connectors/sophos-central/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("sophos_central_collected"),
+        },
+        Writer {
+            name: "configure the Sophos Central schedule",
+            method: Method::POST,
+            path: "/api/connectors/sophos-central/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("sophos_central_schedule_configured"),
+        },
+        Writer {
+            name: "run the Snowflake check",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("snowflake_collected"),
+        },
+        Writer {
+            name: "configure the Snowflake schedule",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("snowflake_schedule_configured"),
+        },
+        Writer {
+            name: "run the Tenable VM check",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("tenable_vm_collected"),
+        },
+        Writer {
+            name: "configure the Tenable VM schedule",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("tenable_vm_schedule_configured"),
+        },
+        Writer {
+            name: "run the Qualys VMDR check",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("qualys_vmdr_collected"),
+        },
+        Writer {
+            name: "configure the Qualys VMDR schedule",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("qualys_vmdr_schedule_configured"),
+        },
+        Writer {
             name: "record a control review",
             method: Method::POST,
             path: "/api/controls/1/reviews",
@@ -708,6 +815,28 @@ fn writers() -> [Writer; 157] {
             event: Some("custom_rule_created"),
         },
         Writer {
+            name: "edit a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules/backups.restore-tested/versions",
+            body: |_, _| {
+                json!({
+                    "requestId": "rule-edit-1", "version": 1,
+                    "title": "Backup restore drill",
+                    "description": "Restores the latest backup into a scratch environment.",
+                    "passesWhen": "The restore finished and the data matched.",
+                    "failsWhen": "The restore failed.", "cadenceHours": 48,
+                })
+            },
+            event: Some("custom_rule_revised"),
+        },
+        Writer {
+            name: "retire a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules/backups.restore-tested/retire",
+            body: |_, _| json!({"requestId": "rule-retire-1"}),
+            event: Some("custom_rule_retired"),
+        },
+        Writer {
             name: "create a vulnerability",
             method: Method::POST,
             path: "/api/vulnerabilities",
@@ -728,6 +857,32 @@ fn writers() -> [Writer; 157] {
                 json!({
                     "workspaceId": workspace, "memberId": member,
                     "requestId": "vuln-owner-lock-1", "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
+        },
+        Writer {
+            name: "reassign vulnerability owners in bulk",
+            method: Method::POST,
+            path: "/api/vulnerabilities/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-bulk-owner-lock-1",
+                    "vulnerabilityIds": ["1"], "ownerMemberId": member,
+                })
+            },
+            event: Some("vulnerability_updated"),
+        },
+        Writer {
+            name: "change vulnerability statuses in bulk",
+            method: Method::POST,
+            path: "/api/vulnerabilities/change-status",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "vuln-bulk-status-lock-1",
+                    "vulnerabilityIds": ["1"], "status": "in_progress",
                 })
             },
             event: Some("vulnerability_updated"),
@@ -1444,6 +1599,21 @@ fn writers() -> [Writer; 157] {
                     "requestId": "my-work-assign-lock-1",
                     "items": [{"kind": "control_review", "id": "1"}],
                     "ownerMemberId": member,
+                })
+            },
+            event: Some("control_revised"),
+        },
+        Writer {
+            name: "hand over a member's owned work",
+            method: Method::POST,
+            path: "/api/members/handover-leaver/handover",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "member-handover-lock-1",
+                    "reason": "Leaving the company",
+                    "assignments": [{"kind": "control", "ownerMemberId": member}],
                 })
             },
             event: Some("control_revised"),
@@ -2980,6 +3150,8 @@ async fn start_holding_tls_gitlab(
     let leaf_key = rcgen::KeyPair::generate().unwrap();
     let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
+    // rustls 0.23.48 deprecated ServerConfig::builder(); this test keeps the default provider.
+    #[allow(deprecated)]
     let server_config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(

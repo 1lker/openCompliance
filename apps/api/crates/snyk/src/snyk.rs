@@ -342,6 +342,7 @@ pub async fn observe(
         observed_at: started_at,
         parameters,
         expected_repositories,
+        refused_scms: Vec::new(),
         register_dispositions: Vec::new(),
         missing_permissions: Vec::new(),
         orgs_error: None,

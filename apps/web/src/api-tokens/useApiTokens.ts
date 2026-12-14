@@ -6,6 +6,7 @@ import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { apiTokenKeys, apiTokenUploadTargetKeys } from "./queries";
 import {
   createApiToken, listApiTokens, revokeApiToken,
@@ -82,8 +83,9 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
 
   const rejectScope = useCallback((error: unknown) => {
     if (!(error instanceof ControlScopeError) && !isAuthError(error)) return false;
-    withdraw();
-    if (isAuthError(error)) onAccessChange(error);
+    // A refused save in the open Create drawer: the drawer holds the refusal with what was typed, and the list stays.
+    if (isAuthError(error)) refuseUnlessDeferred(onAccessChange, error, withdraw);
+    else withdraw();
     return true;
   }, [onAccessChange, withdraw]);
 

@@ -9,8 +9,15 @@ import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import {
+  canConfigureEvidenceClass,
+  canReadEvidenceClass,
+  canRunRetentionScope,
+  EVIDENCE_CLASS_READ_REQUIRES,
+  readableEvidenceClasses,
+} from "../src/evidence-retention/classScope";
+import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES,
-  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
+  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
@@ -40,6 +47,8 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("GET /api/vendors/catalog")).toBe(READ_VENDOR_CATALOG_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/screenings")).toBe(DPIA_APPROVAL_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews/{id}/sign-off")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
@@ -163,6 +172,13 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/snyk/schedule", "POST /api/connectors/snyk/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.snyk?.requires);
   }
+  for (const route of [
+    "POST /api/people-joins/screening-imports",
+    "POST /api/people-joins/training-imports",
+    "POST /api/people-joins/runs",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["people-joins"]?.requires);
+  }
   for (const action of ["evidence-requests/{evidence_request_id}/reassign", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -179,6 +195,56 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const [section, requirement] of Object.entries(sectionRequirements)) {
     expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
   }
+  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents).toBe(contractRequirement("GET /api/documents"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.people_records).toBe(contractRequirement("GET /api/members"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.activity_log).toBe(contractRequirement("GET /api/workspace/activity"));
+});
+
+test("retention class read-scope helpers follow the API capability matrix", () => {
+  const complianceManagerOnly = member([
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+    { capability: "privacy", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(complianceManagerOnly)).toEqual(["connector_receipts", "uploaded_documents"]);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "connector_receipts")).toBe(true);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "uploaded_documents")).toBe(true);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "people_records")).toBe(false);
+  expect(canConfigureEvidenceClass(complianceManagerOnly, true, "activity_log")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "all")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "connector_receipts")).toBe(true);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "uploaded_documents")).toBe(true);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "people_records")).toBe(false);
+  expect(canRunRetentionScope(complianceManagerOnly, true, "activity_log")).toBe(false);
+
+  const adminAndManager = member([
+    ...complianceManagerOnly.capabilities!,
+    { capability: "workspace_administration", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(adminAndManager)).toEqual([
+    "connector_receipts",
+    "uploaded_documents",
+    "people_records",
+    "activity_log",
+  ]);
+  expect(canRunRetentionScope(adminAndManager, true, "all")).toBe(true);
+
+  const adminOnly = member([
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "legal_hold", reach: "workspace" },
+  ]);
+  expect(readableEvidenceClasses(adminOnly)).toEqual(["people_records", "activity_log"]);
+  expect(canConfigureEvidenceClass(adminOnly, false, "people_records")).toBe(false);
+  expect(canRunRetentionScope(adminOnly, false, "activity_log")).toBe(false);
+
+  const contributorOnly = member([{ capability: "contribution", reach: "assigned_work" }]);
+  expect(readableEvidenceClasses(contributorOnly)).toEqual([]);
+
+  const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "rev", role: "reviewer" };
+  expect(canReadEvidenceClass(reviewer, "connector_receipts")).toBe(false);
+  expect(readableEvidenceClasses(reviewer)).toEqual([]);
 });
 
 test("every operation in the contract names its required capability", () => {
@@ -225,6 +291,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
   expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "snyk")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "people-joins")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);
@@ -739,7 +806,7 @@ test("a contributor who signs in with a code at the start page lands on their wo
   const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/]);
 
   await page.goto("/");
-  await page.getByLabel("Access code").fill("one-time-code-for-cara");
+  await page.getByLabel("Sign-in link or code").fill("one-time-code-for-cara");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/my-work$/);
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
@@ -794,7 +861,7 @@ for (const { access, refused, read } of [
   });
 }
 
-test("Home names no GitHub connection to a control owner, who cannot open it", async ({ page }) => {
+test("Home offers no connector setup to a control owner, who cannot open Connectors", async ({ page }) => {
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(controlOwner) }));
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
@@ -804,7 +871,7 @@ test("Home names no GitHub connection to a control owner, who cannot open it", a
   const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
   await page.goto("/");
   await expect(page.getByText("No checks recorded yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Set up a connector", exact: true })).toHaveCount(0);
   expect(called).toEqual([]);
 });
 
@@ -1305,10 +1372,11 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks"]) {
+  // Audits holds Access reviews, which any internal member may be named to review.
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks", "Audits"]) {
+  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 
@@ -1317,19 +1385,19 @@ test("an Approver opens each approval queue item from My work and approves polic
   await expect(page).toHaveURL(/\/policies\?policy=17/);
   await expect(page.getByRole("heading", { name: policySummary.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
-  for (const absent of ["New draft revision", "Assign", "More policy actions"]) {
+  for (const absent of ["New draft revision", "Assign policy", "More policy actions"]) {
     await expect(page.getByRole("button", { name: absent, exact: true }), absent).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await expect(page.getByText("Review privileged access", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Review privileged access" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Link controls" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   await expect(page.getByText("No distribution rounds yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send reminders" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start renewal round" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More acknowledgement actions" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await page.getByRole("tab", { name: "Revision", exact: true }).click();
   await page.getByRole("button", { name: "Review revision", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review revision" });
   await reviewDrawer.getByRole("radio", { name: /^Approve/ }).check();

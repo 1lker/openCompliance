@@ -1,0 +1,18 @@
+# Opt-in AWS SDK environment passthrough overlay; see docs/connector-setup.md#aws-account-setup.
+# Unprefixed AWS_* variables stay out of base compose.yaml so ambient host CLI/CI credentials
+# cannot leak into non-AWS or public demo stacks. For file-based AWS config or shared credentials,
+# add deploy/compose/aws-config.yaml and/or deploy/compose/aws-credentials.yaml.
+services:
+  app:
+    environment:
+      AWS_REGION:
+      AWS_DEFAULT_REGION:
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
+      AWS_PROFILE:
+      AWS_ROLE_ARN:
+      AWS_ROLE_SESSION_NAME:
+      AWS_CONTAINER_CREDENTIALS_RELATIVE_URI:
+      AWS_CONTAINER_CREDENTIALS_FULL_URI:
+      AWS_CONTAINER_AUTHORIZATION_TOKEN:

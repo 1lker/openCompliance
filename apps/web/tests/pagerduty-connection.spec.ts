@@ -283,6 +283,7 @@ test("not-set-up view shows setup guide link and all 8 scopes without env var du
   await page.goto("/pagerduty");
   await expect(page.getByRole("heading", { name: "PagerDuty", level: 1 })).toBeVisible();
   await expectNotSetUp(page.getByRole("group", { name: "PagerDuty", exact: true }), { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion.getByRole("link", { name: "Setup guide" }))

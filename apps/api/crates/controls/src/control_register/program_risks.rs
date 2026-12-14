@@ -42,7 +42,12 @@ macro_rules! risk_fields_head {
             "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, snapshot.residual_likelihood, snapshot.residual_impact,
     snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
-    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
+    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
+    EXISTS (
+        SELECT 1 FROM starter_risk_adoption_entries adopted
+        WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
+          AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
+    ) AS draft, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
             person_sql!("risk.workspace_id", "risk.created_by_member_id"),
@@ -158,6 +163,7 @@ pub enum RiskTreatmentStrategy {
 pub struct RiskTreatment {
     pub strategy: RiskTreatmentStrategy,
     /// Explanation of the planned treatment, up to 2,000 characters after trimming.
+    #[schema(max_length = 2000)]
     pub rationale: String,
 }
 
@@ -179,8 +185,10 @@ pub struct CreateProgramRisk {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     request_id: String,
     /// Up to 160 characters after trimming.
+    #[schema(max_length = 160)]
     title: String,
     /// Up to 2,000 characters after trimming.
+    #[schema(max_length = 2000)]
     risk_statement: String,
     owner_member_id: String,
     /// Up to 30 program scope entry IDs.
@@ -287,6 +295,11 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
+    /// Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+    /// impact and treatment are the library's suggestions until the team reassesses it. A revision
+    /// that only changes the owner does not end the draft.
+    #[schema(required = false)]
+    draft: bool,
     /// The owner by display name.
     #[sqlx(json)]
     owner: PersonRef,
@@ -402,6 +415,8 @@ pub enum RiskStatusFilter {
     PendingAcceptance,
     ReviewDue,
     NeedsAcceptance,
+    /// Open risks adopted from the starter library and not reassessed yet.
+    Draft,
 }
 
 impl RiskStatusFilter {
@@ -413,6 +428,7 @@ impl RiskStatusFilter {
             Self::PendingAcceptance => "pending_acceptance",
             Self::ReviewDue => "review_due",
             Self::NeedsAcceptance => "needs_acceptance",
+            Self::Draft => "draft",
         }
     }
 }
@@ -498,6 +514,102 @@ pub struct ProgramRiskPage {
     /// Distinct owners of readable risks in this scope, sorted by display name then ID, for the
     /// owner filter.
     owners: Vec<PersonRef>,
+    /// How many readable risks each list holds under the search and filters, for the Open and
+    /// Closed tabs. An acceptance or draft status narrows only the Open count.
+    counts: RiskListCounts,
+}
+
+/// Risks in the Open list (not closed) and the Closed one.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskListCounts {
+    open: i64,
+    closed: i64,
+}
+
+/// The risk register's search and facets on `risk`, its latest `snapshot` and its acceptance
+/// `acc_state`, every one but the status: `$owner_scope`/`$acceptances` the read scope, then
+/// search, owner, treatment and rating. A missing value matches every risk.
+fn facets_sql(
+    owner_scope: u8,
+    acceptances: u8,
+    search: u8,
+    owner: u8,
+    treatment: u8,
+    rating: u8,
+) -> String {
+    format!(
+        "(
+             ${owner_scope}::text IS NULL
+             OR snapshot.owner_member_id = ${owner_scope}
+             OR (${acceptances} AND EXISTS (
+                 SELECT 1 FROM program_risk_acceptances acceptance
+                 WHERE (acceptance.workspace_id, acceptance.risk_id)
+                     = (risk.workspace_id, risk.id)
+             ))
+         )
+         AND (
+             ${search}::text IS NULL
+             OR strpos(lower(snapshot.title), lower(${search})) > 0
+             OR strpos(lower(snapshot.risk_statement), lower(${search})) > 0
+         )
+         AND (${owner}::text IS NULL OR snapshot.owner_member_id = ${owner})
+         AND (
+             ${treatment}::text IS NULL
+             OR (${treatment} = 'not_set' AND snapshot.treatment_strategy IS NULL)
+             OR (${treatment} <> 'not_set' AND snapshot.treatment_strategy::text = ${treatment})
+         )
+         AND (
+             ${rating}::text IS NULL
+             OR (${rating} = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
+             OR (${rating} = 'medium'
+                 AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
+                 AND COALESCE(snapshot.likelihood::text, '') <> 'high'
+                 AND COALESCE(snapshot.impact::text, '') <> 'high')
+             OR (${rating} = 'low'
+                 AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
+                 AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
+                 AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
+             OR (${rating} = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
+         )"
+    )
+}
+
+/// The register's status filter bound to `$status`; a missing value matches every risk.
+fn status_sql(status: u8) -> String {
+    format!(
+        "(
+             ${status}::text IS NULL
+             OR (${status} = 'open' AND risk.closed_at IS NULL)
+             OR (${status} = 'closed' AND risk.closed_at IS NOT NULL)
+             OR (${status} = 'accepted' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'approved')
+             OR (${status} = 'pending_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'pending')
+             OR (${status} = 'review_due' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'review_due')
+             OR (${status} = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
+                 AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
+             OR (${status} = 'draft' AND risk.closed_at IS NULL AND EXISTS (
+                 SELECT 1 FROM starter_risk_adoption_entries adopted
+                 WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
+                   AND adopted.reassessed_revision IS NULL))
+         )"
+    )
+}
+
+/// The latest revision of `risk` as `snapshot` and its acceptance state as `acc_state`, joined
+/// after `FROM program_risks risk`.
+fn snapshot_join_sql() -> String {
+    let acceptance_sql = acceptances::ACCEPTANCE_SQL;
+    format!(
+        "JOIN LATERAL (
+             SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy
+             FROM program_risk_snapshots
+             WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT ({acceptance_sql})->>'state' AS state
+         ) acc_state"
+    )
 }
 
 #[derive(Deserialize)]
@@ -572,65 +684,18 @@ pub async fn list(
         RiskReadScope::Owned(owner) => (Some(owner), false),
     };
     let order = sort.order_sql();
-    let acceptance_sql = acceptances::ACCEPTANCE_SQL;
+    let snapshot_join = snapshot_join_sql();
+    let facets = facets_sql(4, 5, 6, 7, 8, 10);
+    let status = status_sql(9);
     let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM (
              SELECT risk.id
              FROM program_risks risk
-             JOIN LATERAL (
-                 SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy
-                 FROM program_risk_snapshots
-                 WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
-                 ORDER BY revision DESC LIMIT 1
-             ) snapshot ON TRUE
-             CROSS JOIN LATERAL (
-                 SELECT ({acceptance_sql})->>'state' AS state
-             ) acc_state
+             {snapshot_join}
              WHERE risk.workspace_id=$1
                AND ($2::bigint IS NULL OR risk.id < $2)
-               AND (
-                   $4::text IS NULL
-                   OR snapshot.owner_member_id = $4
-                   OR ($5 AND EXISTS (
-                       SELECT 1 FROM program_risk_acceptances acceptance
-                       WHERE (acceptance.workspace_id, acceptance.risk_id)
-                           = (risk.workspace_id, risk.id)
-                   ))
-               )
-               AND (
-                   $6::text IS NULL
-                   OR strpos(lower(snapshot.title), lower($6)) > 0
-                   OR strpos(lower(snapshot.risk_statement), lower($6)) > 0
-               )
-               AND ($7::text IS NULL OR snapshot.owner_member_id = $7)
-               AND (
-                   $8::text IS NULL
-                   OR ($8 = 'not_set' AND snapshot.treatment_strategy IS NULL)
-                   OR ($8 <> 'not_set' AND snapshot.treatment_strategy::text = $8)
-               )
-               AND (
-                   $9::text IS NULL
-                   OR ($9 = 'open' AND risk.closed_at IS NULL)
-                   OR ($9 = 'closed' AND risk.closed_at IS NOT NULL)
-                   OR ($9 = 'accepted' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'approved')
-                   OR ($9 = 'pending_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'pending')
-                   OR ($9 = 'review_due' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'review_due')
-                   OR ($9 = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
-                       AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
-               )
-               AND (
-                   $10::text IS NULL
-                   OR ($10 = 'high' AND (snapshot.likelihood = 'high' OR snapshot.impact = 'high'))
-                   OR ($10 = 'medium'
-                       AND (snapshot.likelihood = 'medium' OR snapshot.impact = 'medium')
-                       AND COALESCE(snapshot.likelihood::text, '') <> 'high'
-                       AND COALESCE(snapshot.impact::text, '') <> 'high')
-                   OR ($10 = 'low'
-                       AND (snapshot.likelihood = 'low' OR snapshot.impact = 'low')
-                       AND COALESCE(snapshot.likelihood::text, '') NOT IN ('high', 'medium')
-                       AND COALESCE(snapshot.impact::text, '') NOT IN ('high', 'medium'))
-                   OR ($10 = 'not_assessed' AND snapshot.likelihood IS NULL AND snapshot.impact IS NULL)
-               )
+               AND {facets}
+               AND {status}
              ORDER BY {order}
              LIMIT $3 OFFSET $11
          ) page
@@ -698,6 +763,33 @@ pub async fn list(
     .into_iter()
     .map(|DbJson(person)| person)
     .collect();
+    // Open and Closed are the register's tabs: an acceptance or draft status is a state of an
+    // open risk, so it narrows the Open count; `open` and `closed` are the tabs themselves.
+    let open_status = query
+        .status
+        .filter(|status| !matches!(status, RiskStatusFilter::Open | RiskStatusFilter::Closed))
+        .map(RiskStatusFilter::as_str);
+    let count_facets = facets_sql(2, 3, 4, 5, 6, 7);
+    let count_status = status_sql(8);
+    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(&format!(
+        "SELECT
+             count(*) FILTER (WHERE risk.closed_at IS NULL AND {count_status}),
+             count(*) FILTER (WHERE risk.closed_at IS NOT NULL)
+         FROM program_risks risk
+         {snapshot_join}
+         WHERE risk.workspace_id=$1 AND {count_facets}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(owner_scope)
+    .bind(include_acceptances)
+    .bind(search)
+    .bind(query.owner.as_deref())
+    .bind(query.treatment.map(RiskTreatmentFilter::as_str))
+    .bind(query.rating.map(RiskRatingFilter::as_str))
+    .bind(open_status)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     settle_exceptions(&state, &mut tx, &member.workspace_id, &mut risks).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskPage {
@@ -706,6 +798,7 @@ pub async fn list(
         next_before,
         has_more,
         owners,
+        counts: RiskListCounts { open, closed },
     }))
 }
 

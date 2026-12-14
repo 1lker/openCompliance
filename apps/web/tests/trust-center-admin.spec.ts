@@ -98,6 +98,7 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
     documentStorageAvailable: true,
     settings: {
       slug: operator.workspaceId,
+      publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
       title: "Trust Center",
       summary: null,
       subprocessorsEnabled: false,
@@ -143,13 +144,17 @@ test("shows empty Trust Center state with link to public page and disabled subpr
     });
   });
   await signedInAs(page, operator);
-  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: makeOverview() }));
+  // The server names the public address: here the Trust Center site's own origin.
+  const expectedFullUrl = "https://trust.northwind.test/";
+  const overview = makeOverview();
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({
+    json: { ...overview, settings: { ...overview.settings, publicUrl: expectedFullUrl } },
+  }));
 
   await page.goto("/trust-center");
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
-  const expectedFullUrl = `${new URL(page.url()).origin}/trust/northwind`;
   const publicLink = page.getByRole("link", { name: expectedFullUrl, exact: true });
-  await expect(publicLink).toHaveAttribute("href", "/trust/northwind");
+  await expect(publicLink).toHaveAttribute("href", expectedFullUrl);
   await expect(publicLink).toHaveAttribute("target", "_blank");
   await expect(publicLink).toHaveAttribute("rel", /noopener/);
   await page.getByRole("button", { name: "Copy link", exact: true }).click();
@@ -612,6 +617,38 @@ test("opens and closes document peek and persists status filter in the URL", asy
   await expect(page).toHaveURL("/trust-center");
 });
 
+test(
+  "the documents count stays at the right edge when large text moves it under the status tabs",
+  // The test sets the width and the text size itself, so the project's width does not matter; WebKit lays the row out on its own.
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await signedInAs(page, operator);
+    await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+      route.fulfill({ json: makeOverview({ documents: [publishedDoc, withdrawnDoc] }) }),
+    );
+
+    // Doubling the root font size widens the tabs and the count but leaves the 40rem breakpoint at its default-size
+    // width, so at 640 px the page keeps its wide layout with the row too narrow for both on one line.
+    await page.setViewportSize({ width: 640, height: 900 });
+    await page.goto("/trust-center");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const table = page.getByRole("table", { name: "Trust Center documents" });
+    await expect(table).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: "Document status" });
+    const row = tabs.locator("xpath=..");
+    const count = page.getByText("2 documents", { exact: true });
+
+    await expect.poll(async () => {
+      const [tabsBox, countBox] = [await tabs.boundingBox(), await count.boundingBox()];
+      return countBox!.y >= tabsBox!.y + tabsBox!.height;
+    }).toBe(true);
+    const [rowBox, countBox] = [(await row.boundingBox())!, (await count.boundingBox())!];
+    // Under the tabs, it still ends at the row's right edge, as it does beside them; it is a count, not a filter.
+    expect(Math.abs(countBox.x + countBox.width - (rowBox.x + rowBox.width))).toBeLessThanOrEqual(1);
+    expect(countBox.x).toBeGreaterThan(rowBox.x + rowBox.width / 2);
+  },
+);
+
 test("withdraws a published document via MoreMenu with confirm AlertDialog and retry on error", async ({ page }) => {
   let overview = makeOverview({ documents: [publishedDoc] });
   let attempts = 0;
@@ -732,6 +769,7 @@ test("keeps focus inside the open document peek when cancelling or confirming wi
 test("toggles the read-only subprocessor list on and off with confirm dialog", async ({ page }) => {
   let settings: TrustCenterSettings = {
     slug: operator.workspaceId,
+    publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
     title: "Trust Center",
     summary: null,
     subprocessorsEnabled: false,
@@ -792,6 +830,7 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
 test("edits Trust Center heading and summary from its section dialog with validation and persistence", async ({ page }) => {
   let settings: TrustCenterSettings = {
     slug: operator.workspaceId,
+    publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
     title: "Trust Center",
     summary: null,
     subprocessorsEnabled: true,
@@ -1359,6 +1398,7 @@ test("shows error with Retry instead of an empty match message when publish draw
         access: activeSession,
         settings: {
           slug: activeSession.workspaceId,
+          publicUrl: `http://127.0.0.1:3000/trust/${activeSession.workspaceId}`,
           title: "Trust Center",
           summary: null,
           subprocessorsEnabled: false,

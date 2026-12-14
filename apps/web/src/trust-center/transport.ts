@@ -51,6 +51,7 @@ function isPublicSubprocessor(value: unknown): value is PublicSubprocessor {
 function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
   return isRecord(value)
     && typeof value.slug === "string" && value.slug.trim() !== ""
+    && typeof value.publicUrl === "string" && /^https?:\/\//.test(value.publicUrl)
     && typeof value.title === "string"
     && (value.summary === null || typeof value.summary === "string")
     && typeof value.subprocessorsEnabled === "boolean"

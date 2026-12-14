@@ -501,6 +501,11 @@ pub struct Inputs {
     pub parameters: SnykParameters,
     #[serde(default)]
     pub expected_repositories: Vec<ExpectedRepository>,
+    /// Source-control connectors set up for this workspace whose settings were refused at
+    /// startup, as provider names. Their repositories are missing from `expected_repositories`,
+    /// so a scope that does not come from the operator's own list is incomplete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused_scms: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub register_dispositions: Vec<DisposedVulnerability>,
     #[serde(default)]

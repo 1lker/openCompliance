@@ -77,8 +77,8 @@ impl Config {
 
     /// Reads the connector settings. None when nothing is set; an error when the settings are
     /// incomplete or malformed, or when the installation has no shared sign-in or is a public
-    /// demo, so the server does not start with a connector it must not run. The secret or
-    /// certificate itself is read only when a run starts.
+    /// demo. The server then leaves the connector off and logs why, and Setup check fails with
+    /// the reason. The secret or certificate itself is read only when a run starts.
     pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::from_settings(policy, shared_oidc, |key| {
             setting(&format!("{SETTING_PREFIX}{key}"))

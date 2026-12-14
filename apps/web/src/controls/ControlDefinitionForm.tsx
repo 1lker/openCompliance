@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -23,16 +22,20 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
+import { Notice } from "../ui/states";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
 const REVIEW_INTERVAL_TOO_LONG = "review_interval_too_long";
+const OWNER_UNAVAILABLE = "The selected owner is unavailable. Choose an active operator.";
+const ASSIGNEE_UNAVAILABLE = "The selected evidence assignee is unavailable. Choose an active operator.";
 
 type ControlField =
   | "title"
   | "objective"
   | "scope"
   | "owner"
+  | "assignee"
   | "rationale"
   | "reviewDate"
   | "reviewInterval"
@@ -70,12 +73,11 @@ function evidenceFields(
 
 function createFailure(failure: unknown, rule: string | null) {
   if (failure instanceof ApiError) {
-    if (failure.status === 404) return "The selected owner is unavailable. Choose an active operator.";
     if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
-    if (failure.code === "exclusion_rationale_required") return "Enter a rationale for excluding this control.";
     if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
     if (failure.code === "control_unchanged") return "The definition is the same as the current revision. Make a change before saving.";
     if (failure.code === REVIEW_INTERVAL_TOO_LONG) return "Choose a shorter review interval.";
+    if (failure.status === 404) return "The control owner or the evidence assignee is unavailable. Choose an active operator for each and try again.";
     if (failure.status === 400) return "Review the control definition and try again.";
   }
   return "Could not save this control. Try again.";
@@ -224,11 +226,11 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     const next: FieldProblems<ControlField> = {};
-    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title.");
+    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`);
     if (titleError) next.title = titleError;
-    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective.");
+    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`);
     if (objectiveError) next.objective = objectiveError;
-    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope.");
+    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`);
     if (scopeError) next.scope = scopeError;
     if (!isValidMemberId(ownerMemberId)) {
       next.owner = "Select an active operator as the control owner.";
@@ -238,7 +240,7 @@ export default function ControlDefinitionForm({
         rationale,
         TEXT_MAX,
         "Enter a rationale for excluding this control.",
-        "Use up to 2,000 characters for the rationale.",
+        `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`,
       );
       if (rationaleError) next.rationale = rationaleError;
     }
@@ -259,6 +261,10 @@ export default function ControlDefinitionForm({
     }
 
     setProblems({});
+    // The API refuses an unavailable owner and an unavailable assignee alike, so only what this save changed can be blamed.
+    const ownerChanged = ownerMemberId !== defaultOwnerId;
+    const assigneeChanged = definition.evidenceAssigneeMemberId !== undefined
+      && definition.evidenceAssigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
     const intervalForCreate = initial ? undefined : reviewIntervalMonths;
     const key = JSON.stringify({ definition, reviewIntervalMonths: intervalForCreate ?? null });
     if (prior.current?.key !== key) {
@@ -278,6 +284,10 @@ export default function ControlDefinitionForm({
         setGraceTooLong(true);
       } else if (failure instanceof ApiError && failure.code === REVIEW_INTERVAL_TOO_LONG) {
         setFieldProblem("reviewInterval", "Choose a shorter review interval.");
+      } else if (failure instanceof ApiError && failure.code === "exclusion_rationale_required") {
+        setFieldProblem("rationale", "Enter a rationale for excluding this control.");
+      } else if (failure instanceof ApiError && failure.status === 404 && ownerChanged !== assigneeChanged) {
+        setFieldProblem(ownerChanged ? "owner" : "assignee", ownerChanged ? OWNER_UNAVAILABLE : ASSIGNEE_UNAVAILABLE);
       } else {
         setError(createFailure(failure, rule));
       }
@@ -296,7 +306,7 @@ export default function ControlDefinitionForm({
       setGraceDays(null);
       setGraceTooLong(false);
       setAssigneeMemberId("");
-      setProblems((current) => clearFieldProblem(current, "interval", "graceDays"));
+      setProblems((current) => clearFieldProblem(current, "interval", "graceDays", "assignee"));
     }
   }
 
@@ -347,7 +357,7 @@ export default function ControlDefinitionForm({
         label="Title"
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title."))}
+        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`))}
         hasAutoFocus
         isRequired
         isDisabled={locked}
@@ -357,7 +367,7 @@ export default function ControlDefinitionForm({
         label="Objective"
         value={objective}
         onChange={(value) => { setObjective(value); clearProblem("objective"); }}
-        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective."))}
+        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`))}
         rows={3}
         isRequired
         isDisabled={locked}
@@ -367,7 +377,7 @@ export default function ControlDefinitionForm({
         label="Scope"
         value={scope}
         onChange={(value) => { setScope(value); clearProblem("scope"); }}
-        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope."))}
+        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`))}
         rows={3}
         isRequired
         isDisabled={locked}
@@ -406,7 +416,7 @@ export default function ControlDefinitionForm({
           onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
           onBlur={() => setFieldProblem(
             "rationale",
-            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", "Use up to 2,000 characters for the rationale."),
+            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`),
           )}
           rows={3}
           isRequired
@@ -493,15 +503,16 @@ export default function ControlDefinitionForm({
             description="Defaults to the control owner when empty."
             knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
             value={assigneeMemberId}
-            onChange={setAssigneeMemberId}
+            onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+            status={fieldStatus(problems, "assignee")}
             isOptional
             isDisabled={locked}
           />
         </>
       )}
       {conflict && (
-        <Banner status="error" role="alert" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
+        <Notice status="error" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
       )}
     </FormDrawer>
   );

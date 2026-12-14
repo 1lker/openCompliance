@@ -1539,3 +1539,279 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
     assert_eq!(at_limit["members"].as_array().unwrap().len(), 0);
     assert!(at_limit["nextAfter"].is_null());
 }
+
+/// Seconds from now until a code's `expiresAt`.
+fn seconds_left(code: &Value) -> i64 {
+    let expires_at =
+        chrono::DateTime::parse_from_rfc3339(code["expiresAt"].as_str().unwrap()).unwrap();
+    (expires_at.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_invitation_lasts_a_week_until_the_member_first_signs_in() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    let quarter_hour = i64::from(store::SIGN_IN_CODE_MINUTES) * 60;
+
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "ines", "participant")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let left = seconds_left(&added["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    // A new code before the first sign-in is still an invitation.
+    let (status, reissued) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    let left = seconds_left(&reissued["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+    assert_eq!(
+        redeem_status(&app, added["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED,
+        "the reissued invitation replaces the first"
+    );
+    redeem(&app, reissued["accessCode"]["code"].as_str().unwrap()).await;
+
+    // Once the member has signed in, a new code is a short sign-in code.
+    let (status, sign_in_code) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sign_in_code}");
+    let left = seconds_left(&sign_in_code["accessCode"]);
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+
+    // The command on the deployment host always prints a short code.
+    let mut tx = pool.begin().await.unwrap();
+    let command_code = store::issue_code(
+        &mut tx,
+        &workspace,
+        "owner",
+        None,
+        None,
+        store::CodeLifetime::SignIn,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let left = (command_code.expires_at - chrono::Utc::now()).num_seconds();
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_linked() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let input = NewMember {
+        workspace_id: workspace.clone(),
+        member_id: "noor".into(),
+        display_name: "Noor".into(),
+        contact_email: Some("noor@example.test".into()),
+        role: Role::Reviewer,
+        presets: Vec::new(),
+    };
+    let invitation = store::add(&mut tx, &input, "owner", SignInSetup::IdentityInvitation)
+        .await
+        .unwrap()
+        .expect("an invitation code");
+    tx.commit().await.unwrap();
+    let left = (invitation.expires_at - chrono::Utc::now()).num_seconds();
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    let mut tx = pool.begin().await.unwrap();
+    let row = store::row(&mut tx, &workspace, "noor").await.unwrap();
+    let row = serde_json::to_value(&row).unwrap();
+    assert!(
+        row["codeExpiresAt"].is_string(),
+        "the directory shows the pending invitation: {row}"
+    );
+    // A new invitation replaces the first.
+    let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
+        .await
+        .unwrap();
+    assert_ne!(second.code, invitation.code);
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(stored, 1);
+    store::link_identity(
+        &mut tx,
+        &workspace,
+        "noor",
+        "https://issuer.example.test",
+        "s-noor",
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(pending, 0, "a linked member keeps no invitation");
+    assert!(matches!(
+        store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner").await,
+        Err(super::types::MemberError::IdentityTaken)
+    ));
+
+    // The first sign-in is kept on the membership, so a later code is a short sign-in code
+    // even after evidence retention removes the access events.
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::Invitation
+    ));
+    crate::access::event(&mut tx, &workspace, "noor", "signed_in", None)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1 AND member_id = 'noor'")
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::SignIn
+    ));
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_setup_link_creates_the_first_administrator_once() {
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &base_url,
+        "oc_setup",
+        |pool| async move {
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+            let app = app(&pool);
+            let needed =
+                |app: Router| async move { call(&app, "GET", "/api/setup", "", None).await };
+            let (status, state) = needed(app.clone()).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(state["needed"], true);
+
+            let link = crate::first_setup::new_link(&pool, ORIGIN)
+                .await
+                .unwrap()
+                .unwrap();
+            let (prefix, code) = link.split_once("#setup=").unwrap();
+            assert_eq!(prefix, format!("{ORIGIN}/"));
+            let body = |code: &str| {
+                json!({
+                    "setupCode": code,
+                    "workspaceName": "Acme",
+                    "displayName": "Ada Admin",
+                    "contactEmail": "ada@example.com",
+                })
+            };
+
+            let wrong = access::random_token().unwrap();
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(&wrong))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+
+            let (status, created) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::OK, "{created}");
+            assert_eq!(created["signInMethod"], "accessCode");
+            let cookie = redeem(&app, created["invitationCode"].as_str().unwrap()).await;
+            assert_eq!(
+                call(&app, "GET", "/api/session", &cookie, None).await.0,
+                StatusCode::OK
+            );
+            let (role, presets, name): (String, Vec<String>, Option<String>) = sqlx::query_as(
+                "SELECT m.role::text, m.presets::text[], w.display_name
+                   FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+                  WHERE m.workspace_id = 'default'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(role, "operator");
+            assert_eq!(presets, ["administrator", "compliance_manager"]);
+            assert_eq!(name.as_deref(), Some("Acme"));
+
+            // The link worked once, and no new one is issued while an administrator exists.
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert_eq!(needed(app.clone()).await.1["needed"], false);
+            assert!(
+                crate::first_setup::new_link(&pool, ORIGIN)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let tokens = || async {
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM first_setup_token")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            };
+            let stale = || async {
+                sqlx::query("INSERT INTO first_setup_token (digest) VALUES ($1)")
+                    .bind(
+                        access::digest_token(&access::random_token().unwrap())
+                            .unwrap()
+                            .as_slice(),
+                    )
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            };
+            // A link left from before an administrator existed ends at the next start, and when
+            // an administrator is made any other way.
+            stale().await;
+            crate::first_setup::new_link(&pool, ORIGIN).await.unwrap();
+            assert_eq!(tokens().await, 0);
+            stale().await;
+            sqlx::query(
+                "UPDATE workspace_members SET role = 'operator' WHERE workspace_id = 'default'",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(tokens().await, 0);
+        },
+    )
+    .await;
+}

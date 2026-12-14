@@ -18268,6 +18268,84 @@
       ]
     },
     {
+      "rule": "qualys-vmdr.critical-high-within-sla",
+      "source": {
+        "file": "tests-qualys-vmdr.json",
+        "test": "qualys-vmdr-critical-high-within-sla"
+      },
+      "review": "Evidences that every in-scope host in Qualys VMDR has recent scan coverage and no open Confirmed or Potential critical or high detection (unless accepted or marked false positive in Open Compliance; upstream Qualys ignores alone do not waive SLA) stays open past the operator's remediation deadline. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "qualys-vmdr.hosts-scanned",
+      "source": {
+        "file": "tests-qualys-vmdr.json",
+        "test": "qualys-vmdr-hosts-scanned"
+      },
+      "review": "Evidences that every in-scope host in Qualys VMDR has a recorded vulnerability scan within the operator's scan freshness window. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "render-admin-count",
       "source": {
         "file": "tests-render.json",
@@ -19925,6 +20003,130 @@
       ]
     },
     {
+      "rule": "snowflake.leavers-disabled",
+      "source": {
+        "file": "tests-snowflake.json",
+        "test": "snowflake-leavers-disabled"
+      },
+      "review": "Evidences that every person on the workspace's HR people roster recorded as having left has no Snowflake user account, or has a disabled or deleted Snowflake account in SNOWFLAKE.ACCOUNT_USAGE.USERS, once the operator's grace days after their end date have passed. For the EU and UK packs, disabling leavers' Snowflake accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "snowflake.users-mfa-or-sso",
+      "source": {
+        "file": "tests-snowflake.json",
+        "test": "snowflake-users-mfa-or-sso"
+      },
+      "review": "Evidences directly that every active human Snowflake user in SNOWFLAKE.ACCOUNT_USAGE.USERS enforces active MFA (HAS_MFA or EXT_AUTHN_DUO without an active bypass) or authenticates through federated SSO without a Snowflake password, with complete visibility across GRANTS_TO_USERS and LOGIN_HISTORY under the narrowest read-only database roles (SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER) and without reading customer tables.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "snyk.critical-high-within-sla",
       "source": {
         "file": "tests-snyk.json",
@@ -19998,6 +20200,38 @@
           "requirements": [
             "RTS-1774-ART-10",
             "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "sophos-central-sensor-coverage",
+      "source": {
+        "file": "tests-sophos-central.json",
+        "test": "sophos-central-sensor-coverage"
+      },
+      "review": "Evidences that every in-scope managed computer on the workspace's device roster matches a Sophos Central endpoint (GET /endpoint/v1/endpoints) reporting health.overall good within the operator's last-seen window. Directly evidences endpoint protection deployment and central health monitoring (CC6.8, A.8.1, A.8.7, 3.1.5.1) and omits signature-currency and active-engine clauses.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
           ]
         }
       ]
@@ -20727,6 +20961,84 @@
           "edition": "v3.3",
           "requirements": [
             "CE-2.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "tenable-vm.assets-scanned",
+      "source": {
+        "file": "tests-tenable-vm.json",
+        "test": "tenable-vm-assets-scanned"
+      },
+      "review": "Evidences that every in-scope host, network, container, and cloud asset in Tenable Vulnerability Management has a recorded vulnerability scan within the operator's scan freshness window. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "tenable-vm.critical-high-within-sla",
+      "source": {
+        "file": "tests-tenable-vm.json",
+        "test": "tenable-vm-critical-high-within-sla"
+      },
+      "review": "Evidences that every in-scope asset in Tenable Vulnerability Management has recent scan coverage and no open critical or high vulnerability finding (unless accepted or marked false positive in Open Compliance) stays open past the operator's remediation deadline. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]

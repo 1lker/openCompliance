@@ -2,13 +2,23 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
-import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import {
+  acceptedFiles,
+  classificationLabels,
+  formatBytes,
+  type Classification,
+  type DocumentLimits,
+} from "../evidence-documents/transport";
 import { createRequestId } from "../shared/requestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { chosenFileError } from "./helpers";
 
 export interface RecordFixDrawerProps {
   isOpen: boolean;
   isReplacing: boolean;
+  /** The workspace's document limits, or null when they are not known; the server checks either way. */
+  fileLimits?: DocumentLimits | null;
   busy: boolean;
   error: string;
   onSubmit: (input: { file: File; title: string; classification: Classification; requestId: string }) => void;
@@ -19,6 +29,7 @@ export interface RecordFixDrawerProps {
 export function RecordFixDrawer({
   isOpen,
   isReplacing,
+  fileLimits = null,
   busy,
   error,
   onSubmit,
@@ -27,6 +38,7 @@ export function RecordFixDrawer({
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
+  const [submitted, setSubmitted] = useState(false);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const requestIdRef = useRef<string | undefined>(undefined);
 
@@ -36,22 +48,22 @@ export function RecordFixDrawer({
       setFile(null);
       setTitle("");
       setClassification("internal");
+      setSubmitted(false);
       requestIdRef.current = undefined;
     }
   }
 
   const trimmedTitle = title.trim();
-  const missing = !file
-    ? "Choose the fix document."
-    : !trimmedTitle
-      ? "Name the fix document."
-      : undefined;
+  const missing = !file ? "Choose the fix document." : !trimmedTitle ? "Name the fix document." : undefined;
+  const fileError = chosenFileError(file, fileLimits);
 
   const isDirty = file !== null || title !== "" || classification !== "internal";
   const label = isReplacing ? "Replace fix" : "Record fix";
 
   function handleSubmit() {
-    if (busy || !file || !trimmedTitle) return;
+    if (busy || !file || missing) return;
+    setSubmitted(true);
+    if (fileError) return;
     requestIdRef.current ??= createRequestId("req");
     onSubmit({ file, title: trimmedTitle, classification, requestId: requestIdRef.current });
   }
@@ -74,7 +86,10 @@ export function RecordFixDrawer({
       <FileInput
         label="Fix document"
         value={file}
+        accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+        description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
         isDisabled={busy}
+        status={submitted && fileError ? { type: "error", message: fileError } : undefined}
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
           setFile(chosen);

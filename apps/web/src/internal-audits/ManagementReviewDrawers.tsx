@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -13,6 +12,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -47,6 +47,7 @@ import {
   type ManagementReviewInputStatus,
   type SaveManagementReviewInput,
 } from "./types";
+import { Notice } from "../ui/states";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -394,9 +395,8 @@ export function ManagementReviewFormDrawer({
       >
         <ContentStack>
           {attendeesTooMany && (
-            <Banner
+            <Notice
               status="error"
-              role="alert"
               title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
             />
           )}
@@ -542,9 +542,8 @@ export function ManagementReviewFormDrawer({
           >
             <ContentStack>
               {decisionsTooMany && (
-                <Banner
+                <Notice
                   status="error"
-                  role="alert"
                   title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
                 />
               )}
@@ -891,6 +890,20 @@ export function AddReviewDecisionDrawer({
   );
 }
 
+type ReviewActionField = "title" | "owner" | "dueOn";
+
+/** What the action still needs, by field. The form says it for a field once the person leaves it, and for every field on submit. */
+function reviewActionProblems(title: string, ownerMemberId: string, dueOn: string): FieldProblems<ReviewActionField> {
+  const problems: FieldProblems<ReviewActionField> = {};
+  if (!title.trim()) problems.title = "Enter an action title.";
+  else if (title.trim().length > GOVERNANCE_TITLE_MAX) {
+    problems.title = `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.`;
+  }
+  if (!ownerMemberId) problems.owner = "Choose an owner.";
+  if (!ISO_DATE.test(dueOn)) problems.dueOn = "Choose a due date.";
+  return problems;
+}
+
 /** Adds an assigned action item with owner and due date to a management review. */
 export function AddReviewActionDrawer({
   access,
@@ -912,20 +925,18 @@ export function AddReviewActionDrawer({
   const [dueOn, setDueOn] = useState(initialDueOnRef.current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [problems, setProblems] = useState<FieldProblems<ReviewActionField>>({});
   const requestIdRef = useRef(createRequestId("mact"));
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  const clear = (field: ReviewActionField) => setProblems((current) => clearFieldProblem(current, field));
+  /** The person left the title: say what it still needs. */
+  const checkTitle = () => {
+    const found = reviewActionProblems(title, ownerMemberId, dueOn).title;
+    setProblems((current) => (found ? { ...current, title: found } : clearFieldProblem(current, "title")));
+  };
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
-  const missing = !title.trim()
-    ? "Enter an action title."
-    : titleTooLong
-      ? `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.`
-      : !ownerMemberId
-        ? "Choose an owner."
-        : !ISO_DATE.test(dueOn)
-          ? "Choose a due date."
-          : null;
 
   const isDirty = title !== ""
     || description !== ""
@@ -933,7 +944,10 @@ export function AddReviewActionDrawer({
     || dueOn !== initialDueOnRef.current;
 
   async function submit() {
-    if (missing || busy) return;
+    if (busy) return;
+    const found = reviewActionProblems(title, ownerMemberId, dueOn);
+    setProblems(found);
+    if (hasFieldProblems(found)) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -977,14 +991,15 @@ export function AddReviewActionDrawer({
       submitLabel="Add action"
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
       error={error || undefined}
     >
       <TextInput
         label="Action title"
         value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+        onChange={(value) => { setTitle(value); clear("title"); }}
+        onBlur={checkTitle}
+        status={fieldStatus(problems, "title")
+          ?? (titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined)}
         isDisabled={busy}
       />
       <TextArea
@@ -1001,15 +1016,17 @@ export function AddReviewActionDrawer({
         role="operator"
         label="Owner"
         value={ownerMemberId}
-        onChange={setOwnerMemberId}
+        onChange={(value) => { setOwnerMemberId(value); clear("owner"); }}
         onAuthFailure={onAccessChange}
         isRequired
+        status={fieldStatus(problems, "owner")}
         isDisabled={busy}
       />
       <DateField
         label="Due date (UTC)"
         value={toDateValue(dueOn)}
-        onChange={(value) => setDueOn(value ?? "")}
+        onChange={(value) => { setDueOn(value ?? ""); clear("dueOn"); }}
+        status={fieldStatus(problems, "dueOn")}
         isDisabled={busy}
       />
     </FormDrawer>

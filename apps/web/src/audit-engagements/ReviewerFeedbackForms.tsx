@@ -17,6 +17,7 @@ import {
   type RecordedDisposition,
 } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
+import { TEXT_MAX } from "../shared/limits";
 
 export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
@@ -51,7 +52,7 @@ export function ReviewerFeedbackDrawers({
 }) {
   const toast = useActionToast();
   const queryClient = useQueryClient();
-  const [disposition, setDisposition] = useState<RecordedDisposition>("accepted");
+  const [disposition, setDisposition] = useState<RecordedDisposition | null>(null);
   const [rationale, setRationale] = useState("");
   const [dispositionBusy, setDispositionBusy] = useState(false);
   const [dispositionError, setDispositionError] = useState("");
@@ -67,7 +68,7 @@ export function ReviewerFeedbackDrawers({
   const item = feedbackSelectionKey(selection);
 
   useEffect(() => {
-    setDisposition("accepted");
+    setDisposition(null);
     setRationale("");
     setDispositionError("");
     setPrompt("");
@@ -112,7 +113,7 @@ export function ReviewerFeedbackDrawers({
   const followUpToken = useStableRequestId(followUpKey);
 
   function closeDisposition() {
-    setDisposition("accepted");
+    setDisposition(null);
     setRationale("");
     setDispositionError("");
     onClose();
@@ -126,7 +127,7 @@ export function ReviewerFeedbackDrawers({
 
   async function submitDisposition() {
     const signal = controllerRef.current?.signal;
-    if (!signal || signal.aborted || dispositionPending.current || !isValidFeedbackText(rationale)) return;
+    if (!signal || signal.aborted || dispositionPending.current || disposition === null || !isValidFeedbackText(rationale)) return;
 
     dispositionPending.current = true;
     setDispositionBusy(true);
@@ -264,13 +265,15 @@ export function ReviewerFeedbackDrawers({
         onSubmit={() => void submitDisposition()}
         submitLabel="Record disposition"
         isSubmitting={dispositionBusy}
-        isDirty={disposition !== "accepted" || rationale.trim().length > 0}
-        disabledReason={!isValidFeedbackText(rationale) ? "Add a rationale before recording a disposition." : undefined}
+        isDirty={disposition !== null || rationale.trim().length > 0}
+        disabledReason={disposition === null
+          ? "Choose a disposition."
+          : !isValidFeedbackText(rationale) ? "Add a rationale before recording a disposition." : undefined}
         error={dispositionError || undefined}
       >
         <RadioList
           label="Disposition"
-          value={disposition}
+          value={disposition ?? ""}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
               setDisposition(value);
@@ -285,7 +288,7 @@ export function ReviewerFeedbackDrawers({
         </RadioList>
         <TextArea
           label="Disposition rationale"
-          description="Up to 2,000 characters."
+          description={`Up to ${TEXT_MAX.toLocaleString("en")} characters.`}
           value={rationale}
           onChange={setRationale}
           isRequired

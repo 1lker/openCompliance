@@ -28,10 +28,10 @@ from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 WORKSPACE = "approval-example"
-REPOSITORY = "example/approval-demo"
+REPOSITORY = "1lker/opencompliance"
 EVIDENCE_DIRECTORY = "/var/lib/open-compliance/evidence"
 FORMAT = "open-compliance-postgres-evidence-v2"
-FIXTURES = {101: "passed", 102: "failed", 103: "insufficient_evidence"}
+FIXTURES = {720: "passed", 712: "failed", 532: "insufficient_evidence"}
 
 
 class TestFailure(Exception):
@@ -118,7 +118,7 @@ def run(scratch):
 
     def options(project):
         flags = ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml",
-                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml",
+                 "-f", "deploy/compose/approval-example.yaml", "-f", "compose.evidence-store.yaml",
                  "-f", "compose.encryption-secret.yaml"]
         if image_override.exists() and (project == target or image):
             flags += ["-f", str(image_override)]
@@ -396,12 +396,12 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         titles = {entry["title"]: entry for entry in checks(source, operator)}
         numbers = {}
         for number, outcome in FIXTURES.items():
-            entry = titles.get(f"Synthetic change approval #{number}", {})
+            entry = titles.get(f"Change approval #{number}", {})
             require(entry.get("status") == outcome and entry.get("id") in records,
                     f"Source fixture #{number} did not reference a physical object")
             numbers[number] = entry["id"]
         originals = {check: object_bytes(source, digest) for check, digest in records.items()}
-        issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
+        issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[720])
         (
             audit_path,
             audit_actor,
@@ -410,7 +410,7 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
             source_fingerprint,
             source_reports,
             source_operator_reports,
-        ) = audit_handoff_fixture(source, operator, numbers[101], image_id)
+        ) = audit_handoff_fixture(source, operator, numbers[720], image_id)
         document_path, document_versions = document_fixture(source, operator)
         require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
@@ -469,7 +469,7 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         absent.mkdir()
         shutil.copyfile(database, absent / "database.dump")
         truncated = absent / "evidence.tar"
-        omitted = records[numbers[101]]
+        omitted = records[numbers[720]]
         omitted_count = 0
         require(archive.stat().st_size <= 2 * 1024 * 1024, "Evidence fixture archive exceeds its test limit")
         with tarfile.open(archive, "r:") as original, tarfile.open(truncated, "w", format=tarfile.USTAR_FORMAT) as edited:
@@ -499,8 +499,8 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         require_empty_database(target)
         staged = execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
                           "--mount", f"type=volume,source={target_volume},target={EVIDENCE_DIRECTORY},readonly",
-                          "--entrypoint", "cat", image_id, f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[101]]}"])
-        require(staged == originals[numbers[101]], "PostgreSQL rollback did not leave the expected staged evidence")
+                          "--entrypoint", "cat", image_id, f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[720]]}"])
+        require(staged == originals[numbers[720]], "PostgreSQL rollback did not leave the expected staged evidence")
 
         phase = "validating staged evidence without writing to the volume"
         execute(["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
@@ -514,7 +514,7 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         recovery("restore", target, backup)
         require(disk_records(target) == records, "Restored capture metadata differs from source")
         grant = "SELECT check_id FROM review_grants WHERE workspace_id = 'approval-example' AND member_id = 'bundle-reviewer';"
-        require(sql(target, grant) == numbers[101], "Restored review grant did not match the source scope")
+        require(sql(target, grant) == numbers[720], "Restored review grant did not match the source scope")
         phase = "verifying recovery before the restored app starts"
         ready = {"database": "current", "transientSignIn": "absent", "privateEvidence": "verified",
                  "encryptionSecret": "verified"}
@@ -536,12 +536,12 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         sql(target, f"DELETE FROM access_codes WHERE {fixture_code};")
 
         phase = "rejecting corruption at the original evidence path before startup"
-        object_path = f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[101]]}"
+        object_path = f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[720]]}"
         compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T", "--entrypoint", "sh", "app",
                 "-ec", 'printf "\\n" >>"$1"', "sh", object_path)
         verify_recovery(target, {**ready, "privateEvidence": "unverified"}, 1)
         compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T", "--entrypoint", "sh", "app",
-                "-ec", 'cat >"$1"', "sh", object_path, data=originals[numbers[101]])
+                "-ec", 'cat >"$1"', "sh", object_path, data=originals[numbers[720]])
         verify_recovery(target, ready, 0)
         print("Cold recovery checked exact evidence bytes and refused restored sign-in state", flush=True)
         compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
@@ -605,13 +605,13 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         sql(target, f"INSERT INTO access_codes (digest, workspace_id, member_id) VALUES "
                     f"(decode('{reviewer_digest}', 'hex'), 'approval-example', 'bundle-reviewer');")
         reviewer = sign_in(target, reviewer_code)
-        require([entry["id"] for entry in checks(target, reviewer)] == [numbers[101]],
+        require([entry["id"] for entry in checks(target, reviewer)] == [numbers[720]],
                 "Restored reviewer did not read exactly the granted evidence")
-        require(bundle(target, reviewer, numbers[101])[0] == 200, "Reviewer could not export the restored grant")
+        require(bundle(target, reviewer, numbers[720])[0] == 200, "Reviewer could not export the restored grant")
         other = sign_in(target, issue_access(target, "bundle-other", "bundle-owner", "operator"))
 
         phase = "checking missing and corrupt objects after access control"
-        private_check = numbers[102]
+        private_check = numbers[712]
         object_path = f"{EVIDENCE_DIRECTORY}/objects/{records[private_check]}"
         saved = object_path + ".fixture-saved"
         compose(target, "exec", "-T", "app", "mv", object_path, saved)
@@ -666,10 +666,10 @@ volumes:
         compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "app")
         wait_for_app(target)
         require(evidence_volume(target) == target_volume, "App did not return to the original evidence volume")
-        require(bundle(target, operator, numbers[101])[0] == 200, "Original evidence volume did not restore bundle access")
+        require(bundle(target, operator, numbers[720])[0] == 200, "Original evidence volume did not restore bundle access")
         print("Startup refused the wrong empty volume and recovered with the original volume", flush=True)
 
-        phase = "verifying separated evidence recovery with compose.external-postgres.yaml"
+        phase = "verifying separated evidence recovery with deploy/compose/external-postgres.yaml"
         pg_image = "postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
         ext_network = prefix + "-ext-net"
         ext_pg = prefix + "-ext-pg"
@@ -710,7 +710,7 @@ networks:
 """)
         ext_env = {**os.environ, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
         ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
-                    "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
+                    "-f", "deploy/compose/external-postgres.yaml", "-f", "compose.evidence-store.yaml",
                     "-f", str(ext_override)]
         ext_cleanup["projects"].append((ext_target, ext_opts, ext_env))
         ext_restore_stdout, ext_restore_stderr = execute_output(

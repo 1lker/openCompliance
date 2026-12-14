@@ -14,6 +14,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import type {
+  BulkVulnerabilityResult,
   CreateVulnerabilityInput,
   DecideAcceptanceInput,
   DecideFalsePositiveInput,
@@ -26,6 +27,7 @@ import type {
   ProposeFalsePositiveInput,
   ReopenVulnerabilityInput,
   ScopeEntryKind,
+  SkippedVulnerability,
   UpdateVulnerabilityInput,
   UpdateVulnerabilityPolicyInput,
   Vulnerability,
@@ -33,6 +35,7 @@ import type {
   VulnerabilityAcceptanceDecision,
   VulnerabilityAcceptanceDecisionKind,
   VulnerabilityAcceptanceState,
+  VulnerabilityBatchSkipReason,
   VulnerabilityClosedTimeliness,
   VulnerabilityDetail,
   VulnerabilityDetailWriteResult,
@@ -487,6 +490,8 @@ export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters, b
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
+  if (filters.sort) params.set("sort", filters.sort);
+  if (!before && filters.page && filters.page > 1) params.set("page", String(filters.page));
   return params;
 }
 
@@ -509,10 +514,14 @@ export async function listVulnerabilities(
   if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== vulnerabilities.at(-1)?.id)) {
     failDecode("nextBefore");
   }
+  // A payload without the field reads whether more follow from the cursor.
+  const hasMore = payload.hasMore === undefined ? nextBefore !== null : payload.hasMore;
+  if (typeof hasMore !== "boolean") failDecode("hasMore");
   return {
     access,
     vulnerabilities,
     nextBefore,
+    hasMore,
     summary: decodeSummary(payload.summary),
   };
 }
@@ -608,6 +617,80 @@ export async function changeVulnerabilityOwner(
   );
   requireMatchingScope(payload, access, ["operator"]);
   return { status: assertWriteStatus(status), access, vulnerability: decodeVulnerability(payload.vulnerability) };
+}
+
+const BATCH_SKIP_REASONS = new Set<VulnerabilityBatchSkipReason>(["unchanged", "closed"]);
+
+/**
+ * Reads a bulk answer against the IDs that were sent: every changed or skipped vulnerability is one of them,
+ * and none is named twice.
+ */
+function decodeBulkOutcome(
+  payload: Record<string, unknown>,
+  sentIds: readonly string[],
+): { updated: Vulnerability[]; skipped: SkippedVulnerability[] } {
+  const updatedList: unknown = payload.updated;
+  const skippedList: unknown = payload.skipped;
+  if (!Array.isArray(updatedList) || !Array.isArray(skippedList)) failDecode("bulk change lists");
+  const known = new Set(sentIds);
+  const seen = new Set<string>();
+  const name = (id: unknown, context: string): string => {
+    if (typeof id !== "string" || !known.has(id) || seen.has(id)) failDecode(context);
+    seen.add(id);
+    return id;
+  };
+  const updated = updatedList.map((item: unknown) => {
+    const vulnerability = decodeVulnerability(item);
+    name(vulnerability.id, "bulk changed vulnerability");
+    return vulnerability;
+  });
+  const skipped = skippedList.map((item: unknown): SkippedVulnerability => {
+    const record = asRecord(item, "bulk skipped vulnerability");
+    const reason = record.reason;
+    if (!BATCH_SKIP_REASONS.has(reason as VulnerabilityBatchSkipReason)) failDecode("bulk skip reason");
+    return { id: name(record.id, "bulk skipped vulnerability"), reason: reason as VulnerabilityBatchSkipReason };
+  });
+  return { updated, skipped };
+}
+
+/** Moves up to one page of vulnerabilities to one owner in one transaction; closed ones and ones already theirs are skipped. */
+export async function reassignVulnerabilityOwners(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<BulkVulnerabilityResult> {
+  const body: components["schemas"]["BulkReassignVulnerabilityOwner"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    vulnerabilityIds: [...ids],
+    ownerMemberId,
+  };
+  const { payload, status } = await postJson(`${BASE_PATH}/reassign-owner`, body, signal);
+  requireMatchingScope(payload, access, ["operator"]);
+  return { status: assertWriteStatus(status), access, ...decodeBulkOutcome(payload, ids) };
+}
+
+/** Moves up to one page of vulnerabilities to open or in progress in one transaction; closed ones and ones already there are skipped. */
+export async function changeVulnerabilityStatuses(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  status: VulnerabilityEditableStatus,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<BulkVulnerabilityResult> {
+  const body: components["schemas"]["BulkChangeVulnerabilityStatus"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    vulnerabilityIds: [...ids],
+    status,
+  };
+  const { payload, status: httpStatus } = await postJson(`${BASE_PATH}/change-status`, body, signal);
+  requireMatchingScope(payload, access, ["operator"]);
+  return { status: assertWriteStatus(httpStatus), access, ...decodeBulkOutcome(payload, ids) };
 }
 
 /** 5. Mark vulnerability fixed with closure evidence. */

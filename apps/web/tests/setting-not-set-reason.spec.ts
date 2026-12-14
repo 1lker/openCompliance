@@ -455,7 +455,7 @@ test("test page displays setting_not_set with setting name, keeps earlier unconf
   await expect(settingsLink).toHaveCount(1);
   await expect(settingsLink).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   await expect(settingsLink).toHaveCount(1);
 

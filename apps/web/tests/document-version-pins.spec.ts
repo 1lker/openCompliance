@@ -15,6 +15,7 @@ import {
   routeEvidenceCandidates,
   showTrayItems,
   trayCount,
+  continueToEvidence,
 } from "./support/engagementPicker";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -185,7 +186,7 @@ test("pinned document and audit engagement decoders reject null or blank uploade
   }
   await mockSession(page, reviewer);
   let detailReads = 0;
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => {
     detailReads += 1;
@@ -203,7 +204,7 @@ test("pinned document and audit engagement decoders reject null or blank uploade
 test("the reviewer downloads only the selected version, sees API token provenance, and sees a withdrawn one with who and when", async ({ page }) => {
   const fromToken = { ...selected, documentId: "9", pinId: "46", documentTitle: "Key rotation receipts", uploadedThrough: throughToken };
   await mockSession(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: reviewer, engagement, selections: [], documentVersions: [selected, withdrawn, fromToken] },
@@ -235,7 +236,7 @@ test("the reviewer downloads only the selected version, sees API token provenanc
 test("the operator withdraws the reviewer's access to a selected version after confirming", async ({ page }) => {
   await mockSession(page, operator);
   let current: components["schemas"]["SelectedDocumentVersion"] = selected;
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: { access: operator, engagement, selections: [], documentVersions: [current] },
@@ -323,7 +324,7 @@ test("the create form selects a pinned version inside the period, names API toke
     }),
   ]);
   const writes: components["schemas"]["CreateAuditEngagement"][] = [];
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } });
     writes.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, json: engagement });
@@ -341,6 +342,7 @@ test("the create form selects a pinned version inside the period, names API toke
   await form.getByLabel("Audit period end").fill("2026-09-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   await chooseEvidenceTypes(page, ["Document version"], form);
   const table = form.getByRole("table", { name: "Evidence records", exact: true });
   const rows = table.getByRole("row").filter({ has: page.getByRole("checkbox") });
@@ -451,7 +453,7 @@ test("the operator adds a policy and a document to a released engagement, and bo
       newerVersionExists: pin.newerVersionExists,
     }),
   ]);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   let added = false;
   const policy = { policyId: changePolicy.id, revision: 2, title: changePolicy.title, effectiveFrom: "2026-03-01" };
@@ -536,7 +538,7 @@ async function mockEngagementForEvidence(
     ...pins.map(pinToCandidate),
     ...policies.map(policyCandidate),
   ]);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [current], nextAfter: null } }));
   await page.route(`**/api/audit-engagements/${String(current.id)}`, (route) =>
     route.fulfill({ json: { access: operator, engagement: current, selections: [], ...detail() } }));
@@ -869,7 +871,7 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
     addableRisk,
     addableAudit,
   ]);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: {

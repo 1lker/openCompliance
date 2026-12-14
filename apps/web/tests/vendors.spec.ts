@@ -6,6 +6,7 @@ import { apiDocument, documentVersion } from "./support/documents";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { pickDocument } from "./support/documentSlot";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -53,7 +54,7 @@ const payroll: Vendor = {
 
 function vendorPage(access: WorkspaceAccess, vendors: Vendor[]): VendorPage {
   const owners = [...new Map(vendors.map((vendor) => [vendor.owner.id, vendor.owner])).values()];
-  return { access, tiering, vendors, total: vendors.length, nextBefore: null, owners };
+  return { access, tiering, vendors, total: vendors.length, nextBefore: null, hasMore: false, owners };
 }
 
 function detail(access: WorkspaceAccess, vendor: Vendor): VendorDetail {
@@ -100,7 +101,8 @@ async function routeDocuments(page: Page) {
 
 test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", async ({ page }) => {
   await routeSession(page, operator);
-  let current = courier;
+  // A review exists, so approval is the vendor's next step.
+  let current = { ...courier, lastReviewedOn: "2026-11-05" };
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [current, payroll]) }));
   await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, current) }));
@@ -165,8 +167,17 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
   await page.getByRole("menuitem", { name: "Offboard" }).click();
   const offboard = page.getByRole("dialog", { name: "Offboard vendor" });
+  const offboardSubmit = offboard.getByRole("button", { name: "Offboard", exact: true });
+  await expect(offboard.getByRole("radio", { name: "Data returned", exact: true })).not.toBeChecked();
+  await expect(offboard.getByRole("radio", { name: "Data deleted", exact: true })).not.toBeChecked();
   await offboard.getByRole("textbox", { name: /^Confirmation/ }).fill("Deletion certificate received.");
-  await offboard.getByRole("button", { name: "Offboard", exact: true }).click();
+  await expectBlockedWithReason(offboard, offboardSubmit);
+  await offboardSubmit.dispatchEvent("click");
+  await expect(page.getByRole("alertdialog", { name: "Offboard Courier Mail?" })).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  await offboard.getByRole("radio", { name: "Data deleted", exact: true }).check();
+  await expect(offboardSubmit).toBeEnabled();
+  await offboardSubmit.click();
   const confirm = page.getByRole("alertdialog", { name: "Offboard Courier Mail?" });
   await expect(confirm).toContainText("Its reviews and history stay.");
   expect(writes).toHaveLength(2);
@@ -334,6 +345,14 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await page.getByRole("option", { name: ledgerDocument.title }).click();
   await picker.getByRole("button", { name: "Use this version" }).click();
   await expect(picker).toHaveCount(0);
+  // The evidence is complete, but the decision is still the reviewer's to make.
+  await expect(drawer.getByRole("radio", { name: "Continue", exact: true })).not.toBeChecked();
+  await expect(drawer.getByRole("radio", { name: "Continue with conditions", exact: true })).not.toBeChecked();
+  await expect(drawer.getByRole("radio", { name: "End the relationship", exact: true })).not.toBeChecked();
+  await expectBlockedWithReason(drawer, submit);
+  await submit.dispatchEvent("click");
+  expect(reviews).toHaveLength(0);
+  await drawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submit).toBeEnabled();
 
   const reviewedOn = drawer.getByLabel("Reviewed on");
@@ -352,7 +371,7 @@ test("a high-tier review states what it must examine and cannot be saved until a
   await expect(toast(page, "Review of Ledger Payroll recorded.")).toBeVisible();
   expect(reviews).toHaveLength(3);
   expect(reviews[2]).toMatchObject({
-    expectedRevision: 5, report: null, questionnaire: null,
+    expectedRevision: 5, decision: "continue", report: null, questionnaire: null,
     certificate: { name: "ISO/IEC 27001", expiresOn: "2027-12-31", document: { documentId: "4", version: 2 } },
   });
 });
@@ -576,4 +595,158 @@ test("vendor reviews and the review form's document field name the API token for
   await picker2.getByRole("button", { name: "Use this version" }).click();
   await expect(reportField).toContainText("version 2");
   await expect(reportField).not.toContainText(/API token/);
+});
+
+const reviewedCourier: Vendor = { ...courier, lastReviewedOn: "2026-11-05" };
+
+test("a vendor with a tier and no review starts its review first, and approval is the primary only once a review exists", async ({ page }) => {
+  await routeSession(page, operator);
+  let current = courier;
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [current]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, current) }));
+
+  await page.goto("/?view=vendors&vendor=12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Courier Mail"]);
+  // The one primary is Start review; it opens the review questionnaire, and neither Approve nor a second review button competes with it.
+  const start = page.getByRole("link", { name: "Start review", exact: true });
+  await expect(start).toHaveAttribute("href", /tab=questionnaire/);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  // Nothing is taken away: a review can still be recorded directly, and the vendor can still be approved.
+  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await expect(page.getByRole("menuitem", { name: "Record review", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Approve", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Approve vendor" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Approve vendor" }).getByRole("button", { name: "Cancel" }).click();
+
+  // Once a review exists, the primary is the next step of the vendor's life.
+  current = reviewedCourier;
+  await page.goto("/?view=vendors&vendor=12");
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start review", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start review", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await expect(page.getByRole("menuitem", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Record review", exact: true })).toBeVisible();
+});
+
+test("the vendor peek offers Start review as its one primary until a review exists", async ({ page }) => {
+  await routeSession(page, operator);
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [courier]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, courier) }));
+
+  await page.goto("/?view=vendors&peek=vendor:12");
+  const peek = page.getByRole("dialog", { name: "Courier Mail" });
+  await expect(peek.getByRole("link", { name: "Start review", exact: true })).toHaveAttribute("href", /tab=questionnaire/);
+  await expect(peek.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+});
+
+test("an ended vendor offers no review action", async ({ page }) => {
+  await routeSession(page, operator);
+  const ended: Vendor = {
+    ...courier, status: "ended", endedOn: today, dataDisposition: "deleted", dispositionConfirmation: "Deletion certificate received.",
+    nextReviewOn: null, reviewState: "not_scheduled", change: "ended", revision: 4,
+  };
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [ended]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, ended) }));
+
+  await page.goto("/?view=vendors&vendor=12");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Courier Mail"]);
+  for (const name of ["Start review", "Record review", "Review questionnaire", "Approve", "Mark in use"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Reopen vendor"]);
+});
+
+test("a vendor with a linked data processing agreement is approved without asking for a reason, and the reason recorded earlier stays", async ({ page }) => {
+  await routeSession(page, operator);
+  const linked: Vendor = {
+    ...reviewedCourier, dpaUrl: "https://courier.example.com/legal/dpa", dpaExemptionReason: "Recorded before the agreement was linked.",
+  };
+  const approvals: Array<Record<string, unknown>> = [];
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [linked]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, linked) }));
+  await page.route("**/api/vendors/12/approval", (route) => {
+    approvals.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...linked, status: "approved", revision: 3 } } });
+  });
+
+  // The agreement is linked, and the reason given while there was none is still on the record.
+  await page.goto("/?view=vendors&vendor=12&tab=details");
+  await expect(page.getByText(/Linked below\. Earlier reason there was none: Recorded before the agreement was linked\./)).toBeVisible();
+
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Approve vendor" });
+  await expect(drawer.getByRole("textbox", { name: /^Reason there is no data processing agreement/ })).toHaveCount(0);
+  const approve = drawer.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeEnabled();
+  await approve.click();
+  await expect(toast(page, "Courier Mail approved.")).toBeVisible();
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({ dpaExemptionReason: "Recorded before the agreement was linked." });
+});
+
+test("an edit that does not touch the data processing agreement keeps the reason recorded for it", async ({ page }) => {
+  await routeSession(page, operator);
+  const linked: Vendor = {
+    ...reviewedCourier, status: "in_use", approvedOn: "2026-11-06", approvedByMemberId: "priya", approvedBy: person("priya", "Priya Shah"),
+    dpaUrl: "https://courier.example.com/legal/dpa", dpaExemptionReason: "Recorded before the agreement was linked.",
+  };
+  const edits: Array<Record<string, unknown>> = [];
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [linked]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, linked) }));
+  await page.route("**/api/vendors/12/revisions", (route) => {
+    edits.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...linked, revision: 4 } } });
+  });
+
+  await page.goto("/?view=vendors&vendor=12");
+  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit vendor" });
+  // The agreement is linked, so the form does not ask for a reason; the one on the record is not shown as a field.
+  await expect(drawer.getByRole("textbox", { name: /^Reason there is no data processing agreement/ })).toHaveCount(0);
+  await drawer.getByRole("textbox", { name: /^Service provided/ }).fill("Transactional email for receipts and invoices");
+  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await expect(toast(page, "Courier Mail updated.")).toBeVisible();
+  expect(edits).toHaveLength(1);
+  expect(edits[0]).toMatchObject({
+    service: "Transactional email for receipts and invoices",
+    dpaUrl: "https://courier.example.com/legal/dpa",
+    dpaExemptionReason: "Recorded before the agreement was linked.",
+  });
+});
+
+test("giving an in-use vendor that shares personal data a data processing agreement link takes the reason field away", async ({ page }) => {
+  await routeSession(page, operator);
+  const edits: Array<Record<string, unknown>> = [];
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [helpdesk]) }));
+  await page.route("**/api/vendors/21", (route) => route.fulfill({ json: detail(operator, helpdesk) }));
+  await page.route("**/api/vendors/21/revisions", (route) => {
+    edits.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...helpdesk, dataShared: "personal", revision: 4 } } });
+  });
+
+  await page.goto("/?view=vendors&vendor=21");
+  await page.getByRole("button", { name: "More actions for Atlas Support Desk" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit vendor" });
+  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Personal data", exact: true }).click();
+  const reason = drawer.getByRole("textbox", { name: /^Reason there is no data processing agreement/ });
+  const save = drawer.getByRole("button", { name: "Save changes" });
+  await expect(reason).toBeVisible();
+  await expect(save).toBeDisabled();
+  await drawer.getByRole("textbox", { name: /^Data processing agreement link/ }).fill("https://atlas.example.com/legal/dpa");
+  await expect(reason).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(toast(page, "Atlas Support Desk updated.")).toBeVisible();
+  expect(edits).toHaveLength(1);
+  expect(edits[0]).toMatchObject({
+    dataShared: "personal", dpaReference: null, dpaUrl: "https://atlas.example.com/legal/dpa", dpaExemptionReason: null,
+  });
 });

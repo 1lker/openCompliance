@@ -443,6 +443,6 @@ test("asks for sign-in when the session ended before a record search", async ({ 
   await expect(activityTable(page)).toBeVisible();
   await chooseRecordType(page, "Scope entry");
   await openRecordList(page);
-  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view the activity log" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });

@@ -19,6 +19,7 @@ import { workspaceHref } from "../routes/paths";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
   FilterBar,
@@ -299,24 +300,26 @@ export default function GapsSection({
         )}
       />
 
-      {linkingPolicyControlId && (
-        <LinkPolicyDrawer
-          access={access}
-          controlId={linkingPolicyControlId}
-          linkedPolicyIds={EMPTY_LINKED_POLICIES}
-          isOpen
-          onClose={() => setLinkingPolicyControlId(undefined)}
-          onLinked={(links) => {
-            setLinkingPolicyControlId(undefined);
-            toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
-            void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
-          }}
-          onScopeFailure={(failure) => {
-            setLinkingPolicyControlId(undefined);
-            if (isAuthError(failure)) onAccessChange(failure);
-          }}
-        />
-      )}
+      <OverlayPresence value={linkingPolicyControlId ?? null}>
+        {(controlId) => (
+          <LinkPolicyDrawer
+            access={access}
+            controlId={controlId}
+            linkedPolicyIds={EMPTY_LINKED_POLICIES}
+            isOpen
+            onClose={() => setLinkingPolicyControlId(undefined)}
+            onLinked={(links) => {
+              setLinkingPolicyControlId(undefined);
+              toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
+              void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
+            }}
+            onScopeFailure={(failure) => {
+              setLinkingPolicyControlId(undefined);
+              if (isAuthError(failure)) onAccessChange(failure);
+            }}
+          />
+        )}
+      </OverlayPresence>
     </ContentStack>
   );
 }

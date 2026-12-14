@@ -16,6 +16,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
+import RecordComments from "../comments/RecordComments";
 import ControlActivity from "./ControlActivity";
 import ControlAutomatedRule from "./ControlAutomatedRule";
 import ControlDocumentPins from "./ControlDocumentPins";
@@ -31,6 +32,7 @@ import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
+import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
 import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
@@ -236,10 +238,18 @@ export default function ControlDetailSection({
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
-  const handleEvidenceChanged = useCallback(() => {
+  const refreshEvidence = useCallback(() => {
     setEvidenceGeneration((n) => n + 1);
     onRefreshEvidence?.();
   }, [onRefreshEvidence]);
+  // Evidence added or linked from any region can cover the period an open request asks for, which closes the request:
+  // the Evidence requests region reads its list again, and so does everything else that shows the request. The region's
+  // own changes already update its list.
+  const handleEvidenceChanged = useCallback(() => {
+    setRequestsGeneration((n) => n + 1);
+    invalidateRequestsCoveredByEvidence(queryClient, access, [control.id]);
+    refreshEvidence();
+  }, [access, control.id, queryClient, refreshEvidence]);
   const handleItemEvidenceChange = useCallback((source: "document" | "check") => {
     if (source === "document") setDocumentPinsGeneration((n) => n + 1);
     else setLinkedChecksGeneration((n) => n + 1);
@@ -247,7 +257,6 @@ export default function ControlDetailSection({
   }, [handleEvidenceChanged]);
   const handlePeriodEvidenceChange = useCallback((source: "document" | "request") => {
     if (source === "document") setDocumentPinsGeneration((n) => n + 1);
-    else setRequestsGeneration((n) => n + 1);
     handleEvidenceChanged();
   }, [handleEvidenceChanged]);
   const handleCheckLinked = useCallback(() => {
@@ -310,7 +319,7 @@ export default function ControlDetailSection({
               onAccessError={onAccessError}
               onReloadControl={onReloadControl}
               onStaleControl={() => stalePins.markRequests(pin)}
-              onEvidenceChange={handleEvidenceChanged}
+              onEvidenceChange={refreshEvidence}
             />
           </ManualEvidenceCompactContext.Provider>
           <ControlManualEvidence
@@ -372,7 +381,7 @@ export default function ControlDetailSection({
             onAccessError={onAccessError}
             onReloadControl={onReloadControl}
             onControlChange={onControlChange}
-            onRefreshEvidence={handleEvidenceChanged}
+            onRefreshEvidence={refreshEvidence}
           />
         </>
       )}
@@ -419,6 +428,15 @@ export default function ControlDetailSection({
           key={`activity:${control.id}`}
           access={access}
           controlId={control.id}
+          onAccessError={onAccessError}
+        />
+      )}
+      {tab === "comments" && (
+        <RecordComments
+          key={`comments:${control.id}`}
+          access={access}
+          kind="control"
+          recordId={control.id}
           onAccessError={onAccessError}
         />
       )}

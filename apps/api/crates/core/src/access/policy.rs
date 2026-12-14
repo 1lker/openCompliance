@@ -21,6 +21,8 @@ pub struct AccessPolicy {
     pub public_demo: bool,
     pub approval_example: bool,
     pub oidc: Option<OidcSessionPolicy>,
+    /// The public Trust Center site, when `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` is set.
+    pub trust_center: Option<crate::trust_center_site::TrustCenterSite>,
 }
 
 #[derive(Clone)]
@@ -70,6 +72,7 @@ impl AccessPolicy {
             public_demo,
             approval_example: false,
             oidc: None,
+            trust_center: None,
         })
     }
 
@@ -202,7 +205,9 @@ pub async fn event(
 
 /// Membership changes lock the workspace row first, then membership rows. Every path that
 /// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
-/// against a count no concurrent transaction can change.
+/// against a count no concurrent transaction can change. A membership change that also moves
+/// records (a member handover) locks them between the two: the workspace row, the records, then
+/// the membership row, the order of the records' own writers.
 pub async fn lock_workspace(
     connection: &mut PgConnection,
     workspace: &str,

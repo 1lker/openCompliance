@@ -26,7 +26,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -63,6 +62,7 @@ import {
   type BitbucketRetrospectiveApprovalRequest,
 } from "./transport";
 import { useBitbucketConnection } from "./useBitbucketConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const BITBUCKET_MARK = { kind: "connector", id: "bitbucket" } as const;
 
@@ -334,8 +334,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   if (!view.configured) {
     return (
       <Page type="connection" mark={BITBUCKET_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Bitbucket Cloud"
+        <ConnectorNotSetUp
+          provider="bitbucket"
           labelledBy={headingId}
           access={access}
           consequence="Bitbucket Cloud checks cannot run until the server administrator configures the Bitbucket Cloud workspace and scoped API token file on the server."

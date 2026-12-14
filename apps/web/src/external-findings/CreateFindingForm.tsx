@@ -1,6 +1,5 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
@@ -52,12 +51,6 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
-  const [touched, setTouched] = useState<{ title?: boolean; scope?: boolean }>({});
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) setTouched({});
-  }
   const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
 
   return (
@@ -70,27 +63,25 @@ export function CreateFindingForm({
       submitLabel="Create finding"
       isSubmitting={busy}
       isDirty={isDirty}
+      disabledReason={validation.missing}
       error={error || undefined}
     >
       <TextInput
         label="Title"
         value={title}
         onChange={onTitleChange}
-        onBlur={() => setTouched((current) => (current.title ? current : { ...current, title: true }))}
         isDisabled={busy}
-        description="Concise finding title (1 to 160 characters)."
-        status={(submitted || touched.title) && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+        status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
       />
       <TextArea
         label="Scope"
         value={scope}
         onChange={onScopeChange}
-        onBlur={() => setTouched((current) => (current.scope ? current : { ...current, scope: true }))}
         isDisabled={busy}
         rows={4}
         maxLength={TEXT_MAX}
-        description="Assessment boundaries and systems in scope (1 to 2,000 characters)."
-        status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+        description="What was tested and where."
+        status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
       />
       <PersonPicker
         access={access}
@@ -101,7 +92,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedTesterIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        description="Provisioned tester in this workspace."
         status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
       />
       <PersonPicker
@@ -113,7 +103,6 @@ export function CreateFindingForm({
         onReturnedIdsChange={onReturnedOwnerIdsChange}
         onAuthFailure={onAuthFailure}
         isDisabled={busy}
-        description="Provisioned operator in this workspace."
         status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
       />
     </FormDrawer>

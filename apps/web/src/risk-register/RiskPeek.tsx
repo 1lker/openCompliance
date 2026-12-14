@@ -12,7 +12,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { riskRecordHref } from "./route";
+import { riskRecordHref, type RiskList } from "./route";
 import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import type { Risk } from "./transport";
 
@@ -29,6 +29,7 @@ export default function RiskPeek({
   disabled,
   canManage,
   searchQuery,
+  list,
   focusKey,
   onClose,
   onPrevious,
@@ -47,6 +48,7 @@ export default function RiskPeek({
   /** Not read since the peek dropped its "Record sections" block; kept so existing callers still compile. */
   canReadHistory?: boolean;
   searchQuery?: string;
+  list?: RiskList;
   focusKey?: string | null;
   onClose: () => void;
   onPrevious?: () => void;
@@ -85,7 +87,7 @@ export default function RiskPeek({
       focusKey={focusKey}
       footer={risk ? (
         <>
-          <Button label="Open full record" variant="secondary" href={riskRecordHref(risk.id, undefined, searchQuery)} />
+          <Button label="Open full record" variant="secondary" href={riskRecordHref(risk.id, undefined, searchQuery, list)} />
           {canManage && !isClosed && (
             <Button id={`peek-reassess-${risk.id}`} label="Reassess risk" variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
           )}
@@ -116,6 +118,11 @@ export default function RiskPeek({
         <>
           <ContentStack>
             <RiskStatusCell risk={risk} />
+            {risk.draft && !risk.closure && (
+              <Text color="secondary">
+                Added from the common risks with a suggested rating and treatment. Reassess it to confirm or change them.
+              </Text>
+            )}
             <Facts placement="peek">
               <MetadataListItem label="Owner">
                 <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />

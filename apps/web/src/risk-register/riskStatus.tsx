@@ -5,14 +5,17 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
-/** Formats a likelihood × impact rating pair for record facts, or null when neither level is set. */
+/**
+ * Formats a likelihood × impact rating pair for record facts, naming each side so "Low × Medium" never leaves the
+ * reader guessing which is which, or null when neither level is set.
+ */
 export function formatRatingPair(
   likelihood: Risk["likelihood"] | undefined,
   impact: Risk["impact"] | undefined,
 ): string | null {
   if (!likelihood && !impact) return null;
-  const left = likelihood ? riskLevels[likelihood] : "Not assessed";
-  const right = impact ? riskLevels[impact] : "Not assessed";
+  const left = likelihood ? `${riskLevels[likelihood]} likelihood` : "Likelihood not assessed";
+  const right = impact ? `${riskLevels[impact]} impact` : "impact not assessed";
   return `${left} × ${right}`;
 }
 
@@ -80,7 +83,7 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
 
 /**
  * Concise, consistent status mark for a risk across the register, peek, and record Facts strip:
- * shows Closed when closed, the acceptance lifecycle (plus "No independent approver" whenever
+ * shows Closed when closed, Draft while a risk added from the common risks is not reassessed yet, the acceptance lifecycle (plus "No independent approver" whenever
  * self-approved, and concise owner sign-off distinction when awaiting or without governance approval)
  * when treated by Accept, and Active otherwise. Full approver/owner dates live on Acceptance and History.
  * `isOneLine` (a register row's end slot) puts "No independent approver" beside the state instead of under it.
@@ -88,6 +91,9 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
 export function RiskStatusCell({ risk, isOneLine = false }: { risk: Risk; isOneLine?: boolean }) {
   if (risk.closure) {
     return <LifecycleText kind="remediation" state="closed" />;
+  }
+  if (risk.draft) {
+    return <LifecycleText kind="record" state="draft" />;
   }
   if (risk.treatment?.strategy === "accept") {
     const ownerAccepted = risk.ownerAcceptance ?? null;

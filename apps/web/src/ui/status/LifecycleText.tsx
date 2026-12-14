@@ -28,7 +28,7 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
  * One rule picks between on and done: when an attention or failure state of the kind is the bad answer to the
  * same question, the state is the good answer (in force next to missing, encrypted next to not encrypted), so it
  * is done; a state that only says something is in effect is on, even when an unrelated state of its kind asks
- * for attention (a redacted derivative beside an active hold, a person still within onboarding grace).
+ * for attention (a redacted copy beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
   record: {
@@ -138,6 +138,7 @@ export const LIFECYCLES = {
   },
   evidence_request: {
     submitted: done("Submitted"),
+    covered: done("Covered by other evidence"),
     returned: progress("Returned for changes"),
     rejected: plain("Rejected"),
     assignee_inactive: attention("Assignee no longer active"),
@@ -145,6 +146,13 @@ export const LIFECYCLES = {
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  access_review: { in_review: progress("In review"), overdue: attention("Overdue"), completed: done("Signed off") },
+  access_review_account: {
+    to_decide: attention("To decide"),
+    kept: plain("Kept"),
+    removal_open: attention("Removal open"),
+    removed: done("Removed"),
+  },
   repository: {
     selected: done("Selected"),
     out_of_scope: plain("Out of scope"),
@@ -393,6 +401,20 @@ export const LIFECYCLES = {
     ignored: plain("Ignored in Snyk"),
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
+  directory_person: { active: on("Active"), left: plain("Left"), excluded: plain("Excluded") },
+  offboarding: {
+    on_time: done("Removed on time"),
+    late: failure("Removed late"),
+    open: progress("Open"),
+    overdue: attention("Overdue"),
+  },
+  training: { complete: done("Complete"), due: progress("Due"), overdue: attention("Overdue"), excluded: plain("Excluded") },
+  screening: {
+    completed: done("Screened"),
+    pending: progress("Screening pending"),
+    unknown: attention("Screening unknown"),
+    not_recorded: plain("Not recorded"),
+  },
   migration: { completed: done("Completed") },
   migration_action: { create: on("Will create"), reuse: plain("Will reuse") },
   migration_disposition: { created: on("Created"), reused: plain("Reused") },
@@ -407,7 +429,7 @@ export const LIFECYCLES = {
   retention: {
     active_hold: attention("Active hold"),
     released: plain("Released"),
-    redacted: on("Redacted derivative"),
+    redacted: on("Redacted copy"),
     withdrawn: plain("Withdrawn"),
     tombstoned: plain("Tombstoned"),
     not_set: plain("Not set"),

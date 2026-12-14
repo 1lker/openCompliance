@@ -1,0 +1,376 @@
+//! Snowflake connector: validates deployment settings, collects Snowflake `ACCOUNT_USAGE` views
+//! via SQL API v2 (`KEYPAIR_JWT`), evaluates MFA/SSO & leaver rules, and persists runs and health.
+
+pub mod client;
+pub mod model;
+pub mod routes;
+pub mod rules;
+pub mod schedule;
+pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+
+#[cfg(any(test, feature = "test-support"))]
+use std::time::Duration;
+use std::{fmt, io, path::PathBuf, sync::Arc};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+#[cfg(any(test, feature = "test-support"))]
+use url::Url;
+use utoipa::ToSchema;
+
+use self::{
+    client::SnowflakeClient,
+    model::{
+        CollectionOutput, DEFAULT_ROLE, SourceError, canonical_base_url, normalize_identifier,
+    },
+};
+pub use self::{
+    rules::{
+        ALL_PARAMETERS, CATALOG, JUDGES, LEAVERS_RULE, MFA_RULE, RULES, Receipt, RuleSettings,
+    },
+    schedule::{deadline, run, run_logged, schedule},
+    store::{
+        Claim, RunError, RunSummary, claim_due, claim_now, interval_hours, rule_scope_decided,
+        store_run,
+    },
+};
+use crate::{
+    access,
+    config::{invalid_setting, setting},
+    connector_contract::health::HealthChange,
+    hr_roster,
+};
+
+const WORKSPACE: &str = "OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE";
+const ACCOUNT: &str = "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT";
+const USER: &str = "OPEN_COMPLIANCE_SNOWFLAKE_USER";
+const ROLE: &str = "OPEN_COMPLIANCE_SNOWFLAKE_ROLE";
+const WAREHOUSE: &str = "OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE";
+const PRIVATE_KEY_FILE: &str = "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE";
+
+/// Every Snowflake deployment setting, as Setup check inspects them.
+pub const SETTINGS: [&str; 6] = [WORKSPACE, ACCOUNT, USER, ROLE, WAREHOUSE, PRIVATE_KEY_FILE];
+
+/// Activity event recorded when an operator triggers a manual Snowflake collection.
+pub const COLLECTED: &str = "snowflake_collected";
+
+/// Deployment settings for one workspace's Snowflake connection.
+/// Neither `private_key_file` nor key contents ever print in `Debug`.
+pub struct Config {
+    workspace: String,
+    account: String,
+    user: String,
+    role: String,
+    warehouse: String,
+    private_key_file: PathBuf,
+    client: SnowflakeClient,
+}
+
+impl fmt::Debug for Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Config")
+            .field("workspace", &self.workspace)
+            .field("account", &self.account)
+            .field("user", &self.user)
+            .field("role", &self.role)
+            .field("warehouse", &self.warehouse)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Config {
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub fn account(&self) -> &str {
+        &self.account
+    }
+
+    pub fn user(&self) -> &str {
+        &self.user
+    }
+
+    pub fn role(&self) -> &str {
+        &self.role
+    }
+
+    pub fn warehouse(&self) -> &str {
+        &self.warehouse
+    }
+
+    pub fn target_name(&self) -> String {
+        format!("Snowflake {}", self.account)
+    }
+
+    pub fn private_key_file(&self) -> String {
+        self.private_key_file.display().to_string()
+    }
+
+    pub fn client(&self) -> &SnowflakeClient {
+        &self.client
+    }
+
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Self::from_settings(policy, shared_oidc, setting)
+    }
+
+    pub fn from_settings(
+        policy: &access::AccessPolicy,
+        shared_oidc: bool,
+        read: impl Fn(&str) -> Option<String>,
+    ) -> io::Result<Option<Arc<Self>>> {
+        if SETTINGS.iter().all(|key| read(key).is_none()) {
+            return Ok(None);
+        }
+        if policy.public_demo {
+            return Err(io::Error::other(
+                "the Snowflake connector is unavailable in public demo mode",
+            ));
+        }
+        if policy.approval_example {
+            return Err(io::Error::other(
+                "the Snowflake connector is unavailable in approval example mode",
+            ));
+        }
+        if !shared_oidc {
+            return Err(io::Error::other(
+                "configure shared OIDC sign-in before enabling the Snowflake connector",
+            ));
+        }
+
+        let workspace = read(WORKSPACE)
+            .filter(|id| crate::valid_id(id) && id != access::DEMO_WORKSPACE)
+            .ok_or_else(|| {
+                invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
+            })?;
+        let account = read(ACCOUNT)
+            .as_deref()
+            .and_then(normalize_identifier)
+            .ok_or_else(|| {
+                invalid_setting(
+                    ACCOUNT,
+                    "must name the Snowflake account identifier (e.g. ORG-ACCOUNT or locator)",
+                )
+            })?;
+        let user = read(USER)
+            .as_deref()
+            .and_then(normalize_identifier)
+            .ok_or_else(|| {
+                invalid_setting(
+                    USER,
+                    "must name the read-only Snowflake service user identifier",
+                )
+            })?;
+        let role = match read(ROLE) {
+            Some(raw) => normalize_identifier(&raw).ok_or_else(|| {
+                invalid_setting(ROLE, "must be a valid Snowflake role identifier")
+            })?,
+            None => DEFAULT_ROLE.to_owned(),
+        };
+        let warehouse = read(WAREHOUSE)
+            .as_deref()
+            .and_then(normalize_identifier)
+            .ok_or_else(|| {
+                invalid_setting(
+                    WAREHOUSE,
+                    "must name the Snowflake warehouse used to run ACCOUNT_USAGE queries",
+                )
+            })?;
+        let private_key_file = read(PRIVATE_KEY_FILE)
+            .map(|p| p.trim().to_owned())
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                invalid_setting(
+                    PRIVATE_KEY_FILE,
+                    "must name the Snowflake RSA private key PEM file on the server",
+                )
+            })?;
+
+        let base_url = canonical_base_url(&account).ok_or_else(|| {
+            invalid_setting(ACCOUNT, "could not derive valid Snowflake SQL API URL")
+        })?;
+        let client = SnowflakeClient::new(base_url, false)
+            .map_err(|_| io::Error::other("could not construct Snowflake HTTPS client"))?;
+
+        Ok(Some(Arc::new(Self {
+            workspace,
+            account,
+            user,
+            role,
+            warehouse,
+            private_key_file,
+            client,
+        })))
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_origin_for_test(
+        workspace: &str,
+        account: &str,
+        user: &str,
+        role: &str,
+        warehouse: &str,
+        origin: Url,
+        private_key_file: PathBuf,
+    ) -> Arc<Self> {
+        let client = SnowflakeClient::new(origin, true)
+            .expect("valid loopback Snowflake fixture origin")
+            .with_backoff_unit(Duration::from_millis(1));
+        Arc::new(Self {
+            workspace: workspace.to_owned(),
+            account: normalize_identifier(account).expect("valid Snowflake test account"),
+            user: normalize_identifier(user).expect("valid Snowflake test user"),
+            role: normalize_identifier(role).expect("valid Snowflake test role"),
+            warehouse: normalize_identifier(warehouse).expect("valid Snowflake test warehouse"),
+            private_key_file,
+            client,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SnowflakeRunTrigger)]
+pub enum Trigger {
+    Scheduled,
+    Manual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SnowflakeRunFailure)]
+pub enum Failure {
+    KeyUnreadable,
+    AuthenticationFailed,
+    RateLimited,
+    Unavailable,
+}
+
+impl Failure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeyUnreadable => "key_unreadable",
+            Self::AuthenticationFailed => "authentication_failed",
+            Self::RateLimited => "rate_limited",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+pub struct Collected {
+    pub started_at: DateTime<Utc>,
+    pub settings: RuleSettings,
+    pub receipt: Receipt,
+    pub failure: Option<Failure>,
+    pub health: HealthChange,
+}
+
+pub async fn observe_latest(
+    config: &Config,
+    roster: hr_roster::Latest,
+    settings: &RuleSettings,
+    deadline: tokio::time::Instant,
+) -> Collected {
+    let started_at = Utc::now();
+    let (roster, hr_roster_conflicts) = roster.into_parts();
+
+    let (collection, failure) = match crate::secret_file::read(&config.private_key_file).await {
+        Err(_) => (
+            CollectionOutput {
+                role_check_error: Some(SourceError::Authentication),
+                users_error: Some(SourceError::Authentication),
+                grants_error: Some(SourceError::Authentication),
+                login_history_error: Some(SourceError::Authentication),
+                ..CollectionOutput::default()
+            },
+            Some(Failure::KeyUnreadable),
+        ),
+        Ok(secret) => {
+            let minted = client::mint_bearer_token_from_buffer(
+                &config.account,
+                &config.user,
+                &secret,
+                started_at.timestamp(),
+            );
+            drop(secret);
+            match minted {
+                Err(_) => (
+                    CollectionOutput {
+                        role_check_error: Some(SourceError::Authentication),
+                        users_error: Some(SourceError::Authentication),
+                        grants_error: Some(SourceError::Authentication),
+                        login_history_error: Some(SourceError::Authentication),
+                        ..CollectionOutput::default()
+                    },
+                    Some(Failure::KeyUnreadable),
+                ),
+                Ok(token) => {
+                    let out = config
+                        .client
+                        .collect_with_token(&config.role, &config.warehouse, &token, deadline)
+                        .await;
+                    drop(token);
+                    let errors = [
+                        out.role_check_error,
+                        out.users_error,
+                        out.grants_error,
+                        out.login_history_error,
+                    ];
+                    let failure = if errors.contains(&Some(SourceError::Authentication)) {
+                        Some(Failure::AuthenticationFailed)
+                    } else if errors.contains(&Some(SourceError::RateLimit)) {
+                        Some(Failure::RateLimited)
+                    } else if out.role_check_error == Some(SourceError::SourceUnavailable)
+                        && out.users_error == Some(SourceError::SourceUnavailable)
+                    {
+                        Some(Failure::Unavailable)
+                    } else {
+                        None
+                    };
+                    (out, failure)
+                }
+            }
+        }
+    };
+
+    let observed_at = Utc::now().max(started_at);
+    let health = rules::run_health(&collection);
+    let inputs = rules::Inputs {
+        observed_at,
+        roster: roster.map(rules::RosterSnapshot::from_recorded),
+        hr_roster_conflicts,
+        collection,
+    };
+    let receipt = Receipt::new(&config.account, inputs, settings);
+
+    Collected {
+        started_at,
+        settings: settings.clone(),
+        receipt,
+        failure,
+        health,
+    }
+}
+
+pub async fn collect(
+    pool: &PgPool,
+    config: &Config,
+    deadline: tokio::time::Instant,
+) -> Result<Collected, sqlx::Error> {
+    let (settings, roster) = {
+        let mut connection = pool.acquire().await?;
+        let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
+        let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+        (settings, roster)
+    };
+    Ok(observe_latest(config, roster, &settings, deadline).await)
+}
+
+#[cfg(test)]
+mod tests;

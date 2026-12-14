@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -16,6 +15,7 @@ import { CitationWarning, DraftSources } from "./DraftSources";
 import { ReviewDraftDrawer } from "./ReviewDraftDrawer";
 import type { CheckDraft, DraftDecision, DraftEvent } from "./transport";
 import { useCheckDraft, type CheckDraftController, type DraftFailure } from "./useCheckDraft";
+import { Notice } from "../ui/states";
 
 const STATUS: Record<CheckDraft["status"], Lifecycle> = {
   pending: "draft",
@@ -54,7 +54,7 @@ function DraftHistory({ draft }: { draft: CheckDraft }) {
           <TightStack key={event.version}>
             <Person
               person={event.actor}
-              secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
+              secondary={[ACTION[event.action], formatDateTime(event.recordedAt)]}
             />
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
           </TightStack>
@@ -189,8 +189,8 @@ export function FollowUpDraft({
       )}
 
       {generationFailed && failure && (
-        <Banner status="error" role="alert" title={GENERATION_FAILURE[failure]}
-          endContent={<Button label="Retry" variant="secondary" isDisabled={busy !== null} onClick={() => void startDraft()} />} />
+        <Notice status="error" title={GENERATION_FAILURE[failure]}
+          action={<Button label="Retry" variant="secondary" isDisabled={busy !== null} onClick={() => void startDraft()} />} />
       )}
 
       {state && !draft && state.drafting === "not_configured" && (

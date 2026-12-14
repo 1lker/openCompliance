@@ -5,14 +5,16 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
 import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
-import { ContentStack, Facts, InlineFacts, Page, PageHeaderMenu } from "../ui/layout";
+import { ContentStack, DetailRegion, Facts, InlineFacts, Page, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
+import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
@@ -27,7 +29,7 @@ import {
   MarkPolicyReviewedDialog,
 } from "./PolicyGovernanceDialogs";
 import PolicyHistory from "./PolicyHistory";
-import PolicyRevisionView from "./PolicyRevisionView";
+import { PolicySignOff } from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
@@ -90,6 +92,7 @@ export default function PolicyRecord({
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
   const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
+  const { tabId, panelId } = useTabPanelIds<PolicyRecordTab>();
   const [statusFilter, setStatusFilter] = useState<PolicyRecipientState | undefined>(initialStatus);
   const [assignOpen, setAssignOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -340,14 +343,21 @@ export default function PolicyRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => selectTab(value as PolicyRecordTab, value === "acknowledgements" ? statusFilter : undefined)}
       aria-label="Policy sections"
     >
-      <Tab value="revision" label="Revision" />
-      <Tab value="acknowledgements" label="Acknowledgements" />
-      <Tab value="controls" label="Controls" />
-      <Tab value="history" label="History" />
+      <Tab id={tabId("revision")} panelId={panelId("revision")} value="revision" label="Revision" />
+      <Tab
+        id={tabId("acknowledgements")}
+        panelId={panelId("acknowledgements")}
+        value="acknowledgements"
+        label="Acknowledgements"
+      />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -387,7 +397,7 @@ export default function PolicyRecord({
       <>
         {showAssign && (
           <Button
-            label="Assign"
+            label="Assign policy"
             variant="secondary"
             isDisabled={disabled}
             onClick={(event) => {
@@ -519,13 +529,17 @@ export default function PolicyRecord({
       }
       secondaryActions={secondaryHeaderActions}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}
       notice={pageNotice}
       overlays={overlays}
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
-          <PolicyRevisionView revision={currentRevision} policy={policy} headingLevel={2} showStatus={false} />
+          <DetailRegion title={`Revision ${currentRevision.revision}`}>
+            <WrittenText as="p" dir="auto">{currentRevision.content}</WrittenText>
+          </DetailRegion>
+          <PolicySignOff revision={currentRevision} policy={policy} />
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
@@ -577,6 +591,9 @@ export default function PolicyRecord({
           }}
           onAccessError={vm.rejectScope}
         />
+      )}
+      {tab === "comments" && (
+        <RecordComments key={`comments:${policy.id}`} access={access} kind="policy" recordId={policy.id} onAccessError={vm.rejectScope} />
       )}
     </Page>
   );

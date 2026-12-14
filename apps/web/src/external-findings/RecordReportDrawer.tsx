@@ -9,7 +9,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { DEFAULT_RETEST_OUTCOME, RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
+import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
 export interface RecordReportDrawerProps {
@@ -31,7 +31,7 @@ export interface RecordReportDrawerProps {
   onDocumentDigestChange: (value: string) => void;
   summary: string;
   onSummaryChange: (value: string) => void;
-  retestOutcome: RetestOutcome;
+  retestOutcome: RetestOutcome | null;
   onRetestOutcomeChange: (value: RetestOutcome) => void;
   submitted: boolean;
   busy: boolean;
@@ -74,20 +74,21 @@ export function RecordReportDrawer({
       title={heading}
       size="wide"
       subtitle={isRetest && latestReport
-        ? `Appends revision ${latestReport.revisionNumber + 1}.`
-        : "Records revision 1 with outcome Finding confirmed."}
+        ? `Saved as revision ${latestReport.revisionNumber + 1}.`
+        : "Saved as revision 1: Finding confirmed."}
       onClose={() => onOpenChange(false)}
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
-      isDirty={(isRetest && retestOutcome !== DEFAULT_RETEST_OUTCOME) || assessedOn !== "" || file !== null
+      disabledReason={validation.missing}
+      isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
     >
       {isRetest && (
         <RadioList
           label="Retest outcome"
-          value={retestOutcome}
+          value={retestOutcome ?? ""}
           onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
           isDisabled={busy}
         >
@@ -103,21 +104,19 @@ export function RecordReportDrawer({
       )}
 
       <DateField
-        label="Assessed on (UTC date)"
+        label="Assessed on (UTC)"
         presentation="native"
         value={(assessedOn || undefined) as ISODateString | undefined}
         onChange={(value) => onAssessedOnChange(value ?? "")}
         isDisabled={busy}
-        description={isRetest && latestReport
-          ? `Must be on or after ${formatDate(latestReport.assessedOn)}.`
-          : "Calendar date when the assessment was completed."}
+        description={isRetest && latestReport ? `On or after ${formatDate(latestReport.assessedOn)}.` : undefined}
         status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
       />
 
       <RadioList
         label="Report document"
         description={fileLimits === null
-          ? "Private file storage is not set up in this workspace, so the file cannot be stored here. An operator can set it up; until then, keep the report with the custodian."
+          ? "File storage is not set up here, so reference the document. An operator can set it up."
           : undefined}
         value={documentMode}
         onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
@@ -125,14 +124,14 @@ export function RecordReportDrawer({
       >
         <RadioListItem
           value="file"
-          label="Attach the report file"
+          label="Attach the file"
           isDisabled={fileLimits === null}
-          description={fileLimits === null ? undefined : "Stored privately. The server records the file's SHA-256 revision fingerprint."}
+          description={fileLimits === null ? undefined : "Stored privately."}
         />
         <RadioListItem
           value="custodian"
-          label="The report stays with the custodian"
-          description="Record the custodian's reference and the file's SHA-256 revision fingerprint instead."
+          label="Reference a document kept elsewhere"
+          description="Give its reference and fingerprint."
         />
       </RadioList>
 
@@ -149,14 +148,14 @@ export function RecordReportDrawer({
       ) : (
         <>
           <TextInput
-            label="External document reference"
+            label="Document reference"
             value={documentReference}
             onChange={onDocumentReferenceChange}
             isDisabled={busy}
             autoCapitalize="none"
             hasAutoCorrect={false}
             hasSpellCheck={false}
-            description="Custodian reference (1 to 160 characters: A-Z, a-z, 0-9, ., _, -)."
+            description="Up to 160 letters, digits, dots, dashes or underscores."
             status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
           />
           <TextInput
@@ -168,7 +167,7 @@ export function RecordReportDrawer({
             hasAutoCorrect={false}
             hasSpellCheck={false}
             placeholder="sha256:..."
-            description="SHA-256 fingerprint: sha256: followed by 64 lowercase hex characters."
+            description="The document's full SHA-256 fingerprint, starting with sha256: and all in lowercase."
             status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
           />
         </>
@@ -181,7 +180,7 @@ export function RecordReportDrawer({
         isDisabled={busy}
         rows={4}
         maxLength={TEXT_MAX}
-        description="Key findings or retest verification notes (1 to 2,000 characters)."
+        description={isRetest ? "What the retest showed." : "What the test found."}
         status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
       />
     </FormDrawer>

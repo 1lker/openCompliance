@@ -1378,6 +1378,22 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     assert_eq!(ref_search["total"], 1);
     assert_eq!(ref_search["requests"][0]["requesterRef"], "DSR-SEARCH-42");
 
+    // The summary is searched too, in any case, and the row carries it so the register can show the match
+    let (st, summary_search) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}?search=REQUEST%20UNDER%20gdpr"),
+        Some(&admin_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(summary_search["total"], 1);
+    assert_eq!(
+        summary_search["requests"][0]["summary"],
+        "Account access request under GDPR Art. 15"
+    );
+
     // Explicit pause + resume and single-fact owner change
     let (st, _) = send_json(
         &app,
@@ -2623,18 +2639,20 @@ async fn my_work_remediation_items(
 ) -> Vec<(String, Value)> {
     let (status, work) = send_json(app, Method::GET, "/api/my-work", Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
-                .map(|item| (group.to_owned(), item.clone()))
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
+            .map(|item| (group.to_owned(), item.clone()))
+            .collect::<Vec<_>>()
+    })
+    .collect()
 }
 
 fn assert_no_identifying_requester_pii(value: &Value, context: &str) {

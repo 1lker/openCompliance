@@ -15,8 +15,8 @@ import { treatmentActivitySummary } from "./riskStatus";
 import type { Risk } from "./transport";
 
 /**
- * The Details tab of a risk record page: Annex A references, treatment plan rationale,
- * linked scope entries by name (no raw IDs), and record authorship metadata. The statement and the
+ * The Details tab of a risk record page, in the order a reviewer reads it: the treatment plan's rationale, the scope
+ * entries it covers by name (no raw IDs), the Annex A references, then who recorded and last reassessed it. The statement and the
  * ratings are in the page description and the facts strip above the tabs.
  */
 export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
@@ -45,32 +45,6 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
               <WrittenText as="p">{risk.closure.reason}</WrittenText>
             </TightStack>
           </ContentStack>
-        </Region>
-      )}
-      {(annexACodes.length > 0 || canManage) && (
-        <Region
-          title="ISO 27001 Annex A references"
-          mark={{ kind: "framework", id: "iso-iec-27001" }}
-          meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
-          actions={annexACodes.length > 0 && canOpenSoa ? (
-            <Link href={iso27001Href({ section: "soa" })}>
-              Open Statement of Applicability
-            </Link>
-          ) : undefined}
-        >
-          {annexACodes.length > 0 ? (
-            <InlineFacts
-              tone="body"
-              items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
-            />
-          ) : (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No Annex A references linked"
-              description="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
-            />
-          )}
         </Region>
       )}
       {(Boolean(risk.treatment) || canManage) && (
@@ -103,6 +77,32 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
               headingLevel={3}
               title="No scope entries linked"
               description="Reassess this risk to link systems, entities or environments in scope."
+            />
+          )}
+        </Region>
+      )}
+      {(annexACodes.length > 0 || canManage) && (
+        <Region
+          title="ISO 27001 Annex A references"
+          mark={{ kind: "framework", id: "iso-iec-27001" }}
+          meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
+          actions={annexACodes.length > 0 && canOpenSoa ? (
+            <Link href={iso27001Href({ section: "soa" })}>
+              Open Statement of Applicability
+            </Link>
+          ) : undefined}
+        >
+          {annexACodes.length > 0 ? (
+            <InlineFacts
+              tone="body"
+              items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+            />
+          ) : (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No Annex A references linked"
+              description="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
             />
           )}
         </Region>

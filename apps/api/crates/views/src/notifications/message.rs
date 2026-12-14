@@ -50,6 +50,16 @@ pub enum Message {
         overdue: bool,
         assignment_id: Option<i64>,
     },
+    /// A member was mentioned in a comment on a record. Carries the record's kind, title and
+    /// sign-in-gated path, and who wrote the comment; never the comment itself.
+    #[serde(rename_all = "camelCase")]
+    Mention {
+        comment_id: i64,
+        record_kind: String,
+        record_title: String,
+        author_name: String,
+        link_path: String,
+    },
     Test,
 }
 
@@ -74,6 +84,7 @@ impl Message {
             Self::WorkDigest { .. } => "work_digest",
             Self::CollectionIncomplete { .. } => "collection_incomplete",
             Self::PolicyAcknowledgementReminder { .. } => "policy_acknowledgement_reminder",
+            Self::Mention { .. } => "mention",
             Self::Test => "test",
         }
     }
@@ -83,6 +94,7 @@ impl Message {
             Self::WorkDigest { .. } => Some(NotificationCategory::WorkDigest),
             Self::CollectionIncomplete { .. } => Some(NotificationCategory::ConnectorHealth),
             Self::PolicyAcknowledgementReminder { .. } => Some(NotificationCategory::DueReminders),
+            Self::Mention { .. } => Some(NotificationCategory::Assignments),
             Self::Test => None,
         }
     }
@@ -107,6 +119,7 @@ impl Message {
                 assignment_id: None,
                 ..
             } => format!("{origin}/assigned-policies"),
+            Self::Mention { link_path, .. } => format!("{origin}{link_path}"),
             Self::Test => format!("{origin}/settings/notifications"),
         }
     }
@@ -131,6 +144,11 @@ impl Message {
                     format!("{PRODUCT}: policy acknowledgement reminder ({policy_title})")
                 }
             }
+            Self::Mention {
+                author_name,
+                record_title,
+                ..
+            } => format!("{PRODUCT}: {author_name} mentioned you on {record_title}"),
             Self::Test => format!("{PRODUCT}: test message"),
         }
     }
@@ -158,7 +176,31 @@ impl Message {
                     format_date(*due_on)
                 )
             }
+            Self::Mention { .. } => self.mention_line(),
             Self::Test => "Notifications from this workspace reach this destination.".to_owned(),
+        }
+    }
+
+    /// What a mention says, in one sentence: who mentioned the member, and on which record.
+    fn mention_line(&self) -> String {
+        match self {
+            Self::Mention {
+                record_kind,
+                record_title,
+                author_name,
+                ..
+            } => {
+                let kind = match record_kind.as_str() {
+                    "evidence_request" => "the evidence request for",
+                    "control" => "the control",
+                    "policy" => "the policy",
+                    "risk" => "the risk",
+                    "vendor" => "the vendor",
+                    _ => "the record",
+                };
+                format!("{author_name} mentioned you in a comment on {kind} {record_title}.")
+            }
+            _ => String::new(),
         }
     }
 
@@ -196,6 +238,10 @@ impl Message {
                     "Please review and acknowledge {policy_title} (version {revision}), which is {state} on {}.\n",
                     format_date(*due_on)
                 ));
+            }
+            Self::Mention { .. } => {
+                body.push_str(&self.mention_line());
+                body.push('\n');
             }
             Self::Test => body.push_str("Notifications from this workspace reach you.\n"),
         }
@@ -249,6 +295,16 @@ impl Message {
                 payload["dueOn"] = json!(due_on);
                 payload["overdue"] = json!(overdue);
                 payload["assignmentId"] = json!(assignment_id.map(|id| id.to_string()));
+            }
+            Self::Mention {
+                comment_id,
+                record_kind,
+                record_title,
+                ..
+            } => {
+                payload["commentId"] = json!(comment_id.to_string());
+                payload["recordKind"] = json!(record_kind);
+                payload["recordTitle"] = json!(record_title);
             }
             Self::Test => {}
         }

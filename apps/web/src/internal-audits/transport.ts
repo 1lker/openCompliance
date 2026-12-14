@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
+import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import { defaultDueDateForSeverity, MANAGEMENT_REVIEW_INPUTS } from "./constants";
 import {
@@ -1199,9 +1199,16 @@ export async function listNonconformityRevisions(
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid nonconformity revisions");
   return {
     access,
-    revisions: payload.revisions.map(decodeNonconformity),
+    revisions: payload.revisions.map((raw) => ({ ...decodeNonconformity(raw), ...decodeRevisionHandover(raw) })),
     nextBefore: decodeRevisionCursor(payload.nextBefore),
   };
+}
+
+function decodeRevisionHandover(raw: unknown): { handover?: { reason: string } } {
+  const handover = isRecord(raw) ? raw.handover : undefined;
+  if (handover === undefined || handover === null) return {};
+  if (!isHandoverNote(handover)) throw new GovernanceScopeError("Invalid nonconformity revisions");
+  return { handover: { reason: handover.reason } };
 }
 
 export async function createNonconformity(

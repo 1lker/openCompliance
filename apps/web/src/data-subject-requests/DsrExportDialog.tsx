@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -19,6 +18,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { dsrErrorMessage, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
+import { Notice } from "../ui/states";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
@@ -164,12 +164,11 @@ function DsrExportDialogBody({
       ) : undefined}
     >
       {error && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={<Heading level={2}>Export failed</Heading>}
           description={error}
-          endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
+          action={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
         />
       )}
       <Text color="secondary">

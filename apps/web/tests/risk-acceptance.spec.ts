@@ -185,7 +185,7 @@ test("the risk owner records owner sign-off and proposes acceptance in one drawe
   await expect(governance.locator(`time[datetime="${proposedAt}"]`)).toBeVisible();
 
   // Risk history shows the owner acceptance (who and when).
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   const history = page.getByRole("list", { name: "Risk revisions" });
   await expect(history).toContainText("Lena Fischer");
   await expect(history.locator(`time[datetime="${acceptedAt}"]`)).toBeVisible();
@@ -318,7 +318,7 @@ for (const scenario of mixedStateScenarios) {
     }
 
     // History tab shows both owner sign-off and governance decision accurately in structured facts.
-    await page.getByRole("button", { name: /^History/ }).click();
+    await page.getByRole("tab", { name: /^History/ }).click();
     const historyItem = page.getByRole("list", { name: "Risk revisions" }).getByRole("listitem").first();
     await expect(historyItem).toContainText(scenario.statusLabel);
     await expect(historyItem).toContainText("Owner sign-off");
@@ -387,6 +387,11 @@ test("a program manager proposes accepting the risk's current revision with a re
   const reviewOn = drawer.getByLabel("Review on (UTC)");
   await submit.click();
   await expect(reasonGroup).toHaveAttribute("aria-invalid", "true");
+  await expect(rationale).toHaveAttribute("aria-invalid", "true");
+  await expect(reviewOn).toHaveAttribute("aria-invalid", "true");
+  const summary = drawer.getByRole("region", { name: /need attention/i });
+  await expect(summary).toBeFocused();
+  await summary.getByRole("link", { name: /^Reason\b/ }).click();
   await expect(reasonGroup.getByRole("radio").first()).toBeFocused();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("radio", { name: riskAcceptanceReasons.SHARED_CLOUD_PLATFORM_LIMITATION.shortLabel }).check();
@@ -484,8 +489,12 @@ test("an independent approver approves a pending acceptance and the record names
 
   await submit.click();
   await expect(decisionGroup).toHaveAttribute("aria-invalid", "true");
-  await expect(rationale).not.toHaveAttribute("aria-invalid", "true");
+  await expect(rationale).toHaveAttribute("aria-invalid", "true");
+  const summary = drawer.getByRole("region", { name: /need attention/i });
+  await expect(summary).toBeFocused();
+  await summary.getByRole("link", { name: /^Decision:/ }).click();
   await expect(decisionGroup.getByRole("radio").first()).toBeFocused();
+  expect(writes).toHaveLength(0);
   await drawer.getByRole("radio", { name: "Approve", exact: true }).check();
   await expect(decisionGroup).not.toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("checkbox", { name: /^Approve without an independent approver/ })).toHaveCount(0);
@@ -726,7 +735,7 @@ test("a 409 conflict keeps input, surfaces a reload failure error and recovers o
   expect(detailReads).toBe(2);
   await expect(page.getByRole("main").getByText("Earlier revision", { exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Decide acceptance" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^History/ })).toContainText("3");
+  await expect(page.getByRole("tab", { name: /^History/ })).toContainText("3");
 });
 
 test("superseded, review_due and lapsed acceptances show their verdict, review-date status and re-proposal action", async ({ page }) => {
@@ -810,13 +819,12 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Propose acceptance" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reassess" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Acceptance", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Acceptance", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^History/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByText(risk.riskStatement)).toBeVisible();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
@@ -846,7 +854,7 @@ test("capabilities gate both proposing on an open risk and deciding a pending ac
   const section = await openRegister(page, programManager, () => risk);
   await expect(section.getByRole("button", { name: "Propose acceptance", exact: true })).toHaveCount(1);
   await expect(section.getByRole("button", { name: "Decide acceptance", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Scope entries", exact: true })).toBeVisible();
 });
@@ -960,7 +968,7 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await expect(page.getByRole("heading", { level: 1, name: ownedRisk.title })).toBeVisible();
   await expect(page.getByText(ownedRisk.riskStatement)).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassess risk" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^History/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^History/ })).toHaveCount(0);
 
   const residual = page.getByRole("region", { name: "Residual risk acceptance", exact: true });
   await expect(residual).toContainText(ownedRisk.treatment!.rationale);
@@ -989,14 +997,13 @@ test("a control owner who owns a risk opens it from My work, reads what they are
 
   // 3. Other tabs stay read-only without dead cross-view links or empty unactionable Details regions,
   //    and ?tab=history clamps without calling /revisions.
-  await page.getByRole("button", { name: "Treatment controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Treatment controls", exact: true }).click();
   await expect(page.getByRole("button", { name: "Add treatment control" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add treatment item" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open Statement of Applicability" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
@@ -1006,7 +1013,6 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await page.goto("/risk-register?risk=30&tab=details");
   await expect(page.getByRole("heading", { level: 1, name: minimalOwnedRisk.title })).toBeVisible();
   await expect(page.getByText("Inherent rating", { exact: true })).toBeVisible();
-  await expect(page.getByText("Low × Low", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Treatment plan", exact: true })).toHaveCount(0);

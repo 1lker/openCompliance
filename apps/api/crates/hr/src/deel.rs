@@ -36,7 +36,7 @@ use crate::{
 
 pub const PROVIDER: Provider = Provider::Deel;
 
-const WORKSPACE: &str = "OPEN_COMPLIANCE_DEEL_WORKSPACE";
+pub(crate) const WORKSPACE: &str = "OPEN_COMPLIANCE_DEEL_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_DEEL_TOKEN_FILE";
 
 /// Every Deel deployment setting: the connector is configured when any is set.

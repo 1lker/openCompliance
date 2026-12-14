@@ -11,13 +11,26 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
-    iso27001_isms, my_work, needs_attention, notifications, policy_reminders, setup_checklist,
-    test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+    invitation_email, iso27001_isms, member_handover, my_work, needs_attention, notifications,
+    policy_reminders, record_comments, setup_checklist, test_catalog_routes, test_settings,
+    test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
+        .route(
+            "/invitations/email",
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                invitation_email::read,
+            )
+            .post_collecting(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                invitation_email::send,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
         .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
@@ -107,6 +120,33 @@ pub fn routes() -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 connector_coverage::routes::read,
             ),
+        )
+        .route(
+            "/members/{member_id}/owned-work",
+            route_guard::get(Members(ADMINISTER), member_handover::owned_work),
+        )
+        .route(
+            "/members/{member_id}/handover-owners",
+            route_guard::get(Members(ADMINISTER), member_handover::handover_owners),
+        )
+        .route(
+            "/members/{member_id}/handover",
+            route_guard::post(Members(ADMINISTER), member_handover::hand_over)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/comments",
+            route_guard::get(Members(record_comments::COMMENTERS), record_comments::list)
+                .post(
+                    Members(record_comments::COMMENTERS),
+                    record_comments::create,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/comments/{id}/done",
+            route_guard::post(Members(record_comments::COMMENTERS), record_comments::done)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/my-work",

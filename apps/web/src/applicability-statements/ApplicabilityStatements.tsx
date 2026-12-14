@@ -352,9 +352,7 @@ export default function ApplicabilityStatements({
     ? isPaged
       ? `${visibleItems.length} of ${items.length} on this page`
       : `${visibleItems.length} of ${items.length} ${items.length === 1 ? "statement" : "statements"}`
-    : isPaged
-      ? `Showing ${items.length} ${items.length === 1 ? "statement" : "statements"}`
-      : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
+    : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
   const activePeek = !formOpen ? routePeek : null;
   const activeControlContext = activePeek?.kind === "control" && controlPeekContext?.controlId === activePeek.id
     ? controlPeekContext

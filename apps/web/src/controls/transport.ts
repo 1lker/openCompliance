@@ -4,7 +4,7 @@ import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { FreshnessState } from "../ui/status/FreshnessText";
@@ -67,7 +67,8 @@ export type Control = Omit<
   frameworks?: ControlFramework[];
   sectionCounts?: ControlSectionCounts | null;
 };
-export type ControlRevision = Control & { changes?: ControlFieldChange[] };
+export type HandoverNote = components["schemas"]["HandoverNote"];
+export type ControlRevision = Control & { changes?: ControlFieldChange[]; handover?: HandoverNote | null };
 export type ControlPage = Omit<
   ControlsEndpoint["get"]["responses"][200]["content"]["application/json"],
   "controls" | "hasMore" | "owners" | "totalCount" | "frameworks"
@@ -282,8 +283,9 @@ function isControl(value: unknown): value is Control {
 
 function isControlRevision(value: unknown): value is ControlRevision {
   if (!isControl(value)) return false;
-  const changes = (value as Record<string, unknown>).changes;
-  return changes === undefined || (Array.isArray(changes) && changes.every(isControlFieldChange));
+  const { changes, handover } = value as Record<string, unknown>;
+  return (changes === undefined || (Array.isArray(changes) && changes.every(isControlFieldChange)))
+    && (handover === undefined || handover === null || isHandoverNote(handover));
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {

@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
-import { chooseSectionPicker, escapeRegExp } from "./support/sectionPicker";
+import { escapeRegExp } from "./support/regExp";
 
 type PackSummary = components["schemas"]["PackSummary"];
 type StatementHeader = components["schemas"]["StatementHeader"];
@@ -349,16 +349,17 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("applicability");
   await expect(page.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
 
-  // Active ISO below 1024 px with /requirements 500: compact section picker stays visible and switches back to Overview.
+  // Active ISO below 1024 px with /requirements 500: the section tabs stay visible and switch back to Overview.
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto(`/frameworks?pack=${encodeURIComponent(ISO_PACK_KEY)}&section=requirements`);
   await expect(page.getByRole("alert")).toContainText("Could not load requirements");
-  await expect(page.getByRole("heading", { level: 1, name: "Requirements", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
+  const isoSections = page.getByRole("navigation", { name: "ISO/IEC 27001 sections", exact: true });
+  await expect(isoSections.getByRole("link", { name: /^Requirements/ })).toHaveAttribute("aria-current", "page");
 
-  await chooseSectionPicker(page, "ISO/IEC 27001 sections", "Overview");
+  await isoSections.getByRole("link", { name: /^Overview/ }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("overview");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001", exact: true })).toBeVisible();
   await expect(page.getByLabel("ISO 27001 ISMS summary")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
 });

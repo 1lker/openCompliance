@@ -15,15 +15,21 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
+import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
 import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
-import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
+import {
+  memberRoles, presetLabels, type MemberChangeAfterHandover, type MemberPreset, type MemberRole, type MemberRow,
+  type OneTimeCode, type OwnedWork, type OwnedWorkGroup, type RoleChange,
+} from "./transport";
+import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
+const NO_OWNERS: ReadonlySet<string> = new Set();
 
 function sanitizeMemberSearchInput(value: string): string {
   return value.replace(/\0/g, "").slice(0, EMAIL_MAX);
@@ -49,6 +55,19 @@ type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole }; fromPeek?: boolean }
   | { kind: "presets"; member: MemberRow; fromPeek?: boolean }
   | { kind: "deactivate"; member: MemberRow; error?: string; fromPeek?: boolean }
+  | {
+    kind: "handover";
+    member: MemberRow;
+    purpose: HandoverPurpose;
+    groups: OwnedWorkGroup[];
+    change?: RoleChange;
+    /** New owners found deactivated when the handover was saved. */
+    deactivatedOwners?: ReadonlySet<string>;
+    /** What the last save moved and left when the deactivation or role change waited. */
+    waiting?: HandoverWaiting;
+    error?: string;
+    fromPeek?: boolean;
+  }
   | { kind: "code"; member: MemberRow; code: OneTimeCode; returnTo: FocusTarget };
 
 /** Where keyboard focus goes once a dialog closes: a row's action menu, the add button, the reopened peek, or the page heading. */
@@ -94,6 +113,8 @@ export default function MembersView({
     [activeSearch],
   );
   const vm = useMembers(access, urlSearch, onAccessChange);
+  const handover = useHandover(access);
+  const [checking, setChecking] = useState(false);
   const toast = useActionToast();
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
@@ -237,7 +258,7 @@ export default function MembersView({
     if (action !== "code") toast.clearFailures();
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role }, fromPeek });
     else if (action === "presets") setTask({ kind: "presets", member, fromPeek });
-    else if (action === "deactivate") setTask({ kind: "deactivate", member, fromPeek });
+    else if (action === "deactivate") void startDeactivation(member, fromPeek);
     else if (action === "code") void reissue(member, fromPeek);
   }
 
@@ -253,6 +274,91 @@ export default function MembersView({
     return true;
   }
 
+  /**
+   * Reads the work the member owns before a deactivation or a role change. `null` when the change can go ahead (no
+   * work to hand over), the groups to hand over, or a failure whose message the caller shows.
+   */
+  async function workToHandOver(member: MemberRow, change: RoleChange | null): Promise<OwnedWorkGroup[] | MutationFailure | null> {
+    setChecking(true);
+    try {
+      const work: OwnedWork | MutationFailure | null = await handover.readOwnedWork(member.memberId, change);
+      if (work === null) return { message: "" };
+      if ("message" in work) return work;
+      const groups = work.groups.filter((group) => group.total > 0 && (change === null || !group.memberMayOwn));
+      return groups.length > 0 ? groups : null;
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function startDeactivation(member: MemberRow, fromPeek = false) {
+    if (checking) return;
+    const groups = await workToHandOver(member, null);
+    if (groups !== null && !Array.isArray(groups)) {
+      if (groups.message) toast.failed(groups.message, { retry: () => void startDeactivation(member, fromPeek) });
+      return;
+    }
+    setTask(groups
+      ? { kind: "handover", member, purpose: "deactivate", groups, fromPeek }
+      : { kind: "deactivate", member, fromPeek });
+  }
+
+  /** Whether the role change can be saved now; otherwise the handover drawer opens first or the dialog shows why not. */
+  async function readyForRoleChange(member: MemberRow, change: RoleChange, fromPeek: boolean): Promise<boolean> {
+    const groups = await workToHandOver(member, change);
+    if (groups === null) return true;
+    if (!Array.isArray(groups)) {
+      if (groups.message) setRoleError(groups.message);
+      return false;
+    }
+    setRoleError("");
+    setTask({ kind: "handover", member, purpose: "role", groups, change, fromPeek });
+    return false;
+  }
+
+  /**
+   * Hands the chosen work over and makes the deactivation or role change in the same request, so a refused change
+   * moves nothing. With nothing chosen, the change goes ahead on its own.
+   */
+  async function handOver(active: Extract<Task, { kind: "handover" }>, input: HandoverInput) {
+    const change = active.change;
+    if (active.purpose === "role" && (!change || !active.member.role)) return;
+    if (input.assignments.length === 0) {
+      if (active.purpose === "deactivate") await deactivate(active.member, active.fromPeek);
+      else if (change && active.member.role) await saveChange({ ...active.member, role: active.member.role }, change, active.fromPeek);
+      return;
+    }
+    const memberChange: MemberChangeAfterHandover = change
+      ? { action: "change_role", role: change.role, ...(change.presets.length > 0 ? { presets: [...change.presets] } : {}) }
+      : { action: "deactivate" };
+    const result = await handover.handOver(active.member.memberId, { ...input, memberChange });
+    if (isFailure(result)) {
+      if (result.message) setTask({ ...active, error: result.message });
+      return;
+    }
+    if (result.member === null) {
+      const fresh = await workToHandOver(active.member, change ?? null);
+      const departed = new Set(result.skipped.filter((item) => item.reason === "owner_deactivated").map((item) => item.ownerMemberId));
+      setTask({
+        ...active,
+        // No groups left means nothing is left to hand over; only a read that failed keeps the groups the drawer had.
+        groups: Array.isArray(fresh) ? fresh : fresh === null ? [] : active.groups,
+        deactivatedOwners: departed,
+        waiting: { handedOver: result.handedOver, skipped: result.skipped },
+        error: undefined,
+      });
+      return;
+    }
+    vm.applyChange(result.member);
+    const handedOver = result.handedOver.length;
+    const handed = handedOver === 1 ? " 1 item was handed over." : handedOver > 1 ? ` ${handedOver} items were handed over.` : "";
+    if (active.purpose === "deactivate") {
+      deactivated(active.member, active.fromPeek, handed);
+    } else if (change) {
+      changed(active.member, change, active.fromPeek, handed);
+    }
+  }
+
   async function reissue(member: MemberRow, fromPeek = false) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
@@ -260,7 +366,7 @@ export default function MembersView({
       if (result.message) {
         const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
         toast.failed(
-          isRefusal ? result.message : "Could not issue a sign-in code. Try again.",
+          isRefusal ? result.message : "Could not issue a new link. Try again.",
           isRefusal ? undefined : { retry: () => void reissue(member, fromPeek) },
         );
       }
@@ -278,23 +384,30 @@ export default function MembersView({
   }
 
   async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole, fromPeek = false) {
-    const result = await vm.changeRole(member.memberId, role);
-    if (isFailure(result)) {
-      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
-      return;
-    }
-    toast.done(`${memberInSentence(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
-    closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
-    if (member.memberId === access.memberId) onAccessChange();
+    const change = { role, presets: [] };
+    if (checking || !(await readyForRoleChange(member, change, fromPeek))) return;
+    await saveChange(member, change, fromPeek);
   }
 
   async function changePresets(member: MemberRow, presets: MemberPreset[], fromPeek = false) {
-    const result = await vm.changeRole(member.memberId, "operator", presets);
+    const change: RoleChange = { role: "operator", presets };
+    if (checking || !(await readyForRoleChange(member, change, fromPeek))) return;
+    await saveChange(member, change, fromPeek);
+  }
+
+  async function saveChange(member: MemberRow, change: RoleChange, fromPeek = false) {
+    const result = await vm.changeRole(member.memberId, change.role, change.presets);
     if (isFailure(result)) {
       if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
-    toast.done(`${memberInSentence(member)} now holds ${presetLabels(presets)}.`);
+    changed(member, change, fromPeek);
+  }
+
+  function changed(member: MemberRow, change: RoleChange, fromPeek = false, handed = "") {
+    toast.done(change.presets.length > 0
+      ? `${memberInSentence(member)} now holds ${presetLabels(change.presets)}.${handed}`
+      : `${memberInSentence(member)} is now ${change.role === "operator" ? "an" : "a"} ${memberRoles[change.role].toLowerCase()}.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
@@ -306,7 +419,11 @@ export default function MembersView({
       if (result.message) setTask({ kind: "deactivate", member, error: result.message, fromPeek });
       return;
     }
-    toast.done(`${memberInSentence(member)} was deactivated.`);
+    deactivated(member, fromPeek);
+  }
+
+  function deactivated(member: MemberRow, fromPeek = false, handed = "") {
+    toast.done(`${memberInSentence(member)} was deactivated.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
 
@@ -407,6 +524,7 @@ export default function MembersView({
   const roleTask = task?.kind === "role" ? task : null;
   const presetsTask = task?.kind === "presets" ? task : null;
   const deactivateTask = task?.kind === "deactivate" ? task : null;
+  const handoverTask = task?.kind === "handover" ? task : null;
   const codeTask = task?.kind === "code" ? task : null;
   const overlays = (
     <>
@@ -434,7 +552,7 @@ export default function MembersView({
         {(active) => (
           <ChangeRoleDialog
             member={active.member}
-            busy={vm.busy}
+            busy={vm.busy || checking}
             error={roleError}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             onSubmit={(role) => void changeRole(active.member, role, active.fromPeek)}
@@ -445,7 +563,7 @@ export default function MembersView({
         {(active) => (
           <ChangePresetsDialog
             member={active.member}
-            busy={vm.busy}
+            busy={vm.busy || checking}
             error={roleError}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             onSubmit={(presets) => void changePresets(active.member, presets, active.fromPeek)}
@@ -465,9 +583,28 @@ export default function MembersView({
           />
         )}
       </OverlayPresence>
+      <OverlayPresence value={handoverTask}>
+        {(active) => (
+          <HandoverDrawer
+            key={`${active.member.memberId}:${active.purpose}`}
+            access={access}
+            member={active.member}
+            purpose={active.purpose}
+            groups={active.groups}
+            deactivatedOwners={active.deactivatedOwners ?? NO_OWNERS}
+            waiting={active.waiting}
+            busy={handover.busy || vm.busy || checking}
+            error={active.error ?? (active.purpose === "role" ? roleError : "")}
+            onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(input) => void handOver(active, input)}
+            onAuthFailure={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={codeTask}>
         {(active) => (
           <OneTimeCodeDialog
+            access={access}
             member={active.member}
             code={active.code}
             onClose={() => closeTask(active.returnTo)}

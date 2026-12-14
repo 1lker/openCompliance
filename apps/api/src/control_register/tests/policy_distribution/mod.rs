@@ -34,10 +34,12 @@ async fn owner_work(f: &Fixture, kind: &str) -> Vec<Value> {
 async fn open_work(f: &Fixture, cookie: &str, query: &str) -> Vec<Value> {
     let (status, work) = call(&f.app, &format!("{MY_WORK}?{query}"), Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+    .collect()
 }
 
 async fn send_method(

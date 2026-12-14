@@ -204,6 +204,7 @@ function createTrustCenterHarness() {
   }
 
   return {
+    payload: publicPayload,
     failNextPublicRead(status = 500) {
       nextPublicStatus = status;
     },
@@ -280,6 +281,15 @@ function createTrustCenterHarness() {
       };
     },
   };
+}
+
+/** Serves the web app's root as the server does on the Trust Center site: `head` is added to the page's head. */
+async function serveAsTrustCenterSite(context: BrowserContext, head: string) {
+  await context.route((url) => url.pathname === "/", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace("</head>", `${head}</head>`);
+    await route.fulfill({ response, body: html });
+  });
 }
 
 test(
@@ -595,5 +605,64 @@ test("visiting the public Trust Center while signed in omits internal workspace 
     expect(spy.getCookieHeaders().every((cookie) => cookie === undefined)).toBe(true);
   } finally {
     await signedIn.close();
+  }
+});
+
+test("the Trust Center site shows its workspace's Trust Center at its own root, with no sign-in or workspace", async ({ browser, baseURL, viewport }) => {
+  const harness = createTrustCenterHarness();
+  const visitor = await browser.newContext({ baseURL, viewport });
+  try {
+    const spy = await harness.installPublic(visitor);
+    // The server writes these into the site's page (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`).
+    const payload = JSON.stringify(harness.payload()).replaceAll("<", "\\u003c");
+    await serveAsTrustCenterSite(
+      visitor,
+      `<meta name="oc-trust-center-site" content="${SLUG}" />`
+        + `<script type="application/json" id="oc-public-trust-center">${payload}</script>`,
+    );
+    const page = await visitor.newPage();
+
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
+    const docsRegion = page.getByRole("region", { name: "Published documents" });
+    await expect(docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" }))
+      .toHaveAttribute("href", `/api/public/trust-center/${SLUG}/documents/${PUB_SOC2_ID}/download`);
+    await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
+    await expect(page).toHaveTitle("Northwind Trust Center");
+    expect(new URL(page.url()).pathname).toBe("/");
+    expect(spy.getSessionCalls()).toBe(0);
+  } finally {
+    await visitor.close();
+  }
+});
+
+test("the Trust Center site without its data shows not found, never the workspace app", async ({ browser, baseURL, viewport }) => {
+  const visitor = await browser.newContext({ baseURL, viewport });
+  try {
+    let sessionCalls = 0;
+    const read: string[] = [];
+    await visitor.route("**/api/session", (route) => {
+      sessionCalls += 1;
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    });
+    await visitor.route("**/api/public/trust-center/**", (route) => {
+      read.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    // The server names the site's workspace in the page, but has no data to put in it.
+    await serveAsTrustCenterSite(visitor, `<meta name="oc-trust-center-site" content="${SLUG}" />`);
+    const page = await visitor.newPage();
+
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { name: "Trust Center not found", level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
+    expect([...new Set(read)]).toEqual([`/api/public/trust-center/${SLUG}`]);
+    expect(sessionCalls).toBe(0);
+  } finally {
+    await visitor.close();
   }
 });

@@ -26,7 +26,7 @@ function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]>, asked
     asOf: "2026-12-03T09:15:00.123456Z",
     dueSoonDays: 7,
     asked,
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
+    groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
   };
 }
 

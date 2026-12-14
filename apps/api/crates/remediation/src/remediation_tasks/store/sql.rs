@@ -208,7 +208,11 @@ pub(super) fn task_select() -> String {
                         'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at
                     ) || jsonb_strip_nulls(jsonb_build_object(
                         'severity', entry.severity, 'defaultDueOn', entry.default_due_on, 'dueOn', entry.due_on,
-                        'dueReason', entry.due_reason, 'fixDocument', {entry_fix_document}, 'note', entry.note
+                        'dueReason', entry.due_reason, 'fixDocument', {entry_fix_document}, 'note', entry.note,
+                        'handover', (SELECT jsonb_build_object('reason', handover.reason, 'from', {handover_from})
+                                     FROM member_handover_items handover
+                                     WHERE (handover.workspace_id, handover.remediation_history_id)
+                                         = (entry.workspace_id, entry.id))
                     )) ORDER BY entry.recorded_at, entry.id)
                     FROM remediation_task_history entry
                     WHERE (entry.workspace_id, entry.task_id) = (task.workspace_id, task.id)
@@ -268,6 +272,7 @@ pub(super) fn task_select() -> String {
         fixer = person_json("$1", "task.fixed_by"),
         actor = person_json("$1", "entry.actor_member_id"),
         entry_owner = person_json("$1", "entry.owner_member_id"),
+        handover_from = person_json("$1", "handover.from_member_id"),
         task_fix_document = fix_document_json("task"),
         entry_fix_document = fix_document_json("entry"),
         overdue = date_overdue("task.due_on"),

@@ -1,10 +1,12 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { usePageInUrl } from "../data/usePageInUrl";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { myWorkKeys } from "../my-work/queries";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -26,6 +28,8 @@ import {
 type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
 type RiskPageParam = string | number | null;
 type RiskInfiniteData = InfiniteData<RiskListPage, RiskPageParam>;
+
+const DEFAULT_LIST_STATUS = "open";
 
 function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
@@ -61,6 +65,8 @@ export function useRiskRegister(
   onAccessChange: (error?: ApiError) => void,
   onSaved?: (riskId: string, created: boolean) => void,
   filters: RiskListFilters = {},
+  /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
+  paging: { page: number; onPageChange: (page: number) => void } = { page: 1, onPageChange: () => undefined },
 ) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
@@ -72,16 +78,21 @@ export function useRiskRegister(
     ...(filters.rating ? { rating: filters.rating } : {}),
     ...(filters.sort && filters.sort !== "newest" ? { sort: filters.sort } : {}),
   }), [filters.owner, filters.q, filters.rating, filters.sort, filters.status, filters.treatment]);
+  // The register opens on its Open list (`status=open`), so that list with nothing else narrowing it is the default
+  // one a saved risk is written into; a risk is written there only while it is open.
   const isFiltered = Boolean(
     normalizedFilters.q
     || normalizedFilters.owner
     || normalizedFilters.treatment
-    || normalizedFilters.status
+    || (normalizedFilters.status && normalizedFilters.status !== DEFAULT_LIST_STATUS)
     || normalizedFilters.rating,
   );
   const isSorted = Boolean(normalizedFilters.sort && normalizedFilters.sort !== "newest");
   const isDefaultList = !isFiltered && !isSorted;
-  const defaultListKeyHash = useMemo(() => JSON.stringify(riskRegisterKeys.risks(access, {})), [access]);
+  const defaultListKeyHash = useMemo(
+    () => JSON.stringify(riskRegisterKeys.risks(access, { status: DEFAULT_LIST_STATUS })),
+    [access],
+  );
   const queryKey = useMemo(() => riskRegisterKeys.risks(access, normalizedFilters), [access, normalizedFilters]);
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
@@ -128,27 +139,41 @@ export function useRiskRegister(
   }, [onAccessChange, withdrawScope]);
 
   const data = outOfScope ? undefined : query.data;
+  // One page at a time, the one the URL names.
+  const { page: askedPage, onPageChange } = paging;
+  const loadedPages = data?.pages.length ?? 0;
+  const nextPageError = query.isFetchNextPageError;
+  const listBusy = query.isFetching;
+  const { fetchNextPage } = query;
+  const readNext = useCallback(() => readByHand(() => fetchNextPage()), [fetchNextPage, readByHand]);
+  const { index: shownIndex, reaching, pageFailed } = usePageInUrl({
+    key: keyHash,
+    page: askedPage,
+    loaded: loadedPages,
+    hasMore: query.hasNextPage,
+    failed: nextPageError,
+    busy: listBusy,
+    isEmpty: (index) => data?.pages[index]?.items.length === 0,
+    readNext,
+    onPageChange,
+  });
   const page = useMemo<RiskListPage | undefined>(() => {
-    if (!data) return undefined;
-    const items = data.pages.reduce<Risk[]>(
-      (accumulated, next) => (isSorted ? appendUnique(accumulated, next.items) : merge(accumulated, next.items)),
-      [],
-    );
-    const last = data.pages[data.pages.length - 1];
+    const shown = data?.pages[shownIndex];
+    if (!data || !shown || reaching) return undefined;
     return {
-      items,
-      nextBefore: last?.nextBefore ?? null,
-      hasMore: last?.hasMore ?? false,
+      items: isSorted ? appendUnique([], shown.items) : merge([], shown.items),
+      nextBefore: shown.nextBefore,
+      hasMore: shownIndex < data.pages.length - 1 || shown.hasMore,
       owners: data.pages[0]?.owners ?? [],
+      ...(shown.counts ? { counts: shown.counts } : {}),
     };
-  }, [data, isSorted]);
+  }, [data, isSorted, reaching, shownIndex]);
 
   const status: "loading" | "ready" | "error" | "unavailable" = outOfScope
     ? "unavailable"
-    : query.isFetchingNextPage || (query.isFetching && !data)
+    : (query.isFetching && !data) || reaching
       ? "loading"
-      : query.isError ? "error" : data ? "ready" : "loading";
-  const listBusy = query.isFetching;
+      : query.isError && !nextPageError ? "error" : data ? "ready" : "loading";
   const loadedAt = data && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined;
 
   const records = useMemo(() => ({
@@ -156,6 +181,14 @@ export function useRiskRegister(
     loadedAt,
     status,
     busy: listBusy,
+    /** The page on screen, 1-based. */
+    pageNumber: shownIndex + 1,
+    /** The page the URL asked for could not be read, and the page read last is still on screen. */
+    pageFailed,
+    /** Reads the page that failed again. */
+    retryPage: () => {
+      if (!listBusy) readByHand(() => fetchNextPage());
+    },
     load: (next: RiskPageParam = null) => {
       if (listBusy) return;
       readByHand(() => (next === null ? query.refetch() : query.fetchNextPage()));
@@ -166,22 +199,38 @@ export function useRiskRegister(
     mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
     remember: (item: Risk) => {
       if (!isDefaultList) return;
+      const cached = queryClient.getQueryData<RiskInfiniteData>(queryKey);
+      const listed = cached?.pages.some((entry) => entry.items.some(({ id }) => id === item.id)) ?? false;
+      const only = cached?.pages.length === 1 ? cached.pages[0] : undefined;
+      const fitsOnOnlyPage = only !== undefined && !only.hasMore && only.items.length < REGISTER_PAGE_SIZE;
+      if (!listed && !item.closure && !fitsOnOnlyPage) {
+        // A new risk moves rows between pages, so the pages read are read again instead of one taking an extra row.
+        void queryClient.invalidateQueries({ queryKey, exact: true });
+        return;
+      }
       queryClient.setQueryData<RiskInfiniteData>(queryKey, (current) => {
         if (!current) return current;
         return {
           ...current,
           pages: current.pages.map((entry, index) => {
             const owners = index === 0 ? withOwnerIncluded(entry.owners, item) : entry.owners;
+            // A risk keeps its place on its page, a new one joins the only page, and a closed one leaves the Open list.
+            const kept = entry.items.filter(({ id }) => id !== item.id);
             return {
               ...entry,
               owners,
-              items: [...entry.items.filter(({ id }) => id !== item.id), ...(index === 0 ? [item] : [])],
+              items: item.closure
+                ? kept
+                : listed
+                  ? entry.items.map((existing) => (existing.id === item.id ? item : existing))
+                  : [...kept, ...(index === 0 ? [item] : [])],
             };
           }),
         };
       });
     },
-  }), [isDefaultList, listBusy, loadedAt, outOfScope, page, query, queryClient, queryKey, readByHand, rejectScope, status, withdrawScope]);
+  }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
+    rejectScope, shownIndex, status, withdrawScope]);
 
   const invalidateLists = useCallback(() => {
     if (isDefaultList) {
@@ -221,7 +270,9 @@ export function useRiskRegister(
   function remember(risk: Risk) {
     const kept = keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id));
     records.remember(kept);
-    if (!isDefaultList || queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
+    // A risk that was just closed has left the default (Open) list, so the record page or peek open on it reads its
+    // detail entry from now on; writing it keeps that screen on the saved risk instead of a loading state.
+    if (!isDefaultList || kept.closure || queryClient.getQueryData(riskRegisterKeys.detail(access, kept.id)) !== undefined) {
       queryClient.setQueryData(riskRegisterKeys.detail(access, kept.id), kept);
     }
   }

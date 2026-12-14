@@ -489,6 +489,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
       request: {
         id: "904",
         submitted: false,
+        covered: false,
         overdue: true,
         assignee: priya,
         assigneeActive: true,
@@ -644,7 +645,7 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
     status: "open",
     overdue: true,
     submission: null,
-    period: { start: "2026-11-01", end: "2026-11-30", reassignedFromMemberId: null },
+    period: { start: "2026-11-01", end: "2026-11-30", reassignedFromMemberId: null, covered: false },
     history: [],
     reassignments: [],
     dueDateChanges: [],
@@ -776,4 +777,256 @@ test("uploads a file in place from Evidence items, Pin document, and Evidence pe
   expect(requestSubmits).toHaveLength(1);
   await expect(novRow.getByText("Submitted")).toBeVisible();
   await expect(page).toHaveURL(/\/controls\/12$/);
+});
+
+test("a link refused after an upload keeps the uploaded file, and Retry links it under a new request ID without uploading again (IAN-779)", async ({ page }) => {
+  const item: EvidenceItem = {
+    ...itemBase,
+    id: "41",
+    libraryItemId: "access-review/access-review-records",
+    name: "Completed user access review",
+    description: "Signed quarterly access review.",
+    type: "recurring",
+    cadence: "periodic",
+    interval: "quarterly",
+    providingRole: "IT",
+    need: "required",
+    state: "missing",
+  };
+  let items = [item];
+  const uploads: string[] = [];
+  const links: Record<string, unknown>[] = [];
+  await mockBaseControlRoutes(page, { getItems: () => items });
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({
+        json: { access: operator, documents: [], total: 0, nextBefore: null,
+          limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },
+      });
+    }
+    const fileName = new URL(route.request().url()).searchParams.get("fileName") ?? "evidence.pdf";
+    uploads.push(fileName);
+    const uploaded = documentVersion({
+      version: 1, digest: digestA, sizeBytes: 128, contentType: "application/pdf", fileName,
+      uploadedByMemberId: operator.memberId, uploadedAt: "2026-12-10T09:00:00Z",
+    });
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, document: apiDocument("51", "q4-access-review", uploaded), version: uploaded },
+    });
+  });
+  await page.route("**/api/controls/12/evidence-items/41/documents", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    links.push(body);
+    if (links.length === 1) return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+    const linked: EvidenceItem = {
+      ...item, state: "current", dueOn: "2027-03-10", documentCount: 1,
+      latestDocument: { documentId: "51", title: "q4-access-review", version: 1, evidenceOn: String(body.evidenceOn) },
+    };
+    items = [linked];
+    return route.fulfill({ status: 201, json: { access: operator, item: linked } });
+  });
+
+  await page.goto("/controls/12");
+  const row = page.getByRole("region", { name: "Evidence items", exact: true })
+    .getByRole("listitem").filter({ hasText: item.name });
+  await row.getByRole("button", { name: new RegExp(`^${item.name}`) }).click();
+  const drawer = page.getByRole("dialog", { name: "Link document", exact: true });
+  await drawer.getByRole("radio", { name: "Upload a file" }).check();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "q4-access-review.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n%%EOF\n"),
+  });
+  await drawer.getByLabel("Evidence date").fill("2026-12-10");
+  await drawer.getByRole("button", { name: "Upload and link", exact: true }).click();
+  // The refusal is shown where the file is: the drawer stays open, holding what it uploaded.
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  expect(uploads).toHaveLength(1);
+
+  await drawer.getByRole("button", { name: "Upload and link", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(row.getByText(/^Current/)).toBeVisible();
+  expect(uploads).toHaveLength(1);
+  expect(links).toEqual([
+    expect.objectContaining({ documentId: "51", version: 1, evidenceOn: "2026-12-10" }),
+    expect.objectContaining({ documentId: "51", version: 1, evidenceOn: "2026-12-10" }),
+  ]);
+  expect(links[1]!.requestId).not.toBe(links[0]!.requestId);
+});
+
+test("Pin document retries a failed version read in place, and a pin the server refuses goes to the session check with the drawer kept (IAN-781)", async ({ page }) => {
+  await mockBaseControlRoutes(page, {
+    getItems: () => [{
+      ...itemBase,
+      id: "41",
+      libraryItemId: "access-review/access-review-records",
+      name: "Completed user access review",
+      description: "Signed quarterly access review.",
+      type: "recurring",
+      cadence: "periodic",
+      interval: "quarterly",
+      providingRole: "IT",
+      need: "required",
+      state: "missing",
+    }],
+  });
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  const register = documentVersion({
+    version: 1, fileName: "access-review.csv", contentType: "text/csv", sizeBytes: 512, digest: digestA,
+    uploadedAt: "2026-12-10T09:00:00Z", uploadedByMemberId: operator.memberId,
+  });
+  const limits = { maxBytes: 8388608, contentTypes: ["text/csv"] };
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, documents: [apiDocument("9", "Access review register", register)], total: 1, nextBefore: null, limits },
+  }));
+  let versionReads = 0;
+  await page.route("**/api/documents/9", (route) => {
+    versionReads += 1;
+    if (versionReads === 1) return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    return route.fulfill({
+      json: { access: operator, document: apiDocument("9", "Access review register", register), nextBefore: null, limits, versions: [register] },
+    });
+  });
+  const pinWrites: Record<string, unknown>[] = [];
+  await page.route("**/api/controls/12/document-pins*", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    pinWrites.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 403, json: { error: "session_binding_mismatch" } });
+  });
+
+  await page.goto("/controls/12");
+  await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pin document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Pin document", exact: true });
+  await drawer.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: "Access review register" }).click();
+  const versions = drawer.getByRole("combobox", { name: "Version" });
+  await drawer.getByRole("button", { name: "Retry" }).click();
+  await expect(versions).toContainText("Version 1");
+  expect(versionReads).toBe(2);
+
+  await drawer.getByLabel("Evidence date").fill("2026-12-10");
+  const readsBeforePin = sessionReads;
+  await drawer.getByRole("button", { name: "Pin document", exact: true }).click();
+  // The refusal is the session's to explain: it reads the session again, as for every refused write, and the drawer
+  // keeps the chosen version while it does.
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforePin);
+  await expect(drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ })).toBeVisible();
+  await expect(versions).toContainText("Version 1");
+  expect(pinWrites).toEqual([expect.objectContaining({ documentId: "9", version: 1, evidenceOn: "2026-12-10" })]);
+});
+
+test("a document pinned for a period closes that period's open request in Evidence requests without a reload (IAN-782)", async ({ page }) => {
+  const daniel = person("daniel-kim", "Daniel Kim");
+  const control: Control = {
+    ...baseControl,
+    evidenceCadence: "periodic_manual",
+    evidenceInterval: "monthly",
+  };
+  let covered = false;
+  const request = (): components["schemas"]["EvidenceRequest"] => ({
+    id: "904",
+    controlId: "12",
+    controlRevision: 1,
+    controlTitle: control.title,
+    prompt: "Provide November access review approval.",
+    assigneeMemberId: daniel.id,
+    assigneeActive: true,
+    assignee: daniel,
+    dueOn: "2026-11-15",
+    requestedAt: "2026-11-01T09:00:00Z",
+    requestedByMemberId: operator.memberId,
+    requestedBy: person(operator.memberId, "Priya Shah"),
+    status: "open",
+    overdue: !covered,
+    submission: null,
+    period: { start: "2026-11-01", end: "2026-11-30", reassignedFromMemberId: null, covered },
+    history: [],
+    reassignments: [],
+    dueDateChanges: [],
+  });
+  const periods = (): components["schemas"]["EvidencePeriod"][] => [{
+    start: "2026-11-01",
+    end: "2026-11-30",
+    state: covered ? "covered" : "gap",
+    revision: 1,
+    evidenceCount: covered ? 1 : 0,
+    otherRevisionEvidence: [],
+    request: {
+      id: "904", submitted: false, covered, overdue: !covered, assignee: daniel, assigneeActive: true,
+      reassignedFrom: null, dueOn: "2026-11-15",
+    },
+  }];
+  const pinWrites: Record<string, unknown>[] = [];
+  await mockBaseControlRoutes(page, { getControl: () => control, getPeriods: periods });
+  await page.route("**/api/controls/12/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [request()], nextBefore: null } }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({
+        json: { access: operator, documents: [], total: 0, nextBefore: null,
+          limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },
+      });
+    }
+    const uploaded = documentVersion({
+      version: 1, digest: digestA, sizeBytes: 128, contentType: "application/pdf", fileName: "november-access-review.pdf",
+      uploadedByMemberId: operator.memberId, uploadedAt: "2026-12-10T09:00:00Z",
+    });
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, document: apiDocument("51", "november-access-review", uploaded), version: uploaded },
+    });
+  });
+  await page.route("**/api/controls/12/document-pins*", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    pinWrites.push(body);
+    covered = true;
+    const saved: components["schemas"]["DocumentPin"] = {
+      id: "81",
+      controlId: "12",
+      controlRevision: 1,
+      documentId: "51",
+      documentTitle: "november-access-review",
+      version: 1,
+      latestVersion: 1,
+      newerVersionExists: false,
+      digest: digestA,
+      fileName: "november-access-review.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 128,
+      uploadedAt: "2026-12-10T09:00:00Z",
+      evidenceOn: String(body.evidenceOn),
+      pinnedByMemberId: operator.memberId,
+      pinnedByName: "Priya Shah",
+      pinnedAt: "2026-12-10T09:05:00Z",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, pin: saved } });
+  });
+
+  await page.goto("/controls/12");
+  const requests = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const row = requests.getByRole("listitem").filter({ hasText: request().prompt });
+  const rowActions = row.getByRole("button", { name: `More actions for ${request().prompt}`, exact: true });
+  await expect(row).toContainText("Overdue");
+  await expect(rowActions).toBeVisible();
+
+  // Evidence another member adds for the period answers the request: its row stops asking, with no reload.
+  const periodsRegion = page.getByRole("region", { name: "Evidence periods", exact: true });
+  await periodsRegion.getByRole("row").filter({ hasText: "1 Nov 2026" }).getByRole("button", { name: "Upload evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload evidence", exact: true });
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "november-access-review.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n%%EOF\n"),
+  });
+  await drawer.getByLabel("Evidence date").fill("2026-11-12");
+  await drawer.getByRole("button", { name: "Upload and pin", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(pinWrites).toEqual([expect.objectContaining({ documentId: "51", version: 1, evidenceOn: "2026-11-12" })]);
+  await expect(periodsRegion.getByRole("row").filter({ hasText: "1 Nov 2026" })).toContainText("Covered");
+  await expect(row).toContainText("Covered by other evidence");
+  await expect(row).not.toContainText("Overdue");
+  await expect(rowActions).toHaveCount(0);
 });

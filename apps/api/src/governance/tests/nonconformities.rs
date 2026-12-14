@@ -212,15 +212,17 @@ async fn auditor_exception_noted_disposition_converts_into_linked_nonconformity(
 }
 
 fn all_work_items(work: &Value) -> Vec<&Value> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work["groups"][group]["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work["groups"][group]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+    })
+    .collect()
 }
 
 #[tokio::test]

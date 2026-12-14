@@ -1,0 +1,23 @@
+# osv-scanner configuration for Open Compliance (tested with osv-scanner 2.7.1).
+# Used by the daily "Security (daily)" workflow. Keep in step with deny.toml: every ignore here
+# has a matching cargo-deny entry or a reason it does not apply. effectiveUntil forces a re-review.
+
+[[IgnoredVulns]]
+# Reason: Accepted risk (A1-11, reviewed 2026-12-14). Same as deny.toml RUSTSEC-2023-0071.
+id = "RUSTSEC-2023-0071"
+effectiveUntil = 2027-06-30
+reason = "No fix upstream; RSA is used for signature verification and for signing connector JWT assertions the server sends on its own schedule, never for decryption, so the timing oracle is not reachable"
+
+[[IgnoredVulns]]
+# Reason: Accepted risk (A1-12, reviewed 2026-12-10). Same as deny.toml RUSTSEC-2026-0543.
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-06-30
+reason = "Informational unmaintained advisory (no CVE) for chrono; tracked for migration to jiff/time"
+
+[[IgnoredVulns]]
+# Reason: Not shipped (reviewed 2026-12-14). libsqlite3-sys is listed in Cargo.lock only through
+# sqlx's optional sqlite feature, which no workspace crate enables; `cargo tree -i libsqlite3-sys
+# -e all` prints nothing and cargo-deny (which reads the real build graph) does not report it.
+id = "RUSTSEC-2026-0459"
+effectiveUntil = 2027-06-30
+reason = "libsqlite3-sys is in Cargo.lock but never compiled (sqlx sqlite feature is off)"

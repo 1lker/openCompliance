@@ -12,12 +12,13 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
   isGroupedRow,
   workItemKey,
   workRowHref,
+  type WorkAction,
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
@@ -59,6 +60,18 @@ export const kindLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
   policy_acknowledgements_overdue: "Overdue acknowledgements",
   policy_acknowledgement_renewal: "Acknowledgement renewal",
+  training: "Training",
+  mention: "Mention",
+};
+
+/**
+ * The step an external finding asks for, named as the finding's own button names it: its kind alone does not say
+ * whether the tester owes the original report or a retest, or the program a remediation task.
+ */
+const FINDING_STEPS: Partial<Record<WorkAction, string>> = {
+  record_report: "Record original report",
+  record_retest: "Record retest",
+  assign_remediation: "Assign remediation",
 };
 
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
@@ -98,10 +111,22 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * member cannot open it.
  */
 export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (opensFindingAssignment(item, access)) return true;
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
   return lacksViewCapability(access, taskRecordView(item));
+}
+
+/**
+ * A confirmed external finding that waits for its remediation task opens the Assign remediation drawer over the
+ * queue, for a member who may assign one; anyone else opens the finding.
+ */
+export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess): boolean {
+  return item.kind === "finding"
+    && item.primaryAction === "assign_remediation"
+    && access.role === "operator"
+    && reachesSection(access, "assignRemediation");
 }
 
 /**
@@ -112,6 +137,7 @@ export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boole
 export function hasWorkItemPeek(item: WorkItem): boolean {
   if (item.kind === "control_review" || item.kind === "control_owner") return true;
   if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
+  if (item.kind === "training") return true;
   return (
     (item.kind === "failed_check"
       || item.kind === "insufficient_evidence"
@@ -169,10 +195,12 @@ export function Why({ item, asOf, showOwner = false }: {
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} secondary="Owner" />;
+  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} markers="Owner" />;
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
+    case "dueToday":
+      return <DueText date={item.dueOn} state="due_today" />;
     case "dueSoon":
       return <DueText date={item.dueOn} state="due_soon" />;
     case "upcoming":
@@ -207,12 +235,13 @@ function ownerFact(item: WorkItem): string {
 
 /**
  * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
- * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
+ * reason, the finding's scope. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
  */
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
   "review_follow_up",
   "exception_decision",
+  "finding",
 ]);
 
 /**
@@ -236,6 +265,8 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
         date: <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, lateness]} />,
       };
     }
+    case "dueToday":
+      return { date: <DueText date={item.dueOn} state="due_today" /> };
     case "dueSoon":
     case "upcoming":
       return { date: item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined };
@@ -308,6 +339,11 @@ export function WorkRows({
         if (detailText) {
           metaFacts.push(detailText);
           metaText.push(detailText);
+        }
+        const step = item.kind === "finding" ? FINDING_STEPS[item.primaryAction] : undefined;
+        if (step) {
+          metaFacts.push(step);
+          metaText.push(step);
         }
         const noteOnMeta = notesNotSelectable && metaFacts.length < 3;
         if (noteOnMeta) {

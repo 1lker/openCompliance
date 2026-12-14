@@ -1,20 +1,24 @@
 //! Views across features: my work, notifications, policy distribution reminders, workspace
-//! activity, connector coverage, the connector inventory routes, needs attention, the setup
-//! checklist, the test catalogue routes and view, and the status an API token reads. It uses
-//! `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`, `aws`, `controls`,
-//! `remediation` and `audit`; only the router uses it.
+//! activity, a member's owned work and its handover, connector coverage, the connector inventory
+//! routes, needs attention, the setup checklist, the test catalogue routes and view, and the status
+//! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
+//! `aws`, `identity` (a handover's membership change), `controls`, `remediation` and `audit`; only
+//! the router uses it.
 
 pub mod api_status;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
 pub mod custom_rule_view;
+pub mod invitation_email;
 pub mod iso27001_isms;
+pub mod member_handover;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
 pub mod ops_metrics;
 pub mod policy_reminders;
+pub mod record_comments;
 mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
@@ -53,6 +57,7 @@ use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::{bamboohr, deel, rippling};
+use open_compliance_identity::members;
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;
@@ -66,10 +71,14 @@ use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
 use open_compliance_pagerduty::pagerduty_connector;
+use open_compliance_qualys_vmdr::qualys_vmdr;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
+use open_compliance_snowflake::snowflake;
 use open_compliance_snyk::snyk;
+use open_compliance_sophos_central::sophos_central;
 use open_compliance_supabase::supabase;
+use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_vercel::vercel;
 
 pub use routes::routes;

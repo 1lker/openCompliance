@@ -959,6 +959,34 @@ async fn treatment_item_cancellation_and_register_filters_and_sort() {
     .await;
     assert_eq!(ids(&by_needs_acc), vec![r_low_id]);
 
+    // Each page counts the Open and Closed lists under the search and facets; an acceptance status
+    // narrows only the Open count, and open or closed are the lists themselves.
+    assert_eq!(
+        by_open["counts"],
+        json!({ "open": 3, "closed": 1 }),
+        "{by_open}"
+    );
+    assert_eq!(
+        by_closed["counts"],
+        json!({ "open": 3, "closed": 1 }),
+        "{by_closed}"
+    );
+    assert_eq!(
+        by_needs_acc["counts"],
+        json!({ "open": 1, "closed": 1 }),
+        "{by_needs_acc}"
+    );
+    assert_eq!(
+        by_not_set["counts"],
+        json!({ "open": 1, "closed": 1 }),
+        "{by_not_set}"
+    );
+    assert_eq!(
+        by_owner["counts"],
+        json!({ "open": 1, "closed": 0 }),
+        "{by_owner}"
+    );
+
     let (_, by_high) = call(&app, &format!("{RISKS}?rating=high"), Some(&operator), None).await;
     assert_eq!(ids(&by_high), vec![r_high_id]);
 
@@ -1945,4 +1973,161 @@ async fn risk_register_rating_sort_matches_filter_and_paginates_sorted_pages() {
         .await,
         (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_register_open_and_closed_lists_page_without_crossing() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    // 33 risks, oldest first; closing two leaves 31 open, one more than a page.
+    let mut created = Vec::new();
+    for index in 1..=33 {
+        let (status, resp) = call(
+            &app,
+            RISKS,
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": format!("oc-{index}"),
+                "title": format!("Risk {index:02}"), "riskStatement": "Statement.",
+                "ownerMemberId": "operator", "likelihood": null, "impact": null
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{resp}");
+        created.push(resp["risk"]["id"].as_str().unwrap().to_owned());
+    }
+    // One closed risk among the newest page, one among the oldest.
+    let closed_newer = created[30].clone();
+    let closed_older = created[2].clone();
+    for (risk_id, request_id) in [
+        (&closed_newer, "close-newer"),
+        (&closed_older, "close-older"),
+    ] {
+        let (status, resp) = call(
+            &app,
+            &format!("{RISKS}/{risk_id}/close"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": request_id,
+                "expectedRevision": 1, "reason": "Duplicate of another entry."
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{resp}");
+    }
+
+    let ids = |page: &Value| -> Vec<String> {
+        page["risks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut open_expected: Vec<String> = created
+        .iter()
+        .filter(|id| **id != closed_newer && **id != closed_older)
+        .cloned()
+        .collect();
+    open_expected.reverse();
+
+    // Open list, newest first, paged by cursor: every open risk once, no closed one.
+    let (status, first) = call(&app, &format!("{RISKS}?status=open"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["risks"].as_array().unwrap().len(), 30);
+    assert_eq!(first["hasMore"], true);
+    let before = first["nextBefore"].as_str().unwrap().to_owned();
+    let (status, second) = call(
+        &app,
+        &format!("{RISKS}?status=open&before={before}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["hasMore"], false);
+    assert!(second["nextBefore"].is_null());
+    let mut open_paged = ids(&first);
+    open_paged.extend(ids(&second));
+    assert_eq!(open_paged, open_expected);
+
+    // Open list sorted by title, paged by number: the same 31 risks.
+    let (status, sorted_first) = call(
+        &app,
+        &format!("{RISKS}?status=open&sort=title_asc&page=1"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sorted_first}");
+    assert_eq!(sorted_first["hasMore"], true);
+    let (status, sorted_second) = call(
+        &app,
+        &format!("{RISKS}?status=open&sort=title_asc&page=2"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sorted_second}");
+    assert_eq!(sorted_second["hasMore"], false);
+    let mut sorted_paged = ids(&sorted_first);
+    sorted_paged.extend(ids(&sorted_second));
+    let mut sorted_expected = open_expected.clone();
+    sorted_expected.reverse();
+    assert_eq!(sorted_paged, sorted_expected);
+
+    // Closed list: only the two closed risks, newest first.
+    let (status, closed) = call(
+        &app,
+        &format!("{RISKS}?status=closed"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(
+        ids(&closed),
+        vec![closed_newer.clone(), closed_older.clone()]
+    );
+    assert_eq!(closed["hasMore"], false);
+
+    // Reopening moves a risk back to the Open list and out of the Closed one.
+    let (status, resp) = call(
+        &app,
+        &format!("{RISKS}/{closed_newer}/reopen"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "reopen-newer",
+            "expectedRevision": 1, "reason": "Still relevant."
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{resp}");
+    let (_, closed) = call(
+        &app,
+        &format!("{RISKS}?status=closed"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(ids(&closed), vec![closed_older.clone()]);
+    let (_, first) = call(&app, &format!("{RISKS}?status=open"), Some(&operator), None).await;
+    assert!(ids(&first).contains(&closed_newer));
+    assert!(!ids(&first).contains(&closed_older));
 }

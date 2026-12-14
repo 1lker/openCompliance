@@ -107,7 +107,7 @@ function recorded(input: RecordEvidence) {
 async function fillForm(page: Page, reference = metadata.documentReference) {
   const form = await openRecordManualDrawer(page);
   await form.getByLabel("Evidence title").fill(metadata.title);
-  await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
+  await form.getByLabel("Evidence date", { exact: true }).fill(metadata.evidenceOn);
   await form.getByLabel("Document reference").fill(reference);
   await form.getByLabel("File checksum").fill(metadata.documentDigest.slice("sha256:".length));
   return form;
@@ -175,8 +175,10 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   await expect(detailDrawer.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(detailDrawer.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
   await detailDrawer.getByRole("button", { name: "Close" }).click();
-  await section.getByRole("button", { name: "Load older manual evidence" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(section.getByRole("listitem").filter({ hasText: historical.title })).toBeVisible();
+  await expect(record).toHaveCount(0);
+  await section.getByRole("button", { name: "Go to previous page" }).click();
   await expect(record).toBeVisible();
 });
 
@@ -234,7 +236,7 @@ test("requires an explicit reload and fresh entry when the control revision chan
   await expect(form.getByLabel("Evidence title")).toHaveValue("");
   await expect(form.getByLabel("Document reference")).toHaveValue("");
   await form.getByLabel("Evidence title").fill(metadata.title);
-  await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
+  await form.getByLabel("Evidence date", { exact: true }).fill(metadata.evidenceOn);
   await form.getByLabel("Document reference").fill(metadata.documentReference);
   await form.getByLabel("File checksum").fill(metadata.documentDigest);
   await form.getByRole("button", { name: "Save manual evidence" }).click();

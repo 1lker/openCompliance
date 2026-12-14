@@ -8,6 +8,7 @@ import { chooseAuditType, routeContinuity, scopeRegisterEntry, socPack } from ".
 import { routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { person } from "./support/people";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
+import { continueToEvidence } from "./support/engagementPicker";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -396,7 +397,7 @@ test("operator queries policy timeline on a date and during a period and inspect
   await routeTimelineAndRoster(page, timelineQueries, exportFormats, true);
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
 
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion).toContainText("Revision 1");
@@ -412,10 +413,10 @@ test("operator queries policy timeline on a date and during a period and inspect
   await expect(timelineList).not.toContainText("Revision 2");
 
   await page.getByRole("radio", { name: "In period", exact: true }).click();
-  await page.getByLabel("From", { exact: true }).fill("2026-01-01");
-  await page.getByLabel("From", { exact: true }).press("Enter");
-  await page.getByLabel("To", { exact: true }).fill("2026-06-30");
-  await page.getByLabel("To", { exact: true }).press("Enter");
+  await page.getByLabel("From (UTC)", { exact: true }).fill("2026-01-01");
+  await page.getByLabel("From (UTC)", { exact: true }).press("Enter");
+  await page.getByLabel("To (UTC)", { exact: true }).fill("2026-06-30");
+  await page.getByLabel("To (UTC)", { exact: true }).press("Enter");
   await expect
     .poll(() => timelineQueries.some((q) => q.includes("from=2026-01-01") && q.includes("to=2026-06-30")))
     .toBe(true);
@@ -504,7 +505,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   await routeTimelineAndRoster(page, timelineQueries, []);
 
   let engagements = [] as ReturnType<typeof makeEngagement>[];
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "POST") {
       createRequests.push(route.request().postDataJSON() as Record<string, unknown>);
       engagements = [createdEngagement];
@@ -554,6 +555,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   await createDrawer.getByLabel("Audit period end").fill("2026-07-01");
   await createDrawer.getByLabel("Access starts").fill("2026-07-05");
   await createDrawer.getByLabel("Access ends").fill("2027-07-05");
+  await continueToEvidence(createDrawer);
 
   await createDrawer.getByRole("button", { name: "Browse policy versions and rosters", exact: true }).click();
   await createDrawer.getByRole("combobox", { name: /^Policy/ }).click();
@@ -621,7 +623,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
   );
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) =>
@@ -893,7 +895,7 @@ test("reviewer receives clean 403 refusal without content leakage or sign-out fo
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
   );
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) =>

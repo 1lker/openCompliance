@@ -6,6 +6,9 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import { isValidText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
+import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -55,14 +58,18 @@ type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; va
 /**
  * Owner, severity and due date of a remediation task. The due date starts at the severity's
  * default, which the server computes; another date needs a reason. Severity and due date are
- * chosen once, when the task is recorded.
+ * chosen once, when the task is recorded. A new task starts with the owner its record already
+ * names (`suggestedOwner`) while that member is active; a recorded task's owner can only be
+ * changed to someone else.
  */
 export default function AssignTaskDrawer({
-  isOpen, access, task, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
+  isOpen, access, task, suggestedOwner = null, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
 }: {
   isOpen: boolean;
   access: WorkspaceAccess;
   task: AssignableTask | null;
+  /** The person the record already names to own its fix, filled in for a new task. */
+  suggestedOwner?: PersonRecord | null;
   onClose: () => void;
   onAssign: (choice: Assignment) => Promise<WriteFailure | null>;
   loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;
@@ -77,9 +84,12 @@ export default function AssignTaskDrawer({
   const [defaults, setDefaults] = useState<Defaults>({ phase: "loading" });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<WriteFailure | null>(null);
+  const [reasonProblem, setReasonProblem] = useState("");
   const [recorded, setRecorded] = useState(false);
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
+  const suggested = suggestedOwner && suggestedOwner.active !== false ? suggestedOwner : null;
+  const initialOwner = task ? (task.owner && !task.unowned ? task.owner.id : "") : suggested?.id ?? "";
 
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
@@ -90,16 +100,17 @@ export default function AssignTaskDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    setOwner(task?.owner && !task.unowned ? task.owner.id : "");
+    setOwner(initialOwner);
     setSeverity(task?.severity ?? undefined);
     setDue(undefined);
     setReason("");
+    setReasonProblem("");
     setFailure(null);
     if (task) return;
     const controller = new AbortController();
     readDefaults(controller.signal);
     return () => controller.abort();
-  }, [isOpen, task, fixedDue, readDefaults]);
+  }, [isOpen, task, fixedDue, initialOwner, readDefaults]);
 
   // The title names what the drawer was opened for, so it does not change while the drawer closes.
   useEffect(() => {
@@ -117,9 +128,11 @@ export default function AssignTaskDrawer({
     // A default that has passed is shown, never pre-filled: the operator picks today or later.
     setDue(nextDefault && ready && nextDefault >= ready.today ? nextDefault as DateInputProps["value"] : undefined);
     setReason("");
+    setReasonProblem("");
   }
 
   const missing = !owner ? "Choose an owner."
+    : existingTask && owner === initialOwner ? "Choose a different owner."
     : !existingTask && !severity ? "Choose a severity."
       : !existingTask && !due ? "Choose a due date."
         : differs && !reason.trim() ? "Give a reason for the different date."
@@ -127,6 +140,11 @@ export default function AssignTaskDrawer({
 
   async function submit() {
     if (missing || busy || (!existingTask && !severity)) return;
+    // Astryx's `maxLength` counts the characters and lets a longer text through, so the limit is checked here.
+    if (differs && !isValidText(reason.trim(), TEXT_MAX)) {
+      setReasonProblem(`Use up to ${TEXT_MAX.toLocaleString("en")} characters for the reason.`);
+      return;
+    }
     setBusy(true);
     setFailure(null);
     const result = await onAssign(existingTask
@@ -144,7 +162,7 @@ export default function AssignTaskDrawer({
       ? `Severity was fixed when the ${itemNoun} was recorded.`
       : `Due date was fixed when the ${itemNoun} was recorded.`;
   const dueDescription = copy.dueDescription ?? "UTC, today or later. Fixed once the task is recorded.";
-  const isDirty = owner !== (task?.owner && !task.unowned ? task.owner.id : "") || severity !== (task?.severity ?? undefined)
+  const isDirty = owner !== initialOwner || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
   const title = recorded ? "Change owner" : copy.openTitle;
   return (
@@ -153,7 +171,7 @@ export default function AssignTaskDrawer({
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-        knownPeople={task?.owner ? [task.owner] : undefined} />
+        knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (
         (task?.severity || fixedDue) && (
           <TightStack>
@@ -202,8 +220,10 @@ export default function AssignTaskDrawer({
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />
           {differs && (
-            <TextArea label="Reason for a different date" value={reason} onChange={setReason} rows={2}
-              isRequired isDisabled={busy}
+            <TextArea label="Reason for a different date" value={reason}
+              onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
+              maxLength={TEXT_MAX} isRequired isDisabled={busy}
+              status={reasonProblem ? { type: "error", message: reasonProblem } : undefined}
               description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
           )}
         </>

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in Open Compliance does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please remove secrets, customer data and personal data from everything you paste.
+        Security problems go to the private [vulnerability report](https://github.com/1lker/openCompliance/security/advisories/new), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Evidence
+        2. Filter by …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release, image tag or digest, or commit.
+      placeholder: v0.3.0, or ghcr.io/1lker/opencompliance@sha256:…
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose
+        - A cloud deployment package from deploy/
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Redact anything sensitive.
+      render: text

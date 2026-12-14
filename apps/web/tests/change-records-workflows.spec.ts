@@ -12,6 +12,7 @@ import type {
 import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const workspaceId = "northwind-changes";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
@@ -859,6 +860,11 @@ test("full normal change workflow: request, submit, refuse self-approval, indepe
   await expect(implDrawer.getByRole("alert").filter({ hasText: /Implemented without approval/i })).toHaveCount(0);
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-12");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("15:45");
+  // It opens with no outcome picked, and recording without one sends nothing.
+  await expect(implDrawer.getByRole("radio", { checked: true })).toHaveCount(0);
+  await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
+  await expectGroupUnanswered(implDrawer.getByRole("radiogroup", { name: /^Outcome/ }));
+  expect(api.writes.filter((entry) => entry.path === "/api/changes/200/implement")).toHaveLength(0);
   await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("textbox", { name: /^Implementation notes/ }).fill("Cert rotated cleanly; TLS chain verified.");
   await implDrawer.getByRole("checkbox", { name: /DNS zone verification screenshot/ }).check();
@@ -921,6 +927,7 @@ test("normal change implemented before approval warns and lands in Implemented w
 
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("11:00");
+  await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
 
@@ -957,6 +964,7 @@ test("emergency change handles unset review window without due time, accepts >72
   const implDrawer = page.getByRole("dialog", { name: "Record implementation" });
   await implDrawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await implDrawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("10:00");
+  await implDrawer.getByRole("radio", { name: /^Successful/ }).check();
   await implDrawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(implDrawer).toBeHidden();
 
@@ -966,11 +974,11 @@ test("emergency change handles unset review window without due time, accepts >72
   // 2. Configure workspace emergency window above 720 hours (840h) from unset state.
   await page.goto("/changes");
   await page.getByRole("button", { name: "More change register actions" }).click();
-  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not set/ })).toBeVisible();
   await page.getByRole("menuitem", { name: /^Emergency approval window/ }).click();
   const settingDialog = page.getByRole("dialog", { name: "Emergency approval window" });
   await expect(settingDialog).toBeVisible();
-  await expect(settingDialog.getByText("Not configured", { exact: true })).toBeVisible();
+  await expect(settingDialog.getByText("Not set", { exact: true })).toBeVisible();
 
   const hoursInput = settingDialog.getByRole("textbox", { name: /^Approval window \(hours\)/ });
   const saveButton = settingDialog.getByRole("button", { name: "Save window", exact: true });
@@ -1296,6 +1304,7 @@ test("implementation drawer paginates evidence documents with Pagination and ret
 
   await drawer.getByLabel(/^Actual date \(UTC\)/).fill("2026-12-06");
   await drawer.getByRole("textbox", { name: /^Actual time \(UTC\)/ }).fill("13:00");
+  await drawer.getByRole("radio", { name: /^Successful/ }).check();
   await drawer.getByRole("button", { name: "Record implementation", exact: true }).click();
   await expect(drawer).toBeHidden();
 
@@ -1524,4 +1533,58 @@ test("checklist step 1 requires an affected system only when the workspace has i
 
   await page.goto("/changes/113");
   await expect(checklist.getByRole("listitem").nth(0).getByText("Not completed", { exact: true })).toBeVisible();
+});
+
+test("a change created on page 2 of a sorted register is not added to that page ahead of the read, and then shows where the server sorts it", async ({ page }) => {
+  const second = makeChange({ id: "301", title: "Delta MDM policy", plannedAt: "2026-12-04T10:00:00Z" });
+  const fourth = makeChange({ id: "302", title: "Foxtrot SSO policy", plannedAt: "2026-12-04T11:00:00Z" });
+  const api = await installWorkflowApi(page, { initialAccess: operatorPriya, initialChanges: [second, fourth] });
+
+  // The sorted second page: the server answers it from what it holds, and holds the read that follows the save until the
+  // test lets it land, so the page on screen is the one the save left it.
+  let release!: () => void;
+  const landed = new Promise<void>((resolve) => { release = resolve; });
+  const reads: URLSearchParams[] = [];
+  await page.route(/\/api\/changes(?:\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    reads.push(new URL(route.request().url()).searchParams);
+    const saved = [...api.changes.values()].find((change) => change.title === "Echo TLS renewal");
+    if (saved) await landed;
+    const changes = saved ? [second, saved, fourth] : [second, fourth];
+    return route.fulfill({
+      json: {
+        access: operatorPriya,
+        changes,
+        total: 30 + changes.length,
+        nextAfter: null,
+        hasMore: false,
+        settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
+      },
+    });
+  });
+
+  await page.goto("/changes?sort=title_asc&page=2");
+  const table = page.getByRole("table", { name: "Change records" });
+  const titles = () => table.locator("tbody tr").getByRole("link").allInnerTexts();
+  await expect.poll(titles).toEqual([second.title, fourth.title]);
+
+  await page.getByRole("button", { name: "New change", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "New change record" });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Echo TLS renewal");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Renew the edge certificate.");
+  await drawer.getByRole("combobox", { name: /^Category/ }).click();
+  await page.getByRole("option", { name: new RegExp(CHANGE_CATEGORY_LABELS["dns-tls-and-email-auth"]) }).click();
+  await drawer.getByRole("button", { name: "Save change", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => api.writes.filter((write) => write.method === "POST" && write.path === "/api/changes").length).toBe(1);
+  await expect.poll(() => reads.length).toBeGreaterThan(1);
+
+  // Until the read lands, the page shows what it showed: the new change is not appended to its end.
+  await expect(table.getByRole("link", { name: "Echo TLS renewal" })).toHaveCount(0);
+  expect(await titles()).toEqual([second.title, fourth.title]);
+
+  release();
+  await expect.poll(titles).toEqual([second.title, "Echo TLS renewal", fourth.title]);
+  expect(reads.at(-1)?.get("sort")).toBe("title_asc");
+  expect(reads.at(-1)?.get("page")).toBe("2");
 });

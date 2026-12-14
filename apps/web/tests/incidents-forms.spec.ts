@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   BreachAssessment,
@@ -493,8 +493,13 @@ test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour de
   // Live preview shows exact 72-hour statutory deadline 3 days later at 10:00 UTC.
   await expect(drawer.getByText("4 Dec 2026, 10:00 UTC")).toBeVisible();
 
+  // The breach is saved from the last step; nothing is sent while moving through the steps.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(breachBodies).toHaveLength(0);
   await drawer.getByRole("button", { name: "Flag breach", exact: true }).click();
   await expect(toast(page, "Personal data breach flagged.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
 
   expect(breachBodies).toHaveLength(1);
   expect(breachBodies[0]).toMatchObject({
@@ -569,6 +574,7 @@ test("requires a reason for delay on late authority notification and keeps the b
   const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
   await expect(drawer).toBeVisible();
 
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await drawer.getByRole("radiogroup", { name: /^Authority notification decision/ })
     .getByRole("radio", { name: "Notify", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Authority decision reasoning/ })
@@ -581,18 +587,18 @@ test("requires a reason for delay on late authority notification and keeps the b
   const delayInput = drawer.getByRole("textbox", { name: /^Reason for delay/ });
   await expect(delayInput).toBeVisible();
 
+  // Continue checks this step: the missing delay reason holds it here.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
+  await expect(delayInput).toBeFocused();
+  await delayInput.fill("Forensic log correlation required external cloud provider support.");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
   await drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ })
     .getByRole("radio", { name: "Not required", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })
     .fill("Low likelihood of high risk.");
 
-  // Submitting without delay reason fails validation and focuses the delay reason field.
-  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
-  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
-  await expect(delayInput).toBeFocused();
-  expect(savedPayloads).toHaveLength(0);
-
-  await delayInput.fill("Forensic log correlation required external cloud provider support.");
   await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
 
   await expect(toast(page, "Breach assessment saved.")).toBeVisible();
@@ -631,6 +637,241 @@ test("requires a reason for delay on late authority notification and keeps the b
     rootCause: "Overly permissive export bucket policy.",
     correctiveActions: "Restricted bucket ACL and rotated export keys.",
   });
+});
+
+async function openBreachAssessment(page: Page, current: IncidentDetail, respond: (route: Route) => Promise<void> | void) {
+  await routeBaseSession(page);
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/breach$/, respond);
+  await page.goto("/incidents/202?tab=breach");
+  await page.getByRole("button", { name: "Update assessment", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+test("the breach assessment shows one step at a time, keeps input across steps, and checks a step before opening the next", async ({ page }) => {
+  const current = makeBreachDetail({
+    dataSubjectCategories: [],
+    authorityNotificationDecision: "pending",
+    dataSubjectsNotificationDecision: "pending",
+  });
+  const savedPayloads: Record<string, unknown>[] = [];
+  const drawer = await openBreachAssessment(page, current, (route) => {
+    savedPayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
+  const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
+  const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
+  const authorityReasoning = drawer.getByRole("textbox", { name: /^Authority decision reasoning/ });
+  const next = drawer.getByRole("button", { name: "Continue", exact: true });
+
+  // The first step holds the breach and its impact only; the decisions wait for their own steps.
+  await expect(categories).toBeVisible();
+  await expect(authorityDecision).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Save assessment", exact: true })).toHaveCount(0);
+  await categories.fill("Customers, Employees");
+
+  await next.click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(categories).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await authorityDecision.getByRole("radio", { name: "Notify", exact: true }).check();
+
+  // Back keeps what was entered on every step.
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(categories).toHaveValue("Customers, Employees");
+  await next.click();
+  await expect(authorityDecision.getByRole("radio", { name: "Notify", exact: true })).toBeChecked();
+
+  // Continue checks the step shown: the reasoning is missing, so the step stays with focus on it and nothing is sent.
+  await next.click();
+  await expect(authorityReasoning).toHaveAttribute("aria-invalid", "true");
+  await expect(authorityReasoning).toBeFocused();
+  await expect(subjectsDecision).toHaveCount(0);
+  expect(savedPayloads).toHaveLength(0);
+
+  await authorityReasoning.fill("Customer contact details were readable by anyone with the link.");
+  await next.click();
+  await expect(subjectsDecision).toBeVisible();
+  await subjectsDecision.getByRole("radio", { name: "Not required", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ }).fill("Low likelihood of high risk.");
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({
+    dataSubjectCategories: ["Customers", "Employees"],
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Customer contact details were readable by anyone with the link.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low likelihood of high risk.",
+  });
+});
+
+test("the breach assessment steps list goes back only, so no step is reached without Continue checking the one before", async ({ page }) => {
+  const current = makeBreachDetail({ authorityNotificationDecision: "pending", dataSubjectsNotificationDecision: "pending" });
+  const drawer = await openBreachAssessment(page, current, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  const steps = drawer.getByRole("list", { name: "Breach assessment" });
+  const stepButton = (name: RegExp) => steps.getByRole("button", { name });
+  const stepAt = (index: number) => steps.getByRole("listitem").nth(index);
+  const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
+  const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
+  const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
+  const next = drawer.getByRole("button", { name: "Continue", exact: true });
+
+  // From the first step the later steps are not reachable: pressing them changes nothing. The press is dispatched
+  // because the steps stay in the list, so a person can still try one, and Playwright does not click what is disabled.
+  await expect(stepButton(/Authority/)).toHaveAttribute("aria-disabled", "true");
+  await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
+  await stepButton(/Data subjects/).dispatchEvent("click");
+  await stepButton(/Authority/).dispatchEvent("click");
+  await expect(categories).toBeVisible();
+  await expect(authorityDecision).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(stepAt(0)).toHaveAttribute("aria-current", "step");
+
+  // Continue opens them one at a time, and the step just left can be reopened.
+  await next.click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(stepAt(1)).toHaveAttribute("aria-current", "step");
+  await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
+  await next.click();
+  await expect(subjectsDecision).toBeVisible();
+  await stepButton(/Authority/).click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(subjectsDecision).toHaveCount(0);
+
+  // Reopening an earlier step puts the later ones out of reach again.
+  await stepButton(/Breach and impact/).click();
+  await expect(categories).toBeVisible();
+  await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
+  await stepButton(/Data subjects/).dispatchEvent("click");
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(categories).toBeVisible();
+});
+
+test("moving to another breach assessment step puts focus on its heading", { tag: "@webkit" }, async ({ page }) => {
+  const current = makeBreachDetail({ authorityNotificationDecision: "pending", dataSubjectsNotificationDecision: "pending" });
+  const drawer = await openBreachAssessment(page, current, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  const heading = (name: string) => drawer.getByRole("heading", { name, exact: true });
+  const next = drawer.getByRole("button", { name: "Continue", exact: true });
+
+  // Opening the drawer leaves focus where the drawer put it; only a move to another step takes the heading.
+  await expect(heading("Breach and impact")).not.toBeFocused();
+
+  await next.click();
+  await expect(heading("Authority")).toBeFocused();
+  await next.click();
+  await expect(heading("Data subjects")).toBeFocused();
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(heading("Authority")).toBeFocused();
+  await drawer.getByRole("list", { name: "Breach assessment" }).getByRole("button", { name: /Breach and impact/ }).click();
+  await expect(heading("Breach and impact")).toBeFocused();
+});
+
+test("a refused breach assessment save that names no field keeps its banner on every step until the next save or an edit", async ({ page }) => {
+  const current = makeBreachDetail({ authorityNotificationDecision: "pending", dataSubjectsNotificationDecision: "pending" });
+  let saves = 0;
+  const drawer = await openBreachAssessment(page, current, (route) => {
+    saves += 1;
+    return saves === 1
+      ? route.fulfill({ status: 409, json: { error: "incident_closed" } })
+      : route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+  const refusal = drawer.getByRole("alert").filter({ hasText: /\S/ });
+  const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
+  const next = drawer.getByRole("button", { name: "Continue", exact: true });
+  const back = drawer.getByRole("button", { name: "Back", exact: true });
+
+  await categories.fill("Customers");
+  await next.click();
+  await next.click();
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  await expect(refusal).toBeVisible();
+  expect(saves).toBe(1);
+
+  // Going back, and forward again, leaves the refusal in place.
+  await back.click();
+  await expect(drawer.getByRole("radiogroup", { name: /^Authority notification decision/ })).toBeVisible();
+  await expect(refusal).toBeVisible();
+  await drawer.getByRole("list", { name: "Breach assessment" }).getByRole("button", { name: /Breach and impact/ }).click();
+  await expect(categories).toHaveValue("Customers");
+  await expect(refusal).toBeVisible();
+  await next.click();
+  await next.click();
+  await expect(drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ })).toBeVisible();
+  await expect(refusal).toBeVisible();
+
+  // The next save replaces it.
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(saves).toBe(2);
+});
+
+test("a refused breach assessment save that names a field opens that field's step and keeps the problem there", async ({ page }) => {
+  const current = makeBreachDetail({
+    awareAt: "2026-12-01T10:00:00Z",
+    notificationDeadlineAt: "2026-12-04T10:00:00Z",
+    clockState: "past_deadline",
+    isLate: true,
+    authorityNotificationDecision: "pending",
+    dataSubjectsNotificationDecision: "pending",
+  });
+  let saves = 0;
+  const drawer = await openBreachAssessment(page, current, (route) => {
+    saves += 1;
+    return saves === 1
+      ? route.fulfill({ status: 400, json: { error: "delay_reason_required" } })
+      : route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+  const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
+  const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
+  const delayReason = drawer.getByRole("textbox", { name: /^Reason for delay/ });
+  const next = drawer.getByRole("button", { name: "Continue", exact: true });
+  const steps = drawer.getByRole("list", { name: "Breach assessment" });
+
+  await next.click();
+  await authorityDecision.getByRole("radio", { name: "Notify", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Authority decision reasoning/ }).fill("Risk to individuals cannot be ruled out.");
+  await drawer.getByLabel("Authority notified date (UTC)").fill("2026-12-05");
+  await drawer.getByLabel("Authority notified time (UTC)").fill("12:00");
+  await delayReason.fill("Forensic log correlation needed the cloud provider.");
+  await next.click();
+  await subjectsDecision.getByRole("radio", { name: "Not required", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ }).fill("Low likelihood of high risk.");
+
+  // The server refuses the save for the delay reason: the drawer opens the step that holds it, with focus on it.
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(delayReason).toHaveAttribute("aria-invalid", "true");
+  await expect(delayReason).toBeFocused();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  expect(saves).toBe(1);
+
+  // Leaving the step and coming back shows it again; changing the field settles it.
+  await steps.getByRole("button", { name: /Breach and impact/ }).click();
+  await expect(delayReason).toHaveCount(0);
+  await next.click();
+  await expect(delayReason).toHaveAttribute("aria-invalid", "true");
+  await delayReason.fill("Forensic log correlation needed the cloud provider and its legal team.");
+  await expect(delayReason).not.toHaveAttribute("aria-invalid", "true");
+
+  await next.click();
+  await expect(subjectsDecision).toBeVisible();
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(saves).toBe(2);
 });
 
 test("appends an immutable timeline entry and exposes no edit or delete affordances", async ({ page }) => {
@@ -854,6 +1095,125 @@ test("records an exercise separately so real incident totals stay excluded", asy
   await page.getByRole("button", { name: "More actions for Q4 ransomware tabletop drill" }).click();
   await page.getByRole("menuitem", { name: "Edit exercise", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Edit exercise", exact: true })).toBeVisible();
+});
+
+/** A sorted register whose page 2 is open; a record made there is listed first on page 1 of its own tab. */
+async function mockSortedRegister(page: Page) {
+  const created: IncidentDetail[] = [];
+  const reads: URLSearchParams[] = [];
+  const pageOne = makeSecurityDetail({ id: "231", reference: "INC-0024", title: "Phished support account", severity: "critical" });
+  const pageTwo = makeSecurityDetail({ id: "230", reference: "INC-0023", title: "Stale firewall exception", severity: "low" });
+
+  await page.route(/\/api\/incidents(?:\?.*)?$/, (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      const params = new URL(req.url()).searchParams;
+      reads.push(params);
+      const mode = params.get("exercises") ?? "exclude";
+      const mine = created.filter((record) => record.isExercise === (mode === "only"));
+      const onPageTwo = params.get("page") === "2";
+      const rows = mode === "only" ? (onPageTwo ? [] : mine) : onPageTwo ? [pageTwo] : [...mine, pageOne];
+      return route.fulfill({
+        json: { ...makePage(rows, mode), total: mode === "only" ? mine.length : 31 + mine.length, hasMore: mode === "only" ? false : !onPageTwo },
+      });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      const record = makeSecurityDetail({
+        id: "301",
+        reference: body.isExercise ? "EX-0001" : "INC-0030",
+        title: String(body.title),
+        description: String(body.description),
+        isExercise: Boolean(body.isExercise),
+        severity: body.severity as IncidentDetail["severity"],
+      });
+      created.unshift(record);
+      return route.fulfill({ status: 201, json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: record } });
+    }
+    return route.fallback();
+  });
+  await page.route(/\/api\/incidents\/301$/, (route) => {
+    const record = created.find((item) => item.id === "301");
+    return record
+      ? route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: record } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  return { reads };
+}
+
+/** Records every row that gets the one-time saved-row highlight, so a test can see it came and which row it was. */
+async function watchSavedRowHighlight(page: Page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    const marked: string[] = [];
+    const note = (element: Element) => {
+      if (element.getAttribute("data-oc-recently-saved") === "true") marked.push((element.textContent ?? "").trim());
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes") note(record.target as Element);
+        for (const added of record.addedNodes) {
+          if (!(added instanceof Element)) continue;
+          note(added);
+          added.querySelectorAll('[data-oc-recently-saved="true"]').forEach(note);
+        }
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-oc-recently-saved"] });
+    Object.assign(window, { __savedRowHighlights: marked });
+  });
+  return () => page.evaluate(() => (window as unknown as { __savedRowHighlights: string[] }).__savedRowHighlights.slice());
+}
+
+test("an incident recorded from page 2 of a sorted register lands on page 1 with its row highlighted", async ({ page }) => {
+  await routeBaseSession(page);
+  const { reads } = await mockSortedRegister(page);
+
+  await page.goto("/incidents?sort=severity_desc&page=2");
+  await expect(page.getByRole("link", { name: "Stale firewall exception" })).toBeVisible();
+  const highlighted = await watchSavedRowHighlight(page);
+
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Leaked staging credentials");
+  await drawer.getByRole("textbox", { name: /^Description/ }).fill("Staging credentials were pasted into a public ticket.");
+  await drawer.getByRole("button", { name: "Record incident", exact: true }).click();
+
+  await expect(toast(page, "INC-0030 recorded.")).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "severity_desc"
+    && !url.searchParams.has("page")
+    && !url.searchParams.has("mode")
+    && url.searchParams.get("peek") === "incident:301");
+  await expect(page.getByRole("link", { name: "Leaked staging credentials" })).toBeVisible();
+  expect(reads.at(-1)?.get("sort")).toBe("severity_desc");
+  expect(reads.at(-1)?.get("page")).toBeNull();
+  await expect.poll(async () => (await highlighted()).some((text) => text.includes("Leaked staging credentials"))).toBe(true);
+});
+
+test("an exercise recorded from page 2 of a sorted register lands on page 1 of Exercises with its row highlighted", async ({ page }) => {
+  await routeBaseSession(page);
+  const { reads } = await mockSortedRegister(page);
+
+  await page.goto("/incidents?sort=severity_desc&page=2");
+  await expect(page.getByRole("link", { name: "Stale firewall exception" })).toBeVisible();
+  const highlighted = await watchSavedRowHighlight(page);
+
+  await page.getByRole("button", { name: "Record incident", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Record incident", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Q1 restore tabletop");
+  await drawer.getByRole("checkbox", { name: /Mark as an incident or recovery exercise/ }).check();
+  const exerciseDrawer = page.getByRole("dialog", { name: "Record exercise", exact: true });
+  await exerciseDrawer.getByRole("textbox", { name: /^Description/ }).fill("Walk through a backup restore.");
+  await exerciseDrawer.getByRole("button", { name: "Record exercise", exact: true }).click();
+
+  await expect(toast(page, "EX-0001 recorded.")).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("mode") === "exercises"
+    && url.searchParams.get("sort") === "severity_desc"
+    && !url.searchParams.has("page")
+    && url.searchParams.get("peek") === "incident:301");
+  await expect(page.getByRole("link", { name: "Q1 restore tabletop" })).toBeVisible();
+  expect(reads.at(-1)?.get("exercises")).toBe("only");
+  expect(reads.at(-1)?.get("page")).toBeNull();
+  await expect.poll(async () => (await highlighted()).some((text) => text.includes("Q1 restore tabletop"))).toBe(true);
 });
 
 test("single-fact dialogs change severity, status, owner, and pin to engagement with redaction enabled by default", async ({ page }) => {
@@ -1502,12 +1862,12 @@ test("keeps required empty breach facts visible while hiding unset optional fiel
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notification exemption$/ })).toHaveCount(0);
 
-  const impactRegion = page.getByRole("region", { name: "Affected people, data, and impact" });
+  const impactRegion = page.getByRole("region", { name: "Affected people and data" });
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Data subjects$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Personal data records$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^DPO or contact point$/ })).toBeVisible();
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Likely consequences$/ })).toHaveCount(0);
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Measures taken$/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Likely consequences" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Measures taken" })).toHaveCount(0);
 
   // Pure controller with not_required / pending omits Controller informed and Notified at.
   await page.goto("/incidents/203?tab=breach");

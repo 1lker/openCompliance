@@ -11,6 +11,7 @@ use crate::{
 };
 use ended::AccessEndedRefusal;
 
+pub mod assistant;
 pub mod ended;
 mod guard;
 mod policy;
@@ -52,6 +53,13 @@ pub struct Member {
     pub member_id: String,
     pub role: Role,
     pub presets: Vec<Preset>,
+    /// What the member is called: their display name, else their contact email. `None` when the
+    /// member has neither, and for a member read without a session.
+    #[sqlx(default)]
+    pub display_name: Option<String>,
+    /// What the workspace is called. `None` until an administrator sets it.
+    #[sqlx(default)]
+    pub workspace_name: Option<String>,
 }
 
 /// The member as the API answers with it: the presets with the capabilities they grant, read
@@ -72,6 +80,14 @@ struct MemberView<'a> {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     capabilities: Vec<Grant>,
+    /// The member's display name, else their contact email; left out when they have neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    display_name: Option<&'a str>,
+    /// The workspace's display name; left out until an administrator sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    workspace_name: Option<&'a str>,
 }
 
 impl Member {
@@ -85,6 +101,8 @@ impl Member {
             } else {
                 Vec::new()
             },
+            display_name: None,
+            workspace_name: None,
         }
     }
 
@@ -95,6 +113,8 @@ impl Member {
             role: self.role,
             presets: &self.presets,
             capabilities: self.capabilities(),
+            display_name: self.display_name.as_deref(),
+            workspace_name: self.workspace_name.as_deref(),
         }
     }
 }
@@ -235,6 +255,32 @@ impl Member {
         self.reach(Capability::LegalHold) == Some(Reach::Workspace)
     }
 
+    /// Manages workspace members, connectors, and the workspace activity log.
+    pub fn has_workspace_administration(&self) -> bool {
+        self.reach(Capability::WorkspaceAdministration) == Some(Reach::Workspace)
+    }
+
+    /// Reads uploaded evidence documents and versions across the workspace.
+    pub fn reads_uploaded_documents(&self) -> bool {
+        self.reach(Capability::Contribution)
+            .is_some_and(|reach| reach >= Reach::OwnControls)
+    }
+
+    /// Reads all connector check receipts across the workspace.
+    pub fn reads_workspace_checks(&self) -> bool {
+        self.is_operator()
+    }
+
+    /// Reads workspace member records, directory accounts, HR rosters, and people imports.
+    pub fn reads_people_records(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
+    /// Reads the workspace activity log.
+    pub fn reads_activity_log(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
     /// Reads workspace-wide data subject request counts and pseudonymised status records.
     pub fn is_dsr_operator(&self) -> bool {
         self.role == Role::Operator
@@ -258,7 +304,10 @@ async fn session_member(
     policy: &AccessPolicy,
     headers: &HeaderMap,
 ) -> Result<Option<Member>, AppError> {
-    let member = session_holder(connection, policy, headers).await?;
+    let member = match assistant::current() {
+        Some(assistant) => assistant::member(connection, &assistant).await?,
+        None => session_holder(connection, policy, headers).await?,
+    };
     if let Some(member) = &member
         && member.role == Role::Reviewer
         && ended::has_ended(connection, &member.workspace_id, &member.member_id)
@@ -299,9 +348,15 @@ async fn session_holder(
         return Ok(None);
     }
     sqlx::query_as(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets
+        concat!(
+            "SELECT m.workspace_id, m.member_id, m.role, m.presets, ",
+            crate::profile_display_name_sql!("p"),
+            " AS display_name, w.display_name AS workspace_name
          FROM sessions s
          JOIN workspace_members m USING (workspace_id, member_id)
+         LEFT JOIN workspace_member_profiles p
+           ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
+         JOIN workspaces w ON w.id = m.workspace_id
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
            AND (
                ($2::text IS NULL AND s.authentication_method = 'preview'
@@ -310,7 +365,8 @@ async fn session_holder(
                    AND s.oidc_generation = $4 AND EXISTS (
                        SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
                    ))
-           )",
+           )"
+        ),
     )
     .bind(digest.as_slice())
     .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
@@ -346,6 +402,7 @@ pub(crate) async fn admit(
     admission: Admission,
 ) -> Result<(), AppError> {
     state.access.require_private_mode()?;
+    assistant::refuse_write(admission.write)?;
     if admission.write {
         state.access.require_origin(headers)?;
     }
@@ -369,6 +426,7 @@ async fn transaction_member(
     headers: &HeaderMap,
     admission: Admission,
 ) -> Result<Member, AppError> {
+    assistant::refuse_write(admission.write)?;
     let member = session_member(tx, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;

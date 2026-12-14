@@ -16,6 +16,9 @@ export type CatalogTab = (typeof CATALOG_TABS)[number];
 /** Reserved `framework` query value that shows every shipped framework in catalog rows instead of active ones only. */
 export const ALL_FRAMEWORKS_PARAM = "all";
 
+/** The `status` value of the Custom rules tab that lists its retired rules; no built-in test has it. */
+const ARCHIVED_STATUS = "archived";
+
 export const TEST_STATUS_VALUES = [
   "failed",
   "insufficient_evidence",
@@ -32,6 +35,8 @@ export type CatalogFilters = {
   status: TestStatusFilter[];
   framework: string[];
   allFrameworks: boolean;
+  /** The Custom rules tab lists the retired rules (`status=archived`) in place of the rules in use. */
+  archived: boolean;
   page: number;
 };
 
@@ -41,6 +46,7 @@ export const EMPTY_FILTERS: CatalogFilters = {
   status: [],
   framework: [],
   allFrameworks: false,
+  archived: false,
   page: 1,
 };
 
@@ -97,6 +103,7 @@ export function parseTestsRoute(search: string): TestsRoute {
     ),
     framework,
     allFrameworks,
+    archived: listParam(params, "status").includes(ARCHIVED_STATUS),
     page: parsePage(params.get("page")),
   };
   const ruleId = params.get("rule");
@@ -115,6 +122,7 @@ function appendFilters(params: URLSearchParams, filters?: Partial<CatalogFilters
   if (filters?.q) params.set("q", filters.q);
   for (const provider of filters?.provider ?? []) params.append("provider", provider);
   for (const status of filters?.status ?? []) params.append("status", status);
+  if (filters?.archived) params.append("status", ARCHIVED_STATUS);
   if (filters?.allFrameworks) params.append("framework", ALL_FRAMEWORKS_PARAM);
   for (const framework of filters?.framework ?? []) {
     if (framework !== ALL_FRAMEWORKS_PARAM) params.append("framework", framework);

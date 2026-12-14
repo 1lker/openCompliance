@@ -1,10 +1,10 @@
 //! OpenAPI paths for system, authentication, identity, and shared contract schemas.
 
 use crate::{
-    ApiError, ErrorCode, access, api_tokens, approval_example, assignment_members,
-    audit_engagement, control_register, evidence_retention, incidents, installation_identity,
-    limits, members, my_work, oidc_routes, ops_health, ops_metrics, setup_check, vendors,
-    workspace_activity,
+    ApiError, ErrorCode, access, ai_assistant, api_tokens, approval_example, assignment_members,
+    audit_engagement, control_register, evidence_retention, first_setup, incidents,
+    installation_identity, limits, members, my_work, oidc_routes, ops_health, ops_metrics,
+    setup_check, vendors, workspace_activity, workspace_name,
 };
 
 define_openapi! {
@@ -18,6 +18,7 @@ define_openapi! {
         approval_example::switch::roster_list,
         approval_example::switch::switch,
         assignment_members::list,
+        workspace_name::rename,
         members::routes::list,
         members::routes::add,
         members::routes::reissue_code,
@@ -26,11 +27,24 @@ define_openapi! {
         api_tokens::list,
         api_tokens::create,
         api_tokens::revoke,
+        ai_assistant::read,
+        ai_assistant::set,
+        ai_assistant::create_token,
+        ai_assistant::revoke_token,
+        ai_assistant::mcp::serve,
+        ai_assistant::oauth::protected_resource,
+        ai_assistant::oauth::authorization_server,
+        ai_assistant::oauth::register,
+        ai_assistant::oauth::token,
+        ai_assistant::oauth::read_authorization,
+        ai_assistant::oauth::decide_authorization,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
+        first_setup::read,
+        first_setup::create,
         setup_check::read,
         installation_identity::get_identity,
         installation_identity::confirm_identity

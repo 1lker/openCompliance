@@ -1,14 +1,22 @@
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 WORKDIR /workspace/apps/web
+# Node 25 and later no longer ship corepack, so install it first, from a lockfile checked by hash.
+COPY deploy/docker/corepack/package.json deploy/docker/corepack/package-lock.json /opt/corepack/
+ENV PATH=/opt/corepack/node_modules/.bin:$PATH
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
-RUN corepack enable \
+RUN npm ci --prefix /opt/corepack --ignore-scripts --no-audit --no-fund \
+    && corepack enable \
     && corepack prepare --activate \
     && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ ./
+# Optional, for builders with little memory: --build-arg NODE_OPTIONS=--max-old-space-size=4096
+ARG NODE_OPTIONS
 RUN pnpm build
 
-FROM rust:1.95.0-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS api
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS api
 WORKDIR /workspace
+# Optional, for builders with little memory: --build-arg CARGO_BUILD_JOBS=2
+ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml apps/api/
 COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/
@@ -55,11 +63,15 @@ COPY apps/api/crates/pagerduty/Cargo.toml apps/api/crates/pagerduty/
 COPY apps/api/crates/jira/Cargo.toml apps/api/crates/jira/
 COPY apps/api/crates/linear/Cargo.toml apps/api/crates/linear/
 COPY apps/api/crates/snyk/Cargo.toml apps/api/crates/snyk/
+COPY apps/api/crates/sophos-central/Cargo.toml apps/api/crates/sophos-central/
+COPY apps/api/crates/snowflake/Cargo.toml apps/api/crates/snowflake/
+COPY apps/api/crates/tenable-vm/Cargo.toml apps/api/crates/tenable-vm/
+COPY apps/api/crates/qualys-vmdr/Cargo.toml apps/api/crates/qualys-vmdr/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -81,6 +93,8 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-datadog -p open-compliance-knowbe4 \
         -p open-compliance-onepassword -p open-compliance-pagerduty \
         -p open-compliance-jira -p open-compliance-linear -p open-compliance-snyk \
+        -p open-compliance-sophos-central -p open-compliance-snowflake \
+        -p open-compliance-tenable-vm -p open-compliance-qualys-vmdr \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY deploy/github/app-manifest.json deploy/github/

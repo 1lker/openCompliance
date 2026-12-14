@@ -208,6 +208,7 @@ test("failed GitHub check gets an owner on the shared path, opens in My work sid
       groups: {
         overdue: emptyGroup,
         waiting: emptyGroup,
+        dueToday: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: {
           total: currentTask ? 1 : 0,
@@ -588,7 +589,8 @@ test("withdrawing a renewal proposal restores the earlier approved exception and
   await page.getByRole("option", { name: /Priya Shah/ }).click();
   await form.getByRole("radio", { name: /Within risk appetite/ }).check();
   await form.getByLabel("Proposal rationale").fill("Corrected renewal rationale.");
-  await form.getByLabel("Expires at (UTC)").fill("2027-02-15T00:00");
+  await form.getByLabel("Expiry date (UTC)").fill("2027-02-15");
+  await form.getByLabel("Expiry time (UTC)").fill("00:00");
   await form.getByRole("button", { name: "Renew exception", exact: true }).click();
   await expect(form).toBeHidden();
 
@@ -1017,6 +1019,7 @@ test("RemediationTaskDrawer shows accurate nonconformity closure", async ({ page
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: {
         total: 1,
         nextCursor: null,
@@ -1097,6 +1100,7 @@ test("CheckPeek opens Assign owner in place for eligible unowned checks and hide
     asked: ["failed_check"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: emptyGroup,
       waiting: emptyGroup,

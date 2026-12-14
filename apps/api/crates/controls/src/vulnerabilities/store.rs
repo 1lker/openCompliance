@@ -487,6 +487,42 @@ pub async fn max_found_day(connection: &mut PgConnection) -> Result<NaiveDate, A
     .map_err(errors::database_unavailable)
 }
 
+/// Loads the operator's view of vulnerabilities `ids`, in the order given; an ID with no record in the
+/// member's workspace is left out.
+pub async fn load_vulnerabilities(
+    connection: &mut PgConnection,
+    member: &Member,
+    ids: &[i64],
+    due_soon: Option<i32>,
+) -> Result<Vec<Vulnerability>, AppError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fields = vulnerability_fields("$3");
+    let rows = sqlx::query_as::<_, VulnerabilityRow>(&format!(
+        "SELECT {fields}
+         FROM vulnerabilities v
+         WHERE v.workspace_id = $1 AND v.id = ANY($2)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(ids)
+    .bind(due_soon)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut by_id = std::collections::HashMap::new();
+    for row in rows {
+        let vulnerability = row.into_vulnerability(Reader::Operator)?;
+        by_id.insert(vulnerability.id.clone(), vulnerability);
+    }
+    let mut vulnerabilities: Vec<Vulnerability> = ids
+        .iter()
+        .filter_map(|id| by_id.remove(&id.to_string()))
+        .collect();
+    people::as_seen_by(member.role, &mut vulnerabilities);
+    Ok(vulnerabilities)
+}
+
 /// Loads one vulnerability visible to `reader`. Unselected findings for reviewers answer 404.
 pub async fn load_vulnerability(
     connection: &mut PgConnection,

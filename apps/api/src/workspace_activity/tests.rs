@@ -3231,6 +3231,87 @@ async fn example_role_switched_moves_out_of_default_changes_into_member_all_and_
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn excluded_kinds_leave_sign_ins_out_of_a_list_that_still_holds_them_by_default() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let _reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer, None).await;
+
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, actor_member_id, kind, previous_role, role, previous_presets, presets)
+         VALUES
+           ($1, 'reviewer', 'owner', 'member_role_changed', 'reviewer', 'operator',
+            '{}'::member_preset[], ARRAY['compliance_manager']::member_preset[])",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let kinds = |body: &Value| -> Vec<String> {
+        body["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| event["kind"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let (status, all) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert!(
+        kinds(&all).iter().any(|kind| kind == "signed_in"),
+        "the Activity log keeps sign-ins: {all}"
+    );
+
+    let (status, without) = get(
+        &app,
+        "/api/workspace/activity?excludeKind=signed_in",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{without}");
+    let without = kinds(&without);
+    assert!(
+        !without.iter().any(|kind| kind == "signed_in"),
+        "excludeKind=signed_in leaves sign-ins out: {without:?}"
+    );
+    assert!(
+        without.iter().any(|kind| kind == "member_role_changed"),
+        "and keeps the other events: {without:?}"
+    );
+
+    let (status, _) = get(
+        &app,
+        "/api/workspace/activity?excludeKind=not_a_real_event_kind",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Only the list takes it: an export is the full record.
+    let (status, _, _) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&excludeKind=signed_in",
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn audit_feedback_events_resolve_reviewed_item_titles_and_support_search_and_export() {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",

@@ -2,6 +2,7 @@
 //! package, and vendors. It uses `core`, `connectors`, the GitHub client, `github`, `controls`,
 //! `identity` and `remediation`.
 
+pub mod access_reviews;
 pub mod audit_engagement;
 pub mod data_subject_requests;
 pub mod evidence_retention;
@@ -26,7 +27,7 @@ use open_compliance_core::{
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
-use open_compliance_identity::members;
+use open_compliance_identity::{assignment_members, members};
 use open_compliance_remediation::remediation_tasks;
 
-pub use routes::routes;
+pub use routes::{routes, trust_center_site_routes};

@@ -51,6 +51,10 @@ const CONNECTOR_KIND_PREFIXES = [
   "jira_",
   "linear_",
   "snyk_",
+  "sophos_central_",
+  "snowflake_",
+  "tenable_vm_",
+  "qualys_vmdr_",
   "people_joins_",
 ] as const;
 

@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { expectOneToastOnly, notifications } from "./support/toast";
 import { violationsOnPage } from "./support/recordsInWords";
+import { horizontalOverflow } from "./support/textZoom";
 
 type Connection = components["schemas"]["GoogleCloudConnection"];
 type Verification = components["schemas"]["GoogleCloudVerification"];
@@ -164,6 +165,53 @@ test.describe("Google Cloud connection", () => {
     expect(posts).toBe(1);
   });
 
+  test("after Verify, the identity used and the source identity that impersonates it are facts under Access", { tag: "@narrow" }, async ({ page }) => {
+    await open(page, connected);
+    const identity = "oc-reader@example-project.iam.gserviceaccount.com";
+    const sourceIdentity = "oc-runner@example-host.iam.gserviceaccount.com";
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
+      route.fulfill({ json: { ...verification, identity, sourceIdentity } }));
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await expect(access.getByText(identity)).toHaveCount(0);
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(fact(page, "Identity used")).toContainText(identity);
+    await expect(fact(page, "Source identity")).toContainText(sourceIdentity);
+    await expect.poll(() => horizontalOverflow(page)).toBe(0);
+    const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+    expect(results.violations.map(({ id }) => id)).toEqual([]);
+  });
+
+  test("on the host identity, Verify shows which identity the host answered as", async ({ page }) => {
+    await open(page, { ...connected, credentialSource: "host_identity", serviceAccount: null });
+    const identity = "oc-host@example-project.iam.gserviceaccount.com";
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
+      route.fulfill({ json: { ...verification, identity, sourceIdentity: null } }));
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(fact(page, "Identity used")).toContainText(identity);
+    // With nothing to impersonate there is no source identity fact.
+    await expect(access.locator("dt", { hasText: /^Source identity$/ })).toHaveCount(0);
+  });
+
+  test("a later Verify that fails does not leave the earlier identity on screen", async ({ page }) => {
+    await open(page, connected);
+    const identity = "oc-reader@example-project.iam.gserviceaccount.com";
+    let posts = 0;
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) => {
+      posts += 1;
+      return posts === 1
+        ? route.fulfill({ json: { ...verification, identity } })
+        : route.fulfill({ status: 502, json: { error: "upstream_error" } });
+    });
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).not.toHaveCount(0);
+    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(0);
+    expect(posts).toBe(2);
+  });
+
   test("a refused credential is named and never confirmed as verified", async ({ page }) => {
     await open(page, connected);
     await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
@@ -250,5 +298,16 @@ test.describe("Google Cloud connection", () => {
     await page.goto("/google-cloud");
     await expect(page.getByRole("link", { name: "Google Cloud" })).toHaveCount(0);
     expect(reads).toBe(0);
+  });
+
+  test("distinguishes host_identity from key_file and application_default in Access facts", async ({ page }) => {
+    await open(page, { ...connected, credentialSource: "host_identity", serviceAccount: null });
+    await expect(fact(page, "Credential")).not.toHaveText("Application default credentials");
+    await expect(fact(page, "Service account")).not.toHaveText("Key file on the server");
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open(page, { ...connected, credentialSource: "host_identity" });
+    await expect(fact(page, "Service account")).toHaveText(connected.serviceAccount!);
+    await expect(fact(page, "Credential")).not.toHaveText("Application default credentials");
   });
 });

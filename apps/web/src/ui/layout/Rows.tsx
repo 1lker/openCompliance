@@ -149,11 +149,12 @@ export function RowGroups({ children }: { children?: ReactNode }) {
 
 /**
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
- * `Collapsible`, closed by default, its chevron at the start so the trigger text starts on the list's left edge.
+ * `Collapsible`, closed by default (`defaultIsOpen` opens it when a row inside needs attention on arrival), its
+ * chevron at the start so the trigger text starts on the list's left edge.
  */
-export function FoldedRows({ label, children }: { label: string; children?: ReactNode }) {
+export function FoldedRows({ label, defaultIsOpen = false, children }: { label: string; defaultIsOpen?: boolean; children?: ReactNode }) {
   return (
-    <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+    <Collapsible defaultIsOpen={defaultIsOpen} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
       {children}
     </Collapsible>
   );
@@ -179,6 +180,8 @@ export type RowSummaryProps = {
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
   date?: ReactNode;
+  /** One muted line under the metadata line, such as the text a search matched, starting at the match; cut with an ellipsis at the end of one line. */
+  note?: ReactNode;
   /**
    * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
    * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
@@ -201,10 +204,11 @@ export type RowSummaryProps = {
 /**
  * The two lines of a list row (list-row spec): title with the status end slot and the "⋯" menu, over
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
- * title cell, so a stacked register row and a list row are the same two lines.
+ * title cell, so a stacked register row and a list row are the same two lines. The one exception is
+ * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, action, menu, keepsMenuSlot = false, statusId, metaId,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId,
 }: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
@@ -231,6 +235,9 @@ export function RowSummary({
             </span>
           )}
         </div>
+      )}
+      {note && (
+        <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
       )}
     </div>
   );

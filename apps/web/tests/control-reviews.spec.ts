@@ -7,6 +7,7 @@ import type { MyWork, WorkItem } from "../src/my-work/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const control: Control = {
@@ -68,6 +69,15 @@ async function mockControl(page: Page, reviews: () => ControlReviewPage, shown: 
   await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 }
 
+/** Counts every read of the control's reviews the page sends from now on, a cancelled one included. */
+function countReviewReads(page: Page) {
+  const reads = { count: 0 };
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/controls/12/reviews") reads.count += 1;
+  });
+  return reads;
+}
+
 async function openControl(page: Page) {
   await page.goto("/controls/12?tab=details");
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
@@ -100,8 +110,15 @@ test("records a review that confirms the control and clears the overdue state", 
 
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
-  await expect(drawer.getByRole("radio", { name: /Confirmed unchanged/ })).toBeChecked();
+  // The review opens with no outcome picked: a note alone does not record it, and nothing is sent.
+  await expect(drawer.getByRole("radio", { checked: true })).toHaveCount(0);
   await drawer.getByLabel("Note").fill("Releases still need a second approver; the rule matches what we do.");
+  await expectBlockedWithReason(drawer, drawer.getByRole("button", { name: "Record review" }));
+  await drawer.getByRole("button", { name: "Record review" }).dispatchEvent("click");
+  await expect(drawer).toBeVisible();
+  expect(posted).toHaveLength(0);
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
+  const reviewReads = countReviewReads(page);
   await drawer.getByRole("button", { name: "Record review" }).click();
 
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -115,6 +132,8 @@ test("records a review that confirms the control and clears the overdue state", 
   // The control's own "Next review" field moves once with the recorded review.
   await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(1);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
+  // The save reads the reviews again once.
+  expect(reviewReads.count).toBe(1);
 });
 
 test("a needs-work review names the owner and severity of the fix", async ({ page }) => {
@@ -225,7 +244,7 @@ test("My work opens a control review's remediation item on its control", async (
   const work: MyWork = {
     access: operator, asOf: "2026-12-05T09:00:00Z", dueSoonDays: 7,
     asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
-    groups: { overdue: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
+    groups: { overdue: empty, dueToday: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
   };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -406,6 +425,7 @@ test("a retried review keeps its request ID, and a changed review gets a new one
   await openControl(page);
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(drawer.getByRole("alert").filter({ hasText: /already sent with other details/ })).toBeVisible();
@@ -459,10 +479,13 @@ test("not applicable any more excludes the control with the note as its reason, 
 
   const interval = await openIntervalDialog(page, reviews);
   await interval.getByRole("spinbutton", { name: /Review every/ }).fill("6");
+  const reviewReads = countReviewReads(page);
   await interval.getByRole("button", { name: "Save interval" }).click();
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(page.getByLabel("Control facts")).toContainText("Every 6 months");
+  // The interval change reads the reviews again once.
+  expect(reviewReads.count).toBe(1);
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 
@@ -519,6 +542,7 @@ test("a review of a control without an interval asks when the next review is due
   const drawer = page.getByRole("dialog", { name: "Record review" });
   const next = drawer.getByLabel("Next review");
   await expect(next).toHaveValue("");
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -529,6 +553,7 @@ test("a review of a control without an interval asks when the next review is due
 
   // A date sets the next review.
   await reviews.getByRole("button", { name: "Record review" }).click();
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Next review").fill("2027-03-01");
   await drawer.getByLabel("Note").fill("Walked through the release log again.");
   await drawer.getByRole("button", { name: "Record review" }).click();
@@ -554,6 +579,7 @@ test("a review of a control with an interval does not ask for a next review date
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await expect(drawer.getByLabel("Next review")).toHaveCount(0);
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
   await drawer.getByRole("button", { name: "Record review" }).click();
   // An interval set after the drawer opened is answered in the drawer, which stays open.
@@ -588,6 +614,7 @@ test("a control without an interval that is due today clears next review, while 
     await reviews.getByRole("button", { name: "Record review" }).click();
     const drawer = page.getByRole("dialog", { name: "Record review" });
     await expect(drawer.getByLabel("Next review"), when).toHaveValue(offered);
+    await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
     await drawer.getByLabel("Note").fill("Releases still need a second approver.");
     await drawer.getByRole("button", { name: "Record review" }).click();
     await expect.poll(() => posted.length, { message: when }).toBe(1);
@@ -618,6 +645,7 @@ test("an invalid calendar date or non-date text in the next review keeps the rev
   const next = drawer.getByLabel("Next review");
   const submit = drawer.getByRole("button", { name: "Record review" });
   await expect(next).toHaveValue("1 Jun 2027");
+  await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
   await drawer.getByLabel("Note").fill("Releases still need a second approver.");
 
   for (const [rejected, typed] of [["a date the calendar does not have", "2027-02-30"], ["text that is not a date", "Mar 2027"]] as const) {

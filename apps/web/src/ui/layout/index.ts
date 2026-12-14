@@ -1,7 +1,8 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
-export { Facts, type FactItem, type FactsProps } from "./Facts";
+export { CountLinks, type CountLinkItem } from "./CountLinks";
+export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
@@ -15,7 +16,10 @@ export {
   type ShellHeaderDefaults,
   type ShellPageContextValue,
 } from "./PageContext";
+export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
+export { RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
+export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
 export {
   DividerRow,
   DividerRows,
@@ -31,8 +35,10 @@ export {
   type RowsKind,
   type RowsProps,
 } from "./Rows";
+export { SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
+export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,
@@ -41,7 +47,6 @@ export {
   IndentedRow,
   InlineActionText,
   MachineText,
-  NativeDateTimeInput,
   NavigationRoot,
   ProseMeasure,
   SelectionToolbarFrame,

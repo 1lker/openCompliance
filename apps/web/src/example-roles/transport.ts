@@ -9,7 +9,7 @@ export type ExampleRosterMember = components["schemas"]["RosterMember"];
 
 /** What each role does in the example workspace, one short line for the role chooser. */
 export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {
-  operator: "Reviews the approval checks and hands out the work.",
+  operator: "Manages the compliance program, its approvals and the workspace's members and settings.",
   reviewer: "Examines the evidence in an audit engagement and follows up.",
   tester: "Records what an external test found.",
   participant: "Reads an assigned policy and acknowledges it.",

@@ -89,8 +89,16 @@ const probeLabels: Record<ProbeId, string> = {
   linear_workspace: "Linear connector workspace",
   snyk_connection: "Snyk connection",
   snyk_workspace: "Snyk connector workspace",
+  sophos_central_connection: "Sophos Central connection",
+  sophos_central_workspace: "Sophos Central connector workspace",
+  snowflake_connection: "Snowflake connection",
+  snowflake_workspace: "Snowflake connector workspace",
+  tenable_vm_connection: "Tenable VM connection",
+  tenable_vm_workspace: "Tenable VM connector workspace",
+  qualys_vmdr_connection: "Qualys VMDR connection",
+  qualys_vmdr_workspace: "Qualys VMDR connector workspace",
   tls_certificate: "HTTPS certificate",
-  evidence_directory: "Evidence storage",
+  evidence_directory: "Document storage",
   clock_skew: "Database clock",
 };
 
@@ -111,6 +119,10 @@ const connectorIds: readonly ProbeId[] = [
   "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "snyk_connection", "snyk_workspace",
+  "sophos_central_connection", "sophos_central_workspace",
+  "snowflake_connection", "snowflake_workspace",
+  "tenable_vm_connection", "tenable_vm_workspace",
+  "qualys_vmdr_connection", "qualys_vmdr_workspace",
   "prowler_workspace",
 ];
 
@@ -182,6 +194,14 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   linear_workspace: "linear",
   snyk_connection: "snyk",
   snyk_workspace: "snyk",
+  sophos_central_connection: "sophos_central",
+  sophos_central_workspace: "sophos_central",
+  snowflake_connection: "snowflake",
+  snowflake_workspace: "snowflake",
+  tenable_vm_connection: "tenable_vm",
+  tenable_vm_workspace: "tenable_vm",
+  qualys_vmdr_connection: "qualys_vmdr",
+  qualys_vmdr_workspace: "qualys_vmdr",
   prowler_workspace: "prowler",
 };
 
@@ -264,7 +284,8 @@ function Measurement({ probe }: { probe: SetupProbe }) {
 }
 
 function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactNode }) {
-  if (connectorIds.includes(probe.id)) {
+  // Document storage reads Not connected while it is off, as on every page that needs it, not Skipped.
+  if (connectorIds.includes(probe.id) || probe.id === "evidence_directory") {
     return <ConnectorHealthText state={connectorHealth[probe.status]} reason={detail} />;
   }
   const status = itemStatus[probe.status];

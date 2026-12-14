@@ -4,6 +4,134 @@
  */
 
 export interface paths {
+    "/api/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccessReviews"];
+        put?: never;
+        post: operations["startAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAccessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideAccessReviewAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/removals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAccessReviewRemoval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/sign-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["signOffAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAiAssistantAccess"];
+        put: operations["setAiAssistantAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-assistant/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAiAssistantToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai-assistant/tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAiAssistantToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/api-tokens": {
         parameters: {
             query?: never;
@@ -142,6 +270,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["previewAuditPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/reviewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditReviewers"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1310,6 +1454,38 @@ export interface paths {
         get: operations["downloadCheckRevisionRedaction"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRecordComments"];
+        put?: never;
+        post: operations["addRecordComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/comments/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markRecordCommentMentionDone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3588,6 +3764,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/qualys-vmdr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readQualysVmdrConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/qualys-vmdr/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runQualysVmdrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/qualys-vmdr/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleQualysVmdrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/render": {
         parameters: {
             query?: never;
@@ -3876,6 +4100,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/snowflake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSnowflakeConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/snowflake/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runSnowflakeCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/snowflake/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleSnowflakeCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/snyk": {
         parameters: {
             query?: never;
@@ -3924,6 +4196,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/sophos-central": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSophosCentralConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/sophos-central/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runSophosCentralNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/sophos-central/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureSophosCentralSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/supabase": {
         parameters: {
             query?: never;
@@ -3966,6 +4286,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["scheduleSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTenableVmConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runTenableVmCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleTenableVmCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4526,6 +4894,38 @@ export interface paths {
         get: operations["readCustomRule"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-rules/{ruleId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retireCustomRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-rules/{ruleId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviseCustomRule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5101,7 +5501,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getExternalFinding"];
-        put?: never;
+        put: operations["updateExternalFinding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5717,6 +6117,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInvitationEmail"];
+        put?: never;
+        post: operations["sendInvitationEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/iso-27001/objectives": {
         parameters: {
             query?: never;
@@ -5983,6 +6399,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["deactivateMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/{memberId}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["handOverMemberWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/{memberId}/handover-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHandoverOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/{memberId}/owned-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMemberOwnedWork"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6390,6 +6854,86 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["sendTestNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/authorization-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOauthAuthorizationServer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOauthAuthorization"];
+        put?: never;
+        post: operations["decideOauthAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/protected-resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOauthProtectedResource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerOauthClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issueOauthToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6806,6 +7350,150 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["exportApplicabilityStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOffboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportOffboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateOffboardingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/systems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createOffboardingSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/systems/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveOffboardingSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOffboardingRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/{id}/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmOffboardingRemoval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/offboarding/{id}/confirmations/{confirmation_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawOffboardingConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPeopleRegister"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7900,6 +8588,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/trainings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTrainings"];
+        put?: never;
+        post: operations["createTraining"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/trainings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTraining"];
+        put: operations["updateTraining"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/trainings/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveTraining"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/trainings/{id}/completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordTrainingCompletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/trainings/{id}/completions/{completion_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawTrainingCompletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prowler-imports": {
         parameters: {
             query?: never;
@@ -8413,6 +9181,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFirstSetup"];
+        put?: never;
+        post: operations["createFirstAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/starter-controls": {
         parameters: {
             query?: never;
@@ -8477,6 +9261,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/starter-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStarterRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-risks/adoptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adoptStarterRisks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog": {
         parameters: {
             query?: never;
@@ -8535,6 +9351,38 @@ export interface paths {
         get?: never;
         put: operations["changeTestSetting"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trainings/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyTrainings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trainings/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeMyTraining"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8679,6 +9527,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["uploadEvidenceRequestFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["callMcpServer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8925,6 +9789,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vulnerabilities/change-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeVulnerabilityStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vulnerabilities/import/apply": {
         parameters: {
             query?: never;
@@ -8967,6 +9847,22 @@ export interface paths {
         get: operations["getVulnerabilityPolicy"];
         put?: never;
         post: operations["updateVulnerabilityPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignVulnerabilityOwners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9261,6 +10157,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["renameWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/readiness/control-evidence": {
         parameters: {
             query?: never;
@@ -9393,6 +10305,11 @@ export interface components {
          * @enum {string}
          */
         AcceptanceState: "pending" | "approved" | "rejected" | "expired" | "lapsed";
+        /**
+         * @description The reviewer's decision on one account.
+         * @enum {string}
+         */
+        AccessDecision: "keep" | "revoke";
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -9417,6 +10334,103 @@ export interface components {
             /** @description Always `access_ended`. */
             error: components["schemas"]["ErrorCode"];
         };
+        /** @description One access review with its progress. */
+        AccessReview: {
+            /** Format: int64 */
+            accountCount: number;
+            /**
+             * Format: date-time
+             * @description When the review started and its list of accounts was frozen.
+             */
+            asOf: string;
+            /** Format: int64 */
+            decidedCount: number;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description Revoked accounts whose removal is not recorded yet.
+             */
+            openRemovalCount: number;
+            /** @description Still in review after its due date (UTC). */
+            overdue: boolean;
+            reviewer: components["schemas"]["PersonRef"];
+            /** Format: int64 */
+            revokedCount: number;
+            /** Format: date-time */
+            signedOffAt: string | null;
+            signedOffBy: components["schemas"]["PersonRef"] | null;
+            source: components["schemas"]["AccessReviewSource"];
+            /** @description Which export a pasted list came from; null for workspace members. */
+            sourceNote: string | null;
+            startedBy: components["schemas"]["PersonRef"];
+            status: components["schemas"]["AccessReviewStatus"];
+            systemName: string;
+        };
+        /** @description One account of a review's frozen list, with its decision and removal. */
+        AccessReviewAccount: {
+            /** @description The account's identifier in the system: a member ID, a login or an email. */
+            account: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            decision: components["schemas"]["AccessDecision"] | null;
+            displayName: string | null;
+            id: string;
+            /** @description Whether the account belongs to a member of this workspace. */
+            isMember: boolean;
+            /** @description The viewer's own account, which they may not decide. */
+            own: boolean;
+            reason: string | null;
+            /** Format: date-time */
+            removalRecordedAt: string | null;
+            removalRecordedBy: components["schemas"]["PersonRef"] | null;
+            /** @description The ticket or change that removed it. */
+            removalReference: string | null;
+            /**
+             * Format: date
+             * @description The day the access was removed in the system.
+             */
+            removedOn: string | null;
+            role: string | null;
+            state: components["schemas"]["AccessReviewAccountState"];
+        };
+        /**
+         * @description Where one account stands: not decided yet, kept, revoked with its removal still to record, or
+         *     revoked and removed.
+         * @enum {string}
+         */
+        AccessReviewAccountState: "to_decide" | "kept" | "removal_open" | "removed";
+        /** @description One access review with its frozen list and what the viewer may do with it. */
+        AccessReviewDetail: {
+            access: components["schemas"]["Member"];
+            accounts: components["schemas"]["AccessReviewAccount"][];
+            /** @description Whether the viewer may decide accounts (other than their own) and record removals. */
+            canDecide: boolean;
+            /**
+             * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
+             *     the reviewer and decided none of its accounts.
+             */
+            canSignOff: boolean;
+            review: components["schemas"]["AccessReview"];
+        };
+        /** @description A page of access reviews, newest first. */
+        AccessReviewPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            reviews: components["schemas"]["AccessReview"][];
+        };
+        /**
+         * @description Where a review's frozen list of accounts came from.
+         * @enum {string}
+         */
+        AccessReviewSource: "workspace_members" | "pasted_list";
+        /**
+         * @description Whether a review is still being worked on or signed off.
+         * @enum {string}
+         */
+        AccessReviewStatus: "in_review" | "completed";
         AcknowledgePolicy: {
             memberId: string;
             requestId: string;
@@ -9453,9 +10467,11 @@ export interface components {
              * @description New last UTC date of audit team access, for an extension.
              */
             accessEndsOn?: string | null;
-            actor: null | components["schemas"]["PersonRef"];
+            actor: components["schemas"]["PersonRef"] | null;
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
+            /** @description The MCP tool an AI assistant called, such as list_controls. */
+            aiAssistantTool?: string | null;
             /**
              * @description Name of the API token the event is about. A token's use is recorded under the member who
              *     created it.
@@ -9485,7 +10501,7 @@ export interface components {
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
             customRuleTitle?: string | null;
-            disclosureAcknowledgement?: null | components["schemas"]["ActivityDisclosureAcknowledgement"];
+            disclosureAcknowledgement?: components["schemas"]["ActivityDisclosureAcknowledgement"] | null;
             documentId?: string | null;
             /** @description Title of the evidence document or Trust Center publication the event is about. */
             documentTitle?: string | null;
@@ -9516,10 +10532,10 @@ export interface components {
             entraRosterReason?: string | null;
             /** @description What the evidence request a due date change is about asks for. */
             evidenceRequestPrompt?: string | null;
-            exceptionDecision?: null | components["schemas"]["ActivityExceptionDecision"];
+            exceptionDecision?: components["schemas"]["ActivityExceptionDecision"] | null;
             /** @description Free-text rationale recorded on a check exception proposal or decision. */
             exceptionReason?: string | null;
-            exceptionReasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
+            exceptionReasonCode?: components["schemas"]["RiskAcceptanceReason"] | null;
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
@@ -9547,7 +10563,7 @@ export interface components {
             /** @description Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about. */
             iso27001SoaTitle?: string | null;
             kind: string;
-            lifecycleEvent?: null | components["schemas"]["LifecycleEventDetail"];
+            lifecycleEvent?: components["schemas"]["LifecycleEventDetail"] | null;
             managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
             member: components["schemas"]["PersonRef"];
@@ -9583,23 +10599,23 @@ export interface components {
              * @description The first in-scope UTC day before a first-day correction.
              */
             previousInScopeFrom?: string | null;
-            previousMember: null | components["schemas"]["PersonRef"];
+            previousMember: components["schemas"]["PersonRef"] | null;
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
-            previousRole?: null | components["schemas"]["Role"];
+            previousRole?: components["schemas"]["Role"] | null;
             /** Format: date-time */
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
-            restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
+            restoreDrill?: components["schemas"]["ActivityRestoreDrill"] | null;
             /**
              * Format: date-time
              * @description Scheduled deletion date for this activity event when an `activity_log` retention rule is
              *     configured.
              */
             retentionDueAt?: string | null;
-            reviewer: null | components["schemas"]["PersonRef"];
-            riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
+            reviewer: components["schemas"]["PersonRef"] | null;
+            riskAcceptance?: components["schemas"]["ActivityRiskAcceptance"] | null;
             /** @description The risk a risk acceptance event is about. */
             riskId?: string | null;
             /** @description Written reason recorded when closing or reopening a risk. */
@@ -9610,25 +10626,25 @@ export interface components {
             riskTitle?: string | null;
             /** @description Title of the risk treatment plan item an event is about. */
             riskTreatmentItemTitle?: string | null;
-            role?: null | components["schemas"]["Role"];
+            role?: components["schemas"]["Role"] | null;
             /** @description Program scope entry ID and current name when the event concerns a scope entry. */
             scopeEntryId?: string | null;
             scopeEntryName?: string | null;
             /** @description The written reason recorded with a scope entry first-day correction. */
             scopeFirstDayReason?: string | null;
-            signInThrottle?: null | components["schemas"]["ActivitySignInThrottle"];
+            signInThrottle?: components["schemas"]["ActivitySignInThrottle"] | null;
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
             testSetting?: string | null;
-            testSettingAfter?: null | components["schemas"]["TestSettingState"];
-            testSettingBefore?: null | components["schemas"]["TestSettingState"];
+            testSettingAfter?: components["schemas"]["TestSettingState"] | null;
+            testSettingBefore?: components["schemas"]["TestSettingState"] | null;
             testSettingLabel?: string | null;
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
-            trustCenterDocumentUpdate?: null | components["schemas"]["ActivityTrustCenterDocumentUpdate"];
+            trustCenterDocumentUpdate?: components["schemas"]["ActivityTrustCenterDocumentUpdate"] | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
             /** @description Vulnerability ID and title when the event concerns a vulnerability. */
@@ -9660,7 +10676,7 @@ export interface components {
              * @description When a check ran, or when another record was created. Null for members and tests.
              */
             recordedAt: string | null;
-            state: null | components["schemas"]["ActivityRecordState"];
+            state: components["schemas"]["ActivityRecordState"] | null;
             /** @description The record's current title; for a member the display name, empty when none is recorded. */
             title: string;
         };
@@ -9769,7 +10785,11 @@ export interface components {
              *     suffix when that identifier is already in use in the workspace.
              */
             newMemberId?: string | null;
-            /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
+            /**
+             * @description The member's subject at the identity provider, when the workspace signs in with OIDC and it
+             *     is known; refused in access-code mode. Left out in OIDC mode, the member gets an
+             *     invitation link instead, and their first identity sign-in links their identity.
+             */
             oidcSubject?: string | null;
             /**
              * @description For an internal member (role `operator`), the presets of the permission matrix. Left out,
@@ -9822,10 +10842,31 @@ export interface components {
              */
             shownEntryIds?: string[] | null;
         };
+        AdoptStarterRisks: components["schemas"]["WriteBinding"] & {
+            /** @description Entries to create draft risks from; up to the whole library. */
+            entryIds: string[];
+            /**
+             * Format: int32
+             * @description The library version the operator was shown.
+             */
+            libraryVersion: number;
+            /** @description An operator who owns every created risk. */
+            ownerMemberId: string;
+        };
         AdoptedControl: {
             controlId: string;
             /** @description The library entry the control came from; absent for imported controls. */
             entryId: string | null;
+            title: string;
+        };
+        AdoptedRisk: {
+            entryId: string;
+            /**
+             * Format: int64
+             * @description Controls in the register linked to the new risk as treatment controls.
+             */
+            linkedControls: number;
+            riskId: string;
             title: string;
         };
         Adoption: {
@@ -9845,6 +10886,25 @@ export interface components {
         AdoptionResponse: {
             access: components["schemas"]["Member"];
             adoption: components["schemas"]["Adoption"];
+        };
+        /** @description AI assistant access as a member sees it in Settings. */
+        AiAssistantAccess: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            changedAt: string | null;
+            changedBy: components["schemas"]["PersonRef"] | null;
+            /** @description Whether the workspace's MCP server answers. It starts off. */
+            enabled: boolean;
+            expiry: components["schemas"]["ApiTokenExpiryChoice"];
+            /**
+             * Format: int32
+             * @description How many requests one token may make in a minute before it is refused with 429.
+             */
+            requestsPerMinute: number;
+            /** @description The MCP server's path on this deployment, to join to the address the browser uses. */
+            serverPath: string;
+            /** @description The member's own AI assistant tokens, newest first: active, expired and revoked alike. */
+            tokens: components["schemas"]["ApiTokenRow"][];
         };
         AnswerTierQuestions: components["schemas"]["VendorRevisionBinding"] & {
             /** @description One option ID for every tier question, by question ID. */
@@ -10034,7 +11094,7 @@ export interface components {
             name: string;
             /** Format: date-time */
             revokedAt: string | null;
-            revokedBy: null | components["schemas"]["PersonRef"];
+            revokedBy: components["schemas"]["PersonRef"] | null;
             /** @description What the token may do, least first. */
             scopes: components["schemas"]["ApiTokenScope"][];
             state: components["schemas"]["ApiTokenState"];
@@ -10043,7 +11103,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "ai_assistant";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -10052,7 +11112,7 @@ export interface components {
         AppendTimelineEntry: {
             body: string;
             correctionOfEntryId?: string | null;
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             entryKind: components["schemas"]["TimelineEntryKind"];
             memberId: string;
             /** Format: date-time */
@@ -10067,7 +11127,7 @@ export interface components {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
-            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus?: components["schemas"]["ImplementationStatus"] | null;
             /** @description Optional statement rationale, up to 1,000 characters after trimming. */
             rationale?: string | null;
         };
@@ -10142,7 +11202,7 @@ export interface components {
             approvedOn: string;
             /** @description Conditions of the approval, up to 2,000 characters. */
             conditions?: string | null;
-            /** @description Required when the vendor receives personal data and has no data processing agreement reference. */
+            /** @description Required when the vendor receives personal data and has no data processing agreement reference or link. */
             dpaExemptionReason?: string | null;
         };
         /** @enum {string} */
@@ -10165,7 +11225,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
             /** @description The failed check, the check with the noted exception, the finding, or the vendor finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -10234,7 +11294,7 @@ export interface components {
         AssuranceValues: {
             assuranceType: components["schemas"]["AssuranceType"];
             auditorFirm: string | null;
-            frameworkPack: null | components["schemas"]["FrameworkPackRef"];
+            frameworkPack: components["schemas"]["FrameworkPackRef"] | null;
             scopeEntries: components["schemas"]["ScopeEntryRef"][];
         };
         AttachEvidence: {
@@ -10357,7 +11417,7 @@ export interface components {
             label: string;
             /** @description The nonconformity a remediation task was opened for. */
             nonconformityId?: string | null;
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             /** @description Whether the owner is a current operator of this workspace. */
             ownerActive: boolean;
             /** @description Owner recorded on the record; null when the record has no owner. */
@@ -10370,7 +11430,7 @@ export interface components {
             since: string | null;
             /** @description The check or finding a remediation task was opened from. */
             sourceId?: string | null;
-            sourceKind?: null | components["schemas"]["SourceKind"];
+            sourceKind?: components["schemas"]["SourceKind"] | null;
             /** @description The vendor whose review finding a remediation task was opened from. */
             vendorId?: string | null;
         };
@@ -10380,11 +11440,11 @@ export interface components {
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
             access: components["schemas"]["Member"];
-            coveredBy: null | components["schemas"]["CoveringException"];
-            exception: null | components["schemas"]["CheckException"];
+            coveredBy: components["schemas"]["CoveringException"] | null;
+            exception: components["schemas"]["CheckException"] | null;
             /** @description True when the returned receipt payload is an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
@@ -10429,11 +11489,11 @@ export interface components {
             auditorFirm?: string | null;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy?: null | components["schemas"]["PersonRef"];
+            completedBy?: components["schemas"]["PersonRef"] | null;
             completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
-            createdBy?: null | components["schemas"]["PersonRef"];
+            createdBy?: components["schemas"]["PersonRef"] | null;
             createdByDisplayName: string | null;
             createdByMemberId: string;
             /**
@@ -10442,7 +11502,7 @@ export interface components {
              *     Left out of the handoff export, which keeps its format.
              */
             flaggedItems?: number | null;
-            frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
+            frameworkPack?: components["schemas"]["FrameworkPackRef"] | null;
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
             invitedByDisplayName: string | null;
@@ -10452,7 +11512,7 @@ export interface components {
              *     Applicability, and frozen risk assessment snapshots with no disposition yet.
              */
             itemsToReview: number;
-            lifecycle?: null | components["schemas"]["Lifecycle"];
+            lifecycle?: components["schemas"]["Lifecycle"] | null;
             /**
              * Format: int64
              * @description Follow-up threads on this engagement that have not been resolved yet. Left out of the
@@ -10491,7 +11551,7 @@ export interface components {
             reviewedItems?: number | null;
             /** Format: date-time */
             revokedAt?: string | null;
-            revokedBy?: null | components["schemas"]["PersonRef"];
+            revokedBy?: components["schemas"]["PersonRef"] | null;
             revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
             scopeEntries?: components["schemas"]["ScopeEntryRef"][] | null;
@@ -10502,13 +11562,13 @@ export interface components {
         };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
-            applicabilityStatement?: null | components["schemas"]["StatementHeader"];
+            applicabilityStatement?: components["schemas"]["StatementHeader"] | null;
             /** @description Control register records pinned at their exact revision when added. */
             controls?: components["schemas"]["SelectedControl"][];
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
-            frameworkReadiness?: null | components["schemas"]["EngagementFrameworkReadiness"];
-            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
+            githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             /**
              * @description True when at least one reviewer disposition, follow-up, response, or resolution is recorded
              *     in this engagement's feedback ledger.
@@ -10516,7 +11576,7 @@ export interface components {
             hasFeedback?: boolean;
             /** @description Internal audits pinned at the revision current when each was added. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
-            iso27001Soa?: null | components["schemas"]["Iso27001SoaHeader"];
+            iso27001Soa?: components["schemas"]["Iso27001SoaHeader"] | null;
             /** @description Management reviews pinned at the revision current when each was added. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
@@ -10545,6 +11605,11 @@ export interface components {
         };
         AuditEngagementPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many engagements each list holds under the search, for the Open and Closed tabs. A
+             *     status filter narrows only the list its status belongs to.
+             */
+            counts: components["schemas"]["EngagementListCounts"];
             engagements: components["schemas"]["AuditEngagement"][];
             nextAfter?: string | null;
         };
@@ -10570,7 +11635,7 @@ export interface components {
         } | {
             /** @enum {string} */
             action: "response";
-            attachment?: null | components["schemas"]["FeedbackDocumentAttachmentInput"];
+            attachment?: components["schemas"]["FeedbackDocumentAttachmentInput"] | null;
             followUpId: string;
             note: string;
             sourceReference?: string | null;
@@ -10581,13 +11646,13 @@ export interface components {
             note?: string | null;
         };
         AuditFeedbackEvent: {
-            attachment?: null | components["schemas"]["FeedbackDocumentAttachment"];
-            author?: null | components["schemas"]["PersonRef"];
+            attachment?: components["schemas"]["FeedbackDocumentAttachment"] | null;
+            author?: components["schemas"]["PersonRef"] | null;
             /** @description Display name of the member who recorded the entry, when their profile has one. */
             authorDisplayName: string | null;
             authorMemberId: string;
             authorRole: components["schemas"]["Role"];
-            disposition?: null | components["schemas"]["RecordedDisposition"];
+            disposition?: components["schemas"]["RecordedDisposition"] | null;
             followUpId?: string | null;
             id: string;
             kind: components["schemas"]["AuditFeedbackKind"];
@@ -10653,6 +11718,12 @@ export interface components {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
         };
+        AuditReviewerDirectory: {
+            access: components["schemas"]["Member"];
+            nextAfter: string | null;
+            reviewers: components["schemas"]["WorkspaceReviewer"][];
+            signInMethod: components["schemas"]["SignInMethod"];
+        };
         AuditScopeEntryRef: {
             id: string;
             name: string;
@@ -10677,6 +11748,66 @@ export interface components {
         };
         AuthOptions: {
             oidc: boolean;
+            /**
+             * @description With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
+             *     sign-in screen need not ask for it.
+             */
+            workspaceId: string | null;
+        };
+        AuthorizationAnswer: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Where the browser goes next: the client's return address with a one-time code, or with
+             *     the error.
+             */
+            redirectTo: string;
+        };
+        AuthorizationDecision: {
+            /** @description The member allows the client (true) or refuses it (false). */
+            allow: boolean;
+            /** @description The authorization request as the browser's address carried it. */
+            request: components["schemas"]["AuthorizationRequest"];
+        };
+        /** @description What the member is asked to allow. */
+        AuthorizationPrompt: {
+            access: components["schemas"]["Member"];
+            /** @description The name the client registered with, as the member's tokens list will show it. */
+            clientName: string;
+            /** @description Whether the workspace's MCP server is on. While it is off, the client cannot be allowed. */
+            enabled: boolean;
+            /**
+             * @description What is wrong with the request, as the error the client is sent back with; null when the
+             *     member may allow it.
+             */
+            problem: string | null;
+            /** @description Where the browser returns: the redirect URI's scheme and host. */
+            returnsTo: string;
+        };
+        /**
+         * @description The authorization request as the client sent it in the browser's address. A connection holds
+         *     one scope whatever `scope` asks, so it is not read.
+         */
+        AuthorizationRequest: {
+            client_id?: string | null;
+            code_challenge?: string | null;
+            code_challenge_method?: string | null;
+            redirect_uri?: string | null;
+            resource?: string | null;
+            response_type?: string | null;
+            state?: string | null;
+        };
+        /** @description The deployment's authorization server metadata (RFC 8414). */
+        AuthorizationServer: {
+            authorization_endpoint: string;
+            authorization_response_iss_parameter_supported: boolean;
+            code_challenge_methods_supported: string[];
+            grant_types_supported: string[];
+            issuer: string;
+            registration_endpoint: string;
+            response_types_supported: string[];
+            scopes_supported: string[];
+            token_endpoint: string;
+            token_endpoint_auth_methods_supported: string[];
         };
         AwsConnection: {
             access: components["schemas"]["Member"];
@@ -10686,13 +11817,13 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["AwsRun"];
+            latestRun: components["schemas"]["AwsRun"] | null;
             /** @description The selected Regions; empty means every Region enabled for the account. */
             regions: string[];
             roleName: string | null;
             /** @description Whether a run is in progress; its results replace the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["AwsSchedule"];
+            schedule: components["schemas"]["AwsSchedule"] | null;
             tests: components["schemas"]["AwsTest"][];
         };
         AwsNotCheckedPermission: {
@@ -10710,7 +11841,7 @@ export interface components {
         };
         AwsRun: {
             complete: boolean;
-            failure: null | components["schemas"]["AwsRunFailure"];
+            failure: components["schemas"]["AwsRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             regions: string[];
@@ -10756,7 +11887,7 @@ export interface components {
         };
         /** @description One shipped AWS test and the check its latest run recorded. */
         AwsTest: {
-            latest: null | components["schemas"]["AwsRunCheck"];
+            latest: components["schemas"]["AwsRunCheck"] | null;
             ruleId: string;
             statement: string;
             title: string;
@@ -10785,15 +11916,15 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["AzureCredentialSource"];
+            credentialSource: components["schemas"]["AzureCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["AzureRun"];
+            lastRun: components["schemas"]["AzureRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             results: components["schemas"]["AzureSubscription"][];
-            schedule: null | components["schemas"]["AzureSchedule"];
+            schedule: components["schemas"]["AzureSchedule"] | null;
             /** @description The configured subscription IDs. */
             subscriptions: string[];
             tenantId: string | null;
@@ -10842,16 +11973,16 @@ export interface components {
             nextRunAt: string | null;
             organization: string;
             running: boolean;
-            schedule: null | components["schemas"]["AzureDevopsSchedule"];
+            schedule: components["schemas"]["AzureDevopsSchedule"] | null;
             tenantId: string | null;
         };
         AzureDevopsConnectionView: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            configuredAuthKind: null | components["schemas"]["AzureDevopsAuthKind"];
-            connection: null | components["schemas"]["AzureDevopsConnectionDetails"];
+            configuredAuthKind: components["schemas"]["AzureDevopsAuthKind"] | null;
+            connection: components["schemas"]["AzureDevopsConnectionDetails"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["AzureDevopsRun"];
+            latestRun: components["schemas"]["AzureDevopsRun"] | null;
             notCovered: components["schemas"]["AzureDevopsNotCoveredRepository"][];
             repositories: components["schemas"]["AzureDevopsRepository"][];
             scopes: components["schemas"]["AzureDevopsScopePurpose"][];
@@ -10889,7 +12020,7 @@ export interface components {
             pullRequestId: number;
             repositoryId: string;
             repositoryName: string;
-            retrospectiveApproval?: null | components["schemas"]["AzureDevopsRetrospectiveApproval"];
+            retrospectiveApproval?: components["schemas"]["AzureDevopsRetrospectiveApproval"] | null;
             /** Format: int32 */
             retrospectiveApprovalDays?: number | null;
             /** Format: date-time */
@@ -11106,6 +12237,8 @@ export interface components {
             credential: components["schemas"]["AzureCredentialState"];
             credentialSource: components["schemas"]["AzureCredentialSource"];
             health: components["schemas"]["ConnectorHealth"];
+            /** @description The Azure identity used for this verification (signed-in CLI user or service principal ID). */
+            identity?: string | null;
             /** @description Every permission the shipped tests read with. */
             requiredPermissions: string[];
             subscriptions: components["schemas"]["AzureSubscriptionVerification"][];
@@ -11136,20 +12269,20 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Whether this workspace has a BambooHR company configured in the deployment settings. */
             configured: boolean;
-            credentialSource: null | components["schemas"]["BamboohrCredentialSource"];
+            credentialSource: components["schemas"]["BamboohrCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["BamboohrRun"];
+            latestRun: components["schemas"]["BamboohrRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["BamboohrSchedule"];
+            schedule: components["schemas"]["BamboohrSchedule"] | null;
             scopes: components["schemas"]["BamboohrScope"][];
             /** @description Configured BambooHR company subdomain; null when unconfigured. */
             subdomain: string | null;
@@ -11193,7 +12326,7 @@ export interface components {
         BamboohrRun: {
             assessment: components["schemas"]["BamboohrAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["BamboohrRunFailure"];
+            failure: components["schemas"]["BamboohrRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["BamboohrOutcome"];
@@ -11274,7 +12407,7 @@ export interface components {
             connectedBy: components["schemas"]["PersonRef"];
             /** Format: date-time */
             disconnectedAt: string | null;
-            disconnectedBy: null | components["schemas"]["PersonRef"];
+            disconnectedBy: components["schemas"]["PersonRef"] | null;
             /** Format: int32 */
             intervalHours: number | null;
             /** Format: date-time */
@@ -11285,10 +12418,10 @@ export interface components {
         BitbucketConnectionView: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["BitbucketConnectionDetails"];
+            connection: components["schemas"]["BitbucketConnectionDetails"] | null;
             encryptionConfigured: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["BitbucketRunSummary"];
+            latestRun: components["schemas"]["BitbucketRunSummary"] | null;
             manualEvidence: components["schemas"]["BitbucketManualEvidenceRecord"][];
             notCovered: components["schemas"]["BitbucketRepositoryNotCovered"][];
             repositories: components["schemas"]["BitbucketRepositoryView"][];
@@ -11389,9 +12522,9 @@ export interface components {
             accessible: boolean;
             /** Format: date-time */
             decidedAt: string | null;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             decidedName: string | null;
-            decision: null | components["schemas"]["BitbucketRepositoryDecision"];
+            decision: components["schemas"]["BitbucketRepositoryDecision"] | null;
             fullName: string;
             isPrivate: boolean | null;
             /** Format: date-time */
@@ -11450,7 +12583,7 @@ export interface components {
             bbWorkspace: string;
             checks: components["schemas"]["BitbucketTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["BitbucketRunFailure"];
+            failure: components["schemas"]["BitbucketRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: int64 */
@@ -11503,7 +12636,7 @@ export interface components {
             art34Checklist: string[];
             /** Format: date-time */
             authorityDecidedAt: string | null;
-            authorityDecidedBy: null | components["schemas"]["PersonRef"];
+            authorityDecidedBy: components["schemas"]["PersonRef"] | null;
             authorityDecisionReasoning: string | null;
             authorityNotificationDecision: components["schemas"]["NotificationDecision"];
             authorityNotificationRef: string | null;
@@ -11516,9 +12649,9 @@ export interface components {
             dataSubjectCategories: string[];
             /** Format: date-time */
             dataSubjectsDecidedAt: string | null;
-            dataSubjectsDecidedBy: null | components["schemas"]["PersonRef"];
+            dataSubjectsDecidedBy: components["schemas"]["PersonRef"] | null;
             dataSubjectsDecisionReasoning: string | null;
-            dataSubjectsExemptionBasis: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsExemptionBasis: components["schemas"]["Art34ExemptionBasis"] | null;
             dataSubjectsNotificationDecision: components["schemas"]["NotificationDecision"];
             /** Format: date-time */
             dataSubjectsNotifiedAt: string | null;
@@ -11535,7 +12668,7 @@ export interface components {
             /** Format: date-time */
             processorControllerInformedAt: string | null;
             restrictedFieldsRedacted: boolean;
-            riskToIndividuals: null | components["schemas"]["BreachRiskLevel"];
+            riskToIndividuals: components["schemas"]["BreachRiskLevel"] | null;
         };
         /** @enum {string} */
         BreachCiaType: "confidentiality" | "integrity" | "availability";
@@ -11558,6 +12691,15 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/change-status`. */
+        BulkChangeVulnerabilityStatus: {
+            memberId: string;
+            requestId: string;
+            status: components["schemas"]["EditableVulnerabilityStatus"];
+            /** @description 1 to 30 distinct vulnerability IDs. */
+            vulnerabilityIds: string[];
+            workspaceId: string;
+        };
         BulkControlOwnerOutcome: {
             access: components["schemas"]["Member"];
             skipped: components["schemas"]["SkippedControlOwner"][];
@@ -11578,11 +12720,12 @@ export interface components {
         BulkDueDate: {
             /** Format: date */
             dueOn: string;
+            matching?: components["schemas"]["MatchingRequests"] | null;
             memberId: string;
             reason: string;
             requestId: string;
-            /** @description One to 30 distinct requests. */
-            requests: components["schemas"]["RegisterRequestKey"][];
+            /** @description One to 30 distinct requests; leave empty with `matching`. */
+            requests?: components["schemas"]["RegisterRequestKey"][];
             workspaceId: string;
         };
         BulkEvidenceRequestResponse: {
@@ -11601,6 +12744,18 @@ export interface components {
         };
         BulkOutcome: {
             access: components["schemas"]["Member"];
+            /**
+             * @description With `matching` while `remaining` is above zero: a digest of the requests still to act on,
+             *     which the next call sends as `fingerprint`. Null otherwise.
+             */
+            fingerprint: string | null;
+            nextAfter: components["schemas"]["RegisterRequestKey"] | null;
+            /**
+             * Format: int64
+             * @description With `matching`: the matching requests after this call's, still to act on. While it is above
+             *     zero, the next call sends it as `count` with `nextAfter` as `after`. Null for a list.
+             */
+            remaining: number | null;
             skipped: components["schemas"]["SkippedRequest"][];
             updated: components["schemas"]["RegisterRequestKey"][];
         };
@@ -11612,11 +12767,12 @@ export interface components {
         BulkReassign: {
             /** @description An active operator or participant. */
             assigneeMemberId: string;
+            matching?: components["schemas"]["MatchingRequests"] | null;
             memberId: string;
             reason: string;
             requestId: string;
-            /** @description One to 30 distinct requests. */
-            requests: components["schemas"]["RegisterRequestKey"][];
+            /** @description One to 30 distinct requests; leave empty with `matching`. */
+            requests?: components["schemas"]["RegisterRequestKey"][];
             workspaceId: string;
         };
         BulkReassignControlOwner: {
@@ -11646,6 +12802,16 @@ export interface components {
             riskIds: string[];
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/reassign-owner`. */
+        BulkReassignVulnerabilityOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            requestId: string;
+            /** @description 1 to 30 distinct vulnerability IDs. */
+            vulnerabilityIds: string[];
+            workspaceId: string;
+        };
         BulkRiskOwnerOutcome: {
             access: components["schemas"]["Member"];
             skipped: components["schemas"]["SkippedRiskOwner"][];
@@ -11656,6 +12822,14 @@ export interface components {
          * @enum {string}
          */
         BulkSkipReason: "not_open" | "unchanged" | "not_movable";
+        /** @description The answer of a bulk change. */
+        BulkVulnerabilityOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The vulnerabilities left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedVulnerability"][];
+            /** @description The vulnerabilities that changed, as they are now, in the order they were sent. */
+            updated: components["schemas"]["Vulnerability"][];
+        };
         /** @description Outcome of a bulk owner or due-date update on the My work queue. */
         BulkWorkOutcome: {
             access: components["schemas"]["Member"];
@@ -11692,7 +12866,7 @@ export interface components {
         };
         /** @description One certification or assurance claim stated by the vendor on a public source page. */
         CatalogCertification: {
-            access: null | components["schemas"]["CertificationAccess"];
+            access: components["schemas"]["CertificationAccess"] | null;
             /** @description Always `stated_by_vendor`; never independently verified. */
             basis: components["schemas"]["CertificationBasis"];
             /** Format: date */
@@ -11730,7 +12904,7 @@ export interface components {
             category: components["schemas"]["VendorCategory"];
             certifications: components["schemas"]["CatalogCertification"][];
             dpaUrl: string | null;
-            hosting: null | components["schemas"]["CatalogHosting"];
+            hosting: components["schemas"]["CatalogHosting"] | null;
             id: string;
             /** Format: date */
             lastChecked: string;
@@ -11752,7 +12926,7 @@ export interface components {
             website: string;
         };
         CertificateInput: {
-            document?: null | components["schemas"]["DocumentVersionRef"];
+            document?: components["schemas"]["DocumentVersionRef"] | null;
             /** Format: date */
             expiresOn: string;
             /** @description Certificate name, such as the standard and certifying body, up to 160 characters. */
@@ -11823,7 +12997,7 @@ export interface components {
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
-            fromState: null | components["schemas"]["ChangeState"];
+            fromState: components["schemas"]["ChangeState"] | null;
             id: string;
             note: string | null;
             /** Format: date-time */
@@ -11849,7 +13023,7 @@ export interface components {
             workspaceId: string;
         };
         ChangeIncidentState: {
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             memberId: string;
             reason?: string | null;
             requestId: string;
@@ -11871,13 +13045,13 @@ export interface components {
             approvalNote: string | null;
             /** Format: date-time */
             approvedAt: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             category: components["schemas"]["ChangeCategory"];
             changeType: components["schemas"]["ChangeType"];
             checklist: boolean[];
             /** Format: date-time */
             closedAt: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             closureNote: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -11894,17 +13068,17 @@ export interface components {
             implementationNotes: string | null;
             /** Format: date-time */
             implementedAt: string | null;
-            implementedBy: null | components["schemas"]["PersonRef"];
+            implementedBy: components["schemas"]["PersonRef"] | null;
             implementedWithoutApproval: boolean;
             /** Format: date-time */
             importedAt: string | null;
             linkedTicketRef: string | null;
-            outcome: null | components["schemas"]["ChangeOutcome"];
+            outcome: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
             plannedAt: string | null;
             /** Format: date-time */
             rejectedAt: string | null;
-            rejectedBy: null | components["schemas"]["PersonRef"];
+            rejectedBy: components["schemas"]["PersonRef"] | null;
             rejectionReason: string | null;
             requester: components["schemas"]["PersonRef"];
             requesterMemberId: string;
@@ -11915,8 +13089,8 @@ export interface components {
             state: components["schemas"]["ChangeState"];
             /** Format: date-time */
             submittedAt: string | null;
-            submittedBy: null | components["schemas"]["PersonRef"];
-            systemKind: null | components["schemas"]["ChangeSystemKind"];
+            submittedBy: components["schemas"]["PersonRef"] | null;
+            systemKind: components["schemas"]["ChangeSystemKind"] | null;
             systemName: string | null;
             systemScopeEntryId: string | null;
             testingNote: string;
@@ -11934,6 +13108,8 @@ export interface components {
         ChangeRecordPage: {
             access: components["schemas"]["Member"];
             changes: components["schemas"]["ChangeRecord"][];
+            /** @description Whether another page follows under the active period, filters and sort. */
+            hasMore: boolean;
             nextAfter: string | null;
             settings: components["schemas"]["ChangeSettings"];
             /** Format: int64 */
@@ -11960,7 +13136,7 @@ export interface components {
             emergencyApprovalWindowHours: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         ChangeSettingsResponse: {
             access: components["schemas"]["Member"];
@@ -12014,7 +13190,11 @@ export interface components {
             lastAttemptAt: string | null;
             /** @description Why the newest attempt did not deliver. */
             lastFailure: string | null;
-            /** @description `sent`, `failed` or `pending` (retrying) for the newest attempted message. */
+            /**
+             * @description `sent`, `failed`, `pending` (retrying) or `suppressed` (when the server-level webhook is
+             *     blocked at send time with `lastFailure: blocked_destination`) for the newest attempted
+             *     message.
+             */
             lastStatus: string | null;
         };
         Check: {
@@ -12026,8 +13206,8 @@ export interface components {
             observations: components["schemas"]["Observation"][];
             repository: string;
             rule: string;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
-            source?: null | components["schemas"]["CheckSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
+            source?: components["schemas"]["CheckSource"] | null;
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -12062,7 +13242,7 @@ export interface components {
             id: string;
         };
         CheckDetail: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             /**
              * @description Active holders blocking deletion of this check's receipts; present only for members who
              *     may read record retention status.
@@ -12097,7 +13277,7 @@ export interface components {
             version: number;
         };
         CheckDraftState: {
-            draft: null | components["schemas"]["CheckDraft"];
+            draft: components["schemas"]["CheckDraft"] | null;
             drafting: components["schemas"]["Drafting"];
             /** @description Older drafts of this check, approved or dismissed, newest first. */
             earlier: components["schemas"]["CheckDraft"][];
@@ -12108,8 +13288,8 @@ export interface components {
              *     run of the same rule and target.
              */
             checkId: string;
-            compensatingControl?: null | components["schemas"]["CompensatingControl"];
-            decision: null | components["schemas"]["ExceptionDecision"];
+            compensatingControl?: components["schemas"]["CompensatingControl"] | null;
+            decision: components["schemas"]["ExceptionDecision"] | null;
             /** Format: date-time */
             expiresAt: string;
             id: string;
@@ -12120,7 +13300,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
-            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"] | null;
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -12128,8 +13308,8 @@ export interface components {
             /** @description Current title of that risk. */
             riskTitle?: string | null;
             state: components["schemas"]["ExceptionState"];
-            verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
-            withdrawal?: null | components["schemas"]["ExceptionWithdrawal"];
+            verifiedRetest?: components["schemas"]["VerifiedRetest"] | null;
+            withdrawal?: components["schemas"]["ExceptionWithdrawal"] | null;
         };
         /**
          * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
@@ -12148,7 +13328,7 @@ export interface components {
             notReported: boolean;
             requirements: string[];
             result: components["schemas"]["CheckStatus"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
             title: string;
         };
         CheckPart: {
@@ -12174,7 +13354,7 @@ export interface components {
         };
         CheckReview: {
             checkId: string;
-            currentDisposition?: null | components["schemas"]["DispositionRevision"];
+            currentDisposition?: components["schemas"]["DispositionRevision"] | null;
             disposition: components["schemas"]["ReviewDisposition"];
             dispositionHistory: components["schemas"]["DispositionRevision"][];
             /**
@@ -12191,7 +13371,7 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            health: null | components["schemas"]["ConnectorHealth"];
+            health: components["schemas"]["ConnectorHealth"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
@@ -12209,22 +13389,22 @@ export interface components {
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         CheckSummaries: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             checks: components["schemas"]["CheckSummary"][];
-            nextCursor: null | components["schemas"]["CheckCursor"];
+            nextCursor: components["schemas"]["CheckCursor"] | null;
         };
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
             id: string;
-            provider?: null | components["schemas"]["ConnectorProvider"];
+            provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
              * Format: date-time
              * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
              */
             retentionDueAt?: string | null;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -12274,6 +13454,10 @@ export interface components {
             label: string;
             section?: string | null;
             view: string;
+        };
+        ClientRegistration: {
+            client_name?: string | null;
+            redirect_uris: string[];
         };
         CloseChangeRequest: {
             note?: string | null;
@@ -12340,7 +13524,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["CloudflareRun"];
+            latestRun: components["schemas"]["CloudflareRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -12349,7 +13533,7 @@ export interface components {
             permissions: components["schemas"]["CloudflarePermission"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["CloudflareSchedule"];
+            schedule: components["schemas"]["CloudflareSchedule"] | null;
             /** @description Configured Cloudflare Account ID; null when not configured. */
             target: string | null;
         };
@@ -12371,7 +13555,7 @@ export interface components {
         CloudflareRun: {
             checks: components["schemas"]["CloudflareCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["CloudflareRunFailure"];
+            failure: components["schemas"]["CloudflareRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -12416,7 +13600,7 @@ export interface components {
              * @description Exclusive end of the last complete collection window, when recorded.
              */
             checkpoint: string | null;
-            lastWindow: null | components["schemas"]["CoverageWindow"];
+            lastWindow: components["schemas"]["CoverageWindow"] | null;
         };
         /**
          * @description Paused-collection state exposed to internal workspace members on Home so non-administrators can
@@ -12426,6 +13610,48 @@ export interface components {
             mode: components["schemas"]["InstallationMode"];
             /** Format: date-time */
             restoredFromBackupAt?: string | null;
+        };
+        /** @description One comment on a record. */
+        Comment: {
+            author: components["schemas"]["PersonRef"];
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /**
+             * @description True when the comment mentions the signed-in member and they have not replied on the
+             *     record or marked the mention done since.
+             */
+            mentionOpen: boolean;
+            /** @description Members the comment mentions, in the order they were named. */
+            mentions: components["schemas"]["PersonRef"][];
+        };
+        /** @description The comments on one record, newest first, and who may be mentioned there. */
+        CommentThread: {
+            access: components["schemas"]["Member"];
+            /** @description Up to 30 comments, newest first. */
+            comments: components["schemas"]["Comment"][];
+            /**
+             * @description Members other than the signed-in member who may read the record, by name: the members a
+             *     comment may mention.
+             */
+            mentionable: components["schemas"]["PersonRef"][];
+            /** @description Pass as `before` for the next, older page; null on the last page. */
+            nextBefore: string | null;
+            record: components["schemas"]["CommentedRecord"];
+            /**
+             * Format: int64
+             * @description Comments on the record, at asOf.
+             */
+            total: number;
+        };
+        /** @description The record a comment belongs to, as the member who may read it sees it. */
+        CommentedRecord: {
+            /** @description The control of an evidence request; null for every other kind. */
+            controlId: string | null;
+            id: string;
+            kind: components["schemas"]["RecordKind"];
+            title: string;
         };
         CommitCsvImportRequest: {
             csvText: string;
@@ -12460,6 +13686,16 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description The signed-in member's own completion. */
+        CompleteMyTraining: {
+            /**
+             * Format: date
+             * @description The day it was completed (UTC), not in the future; today when left out.
+             */
+            completedOn?: string | null;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
@@ -12475,6 +13711,19 @@ export interface components {
         ConfirmInstallationIdentity: {
             memberId: string;
             mode: components["schemas"]["ConfirmableInstallationMode"];
+            workspaceId: string;
+        };
+        ConfirmOffboardingRemoval: {
+            /** @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. */
+            itemKey: string;
+            memberId: string;
+            /** @description A ticket number, a link or another reference, up to 300 characters. */
+            reference: string;
+            /**
+             * Format: date
+             * @description The day access was removed (UTC), not in the future.
+             */
+            removedOn: string;
             workspaceId: string;
         };
         /**
@@ -12688,11 +13937,11 @@ export interface components {
         ConnectorInventoryHealth: "unchecked" | "healthy" | "degraded" | "failing" | "disconnected";
         ConnectorInventoryItem: {
             actions: components["schemas"]["ConnectorActions"];
-            collectedResource: null | components["schemas"]["ConnectorCollectedResource"];
+            collectedResource: components["schemas"]["ConnectorCollectedResource"] | null;
             collection: components["schemas"]["ConnectorCollectionState"];
-            disconnected: null | components["schemas"]["ConnectorDisconnection"];
+            disconnected: components["schemas"]["ConnectorDisconnection"] | null;
             health: components["schemas"]["ConnectorInventoryHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** Format: date-time */
             lastAttemptAt: string | null;
             /**
@@ -12700,7 +13949,7 @@ export interface components {
              * @description Only a run with complete coverage advances this time.
              */
             lastCompleteRunAt: string | null;
-            lastRunCoverage: null | components["schemas"]["ConnectorRunCoverage"];
+            lastRunCoverage: components["schemas"]["ConnectorRunCoverage"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
@@ -12710,15 +13959,15 @@ export interface components {
             resources: string[];
             /** Format: date-time */
             rotatedAt: string | null;
-            secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
+            secretProblem: components["schemas"]["ConnectorSecretProblem"] | null;
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
-            problem: null | components["schemas"]["ConnectorResourceProblem"];
+            problem: components["schemas"]["ConnectorResourceProblem"] | null;
             reachable: boolean;
             resource: string;
         };
@@ -12757,7 +14006,7 @@ export interface components {
         ContinuityInterval: {
             /** Format: date-time */
             from: string;
-            reason?: null | components["schemas"]["ConnectorCoverageReason"];
+            reason?: components["schemas"]["ConnectorCoverageReason"] | null;
             state: components["schemas"]["ContinuityState"];
             /** Format: date-time */
             until: string;
@@ -12768,15 +14017,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            evidenceAssignee?: null | components["schemas"]["PersonRef"];
+            evidenceAssignee?: components["schemas"]["PersonRef"] | null;
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
             /** @description Active framework packs mapped to the current revision; empty on older revisions. */
             frameworks?: components["schemas"]["ControlFramework"][];
-            freshness?: null | components["schemas"]["Freshness"];
-            health?: null | components["schemas"]["ControlHealth"];
+            freshness?: components["schemas"]["Freshness"] | null;
+            health?: components["schemas"]["ControlHealth"] | null;
             id: string;
-            latestCheck?: null | components["schemas"]["ControlLatestCheck"];
+            latestCheck?: components["schemas"]["ControlLatestCheck"] | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
@@ -12786,7 +14035,7 @@ export interface components {
              *     framework then requirement position (`CC6.1`); empty on older revisions.
              */
             requirementRefs?: string[];
-            retirement?: null | components["schemas"]["ControlRetirement"];
+            retirement?: components["schemas"]["ControlRetirement"] | null;
             /**
              * Format: date
              * @description UTC day the next review is due: with a review interval, the latest review's day plus the
@@ -12801,7 +14050,7 @@ export interface components {
              *     older legacy revision written before review intervals were stored in each revision.
              */
             reviewIntervalMonths?: number | null;
-            reviewState?: null | components["schemas"]["ReviewState"];
+            reviewState?: components["schemas"]["ReviewState"] | null;
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -12809,7 +14058,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
-            sectionCounts?: null | components["schemas"]["ControlSectionCounts"];
+            sectionCounts?: components["schemas"]["ControlSectionCounts"] | null;
         };
         ControlDefinition: components["schemas"]["EvidenceSchedule"] & {
             applicability: components["schemas"]["Applicability"];
@@ -12888,8 +14137,8 @@ export interface components {
             /** @enum {string} */
             field: "next_review_on";
         } | {
-            after: null | components["schemas"]["EvidenceCadence"];
-            before: null | components["schemas"]["EvidenceCadence"];
+            after: components["schemas"]["EvidenceCadence"] | null;
+            before: components["schemas"]["EvidenceCadence"] | null;
             /** @enum {string} */
             field: "evidence_cadence";
         } | {
@@ -12898,8 +14147,8 @@ export interface components {
             /** @enum {string} */
             field: "automated_rule";
         } | {
-            after: null | components["schemas"]["EvidenceInterval"];
-            before: null | components["schemas"]["EvidenceInterval"];
+            after: components["schemas"]["EvidenceInterval"] | null;
+            before: components["schemas"]["EvidenceInterval"] | null;
             /** @enum {string} */
             field: "evidence_interval";
         } | {
@@ -12910,8 +14159,8 @@ export interface components {
             /** @enum {string} */
             field: "evidence_grace_days";
         } | {
-            after: null | components["schemas"]["PersonRef"];
-            before: null | components["schemas"]["PersonRef"];
+            after: components["schemas"]["PersonRef"] | null;
+            before: components["schemas"]["PersonRef"] | null;
             /** @enum {string} */
             field: "evidence_assignee";
         } | {
@@ -12941,7 +14190,7 @@ export interface components {
              */
             evidenceNotDefined?: boolean;
             freshness: components["schemas"]["Freshness"];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             /** @description Identifiers of the requirements the control is mapped to, in pack order. */
             requirements: string[];
             title: string;
@@ -12969,7 +14218,7 @@ export interface components {
              * @description Timestamp of that newest pinned check.
              */
             latestCheckAt: string | null;
-            latestCheckResult: null | components["schemas"]["CheckStatus"];
+            latestCheckResult: components["schemas"]["CheckStatus"] | null;
             /**
              * Format: date-time
              * @description Timestamp of the newest pinned failing check on the current revision, if any.
@@ -13098,7 +14347,7 @@ export interface components {
             controlRevision: number;
             edition: string;
             framework: string;
-            legacyFramework: null | components["schemas"]["Framework"];
+            legacyFramework: components["schemas"]["Framework"] | null;
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
@@ -13182,7 +14431,7 @@ export interface components {
         };
         /** @description The review fields every outcome shares. The review route adds what opens a remediation task. */
         ControlReviewInput: {
-            definition?: null | components["schemas"]["ControlDefinition"];
+            definition?: components["schemas"]["ControlDefinition"] | null;
             /**
              * Format: int32
              * @description The current revision, the one reviewed.
@@ -13251,7 +14500,7 @@ export interface components {
              * @description The current revision, which a review confirms or changes.
              */
             revision: number;
-            state: null | components["schemas"]["ControlReviewState"];
+            state: components["schemas"]["ControlReviewState"] | null;
         };
         ControlReviewScheduleResponse: {
             access: components["schemas"]["Member"];
@@ -13272,6 +14521,7 @@ export interface components {
         ControlRevision: components["schemas"]["Control"] & {
             /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
             changes: components["schemas"]["ControlFieldChange"][];
+            handover?: components["schemas"]["HandoverNote"] | null;
         };
         /** @description Live section counts for a control's current revision. */
         ControlSectionCounts: {
@@ -13416,7 +14666,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
-            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"] | null;
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -13426,6 +14676,17 @@ export interface components {
             singleOperator: boolean;
             /** @description The exception's state now; coverage recorded earlier stays recorded. */
             state: components["schemas"]["ExceptionState"];
+        };
+        CreateAiAssistantToken: {
+            /**
+             * Format: date
+             * @description The UTC date the token stops working, from its start: after today, and no later than the
+             *     deployment allows.
+             */
+            expiresOn: string;
+            /** @description Which assistant the token is for, as the member will recognise it in Activity. */
+            name: string;
+            requestId: string;
         };
         CreateApiToken: {
             /**
@@ -13494,8 +14755,8 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit. */
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
-            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
-            githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
+            frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
+            githubWindowSample?: components["schemas"]["PinGitHubWindowSample"] | null;
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
             internalAuditIds?: string[];
             /**
@@ -13626,7 +14887,7 @@ export interface components {
             receivedOn: string;
             requestId: string;
             requestTypes: components["schemas"]["DsrRightType"][];
-            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterDetails?: components["schemas"]["RequesterDetailsInput"] | null;
             requesterRef?: string | null;
             requesterType: components["schemas"]["DsrRequesterType"];
             summary: string;
@@ -13681,7 +14942,7 @@ export interface components {
              * @description Optional initial awareness time (UTC) when `kind` is `personal_data_breach` or `both`.
              */
             awareAt?: string | null;
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -13692,7 +14953,7 @@ export interface components {
             linkedRiskIds?: string[];
             memberId: string;
             ownerMemberId: string;
-            processingRole?: null | components["schemas"]["BreachProcessingRole"];
+            processingRole?: components["schemas"]["BreachProcessingRole"] | null;
             /** Format: date-time */
             reportedAt?: string | null;
             reporterMemberId?: string | null;
@@ -13720,7 +14981,7 @@ export interface components {
             requestId: string;
             scope: string;
             scopeEntryIds?: string[];
-            status?: null | components["schemas"]["InternalAuditStatus"];
+            status?: components["schemas"]["InternalAuditStatus"] | null;
             summary?: string | null;
             testingGuardrails?: string | null;
             title: string;
@@ -13809,6 +15070,14 @@ export interface components {
             name: string;
             url: string;
         };
+        CreateOffboardingSystem: {
+            /** @description `system` or `shared_account`. */
+            kind: components["schemas"]["OffboardingSystemKind"];
+            memberId: string;
+            /** @description Up to 160 characters, unique among the active systems. */
+            name: string;
+            workspaceId: string;
+        };
         CreatePolicy: {
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
@@ -13886,7 +15155,7 @@ export interface components {
             largeScale?: boolean;
             /** Format: date */
             lastReviewedOn?: string | null;
-            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis?: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes?: string | null;
             memberId: string;
             name: string;
@@ -13917,20 +15186,20 @@ export interface components {
         CreateProgramRisk: {
             /** @description Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`). */
             annexACodes?: string[];
-            impact?: null | components["schemas"]["RiskLevel"];
-            likelihood?: null | components["schemas"]["RiskLevel"];
+            impact?: components["schemas"]["RiskLevel"] | null;
+            likelihood?: components["schemas"]["RiskLevel"] | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
             title: string;
-            treatment?: null | components["schemas"]["RiskTreatment"];
+            treatment?: components["schemas"]["RiskTreatment"] | null;
             workspaceId: string;
         };
         CreateRiskAssessmentSnapshot: {
@@ -13976,6 +15245,28 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description A new training. */
+        CreateTraining: {
+            audience: components["schemas"]["TrainingAudienceInput"];
+            description?: string | null;
+            /**
+             * Format: int32
+             * @description 1 to 365.
+             */
+            dueDays: number;
+            materialKind: components["schemas"]["TrainingMaterialKind"];
+            /** @description An `https://` (or `http://`) address of the material. */
+            materialUrl: string;
+            memberId: string;
+            /**
+             * Format: int32
+             * @description 1 to 60; leave out for a training completed once.
+             */
+            renewalMonths?: number | null;
+            requestId: string;
+            title: string;
+            workspaceId: string;
+        };
         CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"] & {
             /** @description The starter catalog vendor ID this record was created from, if any. */
             catalogVendorId?: string | null;
@@ -13997,11 +15288,21 @@ export interface components {
             requestId: string;
             scannerName?: string | null;
             severity: components["schemas"]["VulnerabilitySeverity"];
-            severityScale?: null | components["schemas"]["SeverityScale"];
+            severityScale?: components["schemas"]["SeverityScale"] | null;
             source: components["schemas"]["VulnerabilitySource"];
             /** @description Up to 160 characters after trimming. */
             title: string;
             workspaceId: string;
+        };
+        CreatedAiAssistantToken: {
+            access: components["schemas"]["Member"];
+            token: components["schemas"]["ApiTokenRow"];
+            /**
+             * @description The token's value, present once. Repeating the request ID with the same request replaces it
+             *     with a new value while the token has never been used and is not revoked; after that, it is
+             *     null and the value cannot be shown again.
+             */
+            value: string | null;
         };
         CreatedApiToken: {
             access: components["schemas"]["Member"];
@@ -14078,7 +15379,7 @@ export interface components {
             hostname: string | null;
             /** Format: date-time */
             lastSeen: string | null;
-            matchedBy: null | components["schemas"]["CrowdstrikeFalconMatchedBy"];
+            matchedBy: components["schemas"]["CrowdstrikeFalconMatchedBy"] | null;
             matchedFalconDeviceId: string | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             reason: string;
@@ -14099,7 +15400,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["CrowdstrikeFalconRun"];
+            latestRun: components["schemas"]["CrowdstrikeFalconRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -14109,7 +15410,7 @@ export interface components {
             parameters: components["schemas"]["CrowdstrikeFalconParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["CrowdstrikeFalconSchedule"];
+            schedule: components["schemas"]["CrowdstrikeFalconSchedule"] | null;
             scopes: components["schemas"]["CrowdstrikeFalconScope"][];
         };
         /**
@@ -14141,7 +15442,7 @@ export interface components {
         CrowdstrikeFalconRun: {
             assessment: components["schemas"]["CrowdstrikeFalconAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["CrowdstrikeFalconRunFailure"];
+            failure: components["schemas"]["CrowdstrikeFalconRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
@@ -14220,8 +15521,8 @@ export interface components {
             summary: components["schemas"]["CsvPreviewSummary"];
         };
         CsvPreviewRow: {
-            category: null | components["schemas"]["ChangeCategory"];
-            changeType: null | components["schemas"]["ChangeType"];
+            category: components["schemas"]["ChangeCategory"] | null;
+            changeType: components["schemas"]["ChangeType"] | null;
             error: string | null;
             existingChangeId: string | null;
             externalRef: string | null;
@@ -14264,7 +15565,7 @@ export interface components {
             rules: components["schemas"]["CustomCatalogEntry"][];
             /**
              * Format: int64
-             * @description How many rules match the search, of those this viewer may see.
+             * @description How many rules match the search and the archived filter, of those this viewer may see.
              */
             total: number;
         };
@@ -14323,7 +15624,14 @@ export interface components {
             /** @description The identifier a script names the rule by. */
             id: string;
             passesWhen: string;
+            retirement: components["schemas"]["CustomRuleRetirement"] | null;
             title: string;
+            /**
+             * Format: int32
+             * @description The definition's version: 1 as defined, one more with each edit. A result keeps the
+             *     wording of the version it was reported under.
+             */
+            version: number;
         };
         CustomRuleDetail: {
             access: components["schemas"]["Member"];
@@ -14339,7 +15647,10 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Pass as `after` to read the next page. */
             nextAfter: string | null;
-            /** @description The workspace's custom rules by identifier, a page at a time. */
+            /**
+             * @description The workspace's custom rules in use by identifier, a page at a time; retired rules are left
+             *     out.
+             */
             rules: components["schemas"]["CustomRuleDefinition"][];
         };
         /** @description One self-reported result of a custom rule. */
@@ -14360,11 +15671,17 @@ export interface components {
             /** @description The API token that pushed it. */
             tokenName: string;
         };
+        /** @description Who retired a custom rule and when. */
+        CustomRuleRetirement: {
+            /** Format: date-time */
+            retiredAt: string;
+            retiredBy: components["schemas"]["PersonRef"];
+        };
         /**
          * @description Whether a custom rule has a result within its cadence.
          * @enum {string}
          */
-        CustomRuleState: "reported" | "not_reported";
+        CustomRuleState: "reported" | "not_reported" | "retired";
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
         /** @enum {string} */
@@ -14382,14 +15699,14 @@ export interface components {
         DataSubjectRequestDetail: components["schemas"]["DataSubjectRequestSummary"] & {
             /** Format: date-time */
             acceptedAt?: string | null;
-            acceptedBy?: null | components["schemas"]["PersonRef"];
-            activePause: null | components["schemas"]["DsrClockPause"];
+            acceptedBy?: components["schemas"]["PersonRef"] | null;
+            activePause: components["schemas"]["DsrClockPause"] | null;
             affectedSystems: components["schemas"]["DsrAffectedSystem"][];
-            anonymisedBy: null | components["schemas"]["PersonRef"];
+            anonymisedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date */
             art19NotifiedOn: string | null;
             art19RecipientsNote: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             createdBy: components["schemas"]["PersonRef"];
             deadlineRuleSummary: string;
             /** Format: date */
@@ -14419,7 +15736,7 @@ export interface components {
             pauses: components["schemas"]["DsrClockPause"][];
             refusalLegalBasis: string | null;
             refusalReason: string | null;
-            requesterDetails?: null | components["schemas"]["RequesterDetails"];
+            requesterDetails?: components["schemas"]["RequesterDetails"] | null;
             responseEvidenceRef: string | null;
             selectedEngagementIds: string[];
             steps: components["schemas"]["DsrWorkflowSteps"];
@@ -14475,7 +15792,7 @@ export interface components {
             /** Format: date */
             initialDueOn: string;
             intakeChannel: components["schemas"]["DsrIntakeChannel"];
-            outcome: null | components["schemas"]["DsrOutcome"];
+            outcome: components["schemas"]["DsrOutcome"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             processingRole: components["schemas"]["DsrProcessingRole"];
@@ -14554,7 +15871,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DatadogRun"];
+            latestRun: components["schemas"]["DatadogRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -14565,7 +15882,7 @@ export interface components {
             permissions: components["schemas"]["DatadogPermission"][];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["DatadogSchedule"];
+            schedule: components["schemas"]["DatadogSchedule"] | null;
             /** @description The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`. */
             site: string | null;
         };
@@ -14644,7 +15961,7 @@ export interface components {
             assessment: components["schemas"]["DatadogAssessment"];
             checkId: string;
             endpointStatus: components["schemas"]["DatadogEndpointStatuses"];
-            failure: null | components["schemas"]["DatadogRunFailure"];
+            failure: components["schemas"]["DatadogRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["DatadogOutcome"];
@@ -14733,7 +16050,7 @@ export interface components {
             memberId: string;
             packEdition?: string | null;
             packFramework?: string | null;
-            packOrigin?: null | components["schemas"]["Origin"];
+            packOrigin?: components["schemas"]["Origin"] | null;
             requestId: string;
             requirementIdentifier?: string | null;
             workspaceId: string;
@@ -14802,16 +16119,16 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DeelRun"];
+            latestRun: components["schemas"]["DeelRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["DeelSchedule"];
+            schedule: components["schemas"]["DeelSchedule"] | null;
             scopes: components["schemas"]["DeelScope"][];
         };
         /** @description The joiners and leavers of a period, for the member who asked. */
@@ -14848,7 +16165,7 @@ export interface components {
         DeelRun: {
             assessment: components["schemas"]["DeelAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["DeelRunFailure"];
+            failure: components["schemas"]["DeelRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["DeelOutcome"];
@@ -15013,21 +16330,21 @@ export interface components {
          *     `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE`.
          */
         DigitaloceanConnectRequest: {
-            parameters?: null | components["schemas"]["DigitaloceanParameters"];
-            plan?: null | components["schemas"]["DigitaloceanPlan"];
+            parameters?: components["schemas"]["DigitaloceanParameters"] | null;
+            plan?: components["schemas"]["DigitaloceanPlan"] | null;
         };
         DigitaloceanConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["DigitaloceanConnectionDetails"];
+            connection: components["schemas"]["DigitaloceanConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["DigitaloceanRun"];
+            latestRun: components["schemas"]["DigitaloceanRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["DigitaloceanSchedule"];
+            schedule: components["schemas"]["DigitaloceanSchedule"] | null;
             scopes: components["schemas"]["DigitaloceanScope"][];
             secretReference: string | null;
         };
@@ -15074,17 +16391,17 @@ export interface components {
         };
         DigitaloceanDatabaseCluster: {
             backups: components["schemas"]["DigitaloceanDatabaseBackup"][] | null;
-            backupsError: null | components["schemas"]["DigitaloceanSourceError"];
-            configError: null | components["schemas"]["DigitaloceanSourceError"];
+            backupsError: components["schemas"]["DigitaloceanSourceError"] | null;
+            configError: components["schemas"]["DigitaloceanSourceError"] | null;
             connectionSsl: boolean | null;
             /** Format: date-time */
             createdAt: string | null;
             engine: string;
-            firewallError: null | components["schemas"]["DigitaloceanSourceError"];
+            firewallError: components["schemas"]["DigitaloceanSourceError"] | null;
             firewallRules: components["schemas"]["DigitaloceanDatabaseFirewallRule"][] | null;
             hasStandbyConnection: boolean;
             id: string;
-            logsinkError: null | components["schemas"]["DigitaloceanSourceError"];
+            logsinkError: components["schemas"]["DigitaloceanSourceError"] | null;
             logsinks: components["schemas"]["DigitaloceanDatabaseLogsink"][] | null;
             maintenanceWindowDay: string | null;
             maintenanceWindowHour: string | null;
@@ -15132,7 +16449,7 @@ export interface components {
         DigitaloceanDoksCluster: {
             autoUpgrade: boolean;
             availableUpgradeVersions: string[];
-            controlPlaneFirewall: null | components["schemas"]["DigitaloceanDoksControlPlaneFirewall"];
+            controlPlaneFirewall: components["schemas"]["DigitaloceanDoksControlPlaneFirewall"] | null;
             ha: boolean;
             id: string;
             isolatedWorkers: boolean;
@@ -15140,7 +16457,7 @@ export interface components {
             maintenancePolicyStartTime: string | null;
             name: string;
             region: string;
-            sso: null | components["schemas"]["DigitaloceanDoksSso"];
+            sso: components["schemas"]["DigitaloceanDoksSso"] | null;
             surgeUpgrade: boolean;
             tags: string[];
             version: string;
@@ -15199,23 +16516,23 @@ export interface components {
          *     Contains ZERO tokens, ZERO passwords, ZERO App Platform env var values, and ZERO secret values.
          */
         DigitaloceanInputs: {
-            accountError: null | components["schemas"]["DigitaloceanSourceError"];
+            accountError: components["schemas"]["DigitaloceanSourceError"] | null;
             apps?: components["schemas"]["DigitaloceanAppPlatformApp"][];
-            appsError: null | components["schemas"]["DigitaloceanSourceError"];
+            appsError: components["schemas"]["DigitaloceanSourceError"] | null;
             cdnEndpoints?: components["schemas"]["DigitaloceanCdnEndpoint"][];
-            cdnEndpointsError: null | components["schemas"]["DigitaloceanSourceError"];
+            cdnEndpointsError: components["schemas"]["DigitaloceanSourceError"] | null;
             certificates?: components["schemas"]["DigitaloceanCertificate"][];
-            certificatesError: null | components["schemas"]["DigitaloceanSourceError"];
+            certificatesError: components["schemas"]["DigitaloceanSourceError"] | null;
             cspmCriticalHighFindings?: components["schemas"]["DigitaloceanCspmFinding"][];
-            cspmFindingsError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmLatestScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmPriorCompletedScan: null | components["schemas"]["DigitaloceanCspmScan"];
-            cspmScanError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmScansError: null | components["schemas"]["DigitaloceanSourceError"];
-            cspmSettings: null | components["schemas"]["DigitaloceanCspmSettings"];
-            cspmSettingsError: null | components["schemas"]["DigitaloceanSourceError"];
+            cspmFindingsError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmLatestScan: components["schemas"]["DigitaloceanCspmScan"] | null;
+            cspmPriorCompletedScan: components["schemas"]["DigitaloceanCspmScan"] | null;
+            cspmScanError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmScansError: components["schemas"]["DigitaloceanSourceError"] | null;
+            cspmSettings: components["schemas"]["DigitaloceanCspmSettings"] | null;
+            cspmSettingsError: components["schemas"]["DigitaloceanSourceError"] | null;
             databaseOptions?: components["schemas"]["DigitaloceanDatabaseVersionOption"][];
-            databaseOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
+            databaseOptionsError: components["schemas"]["DigitaloceanSourceError"] | null;
             /**
              * @description Supported major/minor versions per engine from `GET /v2/databases/options` (`options.<engine>.versions`).
              *     Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
@@ -15224,54 +16541,54 @@ export interface components {
                 [key: string]: string[];
             };
             databases?: components["schemas"]["DigitaloceanDatabaseCluster"][];
-            databasesError: null | components["schemas"]["DigitaloceanSourceError"];
+            databasesError: components["schemas"]["DigitaloceanSourceError"] | null;
             doksClusters?: components["schemas"]["DigitaloceanDoksCluster"][];
-            doksError: null | components["schemas"]["DigitaloceanSourceError"];
-            doksOptionsError: null | components["schemas"]["DigitaloceanSourceError"];
+            doksError: components["schemas"]["DigitaloceanSourceError"] | null;
+            doksOptionsError: components["schemas"]["DigitaloceanSourceError"] | null;
             doksSupportedVersions?: string[];
             dropletBackupPolicies?: components["schemas"]["DigitaloceanDropletBackupPolicy"][];
-            dropletBackupPoliciesError: null | components["schemas"]["DigitaloceanSourceError"];
-            dropletBackupsError: null | components["schemas"]["DigitaloceanSourceError"];
+            dropletBackupPoliciesError: components["schemas"]["DigitaloceanSourceError"] | null;
+            dropletBackupsError: components["schemas"]["DigitaloceanSourceError"] | null;
             droplets?: components["schemas"]["DigitaloceanDroplet"][];
-            dropletsError: null | components["schemas"]["DigitaloceanSourceError"];
+            dropletsError: components["schemas"]["DigitaloceanSourceError"] | null;
             /** @description Whether `droplet:read` / `tag:read` attachment enrichment was available. */
             firewallAttachmentsEnriched?: boolean;
             firewalls?: components["schemas"]["DigitaloceanFirewall"][];
-            firewallsError: null | components["schemas"]["DigitaloceanSourceError"];
+            firewallsError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsAlertRules?: components["schemas"]["DigitaloceanInsightsAlertRule"][];
-            insightsAlertRulesError: null | components["schemas"]["DigitaloceanSourceError"];
+            insightsAlertRulesError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsLogDestinations?: components["schemas"]["DigitaloceanInsightsLogDestination"][];
-            insightsLogExportError: null | components["schemas"]["DigitaloceanSourceError"];
+            insightsLogExportError: components["schemas"]["DigitaloceanSourceError"] | null;
             insightsLogPolicies?: components["schemas"]["DigitaloceanInsightsLogPolicy"][];
             loadBalancers?: components["schemas"]["DigitaloceanLoadBalancer"][];
-            loadBalancersError: null | components["schemas"]["DigitaloceanSourceError"];
-            microvmTokensError: null | components["schemas"]["DigitaloceanSourceError"];
+            loadBalancersError: components["schemas"]["DigitaloceanSourceError"] | null;
+            microvmTokensError: components["schemas"]["DigitaloceanSourceError"] | null;
             microvms?: components["schemas"]["DigitaloceanMicroVm"][];
-            microvmsError: null | components["schemas"]["DigitaloceanSourceError"];
+            microvmsError: components["schemas"]["DigitaloceanSourceError"] | null;
             monitoringAlerts?: components["schemas"]["DigitaloceanMonitoringAlertPolicy"][];
-            monitoringAlertsError: null | components["schemas"]["DigitaloceanSourceError"];
+            monitoringAlertsError: components["schemas"]["DigitaloceanSourceError"] | null;
             monitoringSinks?: components["schemas"]["DigitaloceanMonitoringSink"][];
-            monitoringSinksError: null | components["schemas"]["DigitaloceanSourceError"];
+            monitoringSinksError: components["schemas"]["DigitaloceanSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
             parameters?: components["schemas"]["DigitaloceanParameters"];
-            secretsError: null | components["schemas"]["DigitaloceanSourceError"];
+            secretsError: components["schemas"]["DigitaloceanSourceError"] | null;
             secretsMetadata?: components["schemas"]["DigitaloceanSecretMetadata"][];
             secretsUnavailableRegions?: string[];
             spacesKeys?: components["schemas"]["DigitaloceanSpacesKey"][];
-            spacesKeysError: null | components["schemas"]["DigitaloceanSourceError"];
+            spacesKeysError: components["schemas"]["DigitaloceanSourceError"] | null;
             sshKeys?: components["schemas"]["DigitaloceanSshKey"][];
-            sshKeysError: null | components["schemas"]["DigitaloceanSourceError"];
+            sshKeysError: components["schemas"]["DigitaloceanSourceError"] | null;
             targetId: string;
-            targetMismatch?: null | components["schemas"]["DigitaloceanTargetMismatch"];
+            targetMismatch?: components["schemas"]["DigitaloceanTargetMismatch"] | null;
             targetName: string;
             volumeSnapshots?: components["schemas"]["DigitaloceanVolumeSnapshot"][];
-            volumeSnapshotsError: null | components["schemas"]["DigitaloceanSourceError"];
+            volumeSnapshotsError: components["schemas"]["DigitaloceanSourceError"] | null;
             volumes?: components["schemas"]["DigitaloceanVolume"][];
-            volumesError: null | components["schemas"]["DigitaloceanSourceError"];
-            vpcMembersError: null | components["schemas"]["DigitaloceanSourceError"];
+            volumesError: components["schemas"]["DigitaloceanSourceError"] | null;
+            vpcMembersError: components["schemas"]["DigitaloceanSourceError"] | null;
             vpcs?: components["schemas"]["DigitaloceanVpc"][];
-            vpcsError: null | components["schemas"]["DigitaloceanSourceError"];
+            vpcsError: components["schemas"]["DigitaloceanSourceError"] | null;
         };
         DigitaloceanInsightsAlertRule: {
             alertType: string;
@@ -15436,7 +16753,7 @@ export interface components {
         DigitaloceanRun: {
             checks: components["schemas"]["DigitaloceanRunCheck"][];
             complete: boolean;
-            failure: null | components["schemas"]["DigitaloceanRunFailure"];
+            failure: components["schemas"]["DigitaloceanRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: int64 */
@@ -15584,7 +16901,7 @@ export interface components {
         DocumentDetail: {
             access: components["schemas"]["Member"];
             document: components["schemas"]["Document"];
-            limits: null | components["schemas"]["DocumentLimits"];
+            limits: components["schemas"]["DocumentLimits"] | null;
             nextBefore: string | null;
             /** @description Newest first. */
             versions: components["schemas"]["DocumentVersion"][];
@@ -15617,7 +16934,7 @@ export interface components {
         DocumentPage: {
             access: components["schemas"]["Member"];
             documents: components["schemas"]["Document"][];
-            limits: null | components["schemas"]["DocumentLimits"];
+            limits: components["schemas"]["DocumentLimits"] | null;
             nextBefore: string | null;
             /**
              * Format: int64
@@ -15790,7 +17107,7 @@ export interface components {
             /** Format: int32 */
             activityRevision: number;
             answers: components["schemas"]["DpiaScreeningAnswers"];
-            approver: null | components["schemas"]["PersonRef"];
+            approver: components["schemas"]["PersonRef"] | null;
             approverMemberId: string | null;
             id: string;
             outcome: components["schemas"]["DpiaScreeningOutcome"];
@@ -15882,7 +17199,7 @@ export interface components {
             kind: string;
             name: string;
             note: string | null;
-            remediationTask?: null | components["schemas"]["FindingRemediation"];
+            remediationTask?: components["schemas"]["FindingRemediation"] | null;
             scopeEntryId: string;
         };
         /** @enum {string} */
@@ -15906,7 +17223,7 @@ export interface components {
             /** Format: date */
             pausedOn: string;
             reason: components["schemas"]["DsrPauseReason"];
-            resumedBy: null | components["schemas"]["PersonRef"];
+            resumedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date */
             resumedOn: string | null;
         };
@@ -15968,7 +17285,7 @@ export interface components {
             /** Format: date */
             initialDueOn: string;
             intakeChannel: components["schemas"]["DsrIntakeChannel"];
-            outcome: null | components["schemas"]["DsrOutcome"];
+            outcome: components["schemas"]["DsrOutcome"] | null;
             processingRole: components["schemas"]["DsrProcessingRole"];
             queueState: components["schemas"]["DsrQueueState"];
             /** Format: date */
@@ -16136,7 +17453,7 @@ export interface components {
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
-             *     data needs either this or a data processing agreement reference.
+             *     data needs either this, a data processing agreement reference, or a link to one.
              */
             dpaExemptionReason?: string | null;
         };
@@ -16154,7 +17471,7 @@ export interface components {
         /** @enum {string} */
         EffectivenessOutcome: "effective" | "not_effective";
         EffectivenessReview: {
-            evidenceDocument: null | components["schemas"]["EffectivenessEvidenceDocument"];
+            evidenceDocument: components["schemas"]["EffectivenessEvidenceDocument"] | null;
             id: string;
             nonconformityId: string;
             /** Format: int32 */
@@ -16219,12 +17536,12 @@ export interface components {
         EmailDomains: {
             access: components["schemas"]["Member"];
             domains: components["schemas"]["EmailDomain"][];
-            lastRun?: null | components["schemas"]["EmailDomainRun"];
+            lastRun?: components["schemas"]["EmailDomainRun"] | null;
             /** @description The resolver the records are read through. */
             resolver: string;
             /** @description True while a run, scheduled or started with Run now, is reading the domains. */
             running: boolean;
-            schedule?: null | components["schemas"]["EmailDomainSchedule"];
+            schedule?: components["schemas"]["EmailDomainSchedule"] | null;
         };
         /** @enum {string} */
         EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
@@ -16257,7 +17574,7 @@ export interface components {
             turnState: components["schemas"]["FollowUpTurnState"];
         };
         EngagementCheckReview: {
-            disposition?: null | components["schemas"]["EngagementCheckDisposition"];
+            disposition?: components["schemas"]["EngagementCheckDisposition"] | null;
             engagementId: string;
             engagementTitle: string;
             evidenceRevisionDigest: string;
@@ -16290,7 +17607,7 @@ export interface components {
             rationale: string | null;
             /** Format: date-time */
             recordedAt: string;
-            selection: null | components["schemas"]["EngagementItemSelection"];
+            selection: components["schemas"]["EngagementItemSelection"] | null;
         };
         /** @description Response for `PUT /api/audit-engagements/{id}/export-restrictions`. */
         EngagementExportRestrictionsResponse: {
@@ -16321,6 +17638,13 @@ export interface components {
             /** @enum {string} */
             kind: "report";
             reportId: string;
+        };
+        /** @description Engagements in the Open list (every state but completed and access ended) and the Closed one. */
+        EngagementListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
         };
         /** @description A saved Article 30 export selected for an audit engagement. */
         EngagementProcessingExport: {
@@ -16375,11 +17699,11 @@ export interface components {
             displayName: string | null;
             /** @description Null when the account could not be read. */
             enabled: boolean | null;
-            enforcedBy: null | components["schemas"]["EntraEnforcementSource"];
+            enforcedBy: components["schemas"]["EntraEnforcementSource"] | null;
             enforcement: components["schemas"]["EntraEnforcement"];
             /** Format: date-time */
             enforcementObservedAt: string;
-            excluded: null | components["schemas"]["EntraExclusion"];
+            excluded: components["schemas"]["EntraExclusion"] | null;
             methods: string[];
             objectId: string;
             outcome: components["schemas"]["EntraAccountOutcome"];
@@ -16409,11 +17733,11 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["EntraCredentialSource"];
+            credentialSource: components["schemas"]["EntraCredentialSource"] | null;
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["EntraRun"];
+            lastRun: components["schemas"]["EntraRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             /** @description Every application permission the rule reads with, the fact it unlocks and its licence. */
@@ -16423,9 +17747,9 @@ export interface components {
              * @description How far registration details can lag behind a change, as Microsoft documents it.
              */
             registrationLagHours: number;
-            result: null | components["schemas"]["EntraResult"];
+            result: components["schemas"]["EntraResult"] | null;
             roster: components["schemas"]["EntraRosterEntry"][];
-            schedule: null | components["schemas"]["EntraSchedule"];
+            schedule: components["schemas"]["EntraSchedule"] | null;
             /** @description How many accounts are confirmed in the administrator roster. */
             selectedAccounts: number;
             tenantId: string | null;
@@ -16477,7 +17801,7 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            evidence: null | components["schemas"]["EntraEvidence"];
+            evidence: components["schemas"]["EntraEvidence"] | null;
             result: components["schemas"]["CheckStatus"];
         };
         /**
@@ -16491,7 +17815,7 @@ export interface components {
          */
         EntraRoleHolder: {
             displayName: string | null;
-            exclusion: null | components["schemas"]["EntraRosterExclusion"];
+            exclusion: components["schemas"]["EntraRosterExclusion"] | null;
             kind: components["schemas"]["EntraHolderKind"];
             objectId: string;
             roles: components["schemas"]["EntraRoleHolding"][];
@@ -16526,7 +17850,7 @@ export interface components {
         EntraRosterEntry: {
             /** Format: date-time */
             decidedAt: string;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["EntraRosterDecision"];
             displayName: string | null;
             /** Format: date */
@@ -16558,14 +17882,14 @@ export interface components {
         EntraRun: {
             /** @description Whether every part of the tenant was read in full. Empty while running. */
             complete: boolean | null;
-            coverage: null | components["schemas"]["ConnectorCoverage"];
+            coverage: components["schemas"]["ConnectorCoverage"] | null;
             /** Format: date-time */
             finishedAt: string | null;
             /** @description True when an operator chose Run now. */
             requested: boolean;
             /** @description True while the run is unfinished and its lease has not expired. */
             running: boolean;
-            signInFailure: null | components["schemas"]["EntraSignInFailure"];
+            signInFailure: components["schemas"]["EntraSignInFailure"] | null;
             /** Format: date-time */
             startedAt: string;
         };
@@ -16623,7 +17947,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snyk_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -16783,16 +18107,16 @@ export interface components {
             /** Format: date-time */
             retiredAt: string | null;
         } | {
-            impact: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
             /** @enum {string} */
             kind: "risk";
-            likelihood: null | components["schemas"]["RiskLevel"];
+            likelihood: components["schemas"]["RiskLevel"] | null;
             /** Format: date-time */
             revisedAt: string;
             /** Format: int32 */
             revision: number;
             riskId: string;
-            treatmentStrategy: null | components["schemas"]["RiskTreatmentStrategy"];
+            treatmentStrategy: components["schemas"]["RiskTreatmentStrategy"] | null;
         } | {
             /** Format: date */
             auditDate: string | null;
@@ -16848,7 +18172,7 @@ export interface components {
         EvidenceCandidatePage: {
             access: components["schemas"]["Member"];
             items: components["schemas"]["EvidenceCandidate"][];
-            nextCursor: null | components["schemas"]["EvidenceCandidateCursor"];
+            nextCursor: components["schemas"]["EvidenceCandidateCursor"] | null;
         };
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
@@ -16900,8 +18224,8 @@ export interface components {
              * @description Distinct covering checks whose pinned outcome is insufficient evidence or unreported custom rule.
              */
             insufficientCheckCount?: number;
-            latestCheck: null | components["schemas"]["LinkedEvidenceCheck"];
-            latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
+            latestCheck: components["schemas"]["LinkedEvidenceCheck"] | null;
+            latestDocument: components["schemas"]["LinkedEvidenceDocument"] | null;
             /**
              * Format: date-time
              * @description Timestamp of the newest covering check whose pinned outcome is failed, if any.
@@ -16937,7 +18261,7 @@ export interface components {
             cadence: components["schemas"]["EvidenceItemCadence"];
             /** @description One line on what the evidence shows. */
             description: string;
-            interval: null | components["schemas"]["EvidenceInterval"];
+            interval: components["schemas"]["EvidenceInterval"] | null;
             name: string;
             need: components["schemas"]["EvidenceItemNeed"];
             /** @description The role that usually provides the evidence, such as HR or Engineering. */
@@ -16950,7 +18274,7 @@ export interface components {
         };
         /** @description One difference between the shipped item set and an adopted control's items. */
         EvidenceItemLibraryChange: {
-            adopted: null | components["schemas"]["EvidenceItemDefinition"];
+            adopted: components["schemas"]["EvidenceItemDefinition"] | null;
             change: components["schemas"]["EvidenceItemChangeKind"];
             /** @description The control's item a change applies to; absent for an added item. */
             itemId: string | null;
@@ -17058,7 +18382,7 @@ export interface components {
             linkedByMemberId: string;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
         };
         EvidenceLinkPage: {
             access: components["schemas"]["Member"];
@@ -17084,7 +18408,7 @@ export interface components {
             evidenceCount: number;
             /** @description Records on revisions other than the period's that cover it, oldest revision first. */
             otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
-            request: null | components["schemas"]["PeriodRequest"];
+            request: components["schemas"]["PeriodRequest"] | null;
             /**
              * Format: int32
              * @description The control revision the period is judged by: the one in force on its last day. The
@@ -17100,8 +18424,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
-            evidenceCadence: null | components["schemas"]["EvidenceCadence"];
-            evidenceInterval: null | components["schemas"]["EvidenceInterval"];
+            evidenceCadence: components["schemas"]["EvidenceCadence"] | null;
+            evidenceInterval: components["schemas"]["EvidenceInterval"] | null;
             /**
              * Format: date
              * @description Pass as `before` to read older periods.
@@ -17124,6 +18448,12 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date */
             asOf: string;
+            /**
+             * Format: int64
+             * @description The matching requests that wait for a submission: the ones a bulk action over every matching
+             *     request changes, and the count it confirms.
+             */
+            awaitingMatching: number;
             /** @description Controls with a request, for the control filter. */
             controls: components["schemas"]["RegisterControl"][];
             counts: components["schemas"]["RegisterCounts"];
@@ -17134,7 +18464,7 @@ export interface components {
              * @description Requests that match every filter, the state filter included, independent of paging.
              */
             matching: number;
-            nextAfter: null | components["schemas"]["RegisterCursor"];
+            nextAfter: components["schemas"]["RegisterCursor"] | null;
             /**
              * @description Every active member who holds a request, for the owner filter. A request whose assignee is
              *     no longer active is found with `owner=none`.
@@ -17157,12 +18487,12 @@ export interface components {
             dueDateChanges: components["schemas"]["EvidenceRequestDueDateChange"][];
             /** Format: date */
             dueOn: string;
-            followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
+            followsUpOn?: components["schemas"]["EvidenceRequestParent"] | null;
             /** @description Earlier submissions the reviewer returned, oldest first, each with its review. */
             history: components["schemas"]["EvidenceRequestAttempt"][];
             id: string;
             overdue: boolean;
-            period?: null | components["schemas"]["RequestPeriod"];
+            period?: components["schemas"]["RequestPeriod"] | null;
             prompt: string;
             /** @description Each change of assignee, oldest first. */
             reassignments: components["schemas"]["EvidenceRequestReassignment"][];
@@ -17171,9 +18501,9 @@ export interface components {
             /** @description The requester by display name. */
             requestedBy: components["schemas"]["PersonRef"];
             requestedByMemberId: string;
-            review?: null | components["schemas"]["EvidenceRequestReview"];
+            review?: components["schemas"]["EvidenceRequestReview"] | null;
             status: components["schemas"]["EvidenceRequestStatus"];
-            submission: null | components["schemas"]["EvidenceRequestSubmission"];
+            submission: components["schemas"]["EvidenceRequestSubmission"] | null;
         };
         /** @description An earlier submission of the request and the review that returned it. */
         EvidenceRequestAttempt: {
@@ -17237,7 +18567,7 @@ export interface components {
              * @description 1 for the first submission, one more for each after a return.
              */
             attempt: number;
-            document: null | components["schemas"]["StoredEvidenceFile"];
+            document: components["schemas"]["StoredEvidenceFile"] | null;
             evidence: components["schemas"]["SubmittedEvidence"];
             /**
              * @description The control evidence this submission is: recorded when a reviewer accepted it, or the
@@ -17320,14 +18650,14 @@ export interface components {
             automatedRule?: string | null;
             /** @description Operator asked for each period's evidence; the control owner when absent. */
             evidenceAssigneeMemberId?: string | null;
-            evidenceCadence?: null | components["schemas"]["EvidenceCadence"];
+            evidenceCadence?: components["schemas"]["EvidenceCadence"] | null;
             /**
              * Format: int32
              * @description Days after a period starts during which the previous period's evidence still keeps the
              *     control due soon rather than stale. Absent means no grace window.
              */
             evidenceGraceDays?: number | null;
-            evidenceInterval?: null | components["schemas"]["EvidenceInterval"];
+            evidenceInterval?: components["schemas"]["EvidenceInterval"] | null;
         };
         /** @enum {string} */
         EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
@@ -17413,13 +18743,13 @@ export interface components {
             /** @description Operational state totals across both scopes and all pages at asOf. */
             counts: components["schemas"]["ExceptionReadinessCounts"];
             exceptions: components["schemas"]["ExceptionReadinessRow"][];
-            nextAfter: null | components["schemas"]["ExceptionReadinessCursor"];
+            nextAfter: components["schemas"]["ExceptionReadinessCursor"] | null;
             scope: components["schemas"]["ExceptionReadinessScope"];
         };
         ExceptionReadinessRow: {
             checkId: string;
             checkTitle: string;
-            decidedAs: null | components["schemas"]["Role"];
+            decidedAs: components["schemas"]["Role"] | null;
             evidenceRevisionDigest: string;
             exceptionId: string;
             /** Format: date-time */
@@ -17433,7 +18763,7 @@ export interface components {
             ownerActive: boolean;
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
-            recordedDecision: null | components["schemas"]["ExceptionDecisionKind"];
+            recordedDecision: components["schemas"]["ExceptionDecisionKind"] | null;
             /** @description The proposer or an owner approved it without an independent approver. */
             singleOperator: boolean;
             state: components["schemas"]["ExceptionState"];
@@ -17443,7 +18773,7 @@ export interface components {
         ExceptionResponse: {
             access: components["schemas"]["Member"];
             checkId: string;
-            coveredBy: null | components["schemas"]["CoveringException"];
+            coveredBy: components["schemas"]["CoveringException"] | null;
             /**
              * @description The newest page of earlier exceptions of the check's subject, newest first: the renewal
              *     chain of `exception`, or for a check with none of its own, the exceptions of earlier runs
@@ -17458,7 +18788,7 @@ export interface components {
             /** @description Whether this is the current eligible failed GitHub check revision. */
             eligible: boolean;
             evidenceRevisionDigest: string;
-            exception: null | components["schemas"]["CheckException"];
+            exception: components["schemas"]["CheckException"] | null;
             /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
@@ -17549,7 +18879,7 @@ export interface components {
         /** @enum {string} */
         FalsePositiveDecisionKind: "confirmed" | "rejected";
         FalsePositiveProposal: {
-            decision: null | components["schemas"]["FalsePositiveDecision"];
+            decision: components["schemas"]["FalsePositiveDecision"] | null;
             id: string;
             /** Format: date-time */
             proposedAt: string;
@@ -17577,7 +18907,7 @@ export interface components {
             redacted?: boolean;
             redactedDigest?: string | null;
             redactedFields?: string[];
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             redactionMissing?: boolean;
             /** Format: int64 */
             sizeBytes: number;
@@ -17613,7 +18943,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
-            latestOutcome?: null | components["schemas"]["ReportOutcome"];
+            latestOutcome?: components["schemas"]["ReportOutcome"] | null;
             /** @description The remediation owner by display name. */
             remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
@@ -17627,7 +18957,7 @@ export interface components {
         FindingDetails: components["schemas"]["Finding"] & {
             /** Format: int32 */
             nextBeforeRevision?: number | null;
-            reportFileLimits: null | components["schemas"]["DocumentLimits"];
+            reportFileLimits: components["schemas"]["DocumentLimits"] | null;
             reports: components["schemas"]["Report"][];
         };
         FindingInput: {
@@ -17650,8 +18980,8 @@ export interface components {
             dueOn: string | null;
             id: string;
             overdue: boolean;
-            owner: null | components["schemas"]["PersonRef"];
-            severity: null | components["schemas"]["Severity"];
+            owner: components["schemas"]["PersonRef"] | null;
+            severity: components["schemas"]["Severity"] | null;
             status: components["schemas"]["FindingRemediationStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
             unowned: boolean;
@@ -17690,6 +19020,30 @@ export interface components {
             scannerVersion: string;
             service: string;
             sourceDigest: string;
+        };
+        FirstAdministrator: {
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * @description The administrator's one-time invitation code: with access codes, sign in with it now;
+             *     with identity sign-in, start single sign-on with it.
+             */
+            invitationCode: string;
+            /** @description How the administrator signs in next. */
+            signInMethod: components["schemas"]["SignInMethod"];
+        };
+        FirstSetup: {
+            /**
+             * @description The first administrator's work email. With identity sign-in, a provider-verified email
+             *     that matches it also links their account.
+             */
+            contactEmail?: string | null;
+            /** @description The first administrator's name. */
+            displayName: string;
+            /** @description The code after `#setup=` in the setup link. */
+            setupCode: string;
+            /** @description What people call the workspace. Left out, it keeps no name until an administrator gives it one. */
+            workspaceName?: string | null;
         };
         FixDocument: {
             id: string;
@@ -17841,23 +19195,23 @@ export interface components {
             controlTitle: string;
         };
         FrozenRiskEntry: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes: string[];
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             linkedControls: components["schemas"]["FrozenLinkedControl"][];
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["FrozenRiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["FrozenRiskOwnerAcceptance"] | null;
             ownerMemberId: string;
-            residualImpact: null | components["schemas"]["RiskLevel"];
-            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            residualImpact: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood: components["schemas"]["RiskLevel"] | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
             riskStatement: string;
             scopeEntries: components["schemas"]["FrozenScopeEntry"][];
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
             treatmentItems: components["schemas"]["FrozenTreatmentItem"][];
         };
         /**
@@ -17954,23 +19308,23 @@ export interface components {
              * @description Exclusive end of the last complete collection window.
              */
             checkpoint: string | null;
-            coverage: null | components["schemas"]["GitHubRepositoryCoverage"];
+            coverage: components["schemas"]["GitHubRepositoryCoverage"] | null;
             /** Format: date-time */
             decidedAt: string | null;
             /** @description Selected when the deployment was upgraded from one configured repository. */
             decidedAtUpgrade: boolean;
-            decidedBy: null | components["schemas"]["PersonRef"];
-            decision: null | components["schemas"]["GitHubRepositoryDecisionState"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            decision: components["schemas"]["GitHubRepositoryDecisionState"] | null;
             /** @description The current `owner/name`. */
             fullName: string;
-            health: null | components["schemas"]["ConnectorInventoryHealth"];
-            lastWindow: null | components["schemas"]["GitHubRepositoryWindow"];
+            health: components["schemas"]["ConnectorInventoryHealth"] | null;
+            lastWindow: components["schemas"]["GitHubRepositoryWindow"] | null;
             /** @description Earlier names of the same repository, oldest first. */
             previousNames: string[];
             reason: string | null;
             /** @description GitHub's immutable repository ID, as a decimal string. */
             repositoryId: string;
-            scopeEntry: null | components["schemas"]["GitHubRepositoryScopeEntry"];
+            scopeEntry: components["schemas"]["GitHubRepositoryScopeEntry"] | null;
         };
         /**
          * @description What changed for a repository that is not covered.
@@ -18046,7 +19400,7 @@ export interface components {
             /** Format: date-time */
             lastRunAt: string | null;
             missingPermissions: components["schemas"]["GitHubMissingPermission"][];
-            organization: null | components["schemas"]["GitHubSettingsTarget"];
+            organization: components["schemas"]["GitHubSettingsTarget"] | null;
             /** @description Every selected repository, with the latest result of each repository rule. */
             repositories: components["schemas"]["GitHubSettingsTarget"][];
         };
@@ -18137,7 +19491,7 @@ export interface components {
             scheduleEnabled: boolean;
             /** Format: date-time */
             tokenExpiresAt: string | null;
-            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            tokenExpiryWarning: components["schemas"]["GitlabTokenExpiryWarning"] | null;
             /** Format: int32 */
             tokenExpiryWarningDays: number | null;
             tokenName: string | null;
@@ -18148,10 +19502,10 @@ export interface components {
             access: components["schemas"]["Member"];
             configured: boolean;
             connected: boolean;
-            connection: null | components["schemas"]["GitlabConnectionDetails"];
+            connection: components["schemas"]["GitlabConnectionDetails"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
-            latestRun: null | components["schemas"]["GitlabRunSummary"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            latestRun: components["schemas"]["GitlabRunSummary"] | null;
             projects: components["schemas"]["GitlabProjectRecord"][];
             requiredScopes: string[];
         };
@@ -18255,7 +19609,7 @@ export interface components {
             requestedByMemberId: string | null;
             /** Format: date-time */
             startedAt: string;
-            tokenExpiryWarning: null | components["schemas"]["GitlabTokenExpiryWarning"];
+            tokenExpiryWarning: components["schemas"]["GitlabTokenExpiryWarning"] | null;
             trigger: string;
         };
         /**
@@ -18319,8 +19673,8 @@ export interface components {
             ruleVersion: string;
         };
         GoogleAdminRunErrors: {
-            accounts: null | components["schemas"]["GoogleDirectorySourceError"];
-            discovery: null | components["schemas"]["GoogleDirectorySourceError"];
+            accounts: components["schemas"]["GoogleDirectorySourceError"] | null;
+            discovery: components["schemas"]["GoogleDirectorySourceError"] | null;
         };
         /** @description The roles an administrator holds, as an exclusion records them. */
         GoogleAdministratorRoles: {
@@ -18335,9 +19689,9 @@ export interface components {
         GoogleCloudConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            credentialSource: null | components["schemas"]["GoogleCloudCredentialSource"];
+            credentialSource: components["schemas"]["GoogleCloudCredentialSource"] | null;
             health: components["schemas"]["ConnectorHealth"];
-            lastRun: null | components["schemas"]["GoogleCloudRun"];
+            lastRun: components["schemas"]["GoogleCloudRun"] | null;
             /**
              * @description In projects scope only the configured projects; in organization scope the projects the
              *     latest complete walk listed, so a project that was deleted or moved out of the
@@ -18345,15 +19699,15 @@ export interface components {
              *     has recorded.
              */
             projects: components["schemas"]["GoogleCloudProject"][];
-            schedule: null | components["schemas"]["GoogleCloudSchedule"];
+            schedule: components["schemas"]["GoogleCloudSchedule"] | null;
             /** @description The configured project IDs, or the organization ID. */
             scope: string[];
-            scopeKind: null | components["schemas"]["GoogleCloudScopeKind"];
+            scopeKind: components["schemas"]["GoogleCloudScopeKind"] | null;
             serviceAccount: string | null;
             tests: components["schemas"]["GoogleCloudTest"][];
         };
         /** @enum {string} */
-        GoogleCloudCredentialSource: "application_default" | "key_file";
+        GoogleCloudCredentialSource: "application_default" | "host_identity" | "key_file";
         /** @enum {string} */
         GoogleCloudCredentialState: "accepted" | "unreadable" | "refused" | "unavailable";
         GoogleCloudProject: {
@@ -18423,11 +19777,15 @@ export interface components {
             checkedAt: string;
             credential: components["schemas"]["GoogleCloudCredentialState"];
             health: components["schemas"]["ConnectorHealth"];
+            /** @description The Google Cloud identity (service account email) used for this verification. */
+            identity?: string | null;
             projects: components["schemas"]["GoogleCloudProjectAccess"][];
             /** @description False when the organization walk could not list every project. */
             projectsComplete: boolean;
             /** @description Every permission the shipped tests read with. */
             requiredPermissions: string[];
+            /** @description When impersonating a service account, the source identity that requested the token. */
+            sourceIdentity?: string | null;
         };
         GoogleConsentCallback: {
             code: string;
@@ -18455,7 +19813,7 @@ export interface components {
             customerId: string;
             observations: components["schemas"]["GoogleDirectoryObservation"][];
             selectedUserIds: string[];
-            sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
+            sourceError: components["schemas"]["GoogleDirectorySourceError"] | null;
         };
         GoogleDirectoryExportV1: {
             format: string;
@@ -18472,7 +19830,7 @@ export interface components {
             isAdmin: boolean;
             isEnforcedIn2Sv: boolean;
             isEnrolledIn2Sv: boolean;
-            name?: null | components["schemas"]["GoogleDirectoryAccountName"];
+            name?: components["schemas"]["GoogleDirectoryAccountName"] | null;
             /**
              * @description The account's primary email, so operators recognise the person. Receipts recorded before
              *     it was read have none.
@@ -18501,7 +19859,7 @@ export interface components {
         GoogleLatestRun: {
             /** @description Connection health, recorded separately from every check outcome. */
             health: components["schemas"]["ConnectorHealth"];
-            latest: null | components["schemas"]["GoogleRecordedRun"];
+            latest: components["schemas"]["GoogleRecordedRun"] | null;
         };
         /**
          * @description Why an administrator is a new difference.
@@ -18554,7 +19912,7 @@ export interface components {
             decision: components["schemas"]["GoogleRosterDecision"];
             /** @description Why, as Activity and the roster record it. */
             reason: string;
-            shownRoles?: null | components["schemas"]["GoogleAdministratorRoles"];
+            shownRoles?: components["schemas"]["GoogleAdministratorRoles"] | null;
         };
         GoogleRosterDifference: {
             kind: components["schemas"]["GoogleRosterDifferenceKind"];
@@ -18566,13 +19924,13 @@ export interface components {
          */
         GoogleRosterDifferenceKind: "new" | "removed" | "unexpected";
         GoogleRosterDifferenceView: {
-            administrator: null | components["schemas"]["GoogleDirectoryAdministrator"];
-            cause: null | components["schemas"]["GoogleNewAdministratorCause"];
+            administrator: components["schemas"]["GoogleDirectoryAdministrator"] | null;
+            cause: components["schemas"]["GoogleNewAdministratorCause"] | null;
             /** @description Every decision kept for this account, newest first. */
             decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
             /** @description The primary email the latest account read returned. */
             email: string | null;
-            exclusion: null | components["schemas"]["GoogleRosterEntry"];
+            exclusion: components["schemas"]["GoogleRosterEntry"] | null;
             kind: components["schemas"]["GoogleRosterDifferenceKind"];
             /** @description The name the latest account read returned. */
             name: string | null;
@@ -18582,12 +19940,12 @@ export interface components {
         GoogleRosterEntry: {
             /** Format: date-time */
             decidedAt: string;
-            decidedBy: null | components["schemas"]["PersonRef"];
+            decidedBy: components["schemas"]["PersonRef"] | null;
             /** @description Every decision kept for this account, newest first. */
             decisions: components["schemas"]["GoogleRosterDecisionEntry"][];
             /** @description The primary email the latest account read returned. */
             email: string | null;
-            excludedRoles: null | components["schemas"]["GoogleAdministratorRoles"];
+            excludedRoles: components["schemas"]["GoogleAdministratorRoles"] | null;
             /** @description The name the latest account read returned. */
             name: string | null;
             reason: string | null;
@@ -18645,7 +20003,7 @@ export interface components {
             nextRunAt: string | null;
         };
         GoogleWorkspaceStatus: {
-            grant: null | components["schemas"]["GoogleWorkspaceGrant"];
+            grant: components["schemas"]["GoogleWorkspaceGrant"] | null;
             /** @description Connection health, separate from coverage and every check result. */
             health: components["schemas"]["ConnectorHealth"];
             /** @description Requested scopes the stored grant lacks. */
@@ -18653,7 +20011,7 @@ export interface components {
             /** @description The read-only scopes consent asks for. */
             requestedScopes: string[];
             roster: components["schemas"]["GoogleRoster"];
-            schedule: null | components["schemas"]["GoogleWorkspaceSchedule"];
+            schedule: components["schemas"]["GoogleWorkspaceSchedule"] | null;
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
         GovernanceCadence: {
@@ -18667,7 +20025,7 @@ export interface components {
             managementReview: components["schemas"]["ScheduleCadence"];
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         GovernanceCadenceResponse: {
             access: components["schemas"]["Member"];
@@ -18683,8 +20041,15 @@ export interface components {
             capability: components["schemas"]["Capability"];
             reach: components["schemas"]["Reach"];
         };
+        /** @description One item handed over to its new owner. */
+        HandedOverItem: {
+            id: string;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+        };
         Handoff: {
-            applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
+            applicabilityStatement?: components["schemas"]["ApplicabilityStatementExport"] | null;
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
             auditTeam: components["schemas"]["EngagementReviewer"][];
             checks: components["schemas"]["HandoffCheck"][];
@@ -18699,11 +20064,11 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
-            githubRepositories?: null | components["schemas"]["GitHubRepositoryReport"];
-            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
+            githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             /** @description Selected internal audits at their pinned revisions. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
-            iso27001Soa?: null | components["schemas"]["Iso27001SoaExport"];
+            iso27001Soa?: components["schemas"]["Iso27001SoaExport"] | null;
             /** @description Selected management reviews at their pinned revisions. */
             managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
@@ -18904,6 +20269,48 @@ export interface components {
             targetKind: string;
         };
         HandoffReport: components["schemas"]["Report"] | components["schemas"]["WithdrawnHandoffReport"];
+        /**
+         * @description Hands items of a member to a new owner: every open item of `kind` the member owns, or, with
+         *     `id`, that one item (`parentId` names an evidence request's control). An item assignment wins
+         *     over its kind's group assignment.
+         */
+        HandoverAssignment: {
+            id?: string | null;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+        };
+        /**
+         * @description Why an administrator handed a record over to a new owner, shown on the history entry the
+         *     handover wrote.
+         */
+        HandoverNote: {
+            /** @description The reason the administrator gave when handing the record over. */
+            reason: string;
+        };
+        /**
+         * @description A member who may take over a kind of work, by display name (empty when the member has not set
+         *     one), with their role and the contact email that tells two members of the same name apart.
+         */
+        HandoverOwner: {
+            contactEmail: string | null;
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
+        /** @description One page of the members who may take over a kind of work. */
+        HandoverOwnerPage: {
+            access: components["schemas"]["Member"];
+            memberIds: string[];
+            /** @description The same members in the same order, with their display names, roles and contact emails. */
+            members: components["schemas"]["HandoverOwner"][];
+            nextAfter: string | null;
+        };
+        /**
+         * @description Why one item was not handed over.
+         * @enum {string}
+         */
+        HandoverSkipReason: "owner_not_allowed" | "not_owned" | "owner_deactivated";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -18914,21 +20321,21 @@ export interface components {
          *     the server-side `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE` and never accepted in HTTP payloads.
          */
         HerokuConnectRequest: {
-            parameters?: null | components["schemas"]["HerokuParameters"];
-            plan?: null | components["schemas"]["HerokuPlan"];
+            parameters?: components["schemas"]["HerokuParameters"] | null;
+            plan?: components["schemas"]["HerokuPlan"] | null;
         };
         HerokuConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["HerokuConnectionDetails"];
+            connection: components["schemas"]["HerokuConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["HerokuRun"];
+            latestRun: components["schemas"]["HerokuRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["HerokuSchedule"];
+            schedule: components["schemas"]["HerokuSchedule"] | null;
             scopes: components["schemas"]["HerokuScope"][];
         };
         HerokuConnectionDetails: {
@@ -19054,7 +20461,7 @@ export interface components {
         HerokuRun: {
             checks: components["schemas"]["HerokuTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["HerokuRunFailure"];
+            failure: components["schemas"]["HerokuRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -19082,7 +20489,7 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             intervalHours: number;
-            parameters?: null | components["schemas"]["HerokuParameters"];
+            parameters?: components["schemas"]["HerokuParameters"] | null;
         };
         HerokuScope: {
             purpose: string;
@@ -19099,7 +20506,7 @@ export interface components {
             actor: components["schemas"]["PersonRef"];
             actorMemberId: string;
             kind: components["schemas"]["HistoryKind"];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             ownerMemberId?: string | null;
             proofCheckId?: string | null;
             proofRunId?: string | null;
@@ -19129,7 +20536,7 @@ export interface components {
             id: string;
             /** @description The HR system's ID of the person's manager. */
             managerId: string | null;
-            screening?: null | components["schemas"]["HrPersonScreening"];
+            screening?: components["schemas"]["HrPersonScreening"] | null;
             /** @description The status exactly as the HR system named it. */
             sourceStatus: string;
             /**
@@ -19174,7 +20581,7 @@ export interface components {
             endDate?: string | null;
             personId: string;
             provider: components["schemas"]["ConnectorProvider"];
-            screening?: null | components["schemas"]["HrPersonScreening"];
+            screening?: components["schemas"]["HrPersonScreening"] | null;
             sourceStatus: string;
             /** Format: date */
             startDate?: string | null;
@@ -19308,8 +20715,8 @@ export interface components {
             affectedSystems: components["schemas"]["IncidentScopeEntry"][];
             /** Format: int64 */
             affectedSystemsCount: number;
-            breach: null | components["schemas"]["IncidentBreachSummary"];
-            breachAssessment: null | components["schemas"]["BreachAssessment"];
+            breach: components["schemas"]["IncidentBreachSummary"] | null;
+            breachAssessment: components["schemas"]["BreachAssessment"] | null;
             /** Format: date-time */
             closedAt: string | null;
             /** Format: date-time */
@@ -19318,7 +20725,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -19380,7 +20787,7 @@ export interface components {
         IncidentFollowUp: {
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             completionNote: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -19417,6 +20824,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
+            /** @description Whether another page follows under the active search, filters and sort. */
+            hasMore: boolean;
             incidents: components["schemas"]["IncidentSummary"][];
             nextBefore: string | null;
             settings: components["schemas"]["IncidentWorkspaceSettings"];
@@ -19466,14 +20875,14 @@ export interface components {
         IncidentSummary: {
             /** Format: int64 */
             affectedSystemsCount: number;
-            breach: null | components["schemas"]["IncidentBreachSummary"];
+            breach: components["schemas"]["IncidentBreachSummary"] | null;
             /** Format: date-time */
             closedAt: string | null;
             /** Format: date-time */
             containedAt: string | null;
             /** Format: date-time */
             createdAt: string;
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -19508,7 +20917,7 @@ export interface components {
             /** @description Omitted (`null`) when `redacted` is true for an external reviewer. */
             body: string | null;
             correctionOfEntryId: string | null;
-            csfFunction: null | components["schemas"]["CsfFunction"];
+            csfFunction: components["schemas"]["CsfFunction"] | null;
             entryKind: components["schemas"]["TimelineEntryKind"];
             id: string;
             incidentId: string;
@@ -19574,13 +20983,13 @@ export interface components {
             /** Format: date */
             auditDate: string | null;
             auditedControls: components["schemas"]["AuditedControlRef"][];
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -19591,7 +21000,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -19659,13 +21068,13 @@ export interface components {
             /** Format: date */
             auditDate: string | null;
             auditedControlIds: string[];
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -19677,7 +21086,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -19716,7 +21125,7 @@ export interface components {
             lastSyncDateTime: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             policyStatus: string | null;
             reason: string;
             serialNumber: string | null;
@@ -19757,16 +21166,16 @@ export interface components {
             access: components["schemas"]["Member"];
             clientId: string | null;
             configured: boolean;
-            credentialSource: null | components["schemas"]["IntuneCredentialSource"];
+            credentialSource: components["schemas"]["IntuneCredentialSource"] | null;
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["IntuneRun"];
+            latestRun: components["schemas"]["IntuneRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             parameters: components["schemas"]["IntuneAllParameters"];
             permissions: components["schemas"]["IntunePermissionStatus"][];
             running: boolean;
-            schedule: null | components["schemas"]["IntuneSchedule"];
+            schedule: components["schemas"]["IntuneSchedule"] | null;
             tenantId: string | null;
             tests: components["schemas"]["IntuneTestView"][];
         };
@@ -19783,7 +21192,7 @@ export interface components {
             malwareProtectionEnabled: boolean | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             productStatus: string | null;
             quickScanOverdue: boolean | null;
             realTimeProtectionEnabled: boolean | null;
@@ -19853,7 +21262,7 @@ export interface components {
             lastSyncDateTime: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["IntuneDefenderStanding"];
@@ -19897,7 +21306,7 @@ export interface components {
             managedDeviceOwnerType: string | null;
             operatingSystem: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["IntuneOutcome"];
+            outcome: components["schemas"]["IntuneOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["IntuneDiskEncryptionStanding"];
@@ -19952,9 +21361,9 @@ export interface components {
             checkId: string;
             complete: boolean;
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
-            defenderTamperProtection: null | components["schemas"]["IntuneDefenderTamperAssessment"];
+            defenderTamperProtection: components["schemas"]["IntuneDefenderTamperAssessment"] | null;
             diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
-            failure: null | components["schemas"]["IntuneRunFailure"];
+            failure: components["schemas"]["IntuneRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["IntuneOutcome"];
@@ -19998,6 +21407,10 @@ export interface components {
             error: components["schemas"]["ErrorCode"];
             problems: components["schemas"]["PackProblem"][];
         };
+        InvitationEmailState: {
+            /** @description The server can email invitation and sign-in links. */
+            available: boolean;
+        };
         InviteReviewer: {
             /** @description Make this reviewer the lead. The first reviewer of an engagement is always the lead. */
             lead?: boolean;
@@ -20020,14 +21433,14 @@ export interface components {
         };
         InvitedReviewer: {
             access: components["schemas"]["Member"];
-            accessCode?: null | components["schemas"]["OneTimeCode"];
+            accessCode?: components["schemas"]["OneTimeCode"] | null;
             reviewer: components["schemas"]["EngagementReviewer"];
         };
         IsmsClauseStatus: {
             clause: string;
             links: components["schemas"]["ClauseRegisterLink"][];
             metrics: components["schemas"]["ClauseMetric"][];
-            readinessState: null | components["schemas"]["RequirementReadiness"];
+            readinessState: components["schemas"]["RequirementReadiness"] | null;
             title: string;
         };
         IsmsGap: {
@@ -20108,7 +21521,7 @@ export interface components {
             clauses: components["schemas"]["IsmsClauseStatus"][];
             gaps: components["schemas"]["IsmsGap"][];
             packActivated: boolean;
-            readiness: null | components["schemas"]["Iso27001ReadinessMetrics"];
+            readiness: components["schemas"]["Iso27001ReadinessMetrics"] | null;
             reviewerDispositions: components["schemas"]["IsmsReviewerDisposition"][];
             riskSummary: components["schemas"]["Iso27001RiskSummary"];
             soaSummary: components["schemas"]["Iso27001SoaSummary"];
@@ -20128,7 +21541,7 @@ export interface components {
         Iso27001RiskSummary: {
             /** Format: int64 */
             acceptedWithoutApprovalCount: number;
-            latestSnapshot: null | components["schemas"]["RiskAssessmentSnapshotHeader"];
+            latestSnapshot: components["schemas"]["RiskAssessmentSnapshotHeader"] | null;
             methodDocumented: boolean;
             /** Format: date-time */
             methodUpdatedAt: string | null;
@@ -20151,19 +21564,19 @@ export interface components {
             annexATitle: string;
             applicable: boolean;
             domain: string;
-            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus: components["schemas"]["ImplementationStatus"] | null;
             justification: string | null;
             linkedControls: components["schemas"]["SoaLinkedControl"][];
             /** Format: int32 */
             position: number;
-            suggestedExclusion: null | components["schemas"]["SuggestedExclusion"];
+            suggestedExclusion: components["schemas"]["SuggestedExclusion"] | null;
         };
         Iso27001SoaEntryPatch: {
             annexACode: string;
             applicable: boolean;
             /** @description When true (or whenever `applicable` is false), clears any attached suggested exclusion. */
             clearSuggestedExclusion?: boolean;
-            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus?: components["schemas"]["ImplementationStatus"] | null;
             /** @description Optional rationale/justification (up to 1,000 chars after trimming; whitespace normalized to null). */
             justification?: string | null;
             /** @description When present, replaces the row's linked controls with these workspace control IDs (up to 30). */
@@ -20181,7 +21594,7 @@ export interface components {
             approvalNote: string | null;
             /** Format: date-time */
             approvedAt: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             approvedByMemberId: string | null;
             contentDigest: string | null;
             /** Format: date-time */
@@ -20224,13 +21637,13 @@ export interface components {
         Iso27001SoaStatus: "draft" | "approved";
         /** @description Summary of the workspace's ISO 27001 Statements of Applicability for the ISMS overview. */
         Iso27001SoaSummary: {
-            activeDraft: null | components["schemas"]["Iso27001SoaHeader"];
+            activeDraft: components["schemas"]["Iso27001SoaHeader"] | null;
             /** Format: int64 */
             adoptedIsoControlCount: number;
             /** Format: int64 */
             approvedCount: number;
             canSeedFromAdopted: boolean;
-            latestApproved: null | components["schemas"]["Iso27001SoaHeader"];
+            latestApproved: components["schemas"]["Iso27001SoaHeader"] | null;
         };
         JamfProAntimalwareAssessment: {
             computers: components["schemas"]["JamfProAntimalwareComputerResult"][];
@@ -20251,9 +21664,9 @@ export interface components {
         /** @description Per-computer anti-malware receipt record. */
         JamfProAntimalwareComputerResult: {
             computerId: string;
-            matchedApplication: null | components["schemas"]["JamfProApplication"];
+            matchedApplication: components["schemas"]["JamfProApplication"] | null;
             name: string | null;
-            outcome: null | components["schemas"]["JamfProOutcome"];
+            outcome: components["schemas"]["JamfProOutcome"] | null;
             reason: string;
             /** Format: date-time */
             reportDate: string | null;
@@ -20301,7 +21714,7 @@ export interface components {
              *     11.30.0); null otherwise.
              */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["JamfProRun"];
+            latestRun: components["schemas"]["JamfProRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -20310,7 +21723,7 @@ export interface components {
             privileges: components["schemas"]["JamfProPrivilege"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["JamfProSchedule"];
+            schedule: components["schemas"]["JamfProSchedule"] | null;
             /** @description The Jamf Pro server hostname, such as `northwind.jamfcloud.com`. */
             serverHost: string | null;
         };
@@ -20338,7 +21751,7 @@ export interface components {
             filevaultPercent: number | null;
             filevaultState: string | null;
             name: string | null;
-            outcome: null | components["schemas"]["JamfProOutcome"];
+            outcome: components["schemas"]["JamfProOutcome"] | null;
             partitionName: string | null;
             reason: string;
             /** Format: date-time */
@@ -20376,7 +21789,7 @@ export interface components {
         JamfProRun: {
             antimalware: components["schemas"]["JamfProAntimalwareAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["JamfProRunFailure"];
+            failure: components["schemas"]["JamfProRunFailure"] | null;
             filevault: components["schemas"]["JamfProFileVaultAssessment"];
             /** Format: date-time */
             finishedAt: string;
@@ -20501,7 +21914,7 @@ export interface components {
              *     where unset.
              */
             accessRequestParameters: components["schemas"]["JiraAccessParameters"];
-            authMode: null | components["schemas"]["JiraAuthMode"];
+            authMode: components["schemas"]["JiraAuthMode"] | null;
             /** @description Canonical lowercase Atlassian Cloud ID UUID. */
             cloudId: string | null;
             /** @description Whether this workspace has a Jira Cloud site connected in deployment settings. */
@@ -20509,7 +21922,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["JiraRun"];
+            latestRun: components["schemas"]["JiraRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -20522,7 +21935,7 @@ export interface components {
             parameters: components["schemas"]["JiraParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["JiraSchedule"];
+            schedule: components["schemas"]["JiraSchedule"] | null;
             scopes: components["schemas"]["JiraScope"][];
             /** @description Optional display-only Jira Cloud site URL (`https://<subdomain>.atlassian.net`). */
             siteUrl: string | null;
@@ -20572,10 +21985,10 @@ export interface components {
             retrospectiveApprovalDays: number | null;
         };
         JiraRun: {
-            accessRequests: null | components["schemas"]["JiraAccessRequestRun"];
+            accessRequests: components["schemas"]["JiraAccessRequestRun"] | null;
             assessment: components["schemas"]["JiraAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["JiraRunFailure"];
+            failure: components["schemas"]["JiraRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["JiraOutcome"];
@@ -20620,7 +22033,7 @@ export interface components {
         };
         /** @description One status transition read from `GET /rest/api/3/issue/{key}/changelog`. */
         JiraStatusTransition: {
-            author: null | components["schemas"]["JiraActor"];
+            author: components["schemas"]["JiraActor"] | null;
             /** Format: date-time */
             createdAt: string;
             fromStatus: string | null;
@@ -20630,8 +22043,8 @@ export interface components {
         JiraTicketResult: {
             /** Format: date-time */
             approvalAt: string | null;
-            approvalRule: null | components["schemas"]["JiraApprovalRule"];
-            approver: null | components["schemas"]["JiraActor"];
+            approvalRule: components["schemas"]["JiraApprovalRule"] | null;
+            approver: components["schemas"]["JiraActor"] | null;
             currentStatus: string;
             /** @description Configured emergency label matched on this ticket, if any. */
             emergencyLabelMatched: string | null;
@@ -20644,7 +22057,7 @@ export interface components {
             linkedPullRequests: components["schemas"]["JiraLinkedPullRequest"][];
             projectKey: string;
             reason: string;
-            requester: null | components["schemas"]["JiraActor"];
+            requester: components["schemas"]["JiraActor"] | null;
             /**
              * Format: date-time
              * @description Retrospective approval deadline applied to this emergency ticket, if any.
@@ -20675,8 +22088,8 @@ export interface components {
         JumpcloudAssessment: {
             adminMfa: components["schemas"]["JumpcloudRuleSummary"];
             directoryInsights: components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryption?: null | components["schemas"]["JumpcloudRuleSummary"];
-            diskEncryptionDetail?: null | components["schemas"]["JumpcloudDiskEncryptionAssessment"];
+            diskEncryption?: components["schemas"]["JumpcloudRuleSummary"] | null;
+            diskEncryptionDetail?: components["schemas"]["JumpcloudDiskEncryptionAssessment"] | null;
             leavers: components["schemas"]["JumpcloudRuleSummary"];
             usersMfa: components["schemas"]["JumpcloudRuleSummary"];
         };
@@ -20720,11 +22133,11 @@ export interface components {
         };
         JumpcloudConnection: {
             configured: boolean;
-            connection: null | components["schemas"]["JumpcloudConnectionDetails"];
+            connection: components["schemas"]["JumpcloudConnectionDetails"] | null;
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["JumpcloudRun"];
-            region: null | components["schemas"]["JumpcloudRegion"];
+            latestRun: components["schemas"]["JumpcloudRun"] | null;
+            region: components["schemas"]["JumpcloudRegion"] | null;
             scopes: components["schemas"]["JumpcloudScope"][];
         };
         JumpcloudConnectionDetails: {
@@ -20737,7 +22150,7 @@ export interface components {
             orgName: string;
             providerId: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["JumpcloudSchedule"];
+            schedule: components["schemas"]["JumpcloudSchedule"] | null;
             sendOrgHeader: boolean;
         };
         /** @description Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`. */
@@ -20786,7 +22199,7 @@ export interface components {
             lastContact: string | null;
             os: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["JumpcloudOutcome"];
+            outcome: components["schemas"]["JumpcloudOutcome"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             reason: string;
             serialNumber: string | null;
@@ -20814,7 +22227,7 @@ export interface components {
             /** @description Agent online indicator (telemetry/display only; never excludes sleeping laptops). */
             active: boolean | null;
             displayName: string | null;
-            fde: null | components["schemas"]["JumpcloudSystemFde"];
+            fde: components["schemas"]["JumpcloudSystemFde"] | null;
             hostname: string | null;
             id: string;
             /** Format: date-time */
@@ -20842,19 +22255,19 @@ export interface components {
              *     tenants or when the listing did not start.
              */
             administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
-            administratorsError: null | components["schemas"]["JumpcloudSourceError"];
-            bitlockerError?: null | components["schemas"]["JumpcloudSourceError"];
+            administratorsError: components["schemas"]["JumpcloudSourceError"] | null;
+            bitlockerError?: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Windows BitLocker rows returned by `GET /api/v2/systeminsights/bitlocker_info`. */
             bitlockerVolumes?: components["schemas"]["JumpcloudBitlockerVolume"][];
-            diskEncryptionError?: null | components["schemas"]["JumpcloudSourceError"];
+            diskEncryptionError?: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Snapshot of `jumpcloud.disk-encryption` operator settings at run start. */
             diskEncryptionSettings?: components["schemas"]["TestSetting"][];
             /** @description macOS / Linux disk encryption rows returned by `GET /api/v2/systeminsights/disk_encryption`. */
             diskEncryptionVolumes?: components["schemas"]["JumpcloudDiskEncryptionVolume"][];
-            hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            hrRoster: components["schemas"]["JumpcloudPeopleRoster"] | null;
             /** @description Conflicting active HR providers when two or more non-disconnected HR sources had rosters. */
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            insightsError: null | components["schemas"]["JumpcloudSourceError"];
+            insightsError: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
             insightsEventCount: number | null;
             /** @description Snapshot of `jumpcloud.leavers-suspended` operator settings at run start. */
@@ -20865,23 +22278,23 @@ export interface components {
             observedAt: string;
             orgId: string;
             orgName: string;
-            organization: null | components["schemas"]["JumpcloudOrganization"];
-            organizationError: null | components["schemas"]["JumpcloudSourceError"];
+            organization: components["schemas"]["JumpcloudOrganization"] | null;
+            organizationError: components["schemas"]["JumpcloudSourceError"] | null;
             providerId: string | null;
             /** Format: date-time */
             startedAt: string;
             /** @description Managed systems returned by `GET /api/systems`. Empty on pre-MDM receipts. */
             systems?: components["schemas"]["JumpcloudManagedSystem"][];
-            systemsError?: null | components["schemas"]["JumpcloudSourceError"];
+            systemsError?: components["schemas"]["JumpcloudSourceError"] | null;
             users: components["schemas"]["JumpcloudSystemUser"][];
-            usersError: null | components["schemas"]["JumpcloudSourceError"];
+            usersError: components["schemas"]["JumpcloudSourceError"] | null;
             /** @description Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start. */
             usersMfaSettings: components["schemas"]["TestSetting"][];
         };
         /** @description Organisation settings observed from `GET /api/organizations/{id}`. */
         JumpcloudOrganization: {
-            directoryInsights: null | components["schemas"]["JumpcloudDirectoryInsightsStatus"];
-            directoryInsightsPremium: null | components["schemas"]["JumpcloudDirectoryInsightsPremium"];
+            directoryInsights: components["schemas"]["JumpcloudDirectoryInsightsStatus"] | null;
+            directoryInsightsPremium: components["schemas"]["JumpcloudDirectoryInsightsPremium"] | null;
             displayName: string;
             id: string;
             requireAdminMfa: boolean | null;
@@ -20928,7 +22341,7 @@ export interface components {
         JumpcloudRun: {
             checks: components["schemas"]["JumpcloudTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["JumpcloudRunFailure"];
+            failure: components["schemas"]["JumpcloudRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["JumpcloudReceipt"];
@@ -20985,8 +22398,8 @@ export interface components {
             email: string | null;
             enableUserPortalMultifactor: boolean | null;
             id: string;
-            mfa: null | components["schemas"]["JumpcloudUserMfa"];
-            mfaEnrollment: null | components["schemas"]["JumpcloudMfaEnrollment"];
+            mfa: components["schemas"]["JumpcloudUserMfa"] | null;
+            mfaEnrollment: components["schemas"]["JumpcloudMfaEnrollment"] | null;
             state: string | null;
             suspended: boolean;
             totpEnabled: boolean | null;
@@ -21021,7 +22434,7 @@ export interface components {
             health: components["schemas"]["ConnectorHealth"];
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["KandjiRun"];
+            latestRun: components["schemas"]["KandjiRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21031,7 +22444,7 @@ export interface components {
             permissions: components["schemas"]["KandjiPermission"][];
             /** @description Whether a run is currently in progress. */
             running: boolean;
-            schedule: null | components["schemas"]["KandjiSchedule"];
+            schedule: components["schemas"]["KandjiSchedule"] | null;
         };
         KandjiFileVaultAssessment: {
             computers: components["schemas"]["KandjiFileVaultComputerResult"][];
@@ -21068,7 +22481,7 @@ export interface components {
             lastCheckin: string | null;
             name: string | null;
             osVersion: string | null;
-            outcome: null | components["schemas"]["KandjiOutcome"];
+            outcome: components["schemas"]["KandjiOutcome"] | null;
             reason: string;
             serialNumber: string | null;
             standing: components["schemas"]["KandjiFileVaultStanding"];
@@ -21102,7 +22515,7 @@ export interface components {
         };
         KandjiRun: {
             checkId: string;
-            failure: null | components["schemas"]["KandjiRunFailure"];
+            failure: components["schemas"]["KandjiRunFailure"] | null;
             filevault: components["schemas"]["KandjiFileVaultAssessment"];
             /** Format: date-time */
             finishedAt: string;
@@ -21168,7 +22581,7 @@ export interface components {
             rosterComplete: boolean;
             /** @description Human-readable name of the HR connector that supplied the people roster, if any. */
             rosterSource: string | null;
-            sourceError: null | components["schemas"]["Knowbe4SourceError"];
+            sourceError: components["schemas"]["Knowbe4SourceError"] | null;
             subscriptionLevel: string | null;
             /** Format: int32 */
             undecided: number;
@@ -21186,7 +22599,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["Knowbe4Run"];
+            latestRun: components["schemas"]["Knowbe4Run"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21198,7 +22611,7 @@ export interface components {
             regionLabel: string | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["Knowbe4Schedule"];
+            schedule: components["schemas"]["Knowbe4Schedule"] | null;
             scopes: components["schemas"]["Knowbe4Scope"][];
         };
         Knowbe4OperatorRequest: {
@@ -21253,7 +22666,7 @@ export interface components {
         Knowbe4Run: {
             assessment: components["schemas"]["Knowbe4Assessment"];
             checkId: string;
-            failure: null | components["schemas"]["Knowbe4RunFailure"];
+            failure: components["schemas"]["Knowbe4RunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["Knowbe4Outcome"];
@@ -21319,7 +22732,7 @@ export interface components {
         Knowbe4UnmatchedUser: {
             department: string | null;
             email: string | null;
-            hrRosterStatus: null | components["schemas"]["HrPersonStatus"];
+            hrRosterStatus: components["schemas"]["HrPersonStatus"] | null;
             status: string | null;
             /** Format: int64 */
             userId: number;
@@ -21337,7 +22750,7 @@ export interface components {
             releaseReason: string | null;
             /** Format: date-time */
             releasedAt: string | null;
-            releasedBy: null | components["schemas"]["PersonRef"];
+            releasedBy: components["schemas"]["PersonRef"] | null;
             title: string;
         };
         /** @description Response for `GET /api/retention/legal-holds`. */
@@ -21494,7 +22907,7 @@ export interface components {
              *     where unset.
              */
             accessRequestParameters: components["schemas"]["LinearAccessParameters"];
-            authMode: null | components["schemas"]["LinearAuthMode"];
+            authMode: components["schemas"]["LinearAuthMode"] | null;
             /** @description Whether this workspace has a Linear organization connected in deployment settings. */
             configured: boolean;
             /**
@@ -21505,7 +22918,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["LinearRun"];
+            latestRun: components["schemas"]["LinearRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -21520,7 +22933,7 @@ export interface components {
             parameters: components["schemas"]["LinearParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["LinearSchedule"];
+            schedule: components["schemas"]["LinearSchedule"] | null;
             scopes: components["schemas"]["LinearScope"][];
         };
         /** @description Sanitized HTTPS link to a pull or merge request read from Linear `attachments`. */
@@ -21565,10 +22978,10 @@ export interface components {
             ticketLabels: string[] | null;
         };
         LinearRun: {
-            accessRequests: null | components["schemas"]["LinearAccessRequestRun"];
+            accessRequests: components["schemas"]["LinearAccessRequestRun"] | null;
             assessment: components["schemas"]["LinearAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["LinearRunFailure"];
+            failure: components["schemas"]["LinearRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["LinearOutcome"];
@@ -21613,7 +23026,7 @@ export interface components {
         };
         /** @description One workflow state transition read from Linear `IssueHistory`. */
         LinearStateTransition: {
-            actor: null | components["schemas"]["LinearActor"];
+            actor: components["schemas"]["LinearActor"] | null;
             /** Format: date-time */
             createdAt: string;
             fromState: string | null;
@@ -21623,7 +23036,7 @@ export interface components {
         LinearTicketResult: {
             /** Format: date-time */
             approvalAt: string | null;
-            approver: null | components["schemas"]["LinearActor"];
+            approver: components["schemas"]["LinearActor"] | null;
             currentState: string;
             /** @description Configured emergency label matched on this issue, if any. */
             emergencyLabelMatched: string | null;
@@ -21634,7 +23047,7 @@ export interface components {
             labels: string[];
             linkedPullRequests: components["schemas"]["LinearLinkedPullRequest"][];
             reason: string;
-            requester: null | components["schemas"]["LinearActor"];
+            requester: components["schemas"]["LinearActor"] | null;
             /**
              * Format: date-time
              * @description Retrospective approval deadline applied to this emergency issue, if any.
@@ -21787,7 +23200,7 @@ export interface components {
         ManagementReviewAction: {
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -21814,7 +23227,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -21878,7 +23291,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
@@ -21907,10 +23320,10 @@ export interface components {
             title: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
-            acceptance: null | components["schemas"]["EvidenceAcceptance"];
+            acceptance: components["schemas"]["EvidenceAcceptance"] | null;
             /** Format: int32 */
             controlRevision: number;
-            document: null | components["schemas"]["StoredEvidenceFile"];
+            document: components["schemas"]["StoredEvidenceFile"] | null;
             documentDigest: string | null;
             documentReference: string;
             /** Format: date */
@@ -21922,7 +23335,7 @@ export interface components {
              *     day the evidence is about and governs every period check.
              */
             recordedAt: string;
-            submittedBy?: null | components["schemas"]["PersonRef"];
+            submittedBy?: components["schemas"]["PersonRef"] | null;
             submittedByMemberId: string;
             title: string;
         };
@@ -21960,11 +23373,11 @@ export interface components {
              * @description Control revision that was current when the mapping was recorded.
              */
             controlRevision: number;
-            evidence?: null | components["schemas"]["ControlEvidence"];
+            evidence?: components["schemas"]["ControlEvidence"] | null;
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
-            owner?: null | components["schemas"]["PersonRef"];
+            owner?: components["schemas"]["PersonRef"] | null;
             ownerMemberId: string;
             title: string;
         };
@@ -22004,6 +23417,36 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description The requests of the register that match its filters and wait for a submission, on any page: the
+         *     filters as the list takes them, and how many the person confirmed. One call acts on at most a
+         *     page of them, the first by control and request ID after `after`, and its answer's `remaining`,
+         *     `nextAfter` and `fingerprint` name the next call.
+         */
+        MatchingRequests: {
+            after?: components["schemas"]["RegisterRequestKey"] | null;
+            control?: string | null;
+            /**
+             * Format: int64
+             * @description The matching requests after `after` still to act on: on the first call the register's
+             *     `awaitingMatching` under these filters, as the person confirmed it, and on each later call
+             *     the previous answer's `remaining`. The server reads the filters again in the action's
+             *     transaction and refuses with `evidence_requests_changed`, changing nothing, when it counts
+             *     another number, so the action never changes more requests than the person was told.
+             */
+            count: number;
+            /**
+             * @description The previous answer's `fingerprint`, sent with `after` and left out on the first call. The
+             *     server also refuses with `evidence_requests_changed` when other requests remain after
+             *     `after` than that answer left, or when one at or before `after` that the action would
+             *     still change now matches the filters.
+             */
+            fingerprint?: string | null;
+            framework?: string | null;
+            owner?: string | null;
+            q?: string | null;
+            state?: string | null;
+        };
+        /**
          * @description The member as the API answers with it: the presets with the capabilities they grant, read
          *     from the matrix, so the web app hides what the member may not do without a list of its own.
          */
@@ -22013,22 +23456,57 @@ export interface components {
              *     member.
              */
             capabilities?: components["schemas"]["Grant"][];
+            /** @description The member's display name, else their contact email; left out when they have neither. */
+            displayName?: string;
             memberId: string;
             /** @description Left out for an external member, who holds none. */
             presets?: components["schemas"]["Preset"][];
             role: components["schemas"]["Role"];
             workspaceId: string;
+            /** @description The workspace's display name; left out until an administrator sets it. */
+            workspaceName?: string;
         };
         MemberChange: {
             access: components["schemas"]["Member"];
-            accessCode: null | components["schemas"]["OneTimeCode"];
+            accessCode: components["schemas"]["OneTimeCode"] | null;
             member: components["schemas"]["MemberRow"];
+        };
+        /**
+         * @description The membership change a handover leads to, made in the handover's transaction once every
+         *     chosen item was handed over. It is refused for the same reasons as the change's own route, and
+         *     a refused change moves no work.
+         */
+        MemberChangeAfterHandover: {
+            /** @enum {string} */
+            action: "deactivate";
+        } | {
+            /** @enum {string} */
+            action: "change_role";
+            presets?: components["schemas"]["Preset"][];
+            role: components["schemas"]["Role"];
         };
         MemberDirectory: {
             access: components["schemas"]["Member"];
             members: components["schemas"]["MemberRow"][];
             nextAfter: string | null;
             signInMethod: components["schemas"]["SignInMethod"];
+        };
+        /** @description Hands a member's owned work to new owners in one transaction. */
+        MemberHandover: {
+            assignments: components["schemas"]["HandoverAssignment"][];
+            memberChange?: components["schemas"]["MemberChangeAfterHandover"] | null;
+            memberId: string;
+            /** @description Recorded on every item handed over (1 to 2000 characters). */
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        /** @description What a handover moved and what it left. */
+        MemberHandoverOutcome: {
+            access: components["schemas"]["Member"];
+            handedOver: components["schemas"]["HandedOverItem"][];
+            member: components["schemas"]["MemberRow"] | null;
+            skipped: components["schemas"]["SkippedHandoverItem"][];
         };
         MemberPage: {
             access: components["schemas"]["Member"];
@@ -22060,12 +23538,16 @@ export interface components {
              * @description Scheduled deletion date under the `people_records` retention rule for a deactivated member.
              */
             retentionDueAt?: string | null;
-            role: null | components["schemas"]["Role"];
+            role: components["schemas"]["Role"] | null;
             /**
              * Format: date-time
              * @description When personal profile fields were scrubbed to a retention tombstone.
              */
             tombstonedAt?: string | null;
+        };
+        MentionDone: {
+            memberId: string;
+            workspaceId: string;
         };
         /** @description Full assessment produced by [`assess`] and persisted inside the run's receipt. */
         MicrosoftDefenderEndpointAssessment: {
@@ -22101,7 +23583,7 @@ export interface components {
             healthStatus: string | null;
             /** Format: date-time */
             lastSeen: string | null;
-            matchedBy: null | components["schemas"]["MicrosoftDefenderEndpointMatchedBy"];
+            matchedBy: components["schemas"]["MicrosoftDefenderEndpointMatchedBy"] | null;
             matchedMachineId: string | null;
             name: string | null;
             onboardingStatus: string | null;
@@ -22120,14 +23602,14 @@ export interface components {
             clientId: string | null;
             /** @description Whether this workspace has a Microsoft Defender for Endpoint tenant configured. */
             configured: boolean;
-            credentialSource: null | components["schemas"]["MicrosoftDefenderEndpointCredentialSource"];
+            credentialSource: components["schemas"]["MicrosoftDefenderEndpointCredentialSource"] | null;
             /**
              * @description True when disconnected in the connector inventory: scheduled runs stop and Run now is
              *     refused until reconnected.
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MicrosoftDefenderEndpointRun"];
+            latestRun: components["schemas"]["MicrosoftDefenderEndpointRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -22136,7 +23618,7 @@ export interface components {
             permissions: components["schemas"]["MicrosoftDefenderEndpointPermission"][];
             /** @description True while a run currently holds the workspace lease. */
             running: boolean;
-            schedule: null | components["schemas"]["MicrosoftDefenderEndpointSchedule"];
+            schedule: components["schemas"]["MicrosoftDefenderEndpointSchedule"] | null;
             /** @description Current resolved settings for the sensor coverage rule. */
             settings: components["schemas"]["MicrosoftDefenderEndpointSettings"];
             tenantId: string | null;
@@ -22174,11 +23656,11 @@ export interface components {
         MicrosoftDefenderEndpointRun: {
             assessment: components["schemas"]["MicrosoftDefenderEndpointAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
+            failure: components["schemas"]["MicrosoftDefenderEndpointRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
-            graphFailure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
-            machinesError: null | components["schemas"]["MicrosoftDefenderEndpointSourceError"];
+            graphFailure: components["schemas"]["MicrosoftDefenderEndpointRunFailure"] | null;
+            machinesError: components["schemas"]["MicrosoftDefenderEndpointSourceError"] | null;
             outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
             /** Format: date-time */
             startedAt: string;
@@ -22341,7 +23823,7 @@ export interface components {
             importedBy: components["schemas"]["PersonRef"];
             importedByMemberId: string;
             includeOutsidePeriodEvidence: boolean;
-            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            observationPeriod: components["schemas"]["MigrationObservationPeriod"] | null;
             sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
             sourceWorkspaceId: string;
             sourceWorkspaceName: string | null;
@@ -22396,7 +23878,7 @@ export interface components {
             existingImportId: string | null;
             includeOutsidePeriodEvidence: boolean;
             missingLinks: components["schemas"]["MigrationFindingItem"][];
-            observationPeriod: null | components["schemas"]["MigrationObservationPeriod"];
+            observationPeriod: components["schemas"]["MigrationObservationPeriod"] | null;
             outsidePeriodEvidence: components["schemas"]["MigrationFindingItem"][];
             preservedRecords: components["schemas"]["MigrationPreviewPreservedItem"][];
             provenanceOnlyItems: components["schemas"]["MigrationFindingItem"][];
@@ -22517,7 +23999,7 @@ export interface components {
         };
         MongodbAtlasApiKey: {
             accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            accessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             atlasRoles?: components["schemas"]["MongodbAtlasRoleAssignment"][];
             desc?: string | null;
             id: string;
@@ -22579,15 +24061,15 @@ export interface components {
         };
         MongodbAtlasCluster: {
             backupEnabled?: boolean | null;
-            backupSchedule?: null | components["schemas"]["MongodbAtlasBackupSchedule"];
-            backupScheduleError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSchedule?: components["schemas"]["MongodbAtlasBackupSchedule"] | null;
+            backupScheduleError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSnapshotsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
             cloudProviders?: string[];
             clusterType?: string;
             effectiveDatabaseEdition?: string | null;
-            employeeAccessGrant?: null | components["schemas"]["MongodbAtlasSupportGrant"];
+            employeeAccessGrant?: components["schemas"]["MongodbAtlasSupportGrant"] | null;
             encryptionAtRestProvider?: string | null;
             featureCompatibilityVersion?: string | null;
             id?: string;
@@ -22601,8 +24083,8 @@ export interface components {
              *     where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
              */
             primaryRegionNames?: string[];
-            processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
-            processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            processArgs?: components["schemas"]["MongodbAtlasProcessArgs"] | null;
+            processArgsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
             providerNames?: string[];
             redactClientLogData?: boolean | null;
@@ -22615,7 +24097,7 @@ export interface components {
              */
             replicationZones?: components["schemas"]["MongodbAtlasReplicationZone"][];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            restoreJobsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             rootCertType?: string | null;
             tags?: {
                 [key: string]: string;
@@ -22635,22 +24117,22 @@ export interface components {
             clientId?: string | null;
             /** @description MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`. */
             orgId?: string | null;
-            parameters?: null | components["schemas"]["MongodbAtlasParameters"];
+            parameters?: components["schemas"]["MongodbAtlasParameters"] | null;
         };
         MongodbAtlasConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["MongodbAtlasConnectionDetails"];
+            connection: components["schemas"]["MongodbAtlasConnectionDetails"] | null;
             defaultOrgId: string | null;
             disconnected: boolean;
             hasSecretFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MongodbAtlasRun"];
+            latestRun: components["schemas"]["MongodbAtlasRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             permissions: components["schemas"]["MongodbAtlasPermissionPurpose"][];
             running: boolean;
-            schedule: null | components["schemas"]["MongodbAtlasSchedule"];
+            schedule: components["schemas"]["MongodbAtlasSchedule"] | null;
             secretReference: string;
         };
         MongodbAtlasConnectionDetails: {
@@ -22693,15 +24175,15 @@ export interface components {
             scopeType?: string;
         };
         MongodbAtlasEncryptionAtRest: {
-            awsKms?: null | components["schemas"]["MongodbAtlasAwsKms"];
-            azureKeyVault?: null | components["schemas"]["MongodbAtlasAzureKeyVault"];
+            awsKms?: components["schemas"]["MongodbAtlasAwsKms"] | null;
+            azureKeyVault?: components["schemas"]["MongodbAtlasAzureKeyVault"] | null;
             enabledForSearchNodes?: boolean | null;
-            googleCloudKms?: null | components["schemas"]["MongodbAtlasGcpKms"];
+            googleCloudKms?: components["schemas"]["MongodbAtlasGcpKms"] | null;
         };
         MongodbAtlasFlexCluster: {
             backupEnabled?: boolean | null;
             backupSnapshots?: components["schemas"]["MongodbAtlasBackupSnapshot"][];
-            backupSnapshotsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            backupSnapshotsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             cloudProvider?: string | null;
             /** Format: date-time */
             createDate?: string | null;
@@ -22710,7 +24192,7 @@ export interface components {
             name: string;
             regionName?: string | null;
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
-            restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            restoreJobsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             tags?: {
                 [key: string]: string;
             };
@@ -22724,35 +24206,35 @@ export interface components {
         };
         MongodbAtlasGroupData: {
             alertConfigs?: components["schemas"]["MongodbAtlasAlertConfig"][];
-            alertConfigsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            alertConfigsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             clusters?: components["schemas"]["MongodbAtlasCluster"][];
-            clustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            clustersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             customDbRoles?: components["schemas"]["MongodbAtlasCustomDbRole"][];
-            customDbRolesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            customDbRolesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             databaseUsers?: components["schemas"]["MongodbAtlasDatabaseUser"][];
-            databaseUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            encryptionAtRest?: null | components["schemas"]["MongodbAtlasEncryptionAtRest"];
-            encryptionAtRestError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            databaseUsersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            encryptionAtRest?: components["schemas"]["MongodbAtlasEncryptionAtRest"] | null;
+            encryptionAtRestError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             events?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            eventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            eventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             flexClusters?: components["schemas"]["MongodbAtlasFlexCluster"][];
-            flexClustersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            flexClustersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             id: string;
             ipAccessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            ipAccessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            ipAccessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             name: string;
             networkPeers?: components["schemas"]["MongodbAtlasNetworkPeer"][];
-            networkPeersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            networkPeersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             openAlerts?: components["schemas"]["MongodbAtlasAlert"][];
-            openAlertsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            openAlertsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             privateEndpoints?: components["schemas"]["MongodbAtlasPrivateEndpointService"][];
-            privateEndpointsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            privateEndpointsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             serviceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            serviceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            settings?: null | components["schemas"]["MongodbAtlasGroupSettings"];
-            settingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            serviceAccountsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            settings?: components["schemas"]["MongodbAtlasGroupSettings"] | null;
+            settingsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             supportedMongodbVersions?: string[];
-            supportedMongodbVersionsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            supportedMongodbVersionsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             userCerts?: {
                 [key: string]: components["schemas"]["MongodbAtlasX509Cert"][];
             };
@@ -22760,7 +24242,7 @@ export interface components {
                 [key: string]: components["schemas"]["MongodbAtlasSourceError"];
             };
             users?: components["schemas"]["MongodbAtlasGroupUser"][];
-            usersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            usersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
         };
         MongodbAtlasGroupSettings: {
             isAtlasHomePageAiAssistantEnabled?: boolean | null;
@@ -22786,31 +24268,31 @@ export interface components {
          */
         MongodbAtlasInputs: {
             groups?: components["schemas"]["MongodbAtlasGroupData"][];
-            groupsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            hrRoster?: null | components["schemas"]["HrRoster"];
+            groupsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            hrRoster?: components["schemas"]["HrRoster"] | null;
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
+            hrRosterProvider?: components["schemas"]["ConnectorProvider"] | null;
             mfaEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            mfaEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            mfaEventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             nonCompliantResources?: components["schemas"]["MongodbAtlasNonCompliantResource"][];
-            nonCompliantResourcesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            nonCompliantResourcesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
             orgApiKeys?: components["schemas"]["MongodbAtlasApiKey"][];
-            orgApiKeysError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgApiKeysError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgId: string;
             orgName: string;
             orgSecurityEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
-            orgSecurityEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgSecurityEventsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgServiceAccounts?: components["schemas"]["MongodbAtlasServiceAccount"][];
-            orgServiceAccountsError?: null | components["schemas"]["MongodbAtlasSourceError"];
-            orgSettings?: null | components["schemas"]["MongodbAtlasOrgSettings"];
-            orgSettingsError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgServiceAccountsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
+            orgSettings?: components["schemas"]["MongodbAtlasOrgSettings"] | null;
+            orgSettingsError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             orgUsers?: components["schemas"]["MongodbAtlasOrgUser"][];
-            orgUsersError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            orgUsersError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             parameters?: components["schemas"]["MongodbAtlasParameters"];
             resourcePolicies?: components["schemas"]["MongodbAtlasResourcePolicy"][];
-            resourcePoliciesError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            resourcePoliciesError?: components["schemas"]["MongodbAtlasSourceError"] | null;
         };
         MongodbAtlasNetworkPeer: {
             id: string;
@@ -22830,7 +24312,7 @@ export interface components {
         };
         MongodbAtlasOrgSettings: {
             apiAccessListRequired?: boolean | null;
-            customSessionTimeouts?: null | components["schemas"]["MongodbAtlasSessionTimeouts"];
+            customSessionTimeouts?: components["schemas"]["MongodbAtlasSessionTimeouts"] | null;
             genAIFeaturesEnabled?: boolean | null;
             /** Format: int32 */
             maxServiceAccountSecretValidityInHours?: number | null;
@@ -22923,7 +24405,7 @@ export interface components {
             requireRestrictEmployeeAccess?: boolean | null;
             requireSearchNodeCmk?: boolean | null;
             requiredAlertEventTypes?: string[] | null;
-            scopeLevel?: null | components["schemas"]["MongodbAtlasRestoreScopeLevel"];
+            scopeLevel?: components["schemas"]["MongodbAtlasRestoreScopeLevel"] | null;
         };
         MongodbAtlasPermissionPurpose: {
             purpose: string;
@@ -23012,7 +24494,7 @@ export interface components {
         MongodbAtlasRun: {
             checks: components["schemas"]["MongodbAtlasTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["MongodbAtlasRunFailure"];
+            failure: components["schemas"]["MongodbAtlasRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["MongodbAtlasReceipt"];
@@ -23042,7 +24524,7 @@ export interface components {
         };
         MongodbAtlasServiceAccount: {
             accessList?: components["schemas"]["MongodbAtlasAccessListEntry"][];
-            accessListError?: null | components["schemas"]["MongodbAtlasSourceError"];
+            accessListError?: components["schemas"]["MongodbAtlasSourceError"] | null;
             atlasRoles?: string[];
             clientId: string;
             /** Format: date-time */
@@ -23090,6 +24572,26 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
+        /** @description A training assigned to the signed-in member. */
+        MyTraining: {
+            /** Format: date */
+            completedOn: string | null;
+            description: string | null;
+            /** Format: date */
+            dueOn: string | null;
+            id: string;
+            materialKind: components["schemas"]["TrainingMaterialKind"];
+            materialUrl: string;
+            /** Format: int32 */
+            renewalMonths: number | null;
+            state: components["schemas"]["TrainingState"];
+            title: string;
+        };
+        /** @description The trainings assigned to the signed-in member: open ones first, by due date. */
+        MyTrainingList: {
+            access: components["schemas"]["Member"];
+            trainings: components["schemas"]["MyTraining"][];
+        };
         MyWork: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
@@ -23135,7 +24637,7 @@ export interface components {
             /** @description True when the connector is disconnected in the Connectors inventory. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["NetlifyRun"];
+            latestRun: components["schemas"]["NetlifyRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is disabled or the connector is disconnected.
@@ -23146,7 +24648,7 @@ export interface components {
             readOnlyWarning: string;
             /** @description Whether a run currently holds the workspace lease. */
             running: boolean;
-            schedule: null | components["schemas"]["NetlifySchedule"];
+            schedule: components["schemas"]["NetlifySchedule"] | null;
             /** @description The configured Netlify team `account_slug`, or null when unconfigured. */
             target: string | null;
         };
@@ -23172,7 +24674,7 @@ export interface components {
         NetlifyRun: {
             checks: components["schemas"]["NetlifyCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["NetlifyRunFailure"];
+            failure: components["schemas"]["NetlifyRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -23205,6 +24707,24 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        NewComment: {
+            /** @description The comment, up to 4,000 characters. */
+            body: string;
+            memberId: string;
+            /**
+             * @description Members the comment mentions, up to 10, each of whom may read the record. The signed-in
+             *     member is left out.
+             */
+            mentionMemberIds?: string[];
+            recordId: string;
+            recordKind: components["schemas"]["RecordKind"];
+            /**
+             * @description Names this comment: a retry with the same ID and the same content answers the saved
+             *     comment instead of adding another.
+             */
+            requestId: string;
+            workspaceId: string;
+        };
         /**
          * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
          *     description line.
@@ -23226,7 +24746,7 @@ export interface components {
             title: string;
         };
         NonconformityDetail: {
-            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            checkSource: components["schemas"]["NonconformityCheckSource"] | null;
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;
@@ -23243,10 +24763,10 @@ export interface components {
             dueOn: string;
             dueReason: string | null;
             effectivenessReviews: components["schemas"]["EffectivenessReview"][];
-            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            engagementSource: components["schemas"]["EngagementExceptionSource"] | null;
             id: string;
-            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
-            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            internalAuditSource: components["schemas"]["InternalAuditSource"] | null;
+            managementReviewSource: components["schemas"]["ManagementReviewSource"] | null;
             overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
@@ -23276,10 +24796,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nonconformity: components["schemas"]["NonconformityDetail"];
         };
+        /** @description A nonconformity as one of its revisions recorded it. */
+        NonconformityRevision: components["schemas"]["NonconformitySummary"] & {
+            handover?: components["schemas"]["HandoverNote"] | null;
+        };
         NonconformityRevisionPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
-            revisions: components["schemas"]["NonconformitySummary"][];
+            revisions: components["schemas"]["NonconformityRevision"][];
         };
         /** @enum {string} */
         NonconformitySourceKind: "internal_audit" | "external_audit" | "incident" | "failed_check" | "review";
@@ -23420,7 +24944,7 @@ export interface components {
             encryptionConfigured?: boolean;
             /** @description Pass as `after` for older deliveries; null on the last page. */
             nextAfter: string | null;
-            settings: null | components["schemas"]["NotificationSettings"];
+            settings: components["schemas"]["NotificationSettings"] | null;
             /** @description Effective workspace reminder defaults (schedule and due-soon window). */
             workspaceSettings?: components["schemas"]["WorkspaceNotificationSettings"];
         };
@@ -23448,12 +24972,214 @@ export interface components {
             /** Format: date */
             endedOn: string;
         };
+        /** @description The session a change is made in. */
+        OffboardingActor: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description A removal a member confirmed by hand. */
+        OffboardingConfirmation: {
+            /** Format: date-time */
+            confirmedAt: string;
+            confirmedBy: components["schemas"]["PersonRef"];
+            id: string;
+            reference: string;
+            /** Format: date */
+            removedOn: string;
+        };
+        /** @description A connected system whose leaver rule has run in the workspace. */
+        OffboardingConnector: {
+            /** @description `provider/rule/target`, which a confirmation names. */
+            key: string;
+            /**
+             * Format: date-time
+             * @description When its leaver rule last recorded a run.
+             */
+            lastRunAt: string;
+            name: string;
+            provider: components["schemas"]["ConnectorProvider"];
+            /** @description The account, organisation or workspace the rule reads. */
+            targetName: string;
+        };
+        /** @description How many of a leaver's systems stand where. */
+        OffboardingCounts: {
+            /** Format: int64 */
+            late: number;
+            /** Format: int64 */
+            onTime: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            systems: number;
+        };
+        /**
+         * @description What proves, or fails to prove, one item.
+         * @enum {string}
+         */
+        OffboardingEvidence: "observed" | "confirmed" | "still_active" | "not_verified";
+        /** @description One system of one leaver. */
+        OffboardingItem: {
+            confirmation: components["schemas"]["OffboardingConfirmation"] | null;
+            evidence: components["schemas"]["OffboardingEvidence"];
+            /** @description `connector:<provider/rule/target>` or `system:<id>`. */
+            key: string;
+            kind: components["schemas"]["OffboardingSystemKind"];
+            /**
+             * Format: date-time
+             * @description When a complete connector run last found the account still active, on or after the end date.
+             */
+            lastActiveAt: string | null;
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the connector run that proves the removal finished.
+             */
+            observedAt: string | null;
+            /** @description The check recorded for that run. */
+            observedCheckId: string | null;
+            provider: components["schemas"]["ConnectorProvider"] | null;
+            /**
+             * Format: date
+             * @description The day the removal counts on.
+             */
+            removedOn: string | null;
+            state: components["schemas"]["OffboardingState"];
+            /** @description For a system tracked by hand: its ID. */
+            systemId: string | null;
+            /** @description For a connected system: the account, organisation or workspace its rule reads. */
+            targetName: string | null;
+        };
+        /** @description A page of leavers, newest end date first. */
+        OffboardingPage: {
+            access: components["schemas"]["Member"];
+            connectors: components["schemas"]["OffboardingConnector"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            records: components["schemas"]["OffboardingRecord"][];
+            settings: components["schemas"]["OffboardingSettings"];
+            summary: components["schemas"]["OffboardingSummary"];
+            systems: components["schemas"]["OffboardingSystem"][];
+            /**
+             * Format: int64
+             * @description Leavers matching the filters.
+             */
+            total: number;
+        };
+        /** @description The person who left. */
+        OffboardingPerson: {
+            department: string | null;
+            displayName: string;
+            email: string | null;
+            /** @description The directory person's ID. */
+            id: string;
+        };
+        /** @description One person who left, with each system that applies to them. */
+        OffboardingRecord: {
+            counts: components["schemas"]["OffboardingCounts"];
+            /**
+             * Format: date
+             * @description The last day access may still be in place (UTC).
+             */
+            deadlineOn: string;
+            /** @description The departure's ID. */
+            id: string;
+            items: components["schemas"]["OffboardingItem"][];
+            /**
+             * Format: date
+             * @description The end date.
+             */
+            leftOn: string;
+            person: components["schemas"]["OffboardingPerson"];
+            /** @description Why the person left the directory, as recorded. */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When the departure was recorded.
+             */
+            recordedAt: string;
+            /** @description The worst state of its systems; on time when no system applies. */
+            state: components["schemas"]["OffboardingState"];
+        };
+        /** @description One leaver's record after a change. */
+        OffboardingRecordResponse: {
+            access: components["schemas"]["Member"];
+            record: components["schemas"]["OffboardingRecord"];
+        };
+        /** @description The workspace's offboarding setting. */
+        OffboardingSettings: {
+            /** @description Whether the workspace has not set its own value and the default applies. */
+            isDefault: boolean;
+            /**
+             * Format: int32
+             * @description Days after the end date by which access is removed (UTC), from 0 to 30.
+             */
+            removalDays: number;
+        };
+        OffboardingSettingsResponse: {
+            access: components["schemas"]["Member"];
+            settings: components["schemas"]["OffboardingSettings"];
+        };
+        /**
+         * @description Where the removal of one leaver's access to one system stands, or the worst of them for the
+         *     whole record.
+         * @enum {string}
+         */
+        OffboardingState: "overdue" | "late" | "open" | "on_time";
+        /** @description Leavers by state, over the whole period whatever the state filter. */
+        OffboardingSummary: {
+            /** Format: int64 */
+            late: number;
+            /** Format: int64 */
+            leavers: number;
+            /** Format: int64 */
+            onTime: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            overdue: number;
+        };
+        /** @description A system the workspace tracks by hand. */
+        OffboardingSystem: {
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            kind: components["schemas"]["OffboardingSystemKind"];
+            name: string;
+        };
+        /**
+         * @description What kind of system an item is.
+         * @enum {string}
+         */
+        OffboardingSystemKind: "connector" | "system" | "shared_account";
+        OffboardingSystemResponse: {
+            access: components["schemas"]["Member"];
+            system: components["schemas"]["OffboardingSystem"];
+        };
         OfferedEntry: components["schemas"]["LibraryEntry"] & {
             /** @description The control created from this entry. */
             controlId: string | null;
             /** @description How a control adopted from this entry is evidenced. */
             evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
+        };
+        OfferedRisk: {
+            category: string;
+            /** @description The starter controls that treat this risk, and whether each is in the register. */
+            controls: components["schemas"]["StarterRiskControl"][];
+            id: string;
+            impact: components["schemas"]["RiskLevel"];
+            likelihood: components["schemas"]["RiskLevel"];
+            /** @description The risk adopted from this entry; null until adopted. */
+            riskId: string | null;
+            riskStatement: string;
+            title: string;
+            treatment: components["schemas"]["RiskTreatment"];
         };
         /** @description One account's facts as the run read them. */
         OktaAccountObservation: {
@@ -23478,12 +25204,12 @@ export interface components {
              */
             appliedRuleId: string | null;
             appliedRuleName: string | null;
-            enforcement: null | components["schemas"]["OktaEnforcement"];
-            enrollment: null | components["schemas"]["OktaEnrollment"];
-            exclusion: null | components["schemas"]["OktaExclusion"];
+            enforcement: components["schemas"]["OktaEnforcement"] | null;
+            enrollment: components["schemas"]["OktaEnrollment"] | null;
+            exclusion: components["schemas"]["OktaExclusion"] | null;
             factorTypes: string[];
             login: string | null;
-            outcome: null | components["schemas"]["OktaOutcome"];
+            outcome: components["schemas"]["OktaOutcome"] | null;
             roles: components["schemas"]["OktaRoleGrant"][];
             /** @description Enrolled, and every factor that counts reaches the person by SMS or voice call. */
             smsOrVoiceOnly: boolean;
@@ -23542,7 +25268,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["OktaRun"];
+            latestRun: components["schemas"]["OktaRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -23553,7 +25279,7 @@ export interface components {
             roster: components["schemas"]["OktaRosterEntry"][];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["OktaSchedule"];
+            schedule: components["schemas"]["OktaSchedule"] | null;
             scopes: components["schemas"]["OktaScope"][];
         };
         /** @enum {string} */
@@ -23588,11 +25314,11 @@ export interface components {
         OktaObservedInputs: {
             /** @description Accounts read: the roster, every administrator found and every excluded account. */
             accounts: components["schemas"]["OktaAccountObservation"][];
-            accountsError: null | components["schemas"]["OktaSourceError"];
+            accountsError: components["schemas"]["OktaSourceError"] | null;
             /** @description Administrators role assignments named; null when discovery did not finish. */
             administrators: components["schemas"]["OktaAdministrator"][] | null;
-            discoveryError: null | components["schemas"]["OktaSourceError"];
-            engine: null | components["schemas"]["OktaEngine"];
+            discoveryError: components["schemas"]["OktaSourceError"] | null;
+            engine: components["schemas"]["OktaEngine"] | null;
             exclusions: components["schemas"]["OktaExclusion"][];
             /** @description Scopes the token endpoint did not grant. */
             missingScopes: string[];
@@ -23602,8 +25328,8 @@ export interface components {
              */
             observedAt: string;
             org: string;
-            policy: null | components["schemas"]["OktaAdminConsolePolicy"];
-            policyError: null | components["schemas"]["OktaSourceError"];
+            policy: components["schemas"]["OktaAdminConsolePolicy"] | null;
+            policyError: components["schemas"]["OktaSourceError"] | null;
             /** @description The confirmed roster: Okta user IDs. */
             rosterUserIds: string[];
         };
@@ -23677,7 +25403,7 @@ export interface components {
         };
         OktaRun: {
             checkId: string;
-            failure: null | components["schemas"]["OktaRunFailure"];
+            failure: components["schemas"]["OktaRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["OktaOutcome"];
@@ -23806,7 +25532,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["OnepasswordRun"];
+            latestRun: components["schemas"]["OnepasswordRun"] | null;
             /** @description Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset. */
             mfaParameters: components["schemas"]["OnepasswordMfaParameters"];
             /**
@@ -23818,7 +25544,7 @@ export interface components {
             parameters: components["schemas"]["OnepasswordParameters"];
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["OnepasswordSchedule"];
+            schedule: components["schemas"]["OnepasswordSchedule"] | null;
             scopes: components["schemas"]["OnepasswordScope"][];
         };
         /**
@@ -23919,7 +25645,7 @@ export interface components {
             vaultDisplayName: string | null;
             vaultEmail: string | null;
             vaultRawState: string | null;
-            vaultState: null | components["schemas"]["OnepasswordVaultState"];
+            vaultState: components["schemas"]["OnepasswordVaultState"] | null;
             workEmail: string | null;
         };
         /**
@@ -23930,10 +25656,10 @@ export interface components {
         OnepasswordRun: {
             assessment: components["schemas"]["OnepasswordAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["OnepasswordFailure"];
+            failure: components["schemas"]["OnepasswordFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
-            mfaAssessment: null | components["schemas"]["OnepasswordMfaAssessment"];
+            mfaAssessment: components["schemas"]["OnepasswordMfaAssessment"] | null;
             /** @description Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs. */
             mfaCheckId: string | null;
             outcome: components["schemas"]["OnepasswordOutcome"];
@@ -24074,7 +25800,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: date */
             asOf: string;
-            nextAfter: null | components["schemas"]["OverdueCursor"];
+            nextAfter: components["schemas"]["OverdueCursor"] | null;
             requests: components["schemas"]["OverdueEvidenceRequest"][];
             scope: components["schemas"]["OverdueScope"];
             /**
@@ -24086,15 +25812,15 @@ export interface components {
         /** @enum {string} */
         OverdueScope: "mine" | "all";
         Overview: {
-            access?: null | components["schemas"]["Member"];
-            collectionPause?: null | components["schemas"]["CollectionPauseNotice"];
+            access?: components["schemas"]["Member"] | null;
+            collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
             /** Format: int64 */
             failed: number;
             /** Format: int64 */
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
-            nextAuditMilestone?: null | components["schemas"]["NextAuditMilestone"];
+            nextAuditMilestone?: components["schemas"]["NextAuditMilestone"] | null;
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
@@ -24111,6 +25837,38 @@ export interface components {
             tenantCount: number;
             /** Format: int64 */
             total: number;
+        };
+        /**
+         * @description A kind of work a member owns.
+         * @enum {string}
+         */
+        OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task" | "corrective_action" | "policy";
+        /** @description The work a member owns, one group per kind. */
+        OwnedWork: {
+            access: components["schemas"]["Member"];
+            groups: components["schemas"]["OwnedWorkGroup"][];
+            memberId: string;
+        };
+        /**
+         * @description The items of one kind a member owns: how many, whether the member may own this kind (with
+         *     their current membership, or with the role and presets the request names), and one page.
+         */
+        OwnedWorkGroup: {
+            items: components["schemas"]["OwnedWorkItem"][];
+            kind: components["schemas"]["OwnedKind"];
+            memberMayOwn: boolean;
+            nextAfter: string | null;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description One item a member owns. */
+        OwnedWorkItem: {
+            /** @description What an evidence request asks for, or the vendor of a remediation task. */
+            detail: string | null;
+            id: string;
+            /** @description The control an evidence request belongs to. */
+            parentId?: string | null;
+            title: string;
         };
         PackList: {
             access: components["schemas"]["Member"];
@@ -24143,7 +25901,7 @@ export interface components {
             pack: components["schemas"]["PackSummary"];
         };
         PackSummary: {
-            activation: null | components["schemas"]["Activation"];
+            activation: components["schemas"]["Activation"] | null;
             active: boolean;
             /**
              * @description `true` for a shipped pack whose identifiers this project assigned, because its source does
@@ -24160,8 +25918,8 @@ export interface components {
             mappedRequirementCount: number;
             name: string;
             origin: components["schemas"]["Origin"];
-            readiness?: null | components["schemas"]["ReadinessFigure"];
-            recorded: null | components["schemas"]["Recorded"];
+            readiness?: components["schemas"]["ReadinessFigure"] | null;
+            recorded: components["schemas"]["Recorded"] | null;
             /** Format: int64 */
             requirementCount: number;
             /** @description The edition as the source names it, when the pack gives it apart from `edition`. */
@@ -24188,7 +25946,7 @@ export interface components {
         PagerdutyAuthMode: "api_key" | "oauth_app";
         PagerdutyConnection: {
             access: components["schemas"]["Member"];
-            authMode: null | components["schemas"]["PagerdutyAuthMode"];
+            authMode: components["schemas"]["PagerdutyAuthMode"] | null;
             /** @description Whether this workspace has a PagerDuty account connected in deployment settings. */
             configured: boolean;
             /**
@@ -24199,18 +25957,18 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
-            latestRun: null | components["schemas"]["PagerdutyRun"];
+            healthReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            latestRun: components["schemas"]["PagerdutyRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
             parameters: components["schemas"]["PagerdutyParameters"];
-            region: null | components["schemas"]["PagerdutyRegion"];
+            region: components["schemas"]["PagerdutyRegion"] | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["PagerdutySchedule"];
+            schedule: components["schemas"]["PagerdutySchedule"] | null;
             scopes: components["schemas"]["PagerdutyScope"][];
             subdomain: string | null;
             targetId: string | null;
@@ -24238,14 +25996,14 @@ export interface components {
             resolvedAt: string | null;
             /** Format: date-time */
             reviewCompletedAt: string | null;
-            reviewStatus: null | components["schemas"]["PagerdutyReviewCheckStatus"];
+            reviewStatus: components["schemas"]["PagerdutyReviewCheckStatus"] | null;
             serviceName: string | null;
             status: string;
             /** Format: int64 */
             timeToAcknowledgeSeconds: number | null;
             /** Format: int64 */
             timeToResolveSeconds: number | null;
-            timingStatus: null | components["schemas"]["PagerdutyIncidentTimingStatus"];
+            timingStatus: components["schemas"]["PagerdutyIncidentTimingStatus"] | null;
             title: string;
             urgency: string;
         };
@@ -24390,7 +26148,7 @@ export interface components {
             auditTrail: components["schemas"]["PagerdutyAuditTrailAssessment"];
             auditTrailCheckId: string | null;
             complete: boolean;
-            failure: null | components["schemas"]["PagerdutyRunFailure"];
+            failure: components["schemas"]["PagerdutyRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             incidentTimings: components["schemas"]["PagerdutyIncidentTimingsAssessment"];
@@ -24498,6 +26256,12 @@ export interface components {
         };
         /** @enum {string} */
         ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
+        /** @description One account of a pasted list. */
+        PastedAccount: {
+            account: string;
+            displayName?: string | null;
+            role?: string | null;
+        };
         PauseDsrClock: {
             memberId: string;
             note?: string | null;
@@ -24597,6 +26361,11 @@ export interface components {
             reason: "field_too_long";
             row: number;
         };
+        /**
+         * @description The two kinds of file an operator imports for the people-joins checks.
+         * @enum {string}
+         */
+        PeopleJoinsImportKind: "screening" | "training";
         /** @description Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`. */
         PeopleJoinsRawScreeningRecord: {
             candidateId?: string | null;
@@ -24688,11 +26457,21 @@ export interface components {
         PeopleJoinsStatus: {
             access: components["schemas"]["Member"];
             apiTrainingSnapshots: components["schemas"]["PeopleJoinsApiTrainingSnapshotSummary"][];
+            /**
+             * @description Each HR system connected or configured for the workspace, whether or not it has recorded a
+             *     roster yet, in provider order; empty when none is, also once the last one is disconnected.
+             */
+            connectedHrProviders: components["schemas"]["ConnectorProvider"][];
             health: components["schemas"]["ConnectorHealth"];
-            hrRosterSources: null | components["schemas"]["PeopleJoinsHrRosterSourcesSummary"];
-            latestRun: null | components["schemas"]["PeopleJoinsRunSummary"];
-            latestScreeningImport: null | components["schemas"]["PeopleJoinsScreeningImportSummary"];
-            latestTrainingImport: null | components["schemas"]["PeopleJoinsTrainingImportSummary"];
+            hrRosterSources: components["schemas"]["PeopleJoinsHrRosterSourcesSummary"] | null;
+            /**
+             * @description Each kind whose latest import the latest run did not read, because it was imported after
+             *     the run; empty before the first run and once a run has read the latest import of each kind.
+             */
+            importsAfterLatestRun: components["schemas"]["PeopleJoinsImportKind"][];
+            latestRun: components["schemas"]["PeopleJoinsRunSummary"] | null;
+            latestScreeningImport: components["schemas"]["PeopleJoinsScreeningImportSummary"] | null;
+            latestTrainingImport: components["schemas"]["PeopleJoinsTrainingImportSummary"] | null;
             setupNote: string;
         };
         /** @description JSON request payload accepted by `POST /api/people-joins/training-imports`. */
@@ -24728,6 +26507,38 @@ export interface components {
          * @enum {string}
          */
         PeopleJoinsTrainingSourceKind: "knowbe4_csv" | "hris_training_csv" | "hris_fields";
+        /** @description A page of the register, by name. */
+        PeopleRegisterPage: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            people: components["schemas"]["RegisterPerson"][];
+            summary: components["schemas"]["PeopleSummary"];
+            /**
+             * Format: int64
+             * @description People matching the filters.
+             */
+            total: number;
+        };
+        /** @description Totals over the active people of the directory, whatever the filters. */
+        PeopleSummary: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            excluded: number;
+            /**
+             * Format: int64
+             * @description Active people with at least one overdue policy acknowledgement.
+             */
+            overduePolicies: number;
+            /**
+             * Format: int64
+             * @description Active people with at least one overdue training.
+             */
+            overdueTrainings: number;
+        };
         /**
          * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
          * @enum {string}
@@ -24813,14 +26624,26 @@ export interface components {
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
-            /** @description Whether the assignee may still be asked for evidence, as an operator of the workspace. */
+            /**
+             * @description Whether the assignee may still answer the request: an active member whose role may be
+             *     asked for evidence, as on every other list of requests.
+             */
             assigneeActive: boolean;
+            /**
+             * @description Whether passing evidence covers the period, so the request no longer waits for a
+             *     submission, whoever added that evidence. A failed or insufficient check that covers the
+             *     period leaves the request waiting.
+             */
+            covered: boolean;
             /** Format: date */
             dueOn: string;
             id: string;
-            /** @description Not submitted and past its due date, by the same rule as every other overdue list. */
+            /**
+             * @description Still waiting for a submission, so no passing evidence covers the period yet, and past its
+             *     due date, by the same rule as every other overdue list.
+             */
             overdue: boolean;
-            reassignedFrom: null | components["schemas"]["PersonRef"];
+            reassignedFrom: components["schemas"]["PersonRef"] | null;
             submitted: boolean;
         };
         PeriodRequestResponse: {
@@ -24834,6 +26657,11 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        /** @description A group the person belongs to. */
+        PersonGroup: {
+            id: string;
+            name: string;
+        };
         /**
          * @description A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
          *     the member never set one.
@@ -24846,6 +26674,29 @@ export interface components {
             active?: boolean;
             displayName: string;
             id: string;
+        };
+        /**
+         * @description Where a person of the directory came from.
+         * @enum {string}
+         */
+        PersonSource: "member" | "hr_roster" | "manual";
+        /** @description Counts of what was asked of a person. */
+        PersonTaskCounts: {
+            /**
+             * Format: int64
+             * @description Asked of them: policies in an open round, trainings assigned.
+             */
+            assigned: number;
+            /**
+             * Format: int64
+             * @description Acknowledged or completed.
+             */
+            done: number;
+            /**
+             * Format: int64
+             * @description Not done, and the due date has passed.
+             */
+            overdue: number;
         };
         PinDocumentVersion: {
             documentId: string;
@@ -24905,13 +26756,13 @@ export interface components {
             originalDigest?: string | null;
             /** @description True when this check resolves to an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /** @description True when restricted export requires a redacted derivative and none exists yet. */
             redactionMissing?: boolean;
             /** @description The check's repository in the pinned revision (omitted when unavailable to the viewer). */
             repository?: string | null;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
-            status?: null | components["schemas"]["CheckStatus"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
+            status?: components["schemas"]["CheckStatus"] | null;
             /** @description The check's title in the pinned revision (or redacted payload when restricted). */
             title: string;
             /**
@@ -24921,7 +26772,7 @@ export interface components {
             tombstonedAt?: string | null;
             /** Format: date-time */
             withdrawnAt?: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -24936,7 +26787,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             withdrawnAt?: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -25024,7 +26875,7 @@ export interface components {
             decision: components["schemas"]["PolicyReviewDecision"];
             /** Format: date-time */
             publishedAt: string | null;
-            publishedBy: null | components["schemas"]["PersonRef"];
+            publishedBy: components["schemas"]["PersonRef"] | null;
             publishedByMemberId: string | null;
             reason: string;
             /** Format: date-time */
@@ -25136,7 +26987,7 @@ export interface components {
              * @description Set once the link is ended; the link is kept as history.
              */
             unlinkedAt: string | null;
-            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedBy: components["schemas"]["PersonRef"] | null;
             unlinkedByMemberId: string | null;
         };
         PolicyControlLinkPage: {
@@ -25156,15 +27007,15 @@ export interface components {
         PolicyDetail: {
             access: components["schemas"]["Member"];
             currentRevision: components["schemas"]["PolicyRevision"];
-            inForceRevision: null | components["schemas"]["PolicyRevision"];
-            lastPublishedRevision: null | components["schemas"]["PolicyRevision"];
+            inForceRevision: components["schemas"]["PolicyRevision"] | null;
+            lastPublishedRevision: components["schemas"]["PolicyRevision"] | null;
             policy: components["schemas"]["PolicySummary"];
         };
         PolicyDirectoryExclusion: {
             active: boolean;
             /** Format: date-time */
             endedAt: string | null;
-            endedBy: null | components["schemas"]["PersonRef"];
+            endedBy: components["schemas"]["PersonRef"] | null;
             endedByMemberId: string | null;
             /** Format: date-time */
             excludedAt: string;
@@ -25216,7 +27067,7 @@ export interface components {
         /** @description One person in the policy audience directory. */
         PolicyDirectoryPerson: {
             active: boolean;
-            activeWorkspaceExclusion: null | components["schemas"]["PolicyDirectoryExclusionSummary"];
+            activeWorkspaceExclusion: components["schemas"]["PolicyDirectoryExclusionSummary"] | null;
             department: string | null;
             displayName: string;
             email: string | null;
@@ -25230,7 +27081,7 @@ export interface components {
             /** Format: date */
             leftOn: string | null;
             memberId: string | null;
-            memberRole: null | components["schemas"]["Role"];
+            memberRole: components["schemas"]["Role"] | null;
         };
         PolicyDirectoryPersonResponse: {
             access: components["schemas"]["Member"];
@@ -25252,7 +27103,7 @@ export interface components {
             updatedCount: number;
         };
         PolicyDistributionEvent: {
-            actor: null | components["schemas"]["PersonRef"];
+            actor: components["schemas"]["PersonRef"] | null;
             actorMemberId: string | null;
             detail: string | null;
             id: string;
@@ -25277,7 +27128,7 @@ export interface components {
             audienceRules: components["schemas"]["PolicyAudienceRules"];
             /** Format: int32 */
             inForceRevision: number | null;
-            latestOpenCounts: null | components["schemas"]["PolicyRosterCounts"];
+            latestOpenCounts: components["schemas"]["PolicyRosterCounts"] | null;
             latestOpenRoundId: string | null;
             /** Format: int64 */
             legacyAcknowledgedCount: number;
@@ -25362,7 +27213,7 @@ export interface components {
             renewalIntervalMonths: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
             updatedByMemberId: string | null;
         };
         /**
@@ -25391,7 +27242,7 @@ export interface components {
              *     linked to.
              */
             controls: components["schemas"]["ControlName"][];
-            policy: null | components["schemas"]["PolicyStanding"];
+            policy: components["schemas"]["PolicyStanding"] | null;
             /** @description True when the framework lists it among its required policies. */
             required: boolean;
             /** @description Requirements it holds back, in pack order. */
@@ -25410,6 +27261,7 @@ export interface components {
             changedAt: string;
             changedBy: components["schemas"]["PersonRef"];
             changedByMemberId: string;
+            handover?: components["schemas"]["HandoverNote"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             policyId: string;
@@ -25503,7 +27355,7 @@ export interface components {
         /** @enum {string} */
         PolicyReviewDecision: "approved" | "changes_requested";
         PolicyRevision: {
-            change: null | components["schemas"]["PolicyChange"];
+            change: components["schemas"]["PolicyChange"] | null;
             content: string;
             /** Format: date-time */
             createdAt: string;
@@ -25513,12 +27365,12 @@ export interface components {
             /** @description Members who edited this draft revision in place, in addition to the original author. */
             editedByMemberIds?: string[];
             policyId: string;
-            publication: null | components["schemas"]["PolicyPublication"];
-            review: null | components["schemas"]["PolicyReview"];
+            publication: components["schemas"]["PolicyPublication"] | null;
+            review: components["schemas"]["PolicyReview"] | null;
             /** Format: int32 */
             revision: number;
             state: components["schemas"]["PolicyLifecycleState"];
-            submission: null | components["schemas"]["PolicySubmission"];
+            submission: components["schemas"]["PolicySubmission"] | null;
             title: string;
         };
         PolicyRevisionPage: {
@@ -25712,8 +27564,8 @@ export interface components {
         };
         /** @description One revision entry on a policy's timeline. */
         PolicyTimelineVersion: {
-            approval: null | components["schemas"]["PolicyApprovalRecord"];
-            change: null | components["schemas"]["PolicyChange"];
+            approval: components["schemas"]["PolicyApprovalRecord"] | null;
+            change: components["schemas"]["PolicyChange"] | null;
             /** Format: date */
             effectiveFrom: string | null;
             inForceForQuery: boolean;
@@ -25778,7 +27630,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -25799,7 +27651,7 @@ export interface components {
             lastReviewedAt: string | null;
             /** Format: date */
             lastReviewedOn: string | null;
-            legalBasis: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes: string | null;
             name: string;
             /** Format: date */
@@ -25838,8 +27690,8 @@ export interface components {
         ProcessingActivityDetail: {
             access: components["schemas"]["Member"];
             activity: components["schemas"]["ProcessingActivity"];
-            latestDpia: null | components["schemas"]["DpiaRecord"];
-            latestScreening: null | components["schemas"]["DpiaScreening"];
+            latestDpia: components["schemas"]["DpiaRecord"] | null;
+            latestScreening: components["schemas"]["DpiaScreening"] | null;
         };
         ProcessingActivityExportPage: {
             access: components["schemas"]["Member"];
@@ -25936,25 +27788,31 @@ export interface components {
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes?: string[];
-            closure?: null | components["schemas"]["RiskClosure"];
+            closure?: components["schemas"]["RiskClosure"] | null;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /**
+             * @description Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+             *     impact and treatment are the library's suggestions until the team reassesses it. A revision
+             *     that only changes the owner does not end the draft.
+             */
+            draft?: boolean;
             /** @description Check exceptions that name this risk as the one they accept, newest first. */
             exceptions: components["schemas"]["RiskException"][];
             id: string;
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerActive: boolean;
             ownerMemberId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -25964,7 +27822,7 @@ export interface components {
             riskStatement: string;
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
             /**
              * Format: int64
              * @description Active (non-unlinked) treatment controls linked to this risk.
@@ -25974,6 +27832,11 @@ export interface components {
         };
         ProgramRiskPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description How many readable risks each list holds under the search and filters, for the Open and
+             *     Closed tabs. An acceptance or draft status narrows only the Open count.
+             */
+            counts: components["schemas"]["RiskListCounts"];
             /** @description Whether another page follows under the active filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -25990,13 +27853,18 @@ export interface components {
         };
         ProgramRiskRevisionPage: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Why the risk was handed to its new owner, for each revision in this page a member handover
+             *     wrote, newest first.
+             */
+            handovers: components["schemas"]["RiskRevisionHandover"][];
             /** @description Close and reopen lifecycle transitions recorded on the revisions in this page, newest first. */
             lifecycleEvents: components["schemas"]["RiskLifecycleEvent"][];
             nextBefore: string | null;
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
-            compensatingControl?: null | components["schemas"]["CompensatingControlInput"];
+            compensatingControl?: components["schemas"]["CompensatingControlInput"] | null;
             evidenceRevisionDigest: string;
             /** Format: date-time */
             expiresAt: string;
@@ -26052,6 +27920,14 @@ export interface components {
             reason: string;
             requestId: string;
             workspaceId: string;
+        };
+        /** @description The protected resource metadata of the MCP server (RFC 9728). */
+        ProtectedResource: {
+            authorization_servers: string[];
+            bearer_methods_supported: string[];
+            resource: string;
+            resource_name: string;
+            scopes_supported: string[];
         };
         /**
          * @description Where the workspace's expected AWS account for Prowler imports comes from.
@@ -26133,7 +28009,7 @@ export interface components {
             resourceId: string;
             scannerVersion: string;
             sourceDigest: string;
-            submittedBy?: null | components["schemas"]["PersonRef"];
+            submittedBy?: components["schemas"]["PersonRef"] | null;
             submittedByMemberId: string;
         };
         ProwlerEvidencePage: {
@@ -26313,7 +28189,7 @@ export interface components {
         ProwlerScopeAssessmentView: {
             assessmentState: components["schemas"]["ProwlerAssessmentState"];
             catalogRuleId: string | null;
-            effectiveVerdict: null | components["schemas"]["ProwlerEffectiveVerdict"];
+            effectiveVerdict: components["schemas"]["ProwlerEffectiveVerdict"] | null;
             /** Format: int32 */
             exceptedCount: number;
             /** Format: int32 */
@@ -26328,7 +28204,7 @@ export interface components {
             mutedCount: number;
             /** Format: int32 */
             passedCount: number;
-            verdict: null | components["schemas"]["ProwlerScopeVerdict"];
+            verdict: components["schemas"]["ProwlerScopeVerdict"] | null;
         };
         /**
          * @description Dimension of an expected-scope assessment row.
@@ -26430,7 +28306,7 @@ export interface components {
             workspaceId: string;
         };
         PushResult: {
-            coverage?: null | components["schemas"]["CustomCoverageStatement"];
+            coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];
             /**
              * Format: date-time
@@ -26461,6 +28337,264 @@ export interface components {
             resultId: string;
             ruleId: string;
             subject: string;
+        };
+        /** @description Full connection response for `GET /api/connectors/qualys-vmdr` and POST mutations. */
+        QualysVmdrConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has Qualys VMDR configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Static display hint describing how the server reads credentials; never host paths or
+             *     secret values.
+             */
+            credentialSource: string | null;
+            /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
+            healthReason: string | null;
+            latestRun: components["schemas"]["QualysVmdrRun"] | null;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["QualysVmdrParametersView"];
+            permissions: components["schemas"]["QualysVmdrPermission"][];
+            platform: components["schemas"]["QualysVmdrPlatform"] | null;
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: components["schemas"]["QualysVmdrSchedule"] | null;
+            scopeId: string | null;
+        };
+        /**
+         * @description SLA standing for one open critical or high Qualys VMDR finding.
+         * @enum {string}
+         */
+        QualysVmdrFindingStatus: "past_deadline" | "missing_first_found" | "deadline_unset" | "within_deadline" | "accepted" | "false_positive";
+        /** @description One open critical or high Qualys VMDR finding recorded on the assessment and connection view. */
+        QualysVmdrFindingSummary: {
+            /** Format: int32 */
+            ageDays: number | null;
+            assetId: string;
+            assetName: string;
+            /** Format: int32 */
+            deadlineDays: number | null;
+            disabledUpstream: boolean;
+            externalKey: string;
+            /** Format: date-time */
+            firstFound: string | null;
+            identifier: string;
+            ignoredUpstream: boolean;
+            severity: components["schemas"]["QualysVmdrSeverity"];
+            status: components["schemas"]["QualysVmdrFindingStatus"];
+            title: string;
+        };
+        /**
+         * @description Scan freshness status established for one in-scope host.
+         * @enum {string}
+         */
+        QualysVmdrHostScanStatus: "recent" | "stale" | "never_scanned" | "missing_from_scanner" | "not_decided";
+        /** @description Per-host scan coverage and finding summary exposed in the receipt and connection response. */
+        QualysVmdrHostStatus: {
+            dns: string | null;
+            /** Format: int32 */
+            fixedCount: number;
+            id: string;
+            ip: string | null;
+            /** Format: date-time */
+            lastScanAt: string | null;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            name: string;
+            netbios: string | null;
+            /** Format: int32 */
+            oldestOpenCriticalDays: number | null;
+            /** Format: int32 */
+            oldestOpenHighDays: number | null;
+            /** Format: int32 */
+            openCritical: number;
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            os: string | null;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            scanStatus: components["schemas"]["QualysVmdrHostScanStatus"];
+            trackingMethod: string | null;
+        };
+        QualysVmdrOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Check outcome recorded on a Qualys VMDR assessment.
+         * @enum {string}
+         */
+        QualysVmdrOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Current operator test parameters across both Qualys VMDR rules. */
+        QualysVmdrParametersView: {
+            /** Format: int32 */
+            criticalDays: number | null;
+            /** Format: int32 */
+            highDays: number | null;
+            inScopeHosts: string[];
+            /** Format: int32 */
+            scanWindowDays: number | null;
+            slaInScopeHosts: string[];
+            /** Format: int32 */
+            slaScanWindowDays: number | null;
+        };
+        /** @description One required Qualys VMDR read-only permission and whether the latest run held it. */
+        QualysVmdrPermission: {
+            /**
+             * @description Whether the latest run succeeded under this permission; null before the first run, or when
+             *     authentication failed before reading the endpoint.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        /**
+         * @description Official Qualys VMDR regional platforms (13 pods).
+         *     Source: <https://www.qualys.com/platform-identification/>
+         * @enum {string}
+         */
+        QualysVmdrPlatform: "US1" | "US2" | "US3" | "US4" | "EU1" | "EU2" | "EU3" | "IN1" | "CA1" | "AE1" | "UK1" | "AU1" | "KSA1";
+        /**
+         * @description Latest recorded Qualys VMDR collection run, both rule assessments, and vulnerabilities
+         *     register sync.
+         */
+        QualysVmdrRun: {
+            complete: boolean;
+            failure: components["schemas"]["QualysVmdrRunFailure"] | null;
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            scanned: components["schemas"]["QualysVmdrScannedAssessment"];
+            scannedCheckId: string;
+            sla: components["schemas"]["QualysVmdrSlaAssessment"];
+            slaCheckId: string;
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["QualysVmdrTestSummary"][];
+            trigger: components["schemas"]["QualysVmdrRunTrigger"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
+        };
+        /**
+         * @description Why a Qualys VMDR collection run could not authenticate or reach Qualys.
+         * @enum {string}
+         */
+        QualysVmdrRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a Qualys VMDR collection run.
+         * @enum {string}
+         */
+        QualysVmdrRunTrigger: "scheduled" | "manual";
+        /** @description Assessment of Rule 1 (`qualys-vmdr.hosts-scanned@1`). */
+        QualysVmdrScannedAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            hosts: components["schemas"]["QualysVmdrHostStatus"][];
+            /** Format: int32 */
+            inScopeHosts: number;
+            /** Format: int32 */
+            missingFromScanner: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            neverScanned: number;
+            /** Format: int32 */
+            notDecided: number;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            reason: string;
+            /** Format: int32 */
+            scannedRecent: number;
+            scopeSource: components["schemas"]["QualysVmdrScopeSource"];
+            /** Format: int32 */
+            staleScan: number;
+        };
+        /** @description The workspace's Qualys VMDR schedule as an operator saved it. */
+        QualysVmdrSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        QualysVmdrScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Where a Qualys VMDR rule's in-scope host list came from.
+         * @enum {string}
+         */
+        QualysVmdrScopeSource: "parameter" | "qualys_hosts";
+        /**
+         * @description Normalized Qualys VMDR severity derived from QDS (1–100) with fallback to Qualys `SEVERITY`
+         *     (1–5).
+         * @enum {string}
+         */
+        QualysVmdrSeverity: "critical" | "high" | "medium" | "low";
+        /** @description Assessment of Rule 2 (`qualys-vmdr.critical-high-within-sla@1`). */
+        QualysVmdrSlaAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            disabledUpstreamCount: number;
+            /** Format: int32 */
+            disposedCount: number;
+            /** Format: int32 */
+            fixedCount: number;
+            /** Format: int32 */
+            ignoredUpstreamCount: number;
+            /** Format: int32 */
+            inScopeHosts: number;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            /** Format: int32 */
+            missingFirstFoundCount: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            openCritical: number;
+            openFindings: components["schemas"]["QualysVmdrFindingSummary"][];
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            /** Format: int32 */
+            scannedRecentHosts: number;
+            scopeSource: components["schemas"]["QualysVmdrScopeSource"];
+        };
+        /** @description Per-rule summary shown in the latest run's Tests table. */
+        QualysVmdrTestSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            missingParameters: string[];
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            ruleId: string;
+            title: string;
         };
         QuestionCondition: {
             field: string;
@@ -26549,7 +28683,7 @@ export interface components {
              */
             evidencePeriods: components["schemas"]["ControlPeriods"][];
             pack: components["schemas"]["PackSummary"];
-            period: null | components["schemas"]["AuditPeriod"];
+            period: components["schemas"]["AuditPeriod"] | null;
             /** @description Every closed audit period of the framework, latest first, to read the figure as of. */
             periods: components["schemas"]["AuditPeriod"][];
             readiness: components["schemas"]["FrameworkReadiness"];
@@ -26596,6 +28730,27 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        /** @description Keeps or revokes one account. A revoke needs a reason. */
+        RecordAccessDecision: {
+            accountId: string;
+            decision: components["schemas"]["AccessDecision"];
+            memberId: string;
+            reason?: string | null;
+            workspaceId: string;
+        };
+        /** @description Records the removal of one revoked account. */
+        RecordAccessRemoval: {
+            accountId: string;
+            memberId: string;
+            /** @description The ticket or change that removed it. */
+            reference: string;
+            /**
+             * Format: date
+             * @description The day the access was removed in the system (UTC), between the review's start and today.
+             */
+            removedOn: string;
+            workspaceId: string;
+        };
         RecordActivityReview: {
             /** Format: int32 */
             expectedRevision: number;
@@ -26626,7 +28781,7 @@ export interface components {
             externalRef?: string | null;
             implementationNotes?: string | null;
             linkedTicketRef?: string | null;
-            outcome?: null | components["schemas"]["ChangeOutcome"];
+            outcome?: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
             plannedAt?: string | null;
             riskImpactNote?: string | null;
@@ -26638,7 +28793,7 @@ export interface components {
             title: string;
         };
         RecordControlReview: components["schemas"]["ControlReviewInput"] & {
-            remediation?: null | components["schemas"]["ControlReviewRemediation"];
+            remediation?: components["schemas"]["ControlReviewRemediation"] | null;
         };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -26678,7 +28833,7 @@ export interface components {
             workspaceId: string;
         };
         RecordDsrResponse: {
-            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            art19NoticeStatus?: components["schemas"]["DsrArt19Status"] | null;
             /** Format: date */
             art19NotifiedOn?: string | null;
             art19RecipientsNote?: string | null;
@@ -26704,6 +28859,11 @@ export interface components {
             reviewedOn: string;
             workspaceId: string;
         };
+        /**
+         * @description The kinds of record that carry comments.
+         * @enum {string}
+         */
+        RecordKind: "control" | "policy" | "risk" | "evidence_request" | "vendor";
         RecordManualEvidence: components["schemas"]["EvidenceDates"] & {
             /** @description Optional submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
             documentDigest?: string | null;
@@ -26725,7 +28885,7 @@ export interface components {
         RecordPeriod: {
             /** Format: date */
             governingDate?: string | null;
-            governingDateKind?: null | components["schemas"]["GoverningDateKind"];
+            governingDateKind?: components["schemas"]["GoverningDateKind"] | null;
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
         };
@@ -26796,15 +28956,29 @@ export interface components {
             /** Format: date-time */
             tombstonedAt: string | null;
         };
+        /** @description A completion a program manager records for an assigned person. */
+        RecordTrainingCompletion: {
+            /**
+             * Format: date
+             * @description The day it was completed (UTC), not in the future.
+             */
+            completedOn: string;
+            memberId: string;
+            /** @description The directory person who completed it. */
+            personId: string;
+            /** @description A certificate number or another reference, up to 160 characters. */
+            reference?: string | null;
+            workspaceId: string;
+        };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
-            certificate?: null | components["schemas"]["CertificateInput"];
+            certificate?: components["schemas"]["CertificateInput"] | null;
             decision: components["schemas"]["VendorReviewDecision"];
             /** @description Findings of the review; the request body limit bounds how many fit. */
             findings?: components["schemas"]["FindingInput"][];
             /** @description Up to 2,000 characters. */
             notes?: string | null;
-            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
-            report?: null | components["schemas"]["DocumentVersionRef"];
+            questionnaire?: components["schemas"]["DocumentVersionRef"] | null;
+            report?: components["schemas"]["DocumentVersionRef"] | null;
             /** Format: date */
             reviewedOn: string;
             /**
@@ -26827,14 +29001,14 @@ export interface components {
              * @description Exclusive end of the last complete collection window, when recorded.
              */
             checkpoint: string | null;
-            lastWindow: null | components["schemas"]["RecordedCoverageWindow"];
+            lastWindow: components["schemas"]["RecordedCoverageWindow"] | null;
         };
         RecordedConnectionCoverage: {
             /** Format: date-time */
             asOf: string;
-            cadence: null | components["schemas"]["CollectionCadence"];
+            cadence: components["schemas"]["CollectionCadence"] | null;
             configured: boolean;
-            coverage: null | components["schemas"]["RecordedCollectionCoverage"];
+            coverage: components["schemas"]["RecordedCollectionCoverage"] | null;
             freshness: components["schemas"]["CoverageFreshness"];
             /** Format: date-time */
             lastVerifiedAt: string | null;
@@ -26882,7 +29056,7 @@ export interface components {
          */
         RecoveryVerificationReport: {
             database: components["schemas"]["RecoveryDatabaseState"];
-            encryptionSecret?: null | components["schemas"]["RecoveryEncryptionSecret"];
+            encryptionSecret?: components["schemas"]["RecoveryEncryptionSecret"] | null;
             privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
             transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
         };
@@ -26973,6 +29147,29 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description One person of the register. */
+        RegisterPerson: {
+            active: boolean;
+            department: string | null;
+            displayName: string;
+            email: string | null;
+            /** @description Why an active workspace-wide exclusion takes them out of the counts. */
+            excludedReason: string | null;
+            groups: components["schemas"]["PersonGroup"][];
+            /** @description The directory person's ID. */
+            id: string;
+            /** Format: date */
+            joinedOn: string;
+            /** Format: date */
+            leftOn: string | null;
+            memberRole: components["schemas"]["Role"] | null;
+            policies: components["schemas"]["PersonTaskCounts"];
+            screening: components["schemas"]["ScreeningState"];
+            /** Format: date */
+            screeningCompletedOn: string | null;
+            source: components["schemas"]["PersonSource"];
+            trainings: components["schemas"]["PersonTaskCounts"];
+        };
         RegisterRequest: {
             assignee: components["schemas"]["PersonRef"];
             /** @description Whether the assignee may still be asked for evidence; when not, the request has no owner. */
@@ -27014,12 +29211,24 @@ export interface components {
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
          *     uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
-         *     its latest submission as control evidence and that evidence is fresh. Any other request,
-         *     whether it still waits, waits for review or was rejected, is due soon while its control is due
-         *     soon and never provided otherwise.
+         *     its latest submission as control evidence, or passing evidence covers the period it asks for
+         *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
+         *     waits, waits for review or was rejected, is due soon while its control is due soon and never
+         *     provided otherwise.
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
+        /** @description A registered client (RFC 7591). */
+        RegisteredClient: {
+            client_id: string;
+            /** Format: int64 */
+            client_id_issued_at: number;
+            client_name: string;
+            grant_types: string[];
+            redirect_uris: string[];
+            response_types: string[];
+            token_endpoint_auth_method: string;
+        };
         RejectChangeRequest: {
             reason: string;
             requestId: string;
@@ -27051,21 +29260,29 @@ export interface components {
             reason: string;
             taskId: string;
         };
+        /** @description A member handover as a task's history shows it. */
+        RemediationHandover: {
+            /** @description The member who owned the task before the handover. */
+            from: components["schemas"]["RemediationPerson"];
+            /** @description The reason the administrator gave when handing the task over. */
+            reason: string;
+        };
         RemediationHistoryEntry: {
-            actor?: null | components["schemas"]["RemediationPerson"];
+            actor?: components["schemas"]["RemediationPerson"] | null;
             /** Format: date */
             defaultDueOn?: string | null;
             /** Format: date */
             dueOn?: string | null;
             dueReason?: string | null;
-            fixDocument?: null | components["schemas"]["FixDocument"];
+            fixDocument?: components["schemas"]["FixDocument"] | null;
+            handover?: components["schemas"]["RemediationHandover"] | null;
             kind: components["schemas"]["HistoryKind"];
             /** @description On a returned fix or a closure by decision: the reason or note recorded with it. */
             note?: string | null;
-            owner?: null | components["schemas"]["RemediationPerson"];
+            owner?: components["schemas"]["RemediationPerson"] | null;
             /** Format: date-time */
             recordedAt: string;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
         };
         /**
          * @description Optional status filter on `GET /api/remediations`.
@@ -27085,10 +29302,10 @@ export interface components {
             workspaceId: string;
         };
         RemediationTask: {
-            checkDetail: null | components["schemas"]["TaskCheck"];
+            checkDetail: components["schemas"]["TaskCheck"] | null;
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
-            closedBy?: null | components["schemas"]["ClosedBy"];
+            closedBy?: components["schemas"]["ClosedBy"] | null;
             /**
              * Format: date-time
              * @description For a task closed without proof while its connector was disconnected, the disconnect
@@ -27107,8 +29324,8 @@ export interface components {
              * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
              */
             connectorDisconnectedAt?: string | null;
-            controlReview?: null | components["schemas"]["ControlReviewSource"];
-            dataSubjectRequest?: null | components["schemas"]["DataSubjectRequestSource"];
+            controlReview?: components["schemas"]["ControlReviewSource"] | null;
+            dataSubjectRequest?: components["schemas"]["DataSubjectRequestSource"] | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -27123,13 +29340,13 @@ export interface components {
             dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
-            fixDocument?: null | components["schemas"]["FixDocument"];
+            fixDocument?: components["schemas"]["FixDocument"] | null;
             /**
              * Format: date-time
              * @description When the assignee recorded the fix with its document; absent until then.
              */
             fixedAt?: string | null;
-            fixedBy?: null | components["schemas"]["RemediationPerson"];
+            fixedBy?: components["schemas"]["RemediationPerson"] | null;
             /**
              * @description Whether the member who recorded the fix may verify it, because no other member holds
              *     program management; false before a fix is recorded.
@@ -27139,7 +29356,7 @@ export interface components {
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
             overdue: boolean;
-            owner?: null | components["schemas"]["RemediationPerson"];
+            owner?: components["schemas"]["RemediationPerson"] | null;
             proofCheckId?: string | null;
             /** Format: date-time */
             proofCheckedAt?: string | null;
@@ -27161,7 +29378,7 @@ export interface components {
              *     separately reads the same way.
              */
             selfVerified: boolean;
-            severity?: null | components["schemas"]["Severity"];
+            severity?: components["schemas"]["Severity"] | null;
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -27174,10 +29391,10 @@ export interface components {
             targetName?: string | null;
             title: string;
             unowned: boolean;
-            vendor: null | components["schemas"]["VendorSource"];
+            vendor: components["schemas"]["VendorSource"] | null;
             /** Format: date-time */
             verifiedAt?: string | null;
-            verifiedBy?: null | components["schemas"]["RemediationPerson"];
+            verifiedBy?: components["schemas"]["RemediationPerson"] | null;
         };
         RemediationTaskPage: {
             memberId: string;
@@ -27211,6 +29428,10 @@ export interface components {
         RemovedNotificationDestination: {
             access: components["schemas"]["Member"];
             removedId: string;
+        };
+        RenameWorkspace: {
+            /** @description What people call the workspace: one line of 1 to 160 characters, surrounding spaces dropped. */
+            displayName: string;
         };
         RenderAuditLogEntry: {
             event: string;
@@ -27250,22 +29471,22 @@ export interface components {
             orgId?: string | null;
             /** @description Optional Render owner ID to select if a key sees more than one workspace. */
             ownerId?: string | null;
-            parameters?: null | components["schemas"]["RenderParameters"];
-            plan?: null | components["schemas"]["RenderPlan"];
+            parameters?: components["schemas"]["RenderParameters"] | null;
+            plan?: components["schemas"]["RenderPlan"] | null;
         };
         /** @description Render connector state as returned by operator endpoints. */
         RenderConnection: {
             access: components["schemas"]["Member"];
             configured: boolean;
-            connection: null | components["schemas"]["RenderConnectionDetails"];
+            connection: components["schemas"]["RenderConnectionDetails"] | null;
             disconnected: boolean;
             hasTokenFile: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["RenderRun"];
+            latestRun: components["schemas"]["RenderRun"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
             running: boolean;
-            schedule: null | components["schemas"]["RenderSchedule"];
+            schedule: components["schemas"]["RenderSchedule"] | null;
             scopes: components["schemas"]["RenderScope"][];
             secretReference: string | null;
         };
@@ -27292,7 +29513,7 @@ export interface components {
         };
         RenderCustomDomainsRead: {
             domains?: components["schemas"]["RenderCustomDomain"][];
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderDisk: {
             /** Format: date-time */
@@ -27311,7 +29532,7 @@ export interface components {
             snapshotKey?: string | null;
         };
         RenderDiskSnapshotsRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
             snapshots?: components["schemas"]["RenderDiskSnapshot"][];
         };
         /**
@@ -27352,7 +29573,7 @@ export interface components {
             value: string;
         };
         RenderHeadersRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
             headers?: components["schemas"]["RenderHeaderRule"][];
         };
         /**
@@ -27364,28 +29585,28 @@ export interface components {
                 [key: string]: components["schemas"]["RenderDiskSnapshotsRead"];
             };
             disks?: components["schemas"]["RenderDisk"][];
-            disksError?: null | components["schemas"]["RenderSourceError"];
+            disksError?: components["schemas"]["RenderSourceError"] | null;
             envGroups?: components["schemas"]["RenderEnvGroup"][];
-            envGroupsError?: null | components["schemas"]["RenderSourceError"];
+            envGroupsError?: components["schemas"]["RenderSourceError"] | null;
             environments?: components["schemas"]["RenderEnvironment"][];
-            environmentsError?: null | components["schemas"]["RenderSourceError"];
+            environmentsError?: components["schemas"]["RenderSourceError"] | null;
             /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
             expectedOwnerId?: string | null;
-            hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRoster?: components["schemas"]["HrRoster"] | null;
             hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
-            hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
+            hrRosterProvider?: components["schemas"]["ConnectorProvider"] | null;
             keyValue?: components["schemas"]["RenderKeyValueInstance"][];
-            keyValueError?: null | components["schemas"]["RenderSourceError"];
+            keyValueError?: components["schemas"]["RenderSourceError"] | null;
             members?: components["schemas"]["RenderTeamMember"][];
-            membersError?: null | components["schemas"]["RenderSourceError"];
+            membersError?: components["schemas"]["RenderSourceError"] | null;
             /** Format: date-time */
             observedAt: string;
-            orgAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            orgAuditLogsError?: null | components["schemas"]["RenderSourceError"];
+            orgAuditLogs?: components["schemas"]["RenderAuditLogWindow"] | null;
+            orgAuditLogsError?: components["schemas"]["RenderSourceError"] | null;
             orgAuditTokenConfigured?: boolean;
             orgId?: string | null;
-            owner?: null | components["schemas"]["RenderOwner"];
-            ownerError?: null | components["schemas"]["RenderSourceError"];
+            owner?: components["schemas"]["RenderOwner"] | null;
+            ownerError?: components["schemas"]["RenderSourceError"] | null;
             ownerLogStream?: components["schemas"]["RenderOwnerLogStream"];
             /** @description True when `expected_owner_id` was absent from `GET /v1/owners` and collection stopped. */
             ownerNotFound?: boolean;
@@ -27395,14 +29616,14 @@ export interface components {
             postgresCredentials?: {
                 [key: string]: components["schemas"]["RenderPostgresCredentialsRead"];
             };
-            postgresError?: null | components["schemas"]["RenderSourceError"];
+            postgresError?: components["schemas"]["RenderSourceError"] | null;
             postgresRecovery?: {
                 [key: string]: components["schemas"]["RenderPostgresRecoveryRead"];
             };
             projects?: components["schemas"]["RenderProject"][];
-            projectsError?: null | components["schemas"]["RenderSourceError"];
+            projectsError?: components["schemas"]["RenderSourceError"] | null;
             resourceLogStreams?: components["schemas"]["RenderResourceLogStream"][];
-            resourceLogStreamsError?: null | components["schemas"]["RenderSourceError"];
+            resourceLogStreamsError?: components["schemas"]["RenderSourceError"] | null;
             serviceCustomDomains?: {
                 [key: string]: components["schemas"]["RenderCustomDomainsRead"];
             };
@@ -27410,9 +29631,9 @@ export interface components {
                 [key: string]: components["schemas"]["RenderHeadersRead"];
             };
             services?: components["schemas"]["RenderService"][];
-            servicesError?: null | components["schemas"]["RenderSourceError"];
-            workspaceAuditLogs?: null | components["schemas"]["RenderAuditLogWindow"];
-            workspaceAuditLogsError?: null | components["schemas"]["RenderSourceError"];
+            servicesError?: components["schemas"]["RenderSourceError"] | null;
+            workspaceAuditLogs?: components["schemas"]["RenderAuditLogWindow"] | null;
+            workspaceAuditLogsError?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderKeyValueInstance: {
             environmentId?: string | null;
@@ -27590,7 +29811,7 @@ export interface components {
         };
         RenderPostgresCredentialsRead: {
             credentials?: components["schemas"]["RenderPostgresCredential"][];
-            error?: null | components["schemas"]["RenderSourceError"];
+            error?: components["schemas"]["RenderSourceError"] | null;
         };
         RenderPostgresInstance: {
             /** Format: date-time */
@@ -27622,8 +29843,8 @@ export interface components {
             startsAt?: string | null;
         };
         RenderPostgresRecoveryRead: {
-            error?: null | components["schemas"]["RenderSourceError"];
-            recovery?: null | components["schemas"]["RenderPostgresRecovery"];
+            error?: components["schemas"]["RenderSourceError"] | null;
+            recovery?: components["schemas"]["RenderPostgresRecovery"] | null;
         };
         RenderProject: {
             environmentIds?: string[];
@@ -27659,7 +29880,7 @@ export interface components {
         RenderRun: {
             checks: components["schemas"]["RenderTestResult"][];
             complete: boolean;
-            failure: null | components["schemas"]["RenderRunFailure"];
+            failure: components["schemas"]["RenderRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             receipt: components["schemas"]["RenderReceipt"];
@@ -27776,7 +29997,7 @@ export interface components {
             documentDigest: string;
             /** @description Custodian reference of a report that stays with the custodian; absent when the file is stored. */
             documentReference?: string | null;
-            file?: null | components["schemas"]["ReportFile"];
+            file?: components["schemas"]["ReportFile"] | null;
             findingId: string;
             id: string;
             outcome: components["schemas"]["ReportOutcome"];
@@ -27810,6 +30031,12 @@ export interface components {
         /** @description The period an evidence request asks for, as shown on the request. */
         RequestPeriod: {
             /**
+             * @description Whether passing evidence on the control covers the period. The request then no longer
+             *     waits for a submission, whoever added that evidence. A failed or insufficient check that
+             *     covers the period leaves the request waiting.
+             */
+            covered: boolean;
+            /**
              * Format: date
              * @description Last day of the period.
              */
@@ -27842,7 +30069,7 @@ export interface components {
             periodEnd: string;
             /** Format: date */
             periodStart: string;
-            reassignedFrom: null | components["schemas"]["PersonRef"];
+            reassignedFrom: components["schemas"]["PersonRef"] | null;
         };
         /**
          * @description Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`
@@ -27867,7 +30094,7 @@ export interface components {
             /** Format: date-time */
             anonymisedAt: string | null;
             dsrId: string;
-            requesterDetails: null | components["schemas"]["RequesterDetails"];
+            requesterDetails: components["schemas"]["RequesterDetails"] | null;
             requesterRef: string;
         };
         /** @description A policy an active framework's pack lists, on the adopted starter control that carries it. */
@@ -27887,7 +30114,7 @@ export interface components {
             title: string;
         };
         RequiredPolicyLink: {
-            acknowledgements: null | components["schemas"]["AcknowledgementCounts"];
+            acknowledgements: components["schemas"]["AcknowledgementCounts"] | null;
             linkId: string;
             /** Format: date-time */
             linkedAt: string;
@@ -27925,7 +30152,7 @@ export interface components {
             parent: string | null;
             /** @description Policies currently linked to the mapped controls, each once. */
             policies: components["schemas"]["PolicyStanding"][];
-            readiness?: null | components["schemas"]["RequirementReadiness"];
+            readiness?: components["schemas"]["RequirementReadiness"] | null;
             /**
              * Format: int64
              * @description Number of retired controls still mapped to this requirement when no active control is mapped.
@@ -28126,7 +30353,7 @@ export interface components {
             activeHoldCount: number;
             canConfigureRetention: boolean;
             canManageLegalHolds: boolean;
-            lastRun: null | components["schemas"]["RetentionRunSummary"];
+            lastRun: components["schemas"]["RetentionRunSummary"] | null;
             rules: components["schemas"]["RetentionRuleSummary"][];
             /** Format: int64 */
             tombstoneCount: number;
@@ -28181,7 +30408,7 @@ export interface components {
             retentionDays: number | null;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description Response for `POST /api/retention/run`. */
         RetentionRunResponse: {
@@ -28238,6 +30465,9 @@ export interface components {
             reason?: string | null;
             requestId: string;
             workspaceId: string;
+        };
+        RetireCustomRule: {
+            requestId: string;
         };
         RetirePolicy: {
             memberId: string;
@@ -28308,7 +30538,7 @@ export interface components {
             resolutionNote?: string | null;
             /** Format: date-time */
             resolvedAt?: string | null;
-            resolvedBy: null | components["schemas"]["PersonRef"];
+            resolvedBy: components["schemas"]["PersonRef"] | null;
             resolvedByMemberId?: string | null;
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
@@ -28377,7 +30607,7 @@ export interface components {
         };
         ReviewQuestion: {
             answerType: components["schemas"]["AnswerType"];
-            conditionalOn: null | components["schemas"]["QuestionCondition"];
+            conditionalOn: components["schemas"]["QuestionCondition"] | null;
             domain: string;
             evidenceExpected: string;
             /** @description Concise finding title prefilled when this question triggers a finding. */
@@ -28421,6 +30651,23 @@ export interface components {
         ReviseControl: components["schemas"]["ControlWriteInput"] & {
             /** Format: int32 */
             expectedRevision: number;
+        };
+        ReviseCustomRule: {
+            /**
+             * Format: int32
+             * @description How often, in hours, a result is expected: a whole number above zero.
+             */
+            cadenceHours: number;
+            description: string;
+            failsWhen: string;
+            passesWhen: string;
+            requestId: string;
+            title: string;
+            /**
+             * Format: int32
+             * @description The version the edit was made from, which must still be the rule's current version.
+             */
+            version: number;
         };
         ReviseEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"] & {
             /** Format: int32 */
@@ -28491,7 +30738,7 @@ export interface components {
             workspaceId: string;
         };
         RevisePolicy: {
-            changeClass?: null | components["schemas"]["PolicyChangeClass"];
+            changeClass?: components["schemas"]["PolicyChangeClass"] | null;
             changeReason?: string | null;
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
@@ -28511,7 +30758,7 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             largeScale?: boolean;
-            legalBasis?: null | components["schemas"]["ProcessingLegalBasis"];
+            legalBasis?: components["schemas"]["ProcessingLegalBasis"] | null;
             legalBasisNotes?: string | null;
             memberId: string;
             name: string;
@@ -28526,7 +30773,7 @@ export interface components {
             role: components["schemas"]["ProcessingActivityRole"];
             securityControlIds?: string[];
             specialCategories?: boolean;
-            status?: null | components["schemas"]["ProcessingActivityStatus"];
+            status?: components["schemas"]["ProcessingActivityStatus"] | null;
             systemScopeEntryIds?: string[];
             thirdCountryTransfers?: string | null;
             transferSafeguard?: string | null;
@@ -28536,20 +30783,20 @@ export interface components {
             annexACodes?: string[];
             /** Format: int32 */
             expectedRevision: number;
-            impact?: null | components["schemas"]["RiskLevel"];
-            likelihood?: null | components["schemas"]["RiskLevel"];
+            impact?: components["schemas"]["RiskLevel"] | null;
+            likelihood?: components["schemas"]["RiskLevel"] | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
-            residualImpact?: null | components["schemas"]["RiskLevel"];
-            residualLikelihood?: null | components["schemas"]["RiskLevel"];
+            residualImpact?: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood?: components["schemas"]["RiskLevel"] | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
             title: string;
-            treatment?: null | components["schemas"]["RiskTreatment"];
+            treatment?: components["schemas"]["RiskTreatment"] | null;
             workspaceId: string;
         };
         ReviseScopeEntry: {
@@ -28565,6 +30812,10 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["ControlRevision"][];
+        };
+        RevokedAiAssistantToken: {
+            access: components["schemas"]["Member"];
+            token: components["schemas"]["ApiTokenRow"];
         };
         RevokedApiToken: {
             access: components["schemas"]["Member"];
@@ -28600,7 +30851,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["RipplingRun"];
+            latestRun: components["schemas"]["RipplingRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -28608,10 +30859,10 @@ export interface components {
             nextRunAt: string | null;
             /** @description The check's operator parameters from the test's settings; null where unset. */
             parameters: components["schemas"]["RipplingParameters"];
-            roster: null | components["schemas"]["HrRoster"];
+            roster: components["schemas"]["HrRoster"] | null;
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["RipplingSchedule"];
+            schedule: components["schemas"]["RipplingSchedule"] | null;
             scopes: components["schemas"]["RipplingScope"][];
         };
         RipplingDeviceResult: {
@@ -28667,7 +30918,7 @@ export interface components {
         RipplingRun: {
             assessment: components["schemas"]["RipplingAssessment"];
             checkId: string;
-            failure: null | components["schemas"]["RipplingRunFailure"];
+            failure: components["schemas"]["RipplingRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             outcome: components["schemas"]["RipplingOutcome"];
@@ -28712,7 +30963,7 @@ export interface components {
         };
         /** @description The newest acceptance of a risk: the proposal and, once decided or withdrawn, that outcome. */
         RiskAcceptance: {
-            decision: null | components["schemas"]["RiskAcceptanceDecision"];
+            decision: components["schemas"]["RiskAcceptanceDecision"] | null;
             id: string;
             /** Format: date-time */
             proposedAt: string;
@@ -28732,7 +30983,7 @@ export interface components {
              */
             riskRevision: number;
             state: components["schemas"]["RiskAcceptanceState"];
-            withdrawal?: null | components["schemas"]["RiskAcceptanceWithdrawal"];
+            withdrawal?: components["schemas"]["RiskAcceptanceWithdrawal"] | null;
         };
         RiskAcceptanceDecision: {
             /** Format: date-time */
@@ -28765,6 +31016,20 @@ export interface components {
             withdrawnBy: components["schemas"]["PersonRef"];
             withdrawnByMemberId: string;
         };
+        RiskAdoption: {
+            created: components["schemas"]["AdoptedRisk"][];
+            id: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            ownerMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
+        RiskAdoptionResponse: {
+            access: components["schemas"]["Member"];
+            adoption: components["schemas"]["RiskAdoption"];
+        };
         RiskAssessmentMethod: {
             acceptanceCriteria: string;
             impactCriteria: components["schemas"]["RiskScaleCriteria"];
@@ -28781,10 +31046,10 @@ export interface components {
         };
         RiskAssessmentMethodResponse: {
             access: components["schemas"]["Member"];
-            method: null | components["schemas"]["RiskAssessmentMethod"];
+            method: components["schemas"]["RiskAssessmentMethod"] | null;
         };
         RiskAssessmentSnapshot: components["schemas"]["RiskAssessmentSnapshotHeader"] & {
-            method: null | components["schemas"]["RiskAssessmentMethod"];
+            method: components["schemas"]["RiskAssessmentMethod"] | null;
             risks: components["schemas"]["FrozenRiskEntry"][];
         };
         RiskAssessmentSnapshotExport: {
@@ -28815,6 +31080,10 @@ export interface components {
         RiskAssessmentSnapshotResponse: {
             access: components["schemas"]["Member"];
             snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
+        RiskCategory: {
+            id: string;
+            name: string;
         };
         /** @description Current closure recorded on a closed risk. */
         RiskClosure: {
@@ -28853,6 +31122,13 @@ export interface components {
          * @enum {string}
          */
         RiskLifecycleEventKind: "closed" | "reopened";
+        /** @description Risks in the Open list (not closed) and the Closed one. */
+        RiskListCounts: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
+        };
         /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
         RiskOwnerAcceptance: {
             /** Format: date-time */
@@ -28867,6 +31143,16 @@ export interface components {
         };
         /** @enum {string} */
         RiskOwnerSkipReason: "unchanged" | "closed";
+        /** @description The reason a member handover gave for the owner change a risk revision records. */
+        RiskRevisionHandover: {
+            /** @description The reason the administrator gave when handing the risk over. */
+            reason: string;
+            /**
+             * Format: int32
+             * @description The revision the handover wrote.
+             */
+            revision: number;
+        };
         RiskScaleCriteria: {
             high: string;
             low: string;
@@ -28888,7 +31174,7 @@ export interface components {
              * @description Set once the item is cancelled; cancelled items stay in history and are excluded from open counts.
              */
             cancelledAt: string | null;
-            cancelledBy: null | components["schemas"]["PersonRef"];
+            cancelledBy: components["schemas"]["PersonRef"] | null;
             cancelledByMemberId: string | null;
             /** Format: date-time */
             completedAt: string | null;
@@ -28945,7 +31231,7 @@ export interface components {
         };
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester" | "participant";
-        /** @description A synthetic member that the example role switch may enter. */
+        /** @description A member that the example role switch may enter. */
         RosterMember: {
             /** @description The name people see for this member; the member ID stays internal. */
             displayName: string;
@@ -28971,7 +31257,7 @@ export interface components {
         };
         /** @description Request body for `POST /api/retention/run`. */
         RunRetentionRequest: {
-            evidenceClass?: null | components["schemas"]["EvidenceRetentionClass"];
+            evidenceClass?: components["schemas"]["EvidenceRetentionClass"] | null;
             memberId: string;
             reason?: string | null;
             requestId: string;
@@ -28984,8 +31270,12 @@ export interface components {
             };
             excludedRuleIds?: string[];
             memberId: string;
-            questionnaire?: null | components["schemas"]["DocumentVersionRef"];
+            questionnaire?: components["schemas"]["DocumentVersionRef"] | null;
             workspaceId: string;
+        };
+        SavedCustomRule: {
+            access: components["schemas"]["Member"];
+            rule: components["schemas"]["CustomRuleDefinition"];
         };
         ScheduleCadence: {
             /** Format: int32 */
@@ -29016,13 +31306,13 @@ export interface components {
         };
         ScheduleResponse: {
             configured: boolean;
-            coverage: null | components["schemas"]["CoverageLag"];
+            coverage: components["schemas"]["CoverageLag"] | null;
             memberId: string;
             nextBefore?: string | null;
-            repositories: null | components["schemas"]["GitHubRepositoryRollUp"];
+            repositories: components["schemas"]["GitHubRepositoryRollUp"] | null;
             requiresScopeRefresh: boolean;
             runs: components["schemas"]["ScheduleRun"][];
-            schedule?: null | components["schemas"]["ScheduleSettings"];
+            schedule?: components["schemas"]["ScheduleSettings"] | null;
             workspaceId: string;
         };
         ScheduleRun: {
@@ -29038,7 +31328,7 @@ export interface components {
             reason?: string | null;
             result: components["schemas"]["Outcome"];
             ruleVersion: string;
-            sourceScope?: null | components["schemas"]["ScheduledSourceScope"];
+            sourceScope?: components["schemas"]["ScheduledSourceScope"] | null;
             /** Format: date-time */
             windowFrom: string;
             /** Format: date-time */
@@ -29255,7 +31545,7 @@ export interface components {
             inScopeFrom: string;
             /** Format: date-time */
             retiredAt: string | null;
-            retiredBy: null | components["schemas"]["PersonRef"];
+            retiredBy: components["schemas"]["PersonRef"] | null;
             retiredByMemberId: string | null;
             /** Format: date */
             retiredOn: string | null;
@@ -29298,6 +31588,11 @@ export interface components {
          * @enum {string}
          */
         ScopeStatus: "pending" | "active" | "retiring" | "retired";
+        /**
+         * @description The latest recorded pre-employment screening of a person.
+         * @enum {string}
+         */
+        ScreeningState: "completed" | "pending" | "unknown" | "not_recorded";
         SeedIso27001SoaFromAdopted: {
             memberId: string;
             requestId: string;
@@ -29330,13 +31625,13 @@ export interface components {
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
-            coveredBy?: null | components["schemas"]["CoveringException"];
-            exception?: null | components["schemas"]["CheckException"];
+            coveredBy?: components["schemas"]["CoveringException"] | null;
+            exception?: components["schemas"]["CheckException"] | null;
             originalDigest?: string | null;
             redacted?: boolean;
             redactedDigest?: string | null;
             redactedFields?: string[];
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
              *     the connector was disconnected, oldest first.
@@ -29399,7 +31694,7 @@ export interface components {
             pinId?: string;
             /** @description True when this selection resolves to an immutable redacted derivative. */
             redacted?: boolean;
-            redaction?: null | components["schemas"]["RedactionSummary"];
+            redaction?: components["schemas"]["RedactionSummary"] | null;
             /** @description True when restricted export requires a redacted derivative and none exists yet. */
             redactionMissing?: boolean;
             /** Format: int64 */
@@ -29431,7 +31726,7 @@ export interface components {
              * @description Set once an operator withdraws the reviewer's access to this version.
              */
             withdrawnAt: string | null;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string | null;
             withdrawnByName: string | null;
             /** @description Operator-supplied reason for withdrawing access to this version, if provided. */
@@ -29442,13 +31737,13 @@ export interface components {
             areasCovered: string | null;
             /** Format: date */
             auditDate: string | null;
-            auditor: null | components["schemas"]["PersonRef"];
+            auditor: components["schemas"]["PersonRef"] | null;
             auditorAffiliation: string | null;
             auditorMemberId: string | null;
             auditorName: string;
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             criteria: string;
             evidenceReviewed: string | null;
             findings: components["schemas"]["InternalAuditFinding"][];
@@ -29456,7 +31751,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             independenceAcknowledgedAt: string | null;
-            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceAcknowledgedBy: components["schemas"]["PersonRef"] | null;
             independenceConflictControlIds: string[];
             independenceConflictReason: string | null;
             independenceNote: string;
@@ -29479,7 +31774,7 @@ export interface components {
             attendees: components["schemas"]["ReviewAttendee"][];
             /** Format: date-time */
             completedAt: string | null;
-            completedBy: null | components["schemas"]["PersonRef"];
+            completedBy: components["schemas"]["PersonRef"] | null;
             decisions: components["schemas"]["ManagementReviewDecision"][];
             id: string;
             inputs: components["schemas"]["ReviewInputItem"][];
@@ -29502,7 +31797,7 @@ export interface components {
         };
         /** @description Pinned nonconformity snapshot returned inside an audit engagement or handoff package. */
         SelectedNonconformity: {
-            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            checkSource: components["schemas"]["NonconformityCheckSource"] | null;
             controlId: string | null;
             controlTitle: string | null;
             correction: string | null;
@@ -29514,10 +31809,10 @@ export interface components {
             dueOn: string;
             dueReason: string | null;
             effectivenessReviews: components["schemas"]["EffectivenessReview"][];
-            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            engagementSource: components["schemas"]["EngagementExceptionSource"] | null;
             id: string;
-            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
-            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            internalAuditSource: components["schemas"]["InternalAuditSource"] | null;
+            managementReviewSource: components["schemas"]["ManagementReviewSource"] | null;
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             /** Format: date-time */
@@ -29613,12 +31908,12 @@ export interface components {
          *     or an earlier one and the risk owner's residual-risk acceptance for that pinned revision.
          */
         SelectedRisk: {
-            acceptance: null | components["schemas"]["RiskAcceptance"];
+            acceptance: components["schemas"]["RiskAcceptance"] | null;
             id: string;
-            impact: null | components["schemas"]["RiskLevel"];
-            likelihood: null | components["schemas"]["RiskLevel"];
+            impact: components["schemas"]["RiskLevel"] | null;
+            likelihood: components["schemas"]["RiskLevel"] | null;
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
+            ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerMemberId: string;
             /**
              * Format: int32
@@ -29627,7 +31922,7 @@ export interface components {
             revision: number;
             riskStatement: string;
             title: string;
-            treatment: null | components["schemas"]["RiskTreatment"];
+            treatment: components["schemas"]["RiskTreatment"] | null;
         };
         /**
          * @description The custom rule and the API token behind a self-reported check, and the coverage the script
@@ -29646,15 +31941,26 @@ export interface components {
             reason: string;
             workspaceId: string;
         };
+        SendInvitationEmail: {
+            /** @description The one-time code of the invitation or sign-in link just issued. */
+            code: string;
+        };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
+        };
+        SetAiAssistantAccess: {
+            /**
+             * @description Turns the workspace's MCP server on or off. Off, it refuses every call; the tokens stay
+             *     and work again once it is back on.
+             */
+            enabled: boolean;
         };
         SetAssurance: components["schemas"]["EngagementActor"] & {
             /** @description A point-in-time type for an engagement with an as-of date, a period type for one with a period. */
             assuranceType: components["schemas"]["AssuranceType"];
             /** @description An omitted firm is cleared. */
             auditorFirm?: string | null;
-            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
+            frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             /**
              * @description Why the assurance changes. Required once the engagement is released to its audit team,
              *     and kept with the values before and after; not asked before release.
@@ -29700,7 +32006,7 @@ export interface components {
         SetupChecklistCount: {
             /** Format: int64 */
             done: number;
-            framework?: null | components["schemas"]["SetupChecklistFramework"];
+            framework?: components["schemas"]["SetupChecklistFramework"] | null;
             /** Format: int64 */
             total: number;
         };
@@ -29739,6 +32045,10 @@ export interface components {
          * @enum {string}
          */
         SetupChecklistStepState: "done" | "to_do" | "not_available";
+        SetupState: {
+            /** @description No administrator exists yet, so the sign-in screen offers setup. */
+            needed: boolean;
+        };
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -29772,6 +32082,11 @@ export interface components {
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
+        /** @description Signs a review off. */
+        SignOffAccessReview: {
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description A signing key as operators see it: never the private part. */
         SigningKey: {
             /**
@@ -29779,7 +32094,7 @@ export interface components {
              * @description When the key started signing.
              */
             activatedAt: string;
-            createdBy: null | components["schemas"]["PersonRef"];
+            createdBy: components["schemas"]["PersonRef"] | null;
             /** @description The export the server created the key for, when no operator created it. */
             createdForExportId: string | null;
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
@@ -29810,6 +32125,14 @@ export interface components {
             id: string;
             reason: components["schemas"]["ControlOwnerSkipReason"];
         };
+        /** @description One item left with its owner, and why. */
+        SkippedHandoverItem: {
+            id: string;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+            reason: components["schemas"]["HandoverSkipReason"];
+        };
         SkippedPolicyOwner: {
             id: string;
             reason: components["schemas"]["PolicyOwnerSkipReason"];
@@ -29823,6 +32146,10 @@ export interface components {
             id: string;
             reason: components["schemas"]["RiskOwnerSkipReason"];
         };
+        SkippedVulnerability: {
+            id: string;
+            reason: components["schemas"]["VulnerabilityBatchSkipReason"];
+        };
         /** @description One item skipped during a bulk queue update, with the reason it was left alone. */
         SkippedWorkItem: {
             id: string;
@@ -29834,7 +32161,7 @@ export interface components {
         SlackConnection: {
             /** @description Whether this installation has a Slack connector for this workspace. */
             configured: boolean;
-            connection: null | components["schemas"]["SlackConnectionDetails"];
+            connection: components["schemas"]["SlackConnectionDetails"] | null;
             /**
              * @description An org-level Enterprise install can succeed here: the team ID the server accepts is the
              *     Enterprise organization's. Otherwise the server administrator changes the Slack app and
@@ -29843,8 +32170,8 @@ export interface components {
             enterpriseInstallOffered: boolean;
             /** @description Connection health, recorded separately from every test outcome. */
             health: components["schemas"]["ConnectorHealth"];
-            installMethod: null | components["schemas"]["SlackInstallMethod"];
-            latestRun: null | components["schemas"]["SlackRun"];
+            installMethod: components["schemas"]["SlackInstallMethod"] | null;
+            latestRun: components["schemas"]["SlackRun"] | null;
             requiredScopes: string[];
         };
         SlackConnectionDetails: {
@@ -29931,6 +32258,128 @@ export interface components {
             outcome: string;
             ruleId: string;
         };
+        SnowflakeAdminHolder: {
+            active: boolean;
+            adminRoles: string[];
+            userName: string;
+        };
+        /** @description Full connection response for `GET /api/connectors/snowflake` and POST mutations. */
+        SnowflakeConnection: {
+            access: components["schemas"]["Member"];
+            account: string | null;
+            configured: boolean;
+            credentialSource: string | null;
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            healthReason: string | null;
+            latestRun: components["schemas"]["SnowflakeRun"] | null;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["SnowflakeParametersView"];
+            permissions: components["schemas"]["SnowflakePermission"][];
+            role: string | null;
+            running: boolean;
+            schedule: components["schemas"]["SnowflakeSchedule"] | null;
+            setupGuide: string;
+            user: string | null;
+            warehouse: string | null;
+        };
+        SnowflakeEvaluatedUser: {
+            active: boolean;
+            adminRoles: string[];
+            /** Format: date-time */
+            bypassMfaUntil?: string | null;
+            email?: string | null;
+            extAuthnDuo: boolean;
+            hasMfa: boolean;
+            hasPassword: boolean;
+            hasSsoLogin: boolean;
+            /** Format: date-time */
+            lastLoginAt?: string | null;
+            loginName: string;
+            matchedRosterPersonId?: string | null;
+            matchedRosterStatus?: string | null;
+            name: string;
+            roles: string[];
+            standing: components["schemas"]["SnowflakeUserMfaStanding"];
+            userId: string;
+            userType: components["schemas"]["SnowflakeUserType"];
+        };
+        SnowflakeOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        SnowflakeOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /** @description Current operator test parameters for Snowflake checks. */
+        SnowflakeParametersView: {
+            /** Format: int32 */
+            leaverGraceDays: number | null;
+            /** Format: int32 */
+            maxRosterAgeDays: number | null;
+        };
+        /** @description Required Snowflake database role or privilege, why it is needed, and whether the latest run held it. */
+        SnowflakePermission: {
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        /** @description Latest recorded Snowflake collection run, evidence per user, admin role holders, and checks. */
+        SnowflakeRun: {
+            activeHumanUsers: number;
+            adminHolders: components["schemas"]["SnowflakeAdminHolder"][];
+            complete: boolean;
+            failingUsers: number;
+            failure: components["schemas"]["SnowflakeRunFailure"] | null;
+            /** Format: date-time */
+            finishedAt: string;
+            leaversCheckId: string;
+            mfaCheckId: string;
+            mfaOrSsoUsers: number;
+            missingRoles: string[];
+            outcome: components["schemas"]["SnowflakeOutcome"];
+            planLimitedViews: string[];
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["SnowflakeTestSummary"][];
+            totalUsers: number;
+            trigger: components["schemas"]["SnowflakeRunTrigger"];
+            unreadableViews: string[];
+            users: components["schemas"]["SnowflakeEvaluatedUser"][];
+        };
+        /** @enum {string} */
+        SnowflakeRunFailure: "key_unreadable" | "authentication_failed" | "rate_limited" | "unavailable";
+        /** @enum {string} */
+        SnowflakeRunTrigger: "scheduled" | "manual";
+        SnowflakeSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        SnowflakeScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Per-rule summary shown in the latest run's Tests table. */
+        SnowflakeTestSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            missingParameters: string[];
+            outcome: components["schemas"]["SnowflakeOutcome"];
+            ruleId: string;
+            title: string;
+        };
+        /** @enum {string} */
+        SnowflakeUserMfaStanding: "mfa_on" | "sso_verified" | "mfa_and_sso_off" | "mfa_bypassed" | "service_account" | "disabled_or_deleted";
+        /** @description Value of `SNOWFLAKE.ACCOUNT_USAGE.USERS.TYPE`. */
+        SnowflakeUserType: "person" | "service" | "legacy_service" | "unset" | {
+            other: string;
+        };
         /** @description Full connection response for `GET /api/connectors/snyk` and POST mutations. */
         SnykConnection: {
             access: components["schemas"]["Member"];
@@ -29944,10 +32393,10 @@ export interface components {
             /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
             /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
             healthReason: string | null;
-            latestRun: null | components["schemas"]["SnykRun"];
+            latestRun: components["schemas"]["SnykRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -29957,10 +32406,10 @@ export interface components {
             orgId: string | null;
             parameters: components["schemas"]["SnykParametersView"];
             permissions: components["schemas"]["SnykPermission"][];
-            region: null | components["schemas"]["SnykRegion"];
+            region: components["schemas"]["SnykRegion"] | null;
             /** @description Whether a run currently holds the schedule lease. */
             running: boolean;
-            schedule: null | components["schemas"]["SnykSchedule"];
+            schedule: components["schemas"]["SnykSchedule"] | null;
             scopeId: string | null;
         };
         /**
@@ -29999,7 +32448,7 @@ export interface components {
         SnykIgnoredIssue: {
             /** Format: date-time */
             createdAt: string;
-            disposition: null | components["schemas"]["SnykVulnerabilityDisposition"];
+            disposition: components["schemas"]["SnykVulnerabilityDisposition"] | null;
             id: string;
             ignoreId: string | null;
             key: string;
@@ -30116,7 +32565,7 @@ export interface components {
         /** @description Latest recorded Snyk collection run, both rule assessments, and vulnerabilities register sync. */
         SnykRun: {
             complete: boolean;
-            failure: null | components["schemas"]["SnykRunFailure"];
+            failure: components["schemas"]["SnykRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             monitored: components["schemas"]["SnykMonitoredAssessment"];
@@ -30129,7 +32578,7 @@ export interface components {
             startedAt: string;
             tests: components["schemas"]["SnykTestSummary"][];
             trigger: components["schemas"]["SnykRunTrigger"];
-            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
         };
         /**
          * @description Why a Snyk collection run could not authenticate, locate the pinned organization, or reach Snyk.
@@ -30231,6 +32680,173 @@ export interface components {
              */
             readinessState?: string | null;
         };
+        /** @description Full assessment stored in the receipt and returned on the connection view. */
+        SophosCentralAssessment: {
+            computers: components["schemas"]["SophosCentralComputerResult"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            covered: number;
+            /** Format: int32 */
+            excluded: number;
+            /** Format: int32 */
+            inScope: number;
+            /** @description Research names of unset parameters that block deciding. */
+            missingParameters: string[];
+            outcome: components["schemas"]["SophosCentralOutcome"];
+            /** @description Whether the latest device roster was complete. */
+            rosterComplete: boolean;
+            /** @description Human-readable name of the device connector that supplied the roster, if any. */
+            rosterSource: string | null;
+            /** Format: int32 */
+            stale: number;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unhealthy: number;
+            /** Format: int32 */
+            unmatched: number;
+            /** @description Device IDs of in-scope computers that matched no Sophos Central endpoint. */
+            unmatchedComputers: string[];
+            /** @description Sophos Central endpoints that matched no in-scope computer. */
+            unmatchedEndpoints: components["schemas"]["SophosCentralUnmatchedEndpoint"][];
+            /** Format: int32 */
+            withoutSerial: number;
+        };
+        /** @description Per-computer result stored in the full DB receipt. */
+        SophosCentralComputerResult: {
+            deviceId: string;
+            healthOverall: string | null;
+            hostname: string | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            matchedBy: components["schemas"]["SophosCentralMatchedBy"] | null;
+            matchedEndpointId: string | null;
+            platform: components["schemas"]["DeviceRosterPlatform"];
+            reason: string;
+            serialNumber: string | null;
+            servicesStatus?: string | null;
+            standing: components["schemas"]["SophosCentralComputerStanding"];
+            tamperProtectionEnabled?: boolean | null;
+            threatsStatus?: string | null;
+        };
+        /**
+         * @description What the rule established for one device on the roster.
+         * @enum {string}
+         */
+        SophosCentralComputerStanding: "covered" | "unhealthy" | "stale" | "unmatched" | "ambiguous" | "health_unknown" | "last_seen_unknown" | "no_match_key" | "platform_unknown" | "excluded" | "out_of_scope" | "not_decided";
+        SophosCentralConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Non-secret Sophos API client ID when configured; null otherwise. */
+            clientId: string | null;
+            /** @description Whether this workspace has a Sophos Central credential configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Discovered Sophos Central regional data host (such as `https://api-us03.central.sophos.com`),
+             *     if known.
+             */
+            dataRegion: string | null;
+            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: components["schemas"]["SophosCentralRun"] | null;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            /** @description Current operator parameters resolved from the test's settings; null where unset. */
+            parameters: components["schemas"]["SophosCentralParameters"];
+            roles: components["schemas"]["SophosCentralRoleScope"][];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: components["schemas"]["SophosCentralSchedule"] | null;
+            /** @description Discovered Sophos Central tenant ID from the latest run's `/whoami/v1` response, if known. */
+            tenantId: string | null;
+        };
+        /**
+         * @description How a roster computer was matched to a Sophos Central endpoint.
+         * @enum {string}
+         */
+        SophosCentralMatchedBy: "serial" | "hostname";
+        SophosCentralOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        SophosCentralOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`). */
+        SophosCentralParameters: {
+            /** @description Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none). */
+            excludedSerialNumbers: string[] | null;
+            /**
+             * Format: int32
+             * @description Maximum allowed computers without a serial number; null while unset.
+             */
+            maxComputersWithoutSerial: number | null;
+            /**
+             * Format: int32
+             * @description Longest whole number of days since `lastSeenAt`; null while unset.
+             */
+            maxDaysSinceLastSeen: number | null;
+        };
+        SophosCentralRoleScope: {
+            /**
+             * @description Whether the latest run's endpoint listing was allowed under this role; null before the
+             *     first run or when token issuance failed before Sophos Central answered on roles.
+             */
+            granted: boolean | null;
+            purpose: string;
+            role: string;
+        };
+        SophosCentralRun: {
+            assessment: components["schemas"]["SophosCentralAssessment"];
+            checkId: string;
+            failure: components["schemas"]["SophosCentralRunFailure"] | null;
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["SophosCentralOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["SophosCentralRunTrigger"];
+        };
+        /**
+         * @description Why a run failed before reading endpoints.
+         * @enum {string}
+         */
+        SophosCentralRunFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        SophosCentralRunTrigger: "scheduled" | "manual";
+        /** @description The workspace's Sophos Central schedule as an operator saved it. */
+        SophosCentralSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        SophosCentralScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description A Sophos Central endpoint that matched no in-scope managed computer on the roster. */
+        SophosCentralUnmatchedEndpoint: {
+            endpointType?: string | null;
+            healthOverall: string | null;
+            hostname: string | null;
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            osPlatform: string | null;
+            serialNumber?: string | null;
+        };
         /** @enum {string} */
         SourceCoverage: "complete";
         /**
@@ -30239,10 +32855,31 @@ export interface components {
          * @enum {string}
          */
         SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review" | "nonconformity" | "data_subject_request";
+        /** @description Starts a review: freezes the list of accounts now. */
+        StartAccessReview: {
+            /** @description The pasted list; required for a pasted list, absent otherwise. */
+            accounts?: components["schemas"]["PastedAccount"][] | null;
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            requestId: string;
+            reviewerMemberId: string;
+            source: components["schemas"]["AccessReviewSource"];
+            /** @description Which export the pasted list came from; required for a pasted list, absent otherwise. */
+            sourceNote?: string | null;
+            systemName: string;
+            workspaceId: string;
+        };
         StartLogin: {
+            /**
+             * @description The code of the invitation link the person opened. Their first identity sign-in links
+             *     their identity to the invited member.
+             */
+            invitation?: string | null;
             /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
             returnTo?: string | null;
-            workspaceId: string;
+            /** @description The workspace to sign in to. Left out when `invitation` is given: the invitation names it. */
+            workspaceId?: string | null;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
         StarterLibrary: {
@@ -30257,6 +32894,22 @@ export interface components {
             note: string;
             /** @description Shipped packs the library maps to. */
             packs: components["schemas"]["LibraryPack"][];
+            /** Format: int32 */
+            version: number;
+        };
+        StarterRiskControl: {
+            /** @description The control adopted from that entry in this workspace; null when it is not in the register. */
+            controlId: string | null;
+            /** @description The starter control library entry. */
+            entryId: string;
+            title: string;
+        };
+        StarterRiskLibrary: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["RiskCategory"][];
+            entries: components["schemas"]["OfferedRisk"][];
+            name: string;
+            note: string;
             /** Format: int32 */
             version: number;
         };
@@ -30280,7 +32933,7 @@ export interface components {
             controlTitle: string;
             /** @description Absent when this historical entry predates citation snapshots. */
             frameworkCitations?: components["schemas"]["StatementFrameworkCitation"][];
-            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            implementationStatus: components["schemas"]["ImplementationStatus"] | null;
             rationale: string | null;
         };
         StatementFrameworkCitation: {
@@ -30292,7 +32945,7 @@ export interface components {
         StatementHeader: {
             /** Format: date-time */
             createdAt: string;
-            createdBy?: null | components["schemas"]["PersonRef"];
+            createdBy?: components["schemas"]["PersonRef"] | null;
             createdByMemberId: string;
             /** Format: int32 */
             entryCount: number;
@@ -30429,7 +33082,7 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["SupabaseRun"];
+            latestRun: components["schemas"]["SupabaseRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -30438,7 +33091,7 @@ export interface components {
             permissions: components["schemas"]["SupabasePermission"][];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
             running: boolean;
-            schedule: null | components["schemas"]["SupabaseSchedule"];
+            schedule: components["schemas"]["SupabaseSchedule"] | null;
             /** @description The configured Supabase organization slug; null when not configured for this workspace. */
             target: string | null;
         };
@@ -30463,7 +33116,7 @@ export interface components {
         SupabaseRun: {
             checks: components["schemas"]["SupabaseCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["SupabaseRunFailure"];
+            failure: components["schemas"]["SupabaseRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -30518,9 +33171,9 @@ export interface components {
             observedAt: string;
             /** Format: date-time */
             openedAt: string;
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
             ownerMemberId?: string | null;
-            proof?: null | components["schemas"]["VerifiedProof"];
+            proof?: components["schemas"]["VerifiedProof"] | null;
         };
         /** @description The check a task names, as its assignee reads it on the task. */
         TaskCheck: {
@@ -30529,7 +33182,7 @@ export interface components {
             /** @description What the check observed, oldest first. */
             observations: components["schemas"]["TaskObservation"][];
             result: components["schemas"]["TaskCheckResult"];
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"] | null;
         };
         /**
          * @description The result of the check a task names.
@@ -30564,6 +33217,275 @@ export interface components {
             title: string;
             url: string;
         };
+        /**
+         * @description Scan coverage status established for one in-scope asset.
+         * @enum {string}
+         */
+        TenableVmAssetScanStatus: "recent" | "stale" | "never_scanned" | "missing_from_scanner" | "not_decided";
+        /** @description Per-asset scan coverage and vulnerability posture exposed in the assessment and connection API. */
+        TenableVmAssetStatus: {
+            assetTypes: string[];
+            /** Format: int32 */
+            fixedCount: number;
+            id: string;
+            /** Format: date-time */
+            lastScanAt: string | null;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            name: string;
+            /** Format: int32 */
+            oldestOpenCriticalDays: number | null;
+            /** Format: int32 */
+            oldestOpenHighDays: number | null;
+            /** Format: int32 */
+            openCritical: number;
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            operatingSystems: string[];
+            outcome: components["schemas"]["TenableVmOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            scanStatus: components["schemas"]["TenableVmAssetScanStatus"];
+            sources: string[];
+        };
+        /** @description Full connection response for `GET /api/connectors/tenable-vm` and POST mutations. */
+        TenableVmConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has Tenable VM configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Static display hint describing where the server reads the API keys; never a host path or
+             *     secret value.
+             */
+            credentialSource: string | null;
+            deployment: components["schemas"]["TenableVmDeployment"] | null;
+            /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthCoverageReason: components["schemas"]["ConnectorCoverageReason"] | null;
+            /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
+            healthReason: string | null;
+            latestRun: components["schemas"]["TenableVmRun"] | null;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["TenableVmParametersView"];
+            permissions: components["schemas"]["TenableVmPermission"][];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: components["schemas"]["TenableVmSchedule"] | null;
+            scopeId: string | null;
+        };
+        /**
+         * @description Official Tenable Vulnerability Management cloud deployments.
+         *     Source: <https://developer.tenable.com/docs/determine-your-tenable-cloud-region>
+         * @enum {string}
+         */
+        TenableVmDeployment: "cloud" | "fedcloud";
+        /**
+         * @description SLA standing for one open critical or high Tenable VM finding.
+         * @enum {string}
+         */
+        TenableVmFindingStatus: "past_deadline" | "missing_first_found" | "deadline_unset" | "within_deadline" | "accepted" | "false_positive";
+        /** @description One open critical or high Tenable VM finding on an in-scope asset. */
+        TenableVmFindingSummary: {
+            /** Format: int32 */
+            ageDays: number | null;
+            assetId: string;
+            assetName: string;
+            cves: string[];
+            /** Format: int32 */
+            cvss3ScoreTenths: number | null;
+            /** Format: int32 */
+            deadlineDays: number | null;
+            externalKey: string;
+            /** Format: date-time */
+            firstFound: string | null;
+            identifier: string;
+            ignoredUpstream: boolean;
+            /** Format: int64 */
+            pluginId: number;
+            severity: components["schemas"]["TenableVmSeverity"];
+            status: components["schemas"]["TenableVmFindingStatus"];
+            title: string;
+            /** Format: int32 */
+            vprScoreTenths: number | null;
+        };
+        TenableVmOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Check outcome recorded on a Tenable VM assessment.
+         * @enum {string}
+         */
+        TenableVmOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Current operator test parameters across both Tenable VM rules. */
+        TenableVmParametersView: {
+            /** Format: int32 */
+            criticalDays: number | null;
+            /** Format: int32 */
+            highDays: number | null;
+            inScopeAssets: string[];
+            /** Format: int32 */
+            scanWindowDays: number | null;
+            slaInScopeAssets: string[];
+            /** Format: int32 */
+            slaScanWindowDays: number | null;
+        };
+        /** @description One required Tenable VM read-only permission and whether the latest run held it. */
+        TenableVmPermission: {
+            /**
+             * @description Whether the latest run succeeded under this permission; null before the first run, or when
+             *     authentication failed before reading the endpoint.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        /**
+         * @description Latest recorded Tenable VM collection run, both rule assessments, and vulnerabilities register
+         *     sync.
+         */
+        TenableVmRun: {
+            complete: boolean;
+            failure: components["schemas"]["TenableVmRunFailure"] | null;
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            scanned: components["schemas"]["TenableVmScannedAssessment"];
+            scannedCheckId: string;
+            sla: components["schemas"]["TenableVmSlaAssessment"];
+            slaCheckId: string;
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["TenableVmTestSummary"][];
+            trigger: components["schemas"]["TenableVmRunTrigger"];
+            vulnerabilitySync: components["schemas"]["VulnerabilityFeedSyncSummary"] | null;
+        };
+        /**
+         * @description Why a Tenable VM collection run could not authenticate or reach Tenable VM at all.
+         * @enum {string}
+         */
+        TenableVmRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a Tenable VM collection run.
+         * @enum {string}
+         */
+        TenableVmRunTrigger: "scheduled" | "manual";
+        /** @description Assessment of Rule 1 (`tenable-vm.assets-scanned@1`). */
+        TenableVmScannedAssessment: {
+            assets: components["schemas"]["TenableVmAssetStatus"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            inScopeAssets: number;
+            /** Format: int32 */
+            missingFromScanner: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            neverScanned: number;
+            /** Format: int32 */
+            notDecided: number;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            reason: string;
+            /** Format: int32 */
+            recentlyScanned: number;
+            scansSummary: components["schemas"]["TenableVmScansSummary"];
+            scopeSource: components["schemas"]["TenableVmScopeSource"];
+            /** Format: int32 */
+            staleAssets: number;
+        };
+        /** @description Summary of configured Tenable VM scans read from `GET /scans`. */
+        TenableVmScansSummary: {
+            /** Format: int32 */
+            completedScans: number;
+            /** Format: int32 */
+            configuredScans: number;
+            /** Format: int32 */
+            externalOrRemoteScans: number;
+            /** Format: int32 */
+            internalOrAgentScans: number;
+            /** Format: date-time */
+            latestScanAt: string | null;
+        };
+        /** @description The workspace's Tenable VM schedule as an operator saved it. */
+        TenableVmSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        TenableVmScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Where a Tenable VM rule's in-scope asset list came from.
+         * @enum {string}
+         */
+        TenableVmScopeSource: "parameter" | "tenable_assets";
+        /**
+         * @description Tenable VM vulnerability severities tracked by Open Compliance (`info` / `0` is skipped).
+         * @enum {string}
+         */
+        TenableVmSeverity: "critical" | "high" | "medium" | "low";
+        /** @description Assessment of Rule 2 (`tenable-vm.critical-high-within-sla@1`). */
+        TenableVmSlaAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            disposedCount: number;
+            /** Format: int32 */
+            fixedCount: number;
+            /** Format: int32 */
+            inScopeAssets: number;
+            /** Format: int32 */
+            missingFirstFoundCount: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            openCritical: number;
+            openFindings: components["schemas"]["TenableVmFindingSummary"][];
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            /** Format: int32 */
+            recentlyScannedAssets: number;
+            scopeSource: components["schemas"]["TenableVmScopeSource"];
+        };
+        /** @description Per-rule summary shown in the latest run's Tests table. */
+        TenableVmTestSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            missingParameters: string[];
+            outcome: components["schemas"]["TenableVmOutcome"];
+            ruleId: string;
+            title: string;
+        };
         TestCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -30574,7 +33496,7 @@ export interface components {
             kind: "on_request";
         };
         TestCatalog: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             entries: components["schemas"]["TestCatalogEntry"][];
             unknown: components["schemas"]["UnknownTestRule"][];
         };
@@ -30683,7 +33605,7 @@ export interface components {
             title: string;
         };
         TestRuleDetail: {
-            access?: null | components["schemas"]["Member"];
+            access?: components["schemas"]["Member"] | null;
             /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
             /**
@@ -30859,12 +33781,12 @@ export interface components {
         };
         /** @description One parameter of a test, with its current state. */
         TestSettingView: {
-            bounds?: null | components["schemas"]["TestParameterBounds"];
+            bounds?: components["schemas"]["TestParameterBounds"] | null;
             /** @description Semantic input control the client renders for this parameter. */
             control: components["schemas"]["TestParameterControl"];
             /** @description The state runs judge with from now on. */
             current: components["schemas"]["TestSettingState"];
-            default: null | components["schemas"]["TestSettingDefault"];
+            default: components["schemas"]["TestSettingDefault"] | null;
             description: string;
             key: string;
             kind: components["schemas"]["TestParameterKind"];
@@ -30875,7 +33797,7 @@ export interface components {
             options?: string[];
             /** Format: date-time */
             setAt: string | null;
-            setBy: null | components["schemas"]["PersonRef"];
+            setBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description The settings of one test. */
         TestSettings: {
@@ -30927,6 +33849,15 @@ export interface components {
         };
         /** @enum {string} */
         TimelineEntryKind: "detection" | "triage" | "containment" | "investigation" | "breach_assessment" | "notification" | "eradication" | "recovery" | "communication" | "correction" | "state_change" | "closure" | "note";
+        /** @description A token response (RFC 6749 section 5.1). */
+        TokenAnswer: {
+            access_token: string;
+            /** Format: int64 */
+            expires_in: number;
+            refresh_token: string;
+            scope: string;
+            token_type: string;
+        };
         TraceAnnexACode: {
             code: string;
             edition: string;
@@ -30956,7 +33887,7 @@ export interface components {
             evidence: components["schemas"]["TraceControlEvidence"];
             evidenceDefined: boolean;
             inForcePolicies: components["schemas"]["TracePolicyVersion"][];
-            owner: null | components["schemas"]["PersonRef"];
+            owner: components["schemas"]["PersonRef"] | null;
         };
         TraceDocumentEvidence: {
             documentId: string;
@@ -30997,10 +33928,10 @@ export interface components {
         };
         TraceabilityRow: {
             controls: components["schemas"]["TraceControlNode"][];
-            inherentImpact: null | components["schemas"]["RiskLevel"];
-            inherentLikelihood: null | components["schemas"]["RiskLevel"];
-            residualImpact: null | components["schemas"]["RiskLevel"];
-            residualLikelihood: null | components["schemas"]["RiskLevel"];
+            inherentImpact: components["schemas"]["RiskLevel"] | null;
+            inherentLikelihood: components["schemas"]["RiskLevel"] | null;
+            residualImpact: components["schemas"]["RiskLevel"] | null;
+            residualLikelihood: components["schemas"]["RiskLevel"] | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
@@ -31009,6 +33940,129 @@ export interface components {
             treatmentItems: components["schemas"]["TraceTreatmentItem"][];
             treatmentRationale: string | null;
         };
+        /** @description One training with who it is assigned to and where they stand. */
+        Training: {
+            audience: components["schemas"]["TrainingAudience"];
+            counts: components["schemas"]["TrainingCounts"];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            description: string | null;
+            /**
+             * Format: int32
+             * @description Days a newly assigned person has to complete it.
+             */
+            dueDays: number;
+            id: string;
+            materialKind: components["schemas"]["TrainingMaterialKind"];
+            materialUrl: string;
+            /**
+             * Format: int32
+             * @description Months after a completion when it lapses and is due again; null when completed once.
+             */
+            renewalMonths: number | null;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description Binds a request to the signed-in member. */
+        TrainingActor: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Who a training is assigned to. */
+        TrainingAudience: {
+            /** @description Every active person of the directory except outside reviewers and testers. */
+            everyone: boolean;
+            groups: components["schemas"]["TrainingGroupTarget"][];
+            people: components["schemas"]["TrainingPersonTarget"][];
+        };
+        /** @description Who to assign a training to. */
+        TrainingAudienceInput: {
+            everyone?: boolean;
+            groupIds?: string[];
+            personIds?: string[];
+        };
+        /** @description A recorded completion. */
+        TrainingCompletion: {
+            /** Format: date */
+            completedOn: string;
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            reference: string | null;
+            /** @description Recorded by the person themselves. */
+            selfAttested: boolean;
+        };
+        /** @description The completion recorded, and where the person now stands. */
+        TrainingCompletionRecorded: {
+            access: components["schemas"]["Member"];
+            person: components["schemas"]["TrainingPersonStatus"];
+        };
+        /** @description How many assigned people stand where. */
+        TrainingCounts: {
+            /**
+             * Format: int64
+             * @description Active people the training is assigned to, excluded ones included.
+             */
+            assigned: number;
+            /** Format: int64 */
+            complete: number;
+            /** Format: int64 */
+            due: number;
+            /** Format: int64 */
+            excluded: number;
+            /** Format: int64 */
+            overdue: number;
+        };
+        /** @description One training with every assigned person, most urgent first. */
+        TrainingDetail: {
+            access: components["schemas"]["Member"];
+            people: components["schemas"]["TrainingPersonStatus"][];
+            training: components["schemas"]["Training"];
+        };
+        /** @description A group of the people directory a training is assigned to. */
+        TrainingGroupTarget: {
+            id: string;
+            name: string;
+        };
+        /** @description The trainings of the workspace, newest first. */
+        TrainingList: {
+            access: components["schemas"]["Member"];
+            trainings: components["schemas"]["Training"][];
+        };
+        /**
+         * @description Where a training's material is.
+         * @enum {string}
+         */
+        TrainingMaterialKind: "link" | "video";
+        /** @description One assigned person of a training. */
+        TrainingPersonStatus: {
+            /** Format: date */
+            assignedOn: string;
+            completion: components["schemas"]["TrainingCompletion"] | null;
+            displayName: string;
+            /**
+             * Format: date
+             * @description When it is due: the renewal date while a completion stands.
+             */
+            dueOn: string | null;
+            email: string | null;
+            /** @description The directory person's ID. */
+            personId: string;
+            state: components["schemas"]["TrainingState"];
+        };
+        /** @description A person of the people directory a training is assigned to by name. */
+        TrainingPersonTarget: {
+            displayName: string;
+            id: string;
+        };
+        /**
+         * @description Where one person stands on one training today (UTC).
+         * @enum {string}
+         */
+        TrainingState: "complete" | "due" | "overdue" | "excluded";
         TreatmentControlLink: {
             controlId: string;
             /** Format: int32 */
@@ -31026,7 +34080,7 @@ export interface components {
              * @description Set once the link is ended; the link is kept as history.
              */
             unlinkedAt: string | null;
-            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedBy: components["schemas"]["PersonRef"] | null;
             unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
@@ -31071,10 +34125,10 @@ export interface components {
             status: components["schemas"]["TrustCenterDocumentStatus"];
             /** Format: date-time */
             updatedAt?: string | null;
-            updatedBy?: null | components["schemas"]["PersonRef"];
+            updatedBy?: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
             withdrawnAt: string | null;
-            withdrawnBy: null | components["schemas"]["PersonRef"];
+            withdrawnBy: components["schemas"]["PersonRef"] | null;
         };
         /** @enum {string} */
         TrustCenterDocumentChangedField: "title" | "summary" | "version";
@@ -31102,13 +34156,18 @@ export interface components {
         };
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
+            /**
+             * @description The public page's address: the Trust Center site's origin when this workspace is the one
+             *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
+             */
+            publicUrl: string;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
             title: string;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
         };
         /** @description Response after updating Trust Center settings. */
         TrustCenterSettingsResponse: {
@@ -31179,7 +34238,7 @@ export interface components {
             ownerMemberId: string;
             processingRole: components["schemas"]["DsrProcessingRole"];
             requestTypes: components["schemas"]["DsrRightType"][];
-            requesterDetails?: null | components["schemas"]["RequesterDetailsInput"];
+            requesterDetails?: components["schemas"]["RequesterDetailsInput"] | null;
             requesterType: components["schemas"]["DsrRequesterType"];
             summary: string;
             workspaceId: string;
@@ -31199,7 +34258,7 @@ export interface components {
             workspaceId: string;
         };
         UpdateDsrWorkflow: {
-            art19NoticeStatus?: null | components["schemas"]["DsrArt19Status"];
+            art19NoticeStatus?: components["schemas"]["DsrArt19Status"] | null;
             /** Format: date */
             art19NotifiedOn?: string | null;
             art19RecipientsNote?: string | null;
@@ -31228,6 +34287,22 @@ export interface components {
         };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
+        /**
+         * @description The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope
+         *     change only until the first report is recorded, because that report was written against them. The tester and
+         *     the remediation owner change at any time. A recorded report revision never changes.
+         */
+        UpdateFinding: components["schemas"]["FindingRequestBinding"] & {
+            /**
+             * @description An operator who owns the finding's remediation. The finding's open remediation task moves with it while
+             *     the previous owner holds it and no fix is recorded on it.
+             */
+            remediationOwnerMemberId?: string;
+            scope?: string;
+            /** @description A member with the tester role. The finding leaves the previous tester's assignments. */
+            testerMemberId?: string;
+            title?: string;
+        };
         UpdateGovernanceCadence: {
             /** Format: int32 */
             effectivenessCheckDays?: number | null;
@@ -31244,7 +34319,7 @@ export interface components {
         };
         UpdateIncident: {
             affectedSystemIds?: string[];
-            csfFunction?: null | components["schemas"]["CsfFunction"];
+            csfFunction?: components["schemas"]["CsfFunction"] | null;
             description: string;
             /** Format: date-time */
             detectedAt: string;
@@ -31300,6 +34375,15 @@ export interface components {
             name?: string | null;
             /** @description Optional replacement URL. Omitting or passing null preserves the existing sealed URL. */
             url?: string | null;
+        };
+        UpdateOffboardingSettings: {
+            memberId: string;
+            /**
+             * Format: int32
+             * @description Days after the end date by which access is removed, from 0 to 30.
+             */
+            removalDays: number;
+            workspaceId: string;
         };
         UpdatePolicyDistributionSettings: {
             /**
@@ -31378,6 +34462,20 @@ export interface components {
             initialResponseSlaMinutes?: number | null;
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
+        };
+        /** @description A training's new fields and audience, replacing the old ones. */
+        UpdateTraining: {
+            audience: components["schemas"]["TrainingAudienceInput"];
+            description?: string | null;
+            /** Format: int32 */
+            dueDays: number;
+            materialKind: components["schemas"]["TrainingMaterialKind"];
+            materialUrl: string;
+            memberId: string;
+            /** Format: int32 */
+            renewalMonths?: number | null;
+            title: string;
+            workspaceId: string;
         };
         /**
          * @description Request body to update a published Trust Center document's display metadata or publish a newer
@@ -31502,7 +34600,7 @@ export interface components {
             breachTypes?: components["schemas"]["BreachCiaType"][];
             dataSubjectCategories?: string[];
             dataSubjectsDecisionReasoning?: string | null;
-            dataSubjectsExemptionBasis?: null | components["schemas"]["Art34ExemptionBasis"];
+            dataSubjectsExemptionBasis?: components["schemas"]["Art34ExemptionBasis"] | null;
             dataSubjectsNotificationDecision?: components["schemas"]["NotificationDecision"];
             /** Format: date-time */
             dataSubjectsNotifiedAt?: string | null;
@@ -31519,7 +34617,7 @@ export interface components {
             /** Format: date-time */
             processorControllerInformedAt?: string | null;
             requestId: string;
-            riskToIndividuals?: null | components["schemas"]["BreachRiskLevel"];
+            riskToIndividuals?: components["schemas"]["BreachRiskLevel"] | null;
             workspaceId: string;
         };
         UpsertRiskAssessmentMethod: {
@@ -31539,7 +34637,7 @@ export interface components {
         };
         Vendor: {
             approvalConditions: string | null;
-            approvedBy: null | components["schemas"]["PersonRef"];
+            approvedBy: components["schemas"]["PersonRef"] | null;
             approvedByMemberId: string | null;
             /** Format: date */
             approvedOn: string | null;
@@ -31561,7 +34659,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
-            dataDisposition: null | components["schemas"]["DataDisposition"];
+            dataDisposition: components["schemas"]["DataDisposition"] | null;
             dataShared: components["schemas"]["DataShared"];
             dispositionConfirmation: string | null;
             /** @description Why a vendor receiving personal data was approved without a data processing agreement. */
@@ -31599,7 +34697,7 @@ export interface components {
             service: string;
             status: components["schemas"]["VendorStatus"];
             subprocessorsUrl: string | null;
-            tier: null | components["schemas"]["Tier"];
+            tier: components["schemas"]["Tier"] | null;
             /** @description Answers to the tier questions by question ID. */
             tierAnswers: {
                 [key: string]: string;
@@ -31623,7 +34721,7 @@ export interface components {
          */
         VendorCategory: "ai-providers" | "analytics-and-product" | "cloud-infrastructure" | "communication-and-email-delivery" | "crm-support-and-marketing" | "data-and-databases" | "developer-and-code" | "e-signature-and-documents" | "identity-and-access" | "monitoring-and-incident" | "payments-and-finance" | "people-hr-and-recruiting" | "productivity-and-collaboration" | "security-and-endpoint";
         VendorCertificate: {
-            document: null | components["schemas"]["ExaminedDocument"];
+            document: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date */
             expiresOn: string;
             name: string;
@@ -31672,7 +34770,7 @@ export interface components {
         VendorFinding: {
             description: string | null;
             id: string;
-            remediation: null | components["schemas"]["FindingRemediation"];
+            remediation: components["schemas"]["FindingRemediation"] | null;
             /** @description Linked risk; null when none, or when the reader cannot open the risk register. */
             riskId: string | null;
             riskTitle: string | null;
@@ -31680,6 +34778,8 @@ export interface components {
         };
         VendorPage: {
             access: components["schemas"]["Member"];
+            /** @description Whether another page follows under the active view, search, filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
             /** @description Every member who owns a vendor in this view, for the owner filter. */
             owners: components["schemas"]["PersonRef"][];
@@ -31697,7 +34797,7 @@ export interface components {
                 [key: string]: components["schemas"]["QuestionnaireDraftAnswer"];
             };
             excludedRuleIds: string[];
-            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            questionnaire: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date-time */
             updatedAt: string;
             updatedBy: components["schemas"]["PersonRef"];
@@ -31705,7 +34805,7 @@ export interface components {
         /** @description Response wrapping a vendor's saved questionnaire draft, or null when none is saved. */
         VendorQuestionnaireDraftResponse: {
             access: components["schemas"]["Member"];
-            draft: null | components["schemas"]["VendorQuestionnaireDraft"];
+            draft: components["schemas"]["VendorQuestionnaireDraft"] | null;
             vendorId: string;
         };
         VendorResponse: {
@@ -31713,7 +34813,7 @@ export interface components {
             vendor: components["schemas"]["Vendor"];
         };
         VendorReview: {
-            certificate: null | components["schemas"]["VendorCertificate"];
+            certificate: components["schemas"]["VendorCertificate"] | null;
             decision: components["schemas"]["VendorReviewDecision"];
             decisionNotes: string | null;
             /**
@@ -31724,7 +34824,7 @@ export interface components {
             documentsNotShared: number;
             findings: components["schemas"]["VendorFinding"][];
             id: string;
-            questionnaire: null | components["schemas"]["ExaminedDocument"];
+            questionnaire: components["schemas"]["ExaminedDocument"] | null;
             /**
              * Format: int32
              * @description Number of in-app review questionnaire answers recorded with this review; 0 when none.
@@ -31732,7 +34832,7 @@ export interface components {
             questionnaireAnswerCount?: number;
             /** Format: date-time */
             recordedAt: string;
-            report: null | components["schemas"]["ExaminedDocument"];
+            report: components["schemas"]["ExaminedDocument"] | null;
             /** Format: date */
             reviewedOn: string;
             /** @description The reviewer by display name. */
@@ -31810,7 +34910,7 @@ export interface components {
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["VercelRun"];
+            latestRun: components["schemas"]["VercelRun"] | null;
             /**
              * Format: date-time
              * @description Null while the schedule is off or the connector is disconnected.
@@ -31819,7 +34919,7 @@ export interface components {
             permissions: components["schemas"]["VercelPermission"][];
             /** @description Whether a run currently holds the lease. */
             running: boolean;
-            schedule: null | components["schemas"]["VercelSchedule"];
+            schedule: components["schemas"]["VercelSchedule"] | null;
             /** @description The configured Vercel team ID; null when not configured for this workspace. */
             target: string | null;
         };
@@ -31844,7 +34944,7 @@ export interface components {
         VercelRun: {
             checks: components["schemas"]["VercelCheckSummary"][];
             complete: boolean;
-            failure: null | components["schemas"]["VercelRunFailure"];
+            failure: components["schemas"]["VercelRunFailure"] | null;
             /** Format: date-time */
             finishedAt: string;
             /** Format: date-time */
@@ -31901,7 +35001,7 @@ export interface components {
             remediationId: string;
             /** Format: date-time */
             verifiedAt: string;
-            verifiedBy?: null | components["schemas"]["PersonRef"];
+            verifiedBy?: components["schemas"]["PersonRef"] | null;
             verifiedByMemberId?: string | null;
         };
         VerifyConnectionRequest: {
@@ -31935,15 +35035,15 @@ export interface components {
         };
         /** @description Vulnerability record returned by list, detail, and write routes. */
         Vulnerability: {
-            acceptance: null | components["schemas"]["VulnerabilityAcceptance"];
+            acceptance: components["schemas"]["VulnerabilityAcceptance"] | null;
             acceptanceExpired: boolean;
-            affectedScope: null | components["schemas"]["VulnerabilityScopeRef"];
+            affectedScope: components["schemas"]["VulnerabilityScopeRef"] | null;
             affectedScopeId: string | null;
             /** Format: date-time */
             closedAt: string | null;
-            closedBy: null | components["schemas"]["PersonRef"];
+            closedBy: components["schemas"]["PersonRef"] | null;
             closedByMemberId: string | null;
-            closedTimeliness: null | components["schemas"]["ClosedTimeliness"];
+            closedTimeliness: components["schemas"]["ClosedTimeliness"] | null;
             closureEvidenceDocumentId: string | null;
             closureEvidenceDocumentTitle: string | null;
             closureEvidenceNote: string | null;
@@ -31961,7 +35061,7 @@ export interface components {
             dueDate: string;
             everClosedLate: boolean;
             externalKey: string | null;
-            falsePositiveProposal: null | components["schemas"]["FalsePositiveProposal"];
+            falsePositiveProposal: components["schemas"]["FalsePositiveProposal"] | null;
             /** Format: date */
             foundAt: string;
             id: string;
@@ -31986,7 +35086,7 @@ export interface components {
             updatedByMemberId: string;
         };
         VulnerabilityAcceptance: {
-            decision: null | components["schemas"]["AcceptanceDecision"];
+            decision: components["schemas"]["AcceptanceDecision"] | null;
             /** Format: date */
             expiresOn: string;
             id: string;
@@ -31997,6 +35097,11 @@ export interface components {
             reason: string;
             state: components["schemas"]["AcceptanceState"];
         };
+        /**
+         * @description Why a selected vulnerability was left as it was.
+         * @enum {string}
+         */
+        VulnerabilityBatchSkipReason: "unchanged" | "closed";
         VulnerabilityDetail: {
             acceptances: components["schemas"]["VulnerabilityAcceptance"][];
             access: components["schemas"]["Member"];
@@ -32078,7 +35183,7 @@ export interface components {
             foundAt: string | null;
             /** Format: int64 */
             rowNumber: number;
-            severity: null | components["schemas"]["VulnerabilitySeverity"];
+            severity: components["schemas"]["VulnerabilitySeverity"] | null;
             title: string | null;
         };
         VulnerabilityImportPreviewSummary: {
@@ -32117,6 +35222,8 @@ export interface components {
         VulnerabilityImportSource: "scanner_import" | "penetration_test";
         VulnerabilityPage: {
             access: components["schemas"]["Member"];
+            /** @description Whether another page follows under the active search, filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
             summary: components["schemas"]["VulnerabilitySummary"];
             vulnerabilities: components["schemas"]["Vulnerability"][];
@@ -32137,7 +35244,7 @@ export interface components {
             mediumDays: number;
             /** Format: date-time */
             updatedAt: string | null;
-            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedBy: components["schemas"]["PersonRef"] | null;
             updatedByMemberId: string | null;
         };
         VulnerabilityPolicyResponse: {
@@ -32267,7 +35374,7 @@ export interface components {
             digest: string;
             /** Format: date-time */
             withdrawnAt: string;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -32293,7 +35400,7 @@ export interface components {
             reportId: string;
             /** Format: date-time */
             withdrawnAt: string;
-            withdrawnBy?: null | components["schemas"]["PersonRef"];
+            withdrawnBy?: components["schemas"]["PersonRef"] | null;
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -32302,7 +35409,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -32321,8 +35428,10 @@ export interface components {
             total: number;
         };
         WorkGroups: {
-            /** @description Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
+            /** @description Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies. */
             dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first. */
+            dueToday: components["schemas"]["WorkGroup"];
             /** @description Work with no date. */
             noDate: components["schemas"]["WorkGroup"];
             /** @description Dated work past its deadline in UTC (before today for date-based items, or past the UTC timestamp for sub-day clocks), oldest first. */
@@ -32362,7 +35471,7 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
-            owner?: null | components["schemas"]["PersonRef"];
+            owner?: components["schemas"]["PersonRef"] | null;
             /**
              * @description Whether `owner` still holds a role/preset allowed to hold this work; sent to program managers
              *     only, and omitted on items with no single owner.
@@ -32400,7 +35509,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention";
         /**
          * @description Which slice of open work the queue reads.
          * @enum {string}
@@ -32410,7 +35519,12 @@ export interface components {
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
          */
-        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkspaceName: {
+            access: components["schemas"]["Member"];
+            /** @description The name saved, as stored. */
+            displayName: string;
+        };
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
          *     retry policy).
@@ -32451,6 +35565,12 @@ export interface components {
             access: components["schemas"]["Member"];
             settings: components["schemas"]["WorkspaceNotificationSettings"];
         };
+        /** @description An active reviewer member available to invite to an audit engagement. */
+        WorkspaceReviewer: {
+            contactEmail: string | null;
+            displayName: string | null;
+            memberId: string;
+        };
         WorkspaceStatus: {
             /** @description The workspace's checks by their latest recorded result. */
             checks: components["schemas"]["CheckTotals"];
@@ -32474,6 +35594,736 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccessReviews: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Only reviews in this status */
+                status?: components["schemas"]["AccessReviewStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 access reviews, newest first: every review for program management, otherwise the reviews assigned to the viewer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewPage"];
+                };
+            };
+            /** @description Invalid page cursor or status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal member required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access reviews could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartAccessReview"];
+            };
+        };
+        responses: {
+            /** @description The review this requestId already started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Review started with its list of accounts frozen now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId was already used for a different review */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review with its frozen list of accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid access review ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal member required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideAccessReviewAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessDecision"];
+            };
+        };
+        responses: {
+            /** @description Decision recorded; the review as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid decision, or a revoke without a reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or account unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAccessReviewRemoval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessRemoval"];
+            };
+        };
+        responses: {
+            /** @description Removal recorded, or the same removal was already recorded; the review as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid removal, or a removal day before the review started or after today */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or account unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is signed off (access_review_completed), the account is not revoked (access_review_account_not_revoked), or another removal is recorded (access_review_removal_recorded) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Removal could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    signOffAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignOffAccessReview"];
+            };
+        };
+        responses: {
+            /** @description Review signed off and locked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-off could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readAiAssistantAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the workspace's MCP server is on, its path, and the member's own AI assistant tokens without their values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAssistantAccess"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI assistant access is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI assistant access could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setAiAssistantAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAiAssistantAccess"];
+            };
+        };
+        responses: {
+            /** @description The MCP server is on or off as asked. A change is recorded in Activity; asking for the current state changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAssistantAccess"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI assistant access is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI assistant access could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createAiAssistantToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAiAssistantToken"];
+            };
+        };
+        responses: {
+            /** @description Token created for the signed-in member: it reads the workspace through the MCP server as that member and changes nothing. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAiAssistantToken"];
+                };
+            };
+            /** @description Invalid name, request ID or expiry: the expiry must be after today */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI assistant access is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace's MCP server is off (ai_assistant_access_off), or the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The expiry is later than the deployment allows */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeAiAssistantToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of the signed-in member's own AI assistant tokens */
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token is revoked: every later call with it is refused with 401. Recorded in Activity. Revoking a revoked token changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedAiAssistantToken"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such AI assistant token of the member's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token could not be revoked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listApiTokens: {
         parameters: {
             query?: {
@@ -32634,6 +36484,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the control's current title contains, ignoring case; at most 160 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -32650,7 +36502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTokenControlChoices"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search text */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32702,6 +36554,8 @@ export interface operations {
             query?: {
                 /** @description Copy nextAfter from the preceding page */
                 after?: string;
+                /** @description Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -32718,7 +36572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiTokenEvidenceRequestChoices"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or search text */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32833,6 +36687,8 @@ export interface operations {
                 q?: string;
                 /** @description Filter by engagement lifecycle state */
                 state?: components["schemas"]["EngagementState"];
+                /** @description Only open engagements (every state but completed and access ended) or closed ones */
+                list?: "open" | "closed";
             };
             header?: never;
             path?: never;
@@ -33256,6 +37112,76 @@ export interface operations {
                 };
             };
             /** @description Preview could not be computed, for example when selected evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditReviewers: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+                /** @description Text the display name or contact email contains, ignoring case; at most 254 characters */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditReviewerDirectory"];
+                };
+            };
+            /** @description Invalid page cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewers could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -36533,8 +40459,15 @@ export interface operations {
                 systemId?: string;
                 source?: "manual" | "csv_import" | "automation_api";
                 q?: string;
-                /** @description Copy nextAfter from the preceding page. */
+                /**
+                 * @description Copy nextAfter from the preceding page (default newest order only; cannot be combined with
+                 *     page).
+                 */
                 after?: string;
+                /** @description Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc. */
+                sort?: "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
+                /** @description 1-based page number; cannot be combined with after. */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -36542,7 +40475,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings */
+            /** @description Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36551,7 +40484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChangeRecordPage"];
                 };
             };
-            /** @description Invalid period, filter or cursor */
+            /** @description Invalid period, filter, cursor, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -39671,6 +43604,246 @@ export interface operations {
                 };
             };
             /** @description Redacted copy could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRecordComments: {
+        parameters: {
+            query: {
+                /** @description Kind of the record */
+                recordKind: components["schemas"]["RecordKind"];
+                /** @description ID of the record */
+                recordId: string;
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 comments on the record, newest first, and the members who may be mentioned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentThread"];
+                };
+            };
+            /** @description Invalid record kind, record ID, or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Comments could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addRecordComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewComment"];
+            };
+        };
+        responses: {
+            /** @description The saved comment, for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Invalid record, comment, mention, or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for another comment (request_id_reused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A mentioned member may not read the record (mention_not_readable) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The comment could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markRecordCommentMentionDone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MentionDone"];
+            };
+        };
+        responses: {
+            /** @description The signed-in member's mention in the comment is done; the comment as they now see it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Invalid comment ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Comment unavailable in this scope, or it does not mention the signed-in member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The mention could not be marked done */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -45879,7 +50052,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -45938,7 +50111,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -45997,7 +50170,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -46069,7 +50242,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -46150,7 +50323,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear or snyk */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -49165,6 +53338,209 @@ export interface operations {
             };
         };
     };
+    readQualysVmdrConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Qualys VMDR connection, required read-only permissions, current test parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runQualysVmdrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualysVmdrOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Qualys VMDR connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (qualys_vmdr_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleQualysVmdrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualysVmdrScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Qualys VMDR connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readRenderConnection: {
         parameters: {
             query?: never;
@@ -50267,6 +54643,209 @@ export interface operations {
             };
         };
     };
+    readSnowflakeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Snowflake connection, required read-only roles with reasons, current test parameters, and latest run evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnowflakeConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runSnowflakeCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnowflakeOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnowflakeConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Snowflake connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (snowflake_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleSnowflakeCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnowflakeScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnowflakeConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Snowflake connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readSnykConnection: {
         parameters: {
             query?: never;
@@ -50470,6 +55049,209 @@ export interface operations {
             };
         };
     };
+    readSophosCentralConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Sophos Central connection, required role, current parameters and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SophosCentralConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runSophosCentralNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SophosCentralOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SophosCentralConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Sophos Central tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (sophos_central_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureSophosCentralSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SophosCentralScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SophosCentralConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Sophos Central tenant is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readSupabaseConnection: {
         parameters: {
             query?: never;
@@ -50645,6 +55427,209 @@ export interface operations {
                 };
             };
             /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTenableVmConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Tenable VM connection, required read-only permissions, current test parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runTenableVmCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenableVmOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Tenable VM connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (tenable_vm_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleTenableVmCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenableVmScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Tenable VM connection is configured for this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -50894,7 +55879,7 @@ export interface operations {
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
-                review?: "overdue" | "due_soon" | "upcoming";
+                review?: "overdue" | "due_today" | "due_soon" | "upcoming";
                 /** @description Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc */
                 sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
                 /** @description 1-based page number; cannot be combined with before */
@@ -51377,6 +56362,15 @@ export interface operations {
             };
             /** @description Expected control revision is stale or the request ID conflicts */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence date is later than the upload (evidence_date_after_upload) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -51880,6 +56874,15 @@ export interface operations {
             };
             /** @description The item was retired or the request ID was reused */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence date is later than the upload (evidence_date_after_upload) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -54661,7 +59664,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's custom rules by identifier, a page at a time */
+            /** @description The workspace's custom rules in use by identifier, a page at a time; retired rules are left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -54856,6 +59859,168 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    retireCustomRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The custom rule's identifier */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetireCustomRule"];
+            };
+        };
+        responses: {
+            /** @description Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCustomRule"];
+                };
+            };
+            /** @description Invalid request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown rule, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description custom_rule_retired: the rule was already retired by another request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rule could not be retired */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseCustomRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The custom rule's identifier */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseCustomRule"];
+            };
+        };
+        responses: {
+            /** @description A new version of the rule's definition, recorded in Activity. The identifier does not change, and a result keeps the wording of the version it was reported under. Repeating the request ID with the same request returns the rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCustomRule"];
+                };
+            };
+            /** @description Invalid text, cadence, version or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown rule, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description custom_rule_retired: the rule is retired; revision_changed: the rule has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rule could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -58251,6 +63416,78 @@ export interface operations {
             };
         };
     };
+    updateExternalFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFinding"];
+            };
+        };
+        responses: {
+            /** @description Finding as edited, or as it stands for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
+                };
+            };
+            /** @description Invalid input, no field to change, or one member as both tester and remediation owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed, request origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding or members unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Title or scope changed after the original report, or request ID already used for different inputs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     uploadExternalReportFile: {
         parameters: {
             query: {
@@ -59686,7 +64923,7 @@ export interface operations {
     listIncidents: {
         parameters: {
             query?: {
-                /** @description Cursor from nextBefore on the preceding page */
+                /** @description Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
                 /** @description Case-insensitive substring search (title and reference for reviewers; also description for operators) */
                 search?: string;
@@ -59704,6 +64941,10 @@ export interface operations {
                 owner?: string;
                 /** @description Filter to incidents pinned to this audit engagement */
                 engagementId?: string;
+                /** @description Order of the page: newest (default), severity_desc, severity_asc or deadline_asc */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "deadline_asc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -59711,7 +64952,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements */
+            /** @description Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -59720,7 +64961,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentPage"];
                 };
             };
-            /** @description Invalid filter or page cursor */
+            /** @description Invalid filter, page cursor, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -61694,6 +66935,138 @@ export interface operations {
             };
         };
     };
+    readInvitationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the server can email invitation and sign-in links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationEmailState"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who invite people may ask; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendInvitationEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendInvitationEmail"];
+            };
+        };
+        responses: {
+            /** @description The link was handed to the mail server for the member's contact email. Nothing is stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who invite people may send links, or the request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The code is not a live, unused code of a member of this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The server has no email configured (`notifications_not_configured`), or the member has no contact email (`member_email_missing`); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The mail server did not accept the message (`invitation_email_failed`) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listIsmsObjectives: {
         parameters: {
             query?: {
@@ -62396,7 +67769,7 @@ export interface operations {
                     "application/json": components["schemas"]["Iso27001SoaDetail"];
                 };
             };
-            /** @description Incomplete SoA, excluded control missing justification, or invalid singleOperator flag */
+            /** @description Incomplete SoA, no decided Annex A control, excluded control missing justification, or invalid singleOperator flag */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -63271,7 +68644,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
+            /** @description Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -63352,7 +68725,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
+            /** @description Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -63397,7 +68770,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63488,6 +68861,248 @@ export interface operations {
                 };
             };
             /** @description Member could not be deactivated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    handOverMemberWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Active or deactivated member whose work is handed over */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberHandover"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberHandoverOutcome"];
+                };
+            };
+            /** @description Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberHandoverOutcome"];
+                };
+            };
+            /** @description Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member, an item or a new owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The handover could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listHandoverOwners: {
+        parameters: {
+            query: {
+                /** @description The kind of work the members may own */
+                kind: components["schemas"]["OwnedKind"];
+                /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
+                prefix?: string;
+                /** @description Copy nextAfter from the preceding page of the same kind and prefix */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Active or deactivated member whose work is handed over */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverOwnerPage"];
+                };
+            };
+            /** @description Invalid kind, prefix or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who manage members may read who can take over work; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Member unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Members could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMemberOwnedWork: {
+        parameters: {
+            query?: {
+                /** @description Only this kind of work; required with after */
+                kind?: components["schemas"]["OwnedKind"];
+                /** @description Copy nextAfter from the preceding page of the same kind */
+                after?: string;
+                /** @description Say whether the member may own each kind with this role instead of their current membership */
+                role?: components["schemas"]["Role"];
+                /** @description With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets */
+                presets?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Active or deactivated member of the workspace */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedWork"];
+                };
+            };
+            /** @description Invalid kind, cursor, role or presets */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who manage members may read owned work; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Member unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owned work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -64247,7 +69862,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -65775,6 +71390,309 @@ export interface operations {
             };
         };
     };
+    readOauthAuthorizationServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authorization server metadata (RFC 8414), also served at /.well-known/oauth-authorization-server */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationServer"];
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readOauthAuthorization: {
+        parameters: {
+            query?: {
+                client_id?: string;
+                redirect_uri?: string;
+                response_type?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                state?: string;
+                resource?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client asking to read the workspace as the signed-in member, where the browser returns, and whether the request can be allowed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationPrompt"];
+                };
+            };
+            /** @description The client is not registered (oauth_client_unknown), or the return address is not one it registered (oauth_redirect_unregistered): the browser must not return to it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideOauthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationDecision"];
+            };
+        };
+        responses: {
+            /** @description Allowed: the return address carries a one-time code for the client, minutes long. Refused, or a request the client got wrong: it carries the error. Nothing is recorded until the client trades the code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationAnswer"];
+                };
+            };
+            /** @description Invalid request, an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace's MCP server is off (ai_assistant_access_off) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readOauthProtectedResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The MCP server's protected resource metadata (RFC 9728), also served at /.well-known/oauth-protected-resource */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectedResource"];
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    registerOauthClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientRegistration"];
+            };
+        };
+        responses: {
+            /** @description The client is registered as a public client: it proves each code with PKCE. Any other metadata it sent is ignored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisteredClient"];
+                };
+            };
+            /** @description invalid_redirect_uri or invalid_client_metadata, as RFC 7591 names them */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The deployment took as many new clients as it takes in an hour */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    issueOauthToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description application/x-www-form-urlencoded: grant_type authorization_code (code, code_verifier, client_id, redirect_uri) or refresh_token (refresh_token, client_id); resource, when sent, names the MCP server */
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": string;
+            };
+        };
+        responses: {
+            /** @description An access token of the member who allowed the client, which reads the workspace through the MCP server for an hour, and the refresh token that draws the next one. The first is recorded in Activity as a token the member created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenAnswer"];
+                };
+            };
+            /** @description invalid_request, invalid_grant, invalid_target or unsupported_grant_type, as RFC 6749 names them. A code traded twice also revokes the token it was traded for */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Sign-in for AI assistants is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     callback: {
         parameters: {
             query?: never;
@@ -65784,7 +71702,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -65824,7 +71742,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Redirect to the identity provider */
+            /** @description Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -65964,7 +71882,7 @@ export interface operations {
         /** @description Optional empty JSON object */
         requestBody?: {
             content: {
-                "application/json": null | components["schemas"]["PeopleJoinsRunChecksRequest"];
+                "application/json": components["schemas"]["PeopleJoinsRunChecksRequest"] | null;
             };
         };
         responses: {
@@ -68177,6 +74095,641 @@ export interface operations {
                 };
             };
             /** @description Statement or export activity could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listOffboarding: {
+        parameters: {
+            query?: {
+                /** @description Leavers whose end date is on or after this day. */
+                from?: string;
+                /** @description Leavers whose end date is on or before this day. */
+                to?: string;
+                /** @description Only leavers in this state. */
+                state?: "unresolved" | "overdue" | "late" | "open" | "on_time";
+                /** @description 1-based page number. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 leavers by end date, newest first, each with every system that applies to them and how its access removal is proven */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingPage"];
+                };
+            };
+            /** @description Invalid filter, page or period (offboarding_period_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leavers could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportOffboarding: {
+        parameters: {
+            query?: {
+                /** @description Leavers whose end date is on or after this day. */
+                from?: string;
+                /** @description Leavers whose end date is on or before this day. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every leaver of the period with each system, its state and its evidence, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid period (offboarding_period_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leavers could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateOffboardingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOffboardingSettings"];
+            };
+        };
+        responses: {
+            /** @description Removal days saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingSettingsResponse"];
+                };
+            };
+            /** @description Removal days outside 0 to 30 (offboarding_removal_days_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Setting could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createOffboardingSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOffboardingSystem"];
+            };
+        };
+        responses: {
+            /** @description System added; it applies to everyone who left on or after today and to earlier leavers until it is archived */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingSystemResponse"];
+                };
+            };
+            /** @description Invalid name or kind, or too many active systems (offboarding_system_limit) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An active system has this name (offboarding_system_name_taken) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description System could not be added */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    archiveOffboardingSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description System ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffboardingActor"];
+            };
+        };
+        responses: {
+            /** @description System archived; it no longer applies to people who leave from today, and its confirmations stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingSystemResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Active system unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description System could not be archived */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getOffboardingRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One leaver with every system that applies to them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingRecordResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmOffboardingRemoval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOffboardingRemoval"];
+            };
+        };
+        responses: {
+            /** @description Removal confirmed; the leaver's record as it stands now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingRecordResponse"];
+                };
+            };
+            /** @description Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required, or the leaver confirming their own removal (offboarding_self_confirmation); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver or system unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item already has a standing confirmation (offboarding_already_confirmed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Removal could not be confirmed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawOffboardingConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Departure ID */
+                id: string;
+                /** @description Confirmation ID */
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffboardingActor"];
+            };
+        };
+        responses: {
+            /** @description Confirmation withdrawn and kept with who withdrew it and when; the leaver's record as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardingRecordResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver or standing confirmation unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Confirmation could not be withdrawn */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPeopleRegister: {
+        parameters: {
+            query?: {
+                /** @description Name, email or department contains this text (case-insensitive). */
+                q?: string;
+                /** @description `active` (default), `left` or `all`. */
+                status?: "active" | "left" | "all";
+                /** @description Only people with something overdue. */
+                overdue?: boolean;
+                /** @description Only people in this group. */
+                group?: string;
+                /** @description 1-based page number. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleRegisterPage"];
+                };
+            };
+            /** @description Invalid filter or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description People could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -71961,7 +78514,7 @@ export interface operations {
                 /** @description Only risks with this treatment strategy; not_set for risks without a strategy */
                 treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
                 /** @description Only risks in this lifecycle or acceptance status */
-                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance";
+                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
                 /** @description Only risks with this peak inherent rating */
                 rating?: "high" | "medium" | "low" | "not_assessed";
                 /** @description Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc */
@@ -74804,6 +81357,503 @@ export interface operations {
                 };
             };
             /** @description The revision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTrainings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active trainings, newest first, with who they are assigned to and where those people stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingList"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trainings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createTraining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTraining"];
+            };
+        };
+        responses: {
+            /** @description The training this requestId already created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingDetail"];
+                };
+            };
+            /** @description Training created and assigned */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingDetail"];
+                };
+            };
+            /** @description Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An active training has this title, or requestId was used for another training */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTraining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The training with every assigned person, most urgent first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingDetail"];
+                };
+            };
+            /** @description Invalid training ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateTraining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTraining"];
+            };
+        };
+        responses: {
+            /** @description Training saved; its audience is now exactly the one sent, and targets kept keep their assignment dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingDetail"];
+                };
+            };
+            /** @description Invalid training (see createTraining) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another active training has this title */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    archiveTraining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingActor"];
+            };
+        };
+        responses: {
+            /** @description Training archived: nobody is asked to complete it any more; its completions are kept */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid training ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training could not be archived */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordTrainingCompletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTrainingCompletion"];
+            };
+        };
+        responses: {
+            /** @description Completion recorded (a second record of the same day changes nothing) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingCompletionRecorded"];
+                };
+            };
+            /** @description Invalid completion, or a date in the future or before 2000 (training_completion_date_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training unavailable in this scope, or the person is not assigned to it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Completion could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawTrainingCompletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+                /** @description Completion ID */
+                completion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingActor"];
+            };
+        };
+        responses: {
+            /** @description Completion withdrawn; it is kept with who withdrew it and when */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Training or standing completion unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Completion could not be withdrawn */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -77715,6 +84765,104 @@ export interface operations {
             };
         };
     };
+    readFirstSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the deployment still needs its first administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createFirstAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstSetup"];
+            };
+        };
+        responses: {
+            /** @description The first administrator of the `default` workspace exists, with the Administrator and Compliance manager presets, and the setup link no longer works. The response carries their one-time invitation code once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdministrator"];
+                };
+            };
+            /** @description Invalid name, email or workspace name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No setup is pending, the setup code is not the current one, or this mode has no setup */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The administrator could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listStarterControls: {
         parameters: {
             query?: never;
@@ -78121,6 +85269,149 @@ export interface operations {
             };
         };
     };
+    listStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter risk library with each entry's adoption state and the state of the controls it names in this workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterRiskLibrary"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The library could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    adoptStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptStarterRisks"];
+            };
+        };
+        responses: {
+            /** @description The adoption already recorded for this request ID; nothing new was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks or the owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Library changed since it was shown, an entry was already adopted, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The adoption could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listTestCatalog: {
         parameters: {
             query?: never;
@@ -78184,6 +85475,8 @@ export interface operations {
                 after?: string;
                 /** @description Text the rule's title or identifier contains, ignoring case; at most 160 characters */
                 search?: string;
+                /** @description true reads only retired rules; omitted or false only the rules in use */
+                archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -78191,7 +85484,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them */
+            /** @description The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -78382,6 +85675,125 @@ export interface operations {
                 };
             };
             /** @description The setting could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyTrainings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trainings assigned to the signed-in member: overdue, then due by date, then complete */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTrainingList"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace member required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trainings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeMyTraining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Training ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteMyTraining"];
+            };
+        };
+        responses: {
+            /** @description The signed-in member's completion is recorded (a second record of the same day changes nothing) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTraining"];
+                };
+            };
+            /** @description Invalid request, or a date in the future or before 2000 (training_completion_date_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace member or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such training is assigned to the signed-in member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Completion could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -79079,7 +86491,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The idempotency key was sent before with a different request */
+            /** @description idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79197,7 +86609,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted) */
+            /** @description The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79253,6 +86665,92 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    callMcpServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The JSON-RPC answer. A tool that cannot read what it was asked answers with isError set; a call is recorded in Activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description A notification or a response was accepted; no body */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is not one JSON-RPC message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace's MCP server is off (ai_assistant_access_off), or the token is not an AI assistant token; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The MCP server is unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The call could not be answered */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -79330,7 +86828,7 @@ export interface operations {
     listVendors: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
                 /** @description Text the vendor name contains, ignoring case */
                 search?: string;
@@ -79344,6 +86842,10 @@ export interface operations {
                 tier?: string;
                 /** @description Comma-separated owner member IDs */
                 owner?: string;
+                /** @description Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc */
+                sort?: "newest" | "name_asc" | "name_desc" | "next_review_asc" | "next_review_desc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -79351,7 +86853,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements */
+            /** @description Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79360,7 +86862,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPage"];
                 };
             };
-            /** @description Invalid page cursor, view, filter or catalog vendor ID */
+            /** @description Invalid page cursor, view, filter, catalog vendor ID, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -79652,7 +87154,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid fields, or personal data shared without a data processing agreement reference or recorded reason */
+            /** @description Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -80479,7 +87981,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required) */
+            /** @description Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -80718,7 +88220,10 @@ export interface operations {
     listVulnerabilities: {
         parameters: {
             query?: {
-                /** @description Use `nextBefore` from the preceding page. */
+                /**
+                 * @description Use `nextBefore` from the preceding page (default newest order only; cannot be combined
+                 *     with page).
+                 */
                 before?: string;
                 /** @description Case-insensitive text search across title, description, external key, scanner and references. */
                 q?: string;
@@ -80730,6 +88235,10 @@ export interface operations {
                 ownerMemberId?: string;
                 foundFrom?: string;
                 foundTo?: string;
+                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc. */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc";
+                /** @description 1-based page number; cannot be combined with before. */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -80737,7 +88246,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 vulnerabilities visible to this member, newest first, with summary counts */
+            /** @description Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -80746,7 +88255,7 @@ export interface operations {
                     "application/json": components["schemas"]["VulnerabilityPage"];
                 };
             };
-            /** @description Invalid cursor, filter or date range */
+            /** @description Invalid cursor, filter, date range, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -80861,6 +88370,93 @@ export interface operations {
                 };
             };
             /** @description Vulnerability could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeVulnerabilityStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkChangeVulnerabilityStatus"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Each vulnerability with a different work status moved to open or in progress and recorded in its history and Activity; vulnerabilities that are closed or already have that status are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Invalid status, request ID or vulnerability list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vulnerability is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The status change could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -81151,6 +88747,93 @@ export interface operations {
                 };
             };
             /** @description Policy could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignVulnerabilityOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignVulnerabilityOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Each open or in-progress vulnerability with a different owner moved to the new owner and recorded in its history and Activity; vulnerabilities that are closed or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or vulnerability list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vulnerability or the requested owner is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -82143,6 +89826,8 @@ export interface operations {
                 recordId?: string;
                 /** @description Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`). */
                 kind?: string;
+                /** @description Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events. */
+                excludeKind?: string;
                 /** @description Inclusive UTC start date (`YYYY-MM-DD`). */
                 from?: string;
                 /** @description Inclusive UTC end date (`YYYY-MM-DD`). */
@@ -82401,6 +90086,8 @@ export interface operations {
                 afterControlId?: string;
                 /** @description Request ID from nextAfter */
                 afterId?: string;
+                /** @description Page number from 1, 30 requests a page; not with a cursor */
+                page?: number;
             };
             header?: never;
             path?: never;
@@ -82417,7 +90104,7 @@ export interface operations {
                     "application/json": components["schemas"]["EvidenceRegister"];
                 };
             };
-            /** @description Invalid filter or cursor */
+            /** @description Invalid filter, cursor or page, or a page with a cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -82477,7 +90164,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped */
+            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -82486,7 +90173,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date) */
+            /** @description Invalid reason, due date, request list or filters, both a list and filters, or a due date before today in UTC (invalid_due_date) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -82522,7 +90209,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused */
+            /** @description Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82564,7 +90251,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped */
+            /** @description Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -82573,7 +90260,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Invalid reason, assignee or request list */
+            /** @description Invalid reason, assignee, request list or filters, or both a list and filters */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -82609,7 +90296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused */
+            /** @description Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82708,6 +90395,75 @@ export interface operations {
                 };
             };
             /** @description Members could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    renameWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameWorkspace"];
+            };
+        };
+        responses: {
+            /** @description The workspace's name saved. Saving the name it already has changes nothing and records no activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceName"];
+                };
+            };
+            /** @description The name is empty, longer than 160 characters or on more than one line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only workspace administrators rename the workspace, or the request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The name could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

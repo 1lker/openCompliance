@@ -21,6 +21,7 @@ export const SETTINGS_SECTION_VIEWS = [
   "setup-check",
   "members",
   "api-tokens",
+  "ai-assistants",
   "notifications",
   "program-scope",
   "evidence-retention",
@@ -36,6 +37,7 @@ export const PRIVACY_AREA_VIEWS = [
 export const AUDITS_AREA_VIEWS = [
   "engagements",
   "internal-audits",
+  "access-reviews",
   "findings",
 ] as const satisfies readonly WorkspaceView[];
 
@@ -46,9 +48,11 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "engagements"
     || requestedView === "findings"
     || requestedView === "internal-audits"
+    || requestedView === "access-reviews"
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
+    || requestedView === "people"
     || requestedView === "incidents"
     || requestedView === "vendors"
     || requestedView === "changes"
@@ -57,6 +61,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "assigned-policies"
     || requestedView === "members"
     || requestedView === "api-tokens"
+    || requestedView === "ai-assistants"
     || requestedView === "my-work"
     || requestedView === "activity"
     || requestedView === "github"
@@ -97,6 +102,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "jira"
     || requestedView === "linear"
     || requestedView === "snyk"
+    || requestedView === "people-joins"
     || requestedView === "setup-check"
     || requestedView === "migrations"
     || requestedView === "connectors"
@@ -120,13 +126,13 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
-    || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
+    || view === "program-scope" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
-    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk"
+    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
     || view === "settings" || view === "privacy" || view === "audits";
@@ -174,6 +180,9 @@ export function isRoleRestricted(
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
   if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
+  // Every member connects their own assistant, external roles too: it reads with their own narrow access, and Settings
+  // holds only this section for them (DESIGN.md Navigation map).
+  if (view === "ai-assistants") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
@@ -183,12 +192,14 @@ export function isRoleRestricted(
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "access-reviews") return access.workspaceId === "demo" || access.role !== "operator";
+  if (view === "people") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))

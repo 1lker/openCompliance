@@ -56,10 +56,11 @@ import {
   printQuestionnaireDocument,
   questionnaireFileSlug,
 } from "./questionnaireExport";
-import type {
-  QuestionnaireAnswerValue,
-  ReviewFindingDraft,
-  TriggeredFindingRule,
+import {
+  dateAnswerIsComparedToToday,
+  type QuestionnaireAnswerValue,
+  type ReviewFindingDraft,
+  type TriggeredFindingRule,
 } from "./questionnaireRules";
 import { vendorListHref, vendorRecordHref, type VendorRoute } from "./route";
 import {
@@ -118,6 +119,7 @@ function QuestionField({
   question,
   value,
   triggeredRule,
+  comparedToToday,
   narrow,
   isReadOnly = false,
   onChange,
@@ -126,6 +128,8 @@ function QuestionField({
   question: ReviewQuestion;
   value: QuestionnaireAnswerValue | undefined;
   triggeredRule: TriggeredFindingRule | undefined;
+  /** The question's date answer is compared with today in UTC by its finding rule. */
+  comparedToToday: boolean;
   narrow: boolean;
   isReadOnly?: boolean;
   onChange: (value: QuestionnaireAnswerValue) => void;
@@ -232,6 +236,8 @@ function QuestionField({
         return (
           <DateField
             label={label}
+            utcSuffix={false}
+            description={comparedToToday ? "A date before today (UTC) raises a finding." : undefined}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
             isDisabled={isReadOnly}
             onChange={(next) => {
@@ -777,7 +783,6 @@ function LoadedQuestionnairePage({
               ? reviewDocumentUploadSubtitle
               : reviewDocumentPickerSubtitle}
             size="wide"
-            controlSize="lg"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
             onSubmit={documentPicker.uploadUnavailable ? undefined : () => void confirmDocument()}
@@ -1010,6 +1015,7 @@ function LoadedQuestionnairePage({
                         question={question}
                         value={vm.answers[question.id]}
                         triggeredRule={vm.triggeredById.get(question.id)}
+                        comparedToToday={dateAnswerIsComparedToToday(question, tier)}
                         narrow={narrow}
                         isReadOnly={readOnly}
                         onChange={(next) => vm.setAnswer(question.id, next)}

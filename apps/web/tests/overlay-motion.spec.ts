@@ -53,6 +53,13 @@ const control1: Control = {
   revisedAt: "2026-11-01T09:00:00Z",
 };
 
+const control2: Control = {
+  ...control1,
+  id: "13",
+  title: "Review production access quarterly",
+  objective: "Production access is reviewed every quarter.",
+};
+
 const scopeEntry1: ScopeRegisterEntry = {
   id: "22",
   kind: "environment",
@@ -73,14 +80,6 @@ const scopeEntry1: ScopeRegisterEntry = {
   linkedRisks: 1,
 };
 
-const scopeEntry2: ScopeRegisterEntry = {
-  ...scopeEntry1,
-  id: "23",
-  kind: "system",
-  name: "Billing service",
-  description: "Processes customer invoices.",
-  latestPeriodId: "8",
-};
 
 const githubConnector: Connector = {
   provider: "github",
@@ -920,17 +919,19 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
 
   test("kept-mounted PeekPanel mid-exit reopen restores focus to the second row instead of the stale first row", async ({ page }) => {
     await mockSession(page, "no-preference");
-    await mockProgramScopeEntries(page, [scopeEntry2, scopeEntry1]);
+    await mockControls(page, [control1, control2]);
 
-    await page.goto("/?view=program-scope");
-    const rowA = page.getByRole("link", { name: scopeEntry2.name, exact: true });
-    const rowB = page.getByRole("link", { name: scopeEntry1.name, exact: true });
+    // A register whose peek opens beside its rows, so the second row stays reachable while the first peek slides out.
+    await page.goto("/controls");
+    const register = page.getByRole("table", { name: "Control definitions", exact: true });
+    const rowA = register.getByRole("link", { name: control1.title, exact: true });
+    const rowB = register.getByRole("link", { name: control2.title, exact: true });
     await expect(rowA).toBeVisible();
     await expect(rowB).toBeVisible();
 
     await rowA.focus();
     await rowA.press("Enter");
-    const peekA = page.getByRole("dialog", { name: scopeEntry2.name });
+    const peekA = page.getByRole("dialog", { name: control1.title });
     await expect(peekA).toBeVisible();
     await waitForFiniteAnimations(page);
 
@@ -940,7 +941,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await rowB.focus();
     await rowB.press("Enter");
 
-    const peekB = page.getByRole("dialog", { name: scopeEntry1.name });
+    const peekB = page.getByRole("dialog", { name: control2.title });
     await expect(peekB).toBeVisible();
     await waitForFiniteAnimations(page);
 
@@ -1039,7 +1040,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     await page.goto("/controls");
     await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await nav.getByRole("button", { name: "Administrator, Compliance manager", exact: true }).click();
+    await nav.getByRole("button", { name: "Administrator, Compliance manager" }).click();
     await page.getByRole("menuitem", { name: "About", exact: true }).click();
     const aboutDialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
     await expect(aboutDialog).toBeVisible();

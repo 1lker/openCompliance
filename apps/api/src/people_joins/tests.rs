@@ -683,6 +683,7 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
     );
     let (_, status_after) = get(&deployment, "/api/people-joins", &operator).await;
     assert_eq!(status_after["health"], "verified");
+    assert_eq!(status_after["connectedHrProviders"], json!(["bamboohr"]));
 
     // 3. Valid manual training import + incomplete/anonymized KnowBe4 API snapshot:
     //    on-hire passes (manual CSV only), annual fails closed (incomplete KnowBe4 snapshot)!
@@ -759,6 +760,159 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
     let (_, status_disconnected) = get(&deployment, "/api/people-joins", &operator).await;
     assert_eq!(status_disconnected["health"], "verified");
     assert!(status_disconnected["hrRosterSources"].is_null());
+    // A disconnected HR system is not connected: nothing more will be collected from it.
+    assert_eq!(status_disconnected["connectedHrProviders"], json!([]));
+
+    // 5. An HR system connected, or configured on the server, before its first roster is named
+    //    as connected while there is still no roster.
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, 'rippling', ARRAY['northwind'], 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, status_uncollected) = get(&deployment, "/api/people-joins", &operator).await;
+    assert!(status_uncollected["hrRosterSources"].is_null());
+    assert_eq!(
+        status_uncollected["connectedHrProviders"],
+        json!(["rippling"])
+    );
+    let _configured = hr_roster::scope_configured_for_workspace(&workspace, [Provider::Deel]);
+    let (_, status_configured) = get(&deployment, "/api/people-joins", &operator).await;
+    assert!(status_configured["hrRosterSources"].is_null());
+    assert_eq!(
+        status_configured["connectedHrProviders"],
+        json!(["deel", "rippling"])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_file_imported_after_the_latest_run_is_named_until_a_run_reads_it() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+    configure_all_settings(&deployment, &operator).await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        Provider::Bamboohr,
+        vec![hr_person("bhr-1", "alice@northwind.example", 20)],
+    )
+    .await;
+    let today = Utc::now().date_naive();
+    let screened_on = today - Duration::days(22);
+    let trained_on = today - Duration::days(15);
+    let screening = |source_name: &str, complete: bool| {
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": source_name,
+            "complete": complete,
+            "csv": format!("work_email,status,outcome_category,completed_on\nalice@northwind.example,completed,clear,{screened_on}\n"),
+        })
+    };
+    let read_status = || get(&deployment, "/api/people-joins", &operator);
+
+    let (status, imported) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr full", true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let (_, before_run) = read_status().await;
+    assert_eq!(before_run["importsAfterLatestRun"], json!([]));
+
+    let (status, run) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run}");
+    assert_eq!(run["backgroundCheck"]["outcome"], "passed");
+    let (_, after_run) = read_status().await;
+    assert_eq!(after_run["importsAfterLatestRun"], json!([]));
+
+    // A partial screening file imported after the run leaves its Passed in place, so it is named.
+    let (status, partial) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr partial", false),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{partial}");
+    let (_, after_partial) = read_status().await;
+    assert_eq!(after_partial["latestRun"]["id"], run["run"]["id"]);
+    assert_eq!(
+        after_partial["latestRun"]["outcomes"]["backgroundCheck"],
+        "passed"
+    );
+    assert_eq!(after_partial["importsAfterLatestRun"], json!(["screening"]));
+
+    let (status, training) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &operator,
+        json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 manual export",
+            "csv": format!("work_email,campaign_name,status,completed_on\nalice@northwind.example,Security Onboarding,completed,{trained_on}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{training}");
+    let (_, after_training) = read_status().await;
+    assert_eq!(
+        after_training["importsAfterLatestRun"],
+        json!(["screening", "training"])
+    );
+
+    // The next run reads both files: nothing is named, and the partial file reads as insufficient.
+    let (status, rerun) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{rerun}");
+    assert_eq!(rerun["backgroundCheck"]["outcome"], "insufficient_evidence");
+    let (_, after_rerun) = read_status().await;
+    assert_eq!(after_rerun["latestRun"]["id"], rerun["run"]["id"]);
+    assert_eq!(after_rerun["importsAfterLatestRun"], json!([]));
+
+    // An older file outlives the one a run read only under a legal hold. It predates the run once
+    // the newer file is purged, so it is not named.
+    let held_id = partial["import"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO evidence_legal_holds
+             (workspace_id, evidence_class, record_id, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', $2, 'Screening hold', 'Litigation freeze', 'priya', 'ian-910-hold')",
+    )
+    .bind(&workspace)
+    .bind(format!("people_joins_screening_import:{held_id}"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, newer) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr newer", true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{newer}");
+    let (status, read_newer) =
+        post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{read_newer}");
+    // Stands in for the retention purge of the newer file; the held one is kept.
+    let newer_id: i64 = newer["import"]["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query("DELETE FROM people_joins_screening_imports WHERE workspace_id = $1 AND id = $2")
+        .bind(&workspace)
+        .bind(newer_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, after_purge) = read_status().await;
+    assert_eq!(after_purge["latestScreeningImport"]["id"], held_id.as_str());
+    assert_eq!(after_purge["latestRun"]["id"], read_newer["run"]["id"]);
+    assert_eq!(after_purge["importsAfterLatestRun"], json!([]));
 }
 
 #[tokio::test]
@@ -1536,4 +1690,620 @@ async fn unsanitized_hris_person_screening_fails_closed_and_scrubs_receipt_and_o
         portable::verify_judged(bytes.as_slice(), &digest, rules.iter().copied(), &judges).unwrap();
     assert_eq!(verified.check_id, bg_check_id);
     assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+}
+
+async fn seed_hr_roster_at(
+    pool: &PgPool,
+    workspace: &str,
+    provider: Provider,
+    minutes_ago: i64,
+    people: Vec<Person>,
+) {
+    let mut tx = pool.begin().await.unwrap();
+    hr_roster::record(
+        &mut tx,
+        workspace,
+        provider,
+        &Roster {
+            as_of: Utc::now() - Duration::minutes(minutes_ago),
+            complete: true,
+            people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn configure_background_check_settings(
+    deployment: &Router,
+    operator: &str,
+    max_unmatched: u32,
+) {
+    for (key, value) in [
+        (
+            LOOKBACK_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 90}}),
+        ),
+        (
+            START_DATE_TOLERANCE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 5}}),
+        ),
+        (
+            ACCEPTED_OUTCOMES.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["clear"]}}),
+        ),
+        (EXEMPT_ROLES_OR_COUNTRIES.key, json!({"state": "none"})),
+        (
+            MATCH_KEY.key,
+            json!({"state": "operator", "value": {"kind": "label", "label": "work_email"}}),
+        ),
+        (
+            MAX_UNMATCHED_RECORDS.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": max_unmatched}}),
+        ),
+    ] {
+        let (status, saved) = put_json(
+            deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{key}",
+                BACKGROUND_CHECK_BEFORE_START.id
+            ),
+            operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "bg/{key}: {saved}");
+    }
+}
+
+async fn run_bg_and_verify_offline_replay(
+    deployment: &Router,
+    operator: &str,
+    workspace: &str,
+    expected_outcome_str: &str,
+    expected_outcome: ContractOutcome,
+) -> (Value, i64, Vec<u8>, Value) {
+    let (status, run_resp) = post(deployment, "/api/people-joins/runs", operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run_resp}");
+    assert_eq!(
+        run_resp["backgroundCheck"]["outcome"], expected_outcome_str,
+        "{run_resp}"
+    );
+    let run_id_str = run_resp["run"]["id"].as_str().unwrap().to_owned();
+    let run_id: i64 = run_id_str.parse().unwrap();
+    let bg_check_id = run_resp["backgroundCheck"]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 1. Offline Receipt::replay() reproduces the exact check_id and outcome.
+    let (status, run_detail) = get(
+        deployment,
+        &format!("/api/people-joins/runs/{run_id_str}"),
+        operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run_detail}");
+    let receipt: Receipt = serde_json::from_value(run_detail["receipt"].clone()).unwrap();
+    let replayed = receipt.replay();
+    assert_eq!(replayed.background_check.outcome(), expected_outcome);
+    assert_eq!(
+        portable::export(workspace, &replayed.background_check)
+            .unwrap()
+            .check_id,
+        bg_check_id
+    );
+
+    // 2. Exported connector record verifies offline with portable::verify_judged.
+    let (bytes, digest) = export_check(deployment, operator, workspace, &bg_check_id).await;
+    let rules: Vec<_> = replayable_rules().collect();
+    let judges = replay_judges();
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &digest, rules.iter().copied(), &judges).unwrap();
+    assert_eq!(verified.check_id, bg_check_id);
+    assert_eq!(verified.outcome, expected_outcome);
+
+    let export_json: Value = serde_json::from_slice(&bytes).unwrap();
+    (run_resp, run_id, bytes, export_json)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ian_558_acceptance_fixtures_csv_and_hris_fields_end_to_end_with_offline_replay() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+
+    let today = Utc::now().date_naive();
+    let start_date = today - Duration::days(20);
+    let screened_on = start_date - Duration::days(2);
+    let late_date = start_date + Duration::days(6);
+
+    // Seed a complete composed multi-HR roster (Rippling joiner + BambooHR tenured person) and
+    // configure all 6 `people-joins-background-check-before-start` operator settings.
+    let mut alice = hr_person("rip-1", "alice@northwind.example", 20);
+    alice.start_date = Some(start_date);
+    let mut veteran = hr_person("bhr-1", "veteran@northwind.example", 420);
+    veteran.start_date = Some(today - Duration::days(420));
+
+    seed_hr_roster(&pool, &workspace, Provider::Rippling, vec![alice]).await;
+    seed_hr_roster(&pool, &workspace, Provider::Bamboohr, vec![veteran]).await;
+    configure_background_check_settings(&deployment, &operator, 1).await;
+
+    // -------------------------------------------------------------------------
+    // Fixture 1: Bad file on a fresh workspace -> insufficient_evidence
+    // -------------------------------------------------------------------------
+    let pdf_sentinel = "SECRET_PDF_REPORT_PAYLOAD_558";
+    let mut binary_pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n(".to_vec();
+    binary_pdf.extend_from_slice(pdf_sentinel.as_bytes());
+    binary_pdf.extend_from_slice(b")\nendobj\n%%EOF\n");
+
+    let (status, pdf_resp_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/screening-imports",
+        Some(&operator),
+        Some(ROUTER_ORIGIN),
+        Some("application/pdf"),
+        Body::from(binary_pdf.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let pdf_resp: Value = serde_json::from_slice(&pdf_resp_bytes).unwrap();
+    assert_eq!(pdf_resp["error"], "unsupported_media_type");
+    assert!(!pdf_resp.to_string().contains(pdf_sentinel));
+
+    let ragged_sentinel = "SECRET_RAGGED_CELL_558";
+    let adverse_sentinel = "SECRET_ADVERSE_ADJUDICATION_558";
+    for (payload, expected_reason, sentinel) in [
+        (binary_pdf, "invalid_utf8", pdf_sentinel),
+        (
+            format!("work_email,status\nalice@northwind.example,completed,{ragged_sentinel}\n")
+                .into_bytes(),
+            "ragged_row",
+            ragged_sentinel,
+        ),
+        (
+            format!(
+                "work_email,report_id,status,result,adjudication,completed_at\n\
+                 alice@northwind.example,rpt-1,completed,clear,{adverse_sentinel},{screened_on}T14:30:00Z\n"
+            )
+            .into_bytes(),
+            "duplicate_header",
+            adverse_sentinel,
+        ),
+    ] {
+        let (status, resp_bytes) = raw_request(
+            &deployment,
+            Method::POST,
+            "/api/people-joins/screening-imports?sourceName=Bad%20Export&fileName=bad.csv",
+            Some(&operator),
+            Some(ROUTER_ORIGIN),
+            Some("text/csv"),
+            Body::from(payload),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "reason={expected_reason}: {}",
+            String::from_utf8_lossy(&resp_bytes)
+        );
+        let body: Value = serde_json::from_slice(&resp_bytes).unwrap();
+        assert_eq!(body["error"], "people_joins_import_invalid");
+        assert_eq!(body["detail"]["reason"], expected_reason);
+        assert!(
+            !body.to_string().contains(sentinel),
+            "bad-file response leaked sentinel `{sentinel}`: {body}"
+        );
+    }
+
+    let stored_imports: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_imports, 0);
+
+    let (bad_run, _, _, _) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "insufficient_evidence",
+        ContractOutcome::InsufficientEvidence,
+    )
+    .await;
+    assert_eq!(
+        bad_run["backgroundCheck"]["reasons"],
+        json!(["source_unavailable"])
+    );
+
+    // -------------------------------------------------------------------------
+    // Fixture 2: On-time screening via raw text/csv Checkr-style export with
+    //            RFC 3339 `completed_at` -> passed (zero PII stored/returned)
+    // -------------------------------------------------------------------------
+    let pii_sentinels = [
+        "SENTINEL_SSN_558_987654321",
+        "SENTINEL_DOB_558_1991_05_14",
+        "sentinel_558@personal.invalid",
+        "SENTINEL_ADDR_558_742_EVERGREEN",
+        "SENTINEL_PDF_BLOB_558_BASE64",
+        "https://vendor.invalid/SENTINEL_REPORT_URL_558.pdf",
+        "SENTINEL_CRIMINAL_HISTORY_558",
+    ];
+    let on_time_csv = format!(
+        "work_email,report_id,status,result,completed_at,ssn,dob,personal_email,home_address,report_pdf,report_url,criminal_history\n\
+         alice@northwind.example,chk-558-ontime,completed,clear,{screened_on}T14:30:00Z,{},{},{},{},{},{},{}\n",
+        pii_sentinels[0],
+        pii_sentinels[1],
+        pii_sentinels[2],
+        pii_sentinels[3],
+        pii_sentinels[4],
+        pii_sentinels[5],
+        pii_sentinels[6],
+    );
+    let (status, import_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/screening-imports?sourceName=Checkr%20CSV&fileName=checkr-558.csv",
+        Some(&operator),
+        Some(ROUTER_ORIGIN),
+        Some("text/csv"),
+        Body::from(on_time_csv),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&import_bytes)
+    );
+    let import_resp_text = String::from_utf8(import_bytes).unwrap();
+    let import_resp: Value = serde_json::from_str(&import_resp_text).unwrap();
+    assert_eq!(import_resp["import"]["sourceKind"], "screening_csv");
+    assert_eq!(import_resp["import"]["recordCount"], 1);
+
+    let (_, pass_run_id, pass_export_bytes, pass_export_json) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "passed",
+        ContractOutcome::Passed,
+    )
+    .await;
+
+    let db_records_text: String = sqlx::query_scalar(
+        "SELECT records::text FROM people_joins_screening_imports
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let db_receipt_text: String = sqlx::query_scalar(
+        "SELECT receipt::text FROM people_joins_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(pass_run_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let pass_export_text = String::from_utf8(pass_export_bytes).unwrap();
+    for (surface, text) in [
+        ("http_import_response", import_resp_text.as_str()),
+        ("db_screening_records", db_records_text.as_str()),
+        ("db_run_receipt", db_receipt_text.as_str()),
+        ("exported_connector_record", pass_export_text.as_str()),
+    ] {
+        for sentinel in pii_sentinels {
+            assert!(
+                !text.contains(sentinel),
+                "{surface} leaked sensitive sentinel `{sentinel}`"
+            );
+        }
+    }
+
+    let pass_obs = pass_export_json["record"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["key"] == "joiner-0")
+        .unwrap();
+    let pass_detail = pass_obs["detail"].as_str().unwrap();
+    assert!(
+        pass_detail.contains("completed")
+            && pass_detail.contains("clear")
+            && pass_detail.contains(&screened_on.to_string())
+            && pass_detail.contains(&start_date.to_string())
+            && pass_detail.contains("-2 days"),
+        "on-time observation must report status, outcome, dates, and days between: {pass_detail}"
+    );
+
+    // -------------------------------------------------------------------------
+    // Fixture 3: Late screening via raw text/csv (`start_date + 6 > 5`) -> failed
+    // -------------------------------------------------------------------------
+    let late_csv = format!(
+        "work_email,report_id,status,result,completed_at\n\
+         alice@northwind.example,chk-558-late,completed,clear,{late_date}T09:15:00Z\n"
+    );
+    let (status, late_import_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/screening-imports?sourceName=Checkr%20Late&fileName=checkr-late.csv",
+        Some(&operator),
+        Some(ROUTER_ORIGIN),
+        Some("text/csv"),
+        Body::from(late_csv),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&late_import_bytes)
+    );
+
+    let (_, _, _, late_export_json) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "failed",
+        ContractOutcome::Failed,
+    )
+    .await;
+    let late_obs = late_export_json["record"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["key"] == "joiner-0")
+        .unwrap();
+    let late_label = late_obs["label"].as_str().unwrap().to_ascii_lowercase();
+    let late_detail = late_obs["detail"].as_str().unwrap();
+    assert!(
+        late_label.contains("late")
+            && late_detail.contains(&late_date.to_string())
+            && late_detail.contains(&start_date.to_string())
+            && late_detail.contains("clear")
+            && late_detail.contains("6 days"),
+        "late observation must cite late timing, dates, and outcome: {late_obs}"
+    );
+
+    // -------------------------------------------------------------------------
+    // Fixture 4: Missing screening via raw text/csv -> failed (within limit)
+    //            & insufficient_evidence (over limit), unmatched on both sides
+    // -------------------------------------------------------------------------
+    let orphan_csv = format!(
+        "work_email,report_id,status,result,completed_on\n\
+         orphan@northwind.example,chk-558-orphan,completed,clear,{screened_on}\n"
+    );
+    let (status, orphan_import_bytes) = raw_request(
+        &deployment,
+        Method::POST,
+        "/api/people-joins/screening-imports?sourceName=Checkr%20Orphan&fileName=checkr-orphan.csv",
+        Some(&operator),
+        Some(ROUTER_ORIGIN),
+        Some("text/csv"),
+        Body::from(orphan_csv),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&orphan_import_bytes)
+    );
+
+    // With max_unmatched_records = 1: 1 missing joiner <= 1 -> Failed, reporting both sides.
+    let (_, _, _, missing_fail_json) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "failed",
+        ContractOutcome::Failed,
+    )
+    .await;
+    let missing_observations = missing_fail_json["record"]["observations"]
+        .as_array()
+        .unwrap();
+    let missing_joiner_obs = missing_observations
+        .iter()
+        .find(|o| o["key"] == "joiner-0")
+        .unwrap();
+    let missing_joiner_label = missing_joiner_obs["label"]
+        .as_str()
+        .unwrap()
+        .to_ascii_lowercase();
+    let missing_joiner_detail = missing_joiner_obs["detail"].as_str().unwrap();
+    assert!(
+        missing_joiner_label.contains("missing screening")
+            && missing_joiner_detail.contains("alice@northwind.example"),
+        "expected missing-joiner observation: {missing_joiner_obs}"
+    );
+    let orphan_screening_obs = missing_observations
+        .iter()
+        .find(|o| o["key"] == "unmatched-screening-0")
+        .unwrap();
+    let orphan_screening_label = orphan_screening_obs["label"]
+        .as_str()
+        .unwrap()
+        .to_ascii_lowercase();
+    let orphan_screening_detail = orphan_screening_obs["detail"].as_str().unwrap();
+    assert!(
+        orphan_screening_label.contains("unmatched screening")
+            && orphan_screening_detail.contains("orphan@northwind.example"),
+        "expected unmatched-screening observation: {orphan_screening_obs}"
+    );
+
+    // Update max_unmatched_records = 0: 1 missing joiner > 0 -> InsufficientEvidence.
+    let (status, updated_limit) = put_json(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            BACKGROUND_CHECK_BEFORE_START.id, MAX_UNMATCHED_RECORDS.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "count", "count": 0}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_limit}");
+
+    let (_, _, _, over_limit_json) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "insufficient_evidence",
+        ContractOutcome::InsufficientEvidence,
+    )
+    .await;
+    assert!(
+        over_limit_json["record"]["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["key"] == "evidence-gap-unmatched")
+    );
+
+    // -------------------------------------------------------------------------
+    // Fixture 5: `sourceKind: "hris_fields"` structured records & direct
+    //            `hr_roster::Person.screening` -> passed and failed
+    // -------------------------------------------------------------------------
+    let (status, hris_pass_import) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "hris_fields",
+            "sourceName": "Rippling HRIS screening fields",
+            "complete": true,
+            "records": [{
+                "workEmail": "alice@northwind.example",
+                "recordId": "hris-558-clear",
+                "status": "completed",
+                "outcomeCategory": "clear",
+                "completedOn": screened_on.to_string(),
+            }],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hris_pass_import}");
+    assert_eq!(hris_pass_import["import"]["sourceKind"], "hris_fields");
+    run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "passed",
+        ContractOutcome::Passed,
+    )
+    .await;
+
+    let (status, hris_fail_import) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        json!({
+            "sourceKind": "hris_fields",
+            "sourceName": "Rippling HRIS screening fields",
+            "complete": true,
+            "records": [{
+                "workEmail": "alice@northwind.example",
+                "recordId": "hris-558-consider",
+                "status": "completed",
+                "outcomeCategory": "consider",
+                "completedOn": screened_on.to_string(),
+            }],
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hris_fail_import}");
+    let (_, _, _, hris_fail_json) = run_bg_and_verify_offline_replay(
+        &deployment,
+        &operator,
+        &workspace,
+        "failed",
+        ContractOutcome::Failed,
+    )
+    .await;
+    let hris_fail_obs = hris_fail_json["record"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["key"] == "joiner-0")
+        .unwrap();
+    let hris_fail_detail = hris_fail_obs["detail"].as_str().unwrap();
+    assert!(
+        hris_fail_detail.contains("consider"),
+        "expected rejected outcome detail: {hris_fail_obs}"
+    );
+
+    // Direct `hr_roster::Person.screening` on a separate workspace with NO screening import.
+    let ws_direct = access::random_token().unwrap();
+    let op_direct =
+        sign_in_with_presets(&pool, &deployment, &ws_direct, "priya", Role::Operator, &[]).await;
+    configure_background_check_settings(&deployment, &op_direct, 0).await;
+
+    let direct_imports: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1",
+    )
+    .bind(&ws_direct)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(direct_imports, 0);
+
+    let mut alice_direct_pass = hr_person("rip-direct-1", "alice@northwind.example", 20);
+    alice_direct_pass.start_date = Some(start_date);
+    alice_direct_pass.screening = Some(PersonScreening {
+        record_id: Some("hris-direct-ontime".to_owned()),
+        status: "completed".to_owned(),
+        outcome_category: Some("clear".to_owned()),
+        completed_on: Some(screened_on),
+    });
+    seed_hr_roster_at(
+        &pool,
+        &ws_direct,
+        Provider::Rippling,
+        10,
+        vec![alice_direct_pass],
+    )
+    .await;
+    run_bg_and_verify_offline_replay(
+        &deployment,
+        &op_direct,
+        &ws_direct,
+        "passed",
+        ContractOutcome::Passed,
+    )
+    .await;
+
+    let mut alice_direct_late = hr_person("rip-direct-1", "alice@northwind.example", 20);
+    alice_direct_late.start_date = Some(start_date);
+    alice_direct_late.screening = Some(PersonScreening {
+        record_id: Some("hris-direct-late".to_owned()),
+        status: "completed".to_owned(),
+        outcome_category: Some("clear".to_owned()),
+        completed_on: Some(late_date),
+    });
+    seed_hr_roster_at(
+        &pool,
+        &ws_direct,
+        Provider::Rippling,
+        1,
+        vec![alice_direct_late],
+    )
+    .await;
+    run_bg_and_verify_offline_replay(
+        &deployment,
+        &op_direct,
+        &ws_direct,
+        "failed",
+        ContractOutcome::Failed,
+    )
+    .await;
 }

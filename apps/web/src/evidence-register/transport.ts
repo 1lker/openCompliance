@@ -13,7 +13,14 @@ import {
 } from "../shared/decoders";
 import { EXTERNAL_CODE_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
-import { REGISTER_STATES, registerQuery, type RegisterRoute, type RegisterState } from "./route";
+import {
+  REGISTER_STATES,
+  registerFilterFields,
+  registerQuery,
+  type RegisterFilters,
+  type RegisterRoute,
+  type RegisterState,
+} from "./route";
 
 type Schemas = components["schemas"];
 export type RegisterCounts = Schemas["RegisterCounts"];
@@ -23,6 +30,8 @@ export type EvidenceRegister = {
   asOf: string;
   counts: RegisterCounts;
   matching: number;
+  /** The matching requests that wait for a submission, on every page: the ones "Select all matching" takes. */
+  awaitingMatching: number;
   requests: RegisterRequest[];
   nextAfter: Schemas["RegisterCursor"] | null;
   owners: PersonRecord[];
@@ -30,7 +39,19 @@ export type EvidenceRegister = {
   frameworks: RegisterOption[];
 };
 export type RequestKey = Schemas["RegisterRequestKey"];
-export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped">;
+export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped" | "remaining" | "nextAfter" | "fingerprint">;
+/** Where a run over the filters stands: the last request a call reached, and the fingerprint of the requests after it. */
+export type RunCursor = { after: RequestKey; fingerprint: string };
+/**
+ * The requests a bulk action names: up to a page of them, or the requests the filters match that wait for a submission.
+ * A call over the filters takes a page of those after `cursor`, of which the caller expects `count`.
+ */
+export type BulkTarget =
+  | { requests: readonly RequestKey[] }
+  | { matching: RegisterFilters; count: number; cursor: RunCursor | null };
+
+/** A fingerprint as the API writes one: a SHA-256 digest in lowercase hex. */
+const FINGERPRINT = /^[0-9a-f]{64}$/;
 
 /** The key a selection holds for one request: its control and its own ID. */
 export function requestKey(request: Pick<RegisterRequest, "controlId" | "id">): string {
@@ -117,11 +138,14 @@ export async function listEvidenceRegister(access: WorkspaceAccess, route: Regis
     cursor = { dueOn, controlId, id };
   }
   const total = count(matching);
-  if (!route.cursor && (cursor ? rows.length >= total : rows.length !== total)) throw new ControlScopeError();
+  const awaitingMatching = payload.awaitingMatching === undefined ? 0 : count(payload.awaitingMatching);
+  if (awaitingMatching > total) throw new ControlScopeError();
+  if (route.page === 1 && (cursor ? rows.length >= total : rows.length !== total)) throw new ControlScopeError();
   return {
     asOf,
     counts: decodeCounts(payload.counts),
     matching: total,
+    awaitingMatching,
     requests: rows,
     nextAfter: cursor,
     owners: owners.map((owner) => {
@@ -135,44 +159,76 @@ export async function listEvidenceRegister(access: WorkspaceAccess, route: Regis
   };
 }
 
-function decodeOutcome(payload: Record<string, unknown>, sent: readonly RequestKey[]): BulkOutcome {
+function decodeOutcome(payload: Record<string, unknown>, target: BulkTarget): BulkOutcome {
   const { updated, skipped } = payload;
   if (!Array.isArray(updated) || !Array.isArray(skipped)) throw new ControlScopeError();
-  const known = new Set(sent.map((key) => `${key.controlId}:${key.id}`));
+  // A list names every request the answer may hold; filters name only how many.
+  const known = "requests" in target ? new Set(target.requests.map((key) => `${key.controlId}:${key.id}`)) : null;
   const keys = (values: unknown[]) => values.map((value) => {
     const { controlId, id, reason } = record(value);
-    if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || !known.has(`${controlId}:${id}`)) throw new ControlScopeError();
+    if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || (known && !known.has(`${controlId}:${id}`))) {
+      throw new ControlScopeError();
+    }
     return { controlId, id, reason };
   });
-  return {
+  const outcome: BulkOutcome = {
     updated: keys(updated).map(({ controlId, id }) => ({ controlId, id })),
     skipped: keys(skipped).map(({ controlId, id, reason }) => {
       if (reason !== "not_open" && reason !== "unchanged") throw new ControlScopeError();
       return { controlId, id, reason };
     }),
+    remaining: null,
+    nextAfter: null,
+    fingerprint: null,
   };
+  if ("requests" in target) return outcome;
+  // A call over the filters takes a page of the requests it counted, or all of them when fewer remain, so every later
+  // call expects fewer and a run always ends; while some remain, it names the last request it reached and the fingerprint
+  // of the requests after it.
+  const left = target.count - outcome.updated.length - outcome.skipped.length;
+  if (left !== target.count - Math.min(target.count, REGISTER_PAGE_SIZE) || payload.remaining !== left) {
+    throw new ControlScopeError();
+  }
+  if (left === 0) {
+    if (payload.nextAfter !== null || payload.fingerprint !== null) throw new ControlScopeError();
+    return { ...outcome, remaining: 0 };
+  }
+  const { controlId, id } = record(payload.nextAfter);
+  const { fingerprint } = payload;
+  if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || typeof fingerprint !== "string" || !FINGERPRINT.test(fingerprint)) {
+    throw new ControlScopeError();
+  }
+  return { ...outcome, remaining: left, nextAfter: { controlId, id }, fingerprint };
 }
 
-async function bulk(path: string, access: WorkspaceAccess, requests: readonly RequestKey[], body: Record<string, unknown>,
-  requestId: string, signal: AbortSignal): Promise<BulkOutcome> {
+async function bulk(path: string, access: WorkspaceAccess, named: BulkTarget | readonly RequestKey[],
+  body: Record<string, unknown>, requestId: string, signal: AbortSignal): Promise<BulkOutcome> {
+  const target: BulkTarget = isKeyList(named) ? { requests: named } : named;
+  const selection = "requests" in target
+    ? { requests: target.requests }
+    : { matching: { ...registerFilterFields(target.matching), count: target.count, ...(target.cursor ?? {}) } };
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, requests, ...body }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...selection, ...body }),
     signal,
   });
   if (status !== 200 && status !== 201) throw new ControlScopeError();
-  return decodeOutcome(payload, requests);
+  return decodeOutcome(payload, target);
 }
 
-/** Moves every request that waits for a submission to `assigneeMemberId`, with one reason. */
-export function reassignRequests(access: WorkspaceAccess, requests: readonly RequestKey[], assigneeMemberId: string,
-  reason: string, requestId: string, signal: AbortSignal) {
-  return bulk("/api/workspace/evidence-requests/reassign", access, requests, { assigneeMemberId, reason }, requestId, signal);
+function isKeyList(named: BulkTarget | readonly RequestKey[]): named is readonly RequestKey[] {
+  return Array.isArray(named);
 }
 
-/** Gives every request that waits for a submission the due date `dueOn`, with one reason. */
-export function changeDueDates(access: WorkspaceAccess, requests: readonly RequestKey[], dueOn: string,
+/** Moves every named request that waits for a submission to `assigneeMemberId`, with one reason. */
+export function reassignRequests(access: WorkspaceAccess, target: BulkTarget | readonly RequestKey[], assigneeMemberId: string,
   reason: string, requestId: string, signal: AbortSignal) {
-  return bulk("/api/workspace/evidence-requests/due-date", access, requests, { dueOn, reason }, requestId, signal);
+  return bulk("/api/workspace/evidence-requests/reassign", access, target, { assigneeMemberId, reason }, requestId, signal);
+}
+
+/** Gives every named request that waits for a submission the due date `dueOn`, with one reason. */
+export function changeDueDates(access: WorkspaceAccess, target: BulkTarget | readonly RequestKey[], dueOn: string,
+  reason: string, requestId: string, signal: AbortSignal) {
+  return bulk("/api/workspace/evidence-requests/due-date", access, target, { dueOn, reason }, requestId, signal);
 }
