@@ -1407,6 +1407,79 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_renderer_is_asked_only_for_the_reviewed_pages_of_each_surface() {
+        let dist = web_build();
+        let (app_pages, app_asked) = recording_renderer();
+        let app = ApiRoutes::new().into_app_with_pages(
+            state_without_a_database(),
+            dist.path(),
+            Some(app_pages),
+        );
+        let (site_pages, site_asked) = recording_renderer();
+        let site = ApiRoutes::new().into_trust_center_site(
+            state_without_a_database(),
+            dist.path(),
+            site_pages,
+            &trust_center_site(),
+        );
+        // Each surface: the router, what it asked, a reviewed path, paths that are not, and the
+        // status an unreviewed path gets once the renderer is not asked.
+        let surfaces = [
+            (
+                Surface::App,
+                &app,
+                &app_asked,
+                "/trust/acme",
+                ["/controls", "/trust/", "/trust/acme/x"],
+                StatusCode::OK,
+            ),
+            (
+                Surface::TrustCenter,
+                &site,
+                &site_asked,
+                "/",
+                ["/controls", "/trust/acme", "/index.htm"],
+                StatusCode::NOT_FOUND,
+            ),
+        ];
+        for (surface, router, asked, listed, unlisted, unlisted_status) in surfaces {
+            for method in [Method::GET, Method::HEAD] {
+                asked.lock().unwrap().clear();
+                let response = send(router, method.clone(), listed).await;
+                assert_eq!(
+                    response.status(),
+                    StatusCode::OK,
+                    "{surface:?} {method} {listed}"
+                );
+                assert_eq!(
+                    *asked.lock().unwrap(),
+                    [(surface, listed.to_owned())],
+                    "{surface:?} {method} {listed}"
+                );
+                for path in unlisted {
+                    asked.lock().unwrap().clear();
+                    let response = send(router, method.clone(), path).await;
+                    assert_eq!(
+                        response.status(),
+                        unlisted_status,
+                        "{surface:?} {method} {path}"
+                    );
+                    assert!(
+                        asked.lock().unwrap().is_empty(),
+                        "{surface:?} {method} {path} reached the renderer"
+                    );
+                }
+            }
+            asked.lock().unwrap().clear();
+            send(router, Method::POST, listed).await;
+            assert!(
+                asked.lock().unwrap().is_empty(),
+                "{surface:?} POST {listed} reached the renderer"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn the_app_lets_crawlers_index_only_the_pages_it_renders() {
         let dist = web_build();
         let (pages, asked) = recording_renderer();

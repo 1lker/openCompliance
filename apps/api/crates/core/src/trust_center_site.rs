@@ -41,7 +41,7 @@ pub struct PageRequest {
 /// hands the renderer no other path, so a new page is one more reviewed line here, as a new
 /// public API route is one more line in the route tests' public route list. `{workspace}` is one
 /// path segment.
-pub const PUBLIC_PAGES: [(Surface, &str, &str); 7] = [
+pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
     (
         Surface::App,
         "/robots.txt",
@@ -80,7 +80,7 @@ pub const PUBLIC_PAGES: [(Surface, &str, &str); 7] = [
 ];
 
 /// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.
-pub fn is_public_page(surface: Surface, path: &str) -> bool {
+pub(crate) fn is_public_page(surface: Surface, path: &str) -> bool {
     PUBLIC_PAGES.iter().any(|(page_surface, pattern, _)| {
         *page_surface == surface
             && match pattern.strip_suffix("{workspace}") {

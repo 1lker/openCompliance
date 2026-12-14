@@ -431,3 +431,33 @@ async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_wo
     );
     assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
 }
+
+#[tokio::test]
+async fn while_the_database_is_down_the_site_answers_503_with_its_own_page_not_the_workspace_app() {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .unwrap();
+    pool.close().await;
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), TEMPLATE).unwrap();
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.trust_center = Some(TrustCenterSite::new(SITE, "acme", ORIGIN).unwrap());
+    let state = AppState {
+        pool,
+        evidence_store: None,
+        access: policy,
+        oidc: None,
+        github: None,
+    };
+    let site = crate::route_guard_app::trust_center_site(state, dist.path()).unwrap();
+
+    let (status, headers, body) = send_raw(&site, Method::GET, "/", None, None).await;
+    let page = text(&body);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{page}");
+    assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    assert!(
+        page.contains("<meta name=\"oc-trust-center-site\" content=\"acme\" />"),
+        "the web app stays on the site's Trust Center: {page}"
+    );
+    assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
+}
