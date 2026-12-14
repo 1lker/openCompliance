@@ -75,8 +75,8 @@ function listOf(params: URLSearchParams, key: string): string[] {
 }
 
 function pageOf(value: string | null): number {
-  if (!value || !/^[1-9]\d{0,5}$/.test(value)) return 1;
-  return Number(value);
+  const page = value && /^[1-9]\d*$/.test(value) ? Number(value) : 1;
+  return Number.isSafeInteger(page) ? page : 1;
 }
 
 export function parseRegisterRoute(search: string): RegisterRoute {
