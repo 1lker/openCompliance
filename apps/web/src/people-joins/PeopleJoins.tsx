@@ -1,0 +1,387 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { workspaceHref } from "../routes/paths";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { reasonText, testHref } from "../test-catalog/display";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import {
+  EmptyState,
+  Facts,
+  InlineFacts,
+  ListRow,
+  Page,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+} from "../ui/layout";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { StatusMark } from "../ui/status/StatusMark";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import ImportDrawer from "./ImportDrawer";
+import {
+  PEOPLE_JOINS_TESTS,
+  SOURCE_KIND_LABELS,
+  recordCount,
+  type ImportKind,
+} from "./text";
+import type {
+  PeopleJoinsApiTrainingSnapshotSummary,
+  PeopleJoinsRunResult,
+  PeopleJoinsRunSummary,
+  PeopleJoinsScreeningImportSummary,
+  PeopleJoinsStatus,
+  PeopleJoinsTrainingImportSummary,
+} from "./transport";
+import { usePeopleJoins } from "./usePeopleJoins";
+
+const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
+
+const COVERAGES: Record<"complete" | "partial" | "unknown", Coverage> = {
+  complete: "covered",
+  partial: "partial",
+  unknown: "not_assessed",
+};
+
+type TestRow = {
+  ruleId: string;
+  title: string;
+  result: CheckResult;
+  coverage: Coverage | null;
+  /** Why the check read only part of its input, when the run on this page said so. */
+  why: string | null;
+  checkedAt: string | null;
+  checkId: string | null;
+};
+
+/** The three checks as the latest run left them; the run answered on this page adds each one's coverage and reason. */
+function testRows(latestRun: PeopleJoinsRunSummary | null, answered: PeopleJoinsRunResult | undefined): TestRow[] {
+  const detail = answered && latestRun && answered.run.id === latestRun.id ? answered : undefined;
+  return PEOPLE_JOINS_TESTS.map((test) => {
+    const coverage = detail?.[test.key];
+    return {
+      ruleId: test.ruleId,
+      title: test.title,
+      // The transport decodes every outcome as a check status.
+      result: latestRun ? latestRun.outcomes[test.key] as CheckResult : "not_run",
+      coverage: coverage ? COVERAGES[coverage.coverage] : null,
+      why: coverage && coverage.reasons.length > 0 ? reasonText(coverage.reasons) : null,
+      checkedAt: latestRun ? latestRun.finishedAt : null,
+      checkId: latestRun ? latestRun[test.checkIdKey] : null,
+    };
+  });
+}
+
+function TestsTable({ rows }: { rows: readonly TestRow[] }) {
+  const result = (row: TestRow) => (
+    <TightStack>
+      <CheckResultBadge result={row.result} />
+      {row.coverage && <CoverageText coverage={row.coverage} detail={row.why ?? undefined} />}
+    </TightStack>
+  );
+  const checked = (row: TestRow) => (row.checkedAt ? (
+    <TightStack>
+      <DateText value={row.checkedAt} withTime />
+      {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+    </TightStack>
+  ) : null);
+  const narrowColumns: TableColumn<TestRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => (
+      <TightStack>
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        {result(row)}
+        {checked(row)}
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<TestRow>[] = [
+    {
+      key: "test",
+      header: "Test",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+    },
+    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: result },
+    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checked },
+  ];
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label="People joins tests"
+      data={rows}
+      idKey="ruleId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+type RecordsSource = {
+  /** Names the record: the file's name, or the source's when it came from no file. */
+  title: string;
+  /** The source's own name, when the title is the file's. */
+  sourceName: string | null;
+  kind: string;
+  recordCount: number;
+  complete: boolean;
+  at: string;
+  atLabel: "Imported" | "As of";
+};
+
+function fileSource(file: PeopleJoinsScreeningImportSummary | PeopleJoinsTrainingImportSummary): RecordsSource {
+  return {
+    title: file.fileName ?? file.sourceName,
+    sourceName: file.fileName ? file.sourceName : null,
+    kind: SOURCE_KIND_LABELS[file.sourceKind],
+    recordCount: file.recordCount,
+    complete: file.complete,
+    at: file.importedAt,
+    atLabel: "Imported",
+  };
+}
+
+function snapshotSource(snapshot: PeopleJoinsApiTrainingSnapshotSummary): RecordsSource {
+  return {
+    title: providerDisplay[snapshot.provider].label,
+    sourceName: null,
+    kind: "Reporting API",
+    recordCount: snapshot.recordCount,
+    complete: snapshot.complete,
+    at: snapshot.asOf,
+    atLabel: "As of",
+  };
+}
+
+/** What the latest file or API read supplied, one row each: its name, how many records, whether it was whole, and when. */
+function RecordsRows({ label, sources }: { label: string; sources: readonly RecordsSource[] }) {
+  return (
+    <Rows kind="records" aria-label={label}>
+      {sources.map((source) => (
+        <ListRow
+          key={`${source.title}:${source.at}`}
+          title={source.title}
+          status={source.complete ? undefined : <StatusMark form="attention" label="Partial export" />}
+          meta={(
+            <InlineFacts
+              items={[
+                source.sourceName,
+                source.kind,
+                recordCount(source.recordCount),
+                <>{source.atLabel} <DateText value={source.at} withTime /></>,
+              ]}
+            />
+          )}
+        />
+      ))}
+    </Rows>
+  );
+}
+
+function rosterFact(status: PeopleJoinsStatus): string {
+  const roster = status.hrRosterSources;
+  if (!roster) return "Not connected";
+  const people = roster.peopleCount === 1 ? "1 person" : `${roster.peopleCount} people`;
+  return `${roster.sourceLabel}, ${people}`;
+}
+
+function runFailureText(failure: unknown): string {
+  return failure instanceof ApiError && failure.status === 409
+    ? "Another change to the checks was recorded at the same time. Run them again."
+    : "The checks could not run. Try again.";
+}
+
+/**
+ * People joins: the HR roster joined with the screening and training files an operator imports, and the three checks
+ * that join feeds. The server validates every file; this page shows what it kept or why it refused the whole file.
+ */
+export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
+  const toast = useActionToast();
+  const { status, lastRun, importScreening, importTraining, run } = usePeopleJoins(access);
+  const [importing, setImporting] = useState<ImportKind>();
+
+  const failure = status.error;
+  if (failure instanceof ControlScopeError || (failure instanceof ApiError && failure.status === 403)) {
+    return (
+      <Page type="connection" mark={PEOPLE_JOINS_MARK} actions={null}>
+        <PageFailure
+          kind="denied"
+          announcement="status"
+          title="People joins is not available"
+          description="Only an operator of this workspace can see People joins."
+        />
+      </Page>
+    );
+  }
+  if (!status.data) {
+    // A 401 is the session ending: the shell takes the person to sign in, so the page only waits.
+    if (!status.isError || (failure instanceof ApiError && failure.status === 401)) return <WorkspacePending view="people-joins" />;
+    return (
+      <Page type="connection" mark={PEOPLE_JOINS_MARK} actions={null}>
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="People joins could not be loaded."
+          onRetry={() => void status.refetch()}
+        />
+      </Page>
+    );
+  }
+
+  const state = status.data;
+  const latestRun = state.latestRun;
+
+  function startRun() {
+    toast.clearFailures();
+    run.mutate(undefined, {
+      onSuccess: () => toast.done("Checks run"),
+      onError: (failure) => {
+        if (isAuthError(failure)) return;
+        toast.failed(runFailureText(failure), { retry: startRun });
+      },
+    });
+  }
+
+  const runButton = (
+    <Button
+      label={latestRun ? "Run again" : "Run now"}
+      variant={latestRun ? "secondary" : "primary"}
+      isLoading={run.isPending}
+      isDisabled={run.isPending}
+      onClick={startRun}
+    />
+  );
+  const menu = (
+    <PageHeaderMenu
+      label="People joins actions"
+      items={[{ label: "Manage connectors", href: workspaceHref("connectors") }, ...connectionHeaderLinks]}
+    />
+  );
+
+  const importOpen = importing !== undefined;
+  const screening = state.latestScreeningImport;
+  const training: RecordsSource[] = [
+    ...(state.latestTrainingImport ? [fileSource(state.latestTrainingImport)] : []),
+    ...state.apiTrainingSnapshots.map(snapshotSource),
+  ];
+
+  return (
+    <Page
+      type="connection"
+      mark={PEOPLE_JOINS_MARK}
+      status={<ConnectorHealthText state={state.health} />}
+      primaryAction={!latestRun ? runButton : undefined}
+      secondaryActions={!latestRun ? menu : undefined}
+      actions={latestRun ? <>{runButton}{menu}</> : undefined}
+      notice={status.isRefetchError ? (
+        <PageFailure
+          kind="refresh"
+          headingLevel={2}
+          announcement="alert"
+          title="The latest results could not be loaded."
+          onRetry={() => void status.refetch()}
+        />
+      ) : undefined}
+      facts={(
+        <Facts placement="page">
+          <MetadataListItem label="HR roster">{rosterFact(state)}</MetadataListItem>
+          <MetadataListItem label="Roster as of">
+            {state.hrRosterSources ? <DateText value={state.hrRosterSources.asOf} withTime /> : null}
+          </MetadataListItem>
+          <MetadataListItem label="Latest run">
+            {latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet"}
+          </MetadataListItem>
+        </Facts>
+      )}
+      overlays={(
+        <>
+          <ImportDrawer
+            kind="screening"
+            isOpen={importing === "screening"}
+            isSubmitting={importScreening.isPending}
+            onClose={() => setImporting(undefined)}
+            onImport={async (upload) => {
+              await importScreening.mutateAsync(upload);
+              setImporting(undefined);
+              toast.done("Screening file imported");
+            }}
+          />
+          <ImportDrawer
+            kind="training"
+            isOpen={importing === "training"}
+            isSubmitting={importTraining.isPending}
+            onClose={() => setImporting(undefined)}
+            onImport={async (upload, sourceKind) => {
+              await importTraining.mutateAsync({ upload, sourceKind });
+              setImporting(undefined);
+              toast.done("Training file imported");
+            }}
+          />
+        </>
+      )}
+    >
+      <Region title="Tests">
+        {latestRun && !latestRun.complete && (
+          <Text as="p" color="secondary" role="status">
+            Some input was missing or partial, so a check reads as insufficient evidence. Open a check to see why.
+          </Text>
+        )}
+        <TestsTable rows={testRows(latestRun, lastRun)} />
+      </Region>
+
+      <Region
+        title="Screening records"
+        actions={(
+          <Button
+            label="Import screening file"
+            variant="secondary"
+            isDisabled={importOpen}
+            onClick={() => { toast.clearFailures(); setImporting("screening"); }}
+          />
+        )}
+      >
+        {screening ? (
+          <RecordsRows label="Screening records" sources={[fileSource(screening)]} />
+        ) : (
+          <EmptyState variant="first-use" placement="region" hint={state.setupNote}>
+            No screening file imported yet.
+          </EmptyState>
+        )}
+      </Region>
+
+      <Region
+        title="Training records"
+        actions={(
+          <Button
+            label="Import training file"
+            variant="secondary"
+            isDisabled={importOpen}
+            onClick={() => { toast.clearFailures(); setImporting("training"); }}
+          />
+        )}
+      >
+        {training.length > 0 ? (
+          <RecordsRows label="Training records" sources={training} />
+        ) : (
+          <EmptyState variant="first-use" placement="region">No training file imported yet.</EmptyState>
+        )}
+      </Region>
+    </Page>
+  );
+}

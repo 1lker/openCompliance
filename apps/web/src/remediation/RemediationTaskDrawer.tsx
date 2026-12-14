@@ -108,6 +108,7 @@ const PROVIDER_VIEWS: Partial<Record<string, WorkspaceView>> = {
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  people_joins: "people-joins",
 };
 
 function providerHref(provider: string | null | undefined, access: WorkspaceAccess): string | undefined {
