@@ -560,5 +560,6 @@ test("shows the retrying delivery's failure reason and next attempt time within 
   await withinReach();
   // Below 640 px the log folds its columns into one Message column.
   await page.setViewportSize({ width: 360, height: 800 });
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
   await withinReach();
 });
