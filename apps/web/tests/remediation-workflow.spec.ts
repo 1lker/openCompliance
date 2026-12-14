@@ -743,6 +743,8 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(proof.getByRole("combobox", { name: "Later passing run check" })).toHaveCount(0);
   await expect(proof.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
   await expect(proof.getByRole("button", { name: "Load older runs" })).toHaveCount(0);
+  // With no later passing run, the panel leads to the connection where the next scheduled run starts.
+  await expect(proof.getByRole("link", { name: "Open GitHub connection" })).toHaveAttribute("href", "/github");
 
   mode = "409-proof";
   await page.reload();
