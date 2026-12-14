@@ -1622,12 +1622,12 @@ test("keeps required empty breach facts visible while hiding unset optional fiel
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notification exemption$/ })).toHaveCount(0);
 
-  const impactRegion = page.getByRole("region", { name: "Affected people, data, and impact" });
+  const impactRegion = page.getByRole("region", { name: "Affected people and data" });
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Data subjects$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Personal data records$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^DPO or contact point$/ })).toBeVisible();
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Likely consequences$/ })).toHaveCount(0);
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Measures taken$/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Likely consequences" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Measures taken" })).toHaveCount(0);
 
   // Pure controller with not_required / pending omits Controller informed and Notified at.
   await page.goto("/incidents/203?tab=breach");
