@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +6,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { ContentStack, DividerRow, DividerRows, FoldedRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { ActionLink, ContentStack, DividerRow, DividerRows, FoldedRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -305,7 +304,7 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
-    : <Link href={action.href} color="inherit">{action.label}</Link>);
+    : <ActionLink href={action.href} label={action.label} />);
   return <RowWithAction summary={summary} action={act} />;
 }
 

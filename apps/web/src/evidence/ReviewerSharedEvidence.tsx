@@ -66,6 +66,7 @@ import { views } from "../workspace-nav";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -402,7 +403,7 @@ export default function ReviewerSharedEvidence({
             title="Check unavailable"
             description="This check could not be found in your open audit engagements."
             headingLevel={2}
-            actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+            actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
           />
         </Page>
       );
@@ -517,7 +518,7 @@ export default function ReviewerSharedEvidence({
       title="Check unavailable"
       description="This check is not shared in your open audit engagements."
       headingLevel={2}
-      actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+      actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
     />
   ) : activeItem ? (
     canInspectActive && checkQuery.isPending ? (

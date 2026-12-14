@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +15,7 @@ import {
   type OnepasswordMfaAssessment,
   type OnepasswordVaultState,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DEFAULT_LOOKBACK_DAYS = 120;
 
@@ -185,7 +185,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
     <Region
       title="MFA disable events"
       description="Active accounts checked for MFA disables not set up again."
-      actions={<Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="MFA disable check parameters">
         <MetadataListItem label="Unlock with SSO">{ssoText(ssoEnforced)}</MetadataListItem>

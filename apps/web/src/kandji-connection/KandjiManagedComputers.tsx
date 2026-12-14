@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,7 @@ import {
   type KandjiFileVaultComputer,
   type KandjiFileVaultParameters,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function daysText(days: number | null): string {
   if (days === null) return "Not set";
@@ -176,7 +176,7 @@ export default function KandjiManagedComputers({
     <Region
       title="Managed Macs"
       description="Managed Macs outside excluded blueprints evaluated for FileVault disk encryption and recovery-key escrow. Check-in window and excluded blueprints come from FileVault Settings."
-      actions={<Link href={testRecordHref(FILEVAULT_RULE_ID, "settings")} hasUnderline>FileVault Settings</Link>}
+      actions={<ActionLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")} label="FileVault Settings" />}
     >
       {!hasRun && (
         <Text as="p" color="secondary">

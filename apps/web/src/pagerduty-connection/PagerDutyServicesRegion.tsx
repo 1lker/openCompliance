@@ -1,5 +1,4 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
@@ -11,6 +10,7 @@ import {
   type PagerdutyConnection,
   type PagerdutyServiceCoverageRow,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
@@ -165,7 +165,7 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
       title="Services and on-call coverage"
       meta={meta}
       description="Enabled PagerDuty services checked for an escalation policy, an active on-call schedule and a responder currently on call."
-      actions={<Link href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} hasUnderline>Test details</Link>}
+      actions={<ActionLink href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} label="Test details" />}
     >
       {!completed ? (
         <Text color="secondary">{notEvaluatedReason(connection)}</Text>

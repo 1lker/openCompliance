@@ -82,6 +82,7 @@ import {
   type TestRun,
   type TestStarterControl,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
@@ -605,7 +606,7 @@ export default function TestRecord({
           title="Test unavailable"
           description="This test is not in the catalog for your workspace."
           headingLevel={2}
-          actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
+          actions={<ActionLink href={backHref} label="Back to tests" />}
         />
       </Page>
     );

@@ -2,6 +2,8 @@ import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
   ArchiveX,
+  ArrowLeft,
+  ArrowRight,
   BadgeCheck,
   Ban,
   Bell,
@@ -66,6 +68,8 @@ const iconProps = { size: "1em", "aria-hidden": true } as const;
  */
 const ocIcons = {
   "oc:home": <House {...iconProps} />,
+  "oc:goTo": <ArrowRight {...iconProps} />,
+  "oc:goBack": <ArrowLeft {...iconProps} />,
   "oc:evidence": <FileCheck {...iconProps} />,
   "oc:controls": <ShieldCheck {...iconProps} />,
   "oc:frameworks": <BookOpen {...iconProps} />,

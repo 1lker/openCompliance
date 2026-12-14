@@ -35,6 +35,7 @@ import { reachesSection, type Section } from "../workspace-session/capabilities"
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const HEADING_ID = "recent-activity-heading";
 
@@ -450,7 +451,7 @@ export default function HomeRecentActivity({
       title="Recent activity"
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={<Link href={views.activity.href} color="secondary">View all</Link>}
+      actions={<ActionLink href={views.activity.href} label="View all" />}
     >
       {!data ? (
         failed ? (

@@ -199,8 +199,8 @@
   text-decoration: none;
 }
 
-.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:hover,
-.oc-divider-row a[href]:hover {
+.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:not(.astryx-button):hover,
+.oc-divider-row a[href]:not(.astryx-button):hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -411,6 +411,12 @@ ol.oc-rows:has(> .oc-list-row-item) {
     flex-basis: 100%;
   }
 
+  /* A row that only goes somewhere (count and chevron) keeps its end slot on the title line. */
+  .oc-list-row-head > .oc-list-row-status:has(> .oc-row-go-end) {
+    order: 0;
+    flex-basis: auto;
+  }
+
   .oc-list-row-head > .oc-list-row-menu {
     margin-inline-start: auto;
   }
@@ -611,7 +617,7 @@ button.oc-list-row-trigger {
   --_astryx-text-overflow-wrap: normal;
 }
 
-.oc-list-row a[href]:not(.oc-list-row-trigger):hover {
+.oc-list-row a[href]:not(.oc-list-row-trigger):not(.astryx-button):hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -629,4 +635,11 @@ button.oc-list-row-trigger {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The end slot of a row that goes somewhere: its count, then a quiet chevron (RecordSections). */
+.oc-row-go-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
 }

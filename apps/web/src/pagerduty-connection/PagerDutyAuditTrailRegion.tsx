@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -11,6 +10,7 @@ import {
   type PagerdutyAuditTrailAssessment,
   type PagerdutyConnection,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const COVERAGE_KINDS: Record<PagerdutyAuditTrailAssessment["coverage"], Coverage> = {
   complete: "covered",
@@ -35,7 +35,7 @@ export default function PagerDutyAuditTrailRegion({ connection }: { connection: 
     <Region
       title="Audit trail"
       description="Checks whether PagerDuty's Admin Audit Records API is included on this account's plan and readable."
-      actions={<Link href={testHref(AUDIT_TRAIL_RULE_ID)} hasUnderline>Test details</Link>}
+      actions={<ActionLink href={testHref(AUDIT_TRAIL_RULE_ID)} label="Test details" />}
     >
       <Facts placement="page" aria-label="Audit trail summary">
         <MetadataListItem label="Status">

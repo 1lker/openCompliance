@@ -26,7 +26,7 @@ export default function FrameworksSection({
     <Region
       title="Frameworks"
       meta={!enabled ? "Hidden" : undefined}
-      description={<>Active frameworks from <Link href={workspaceHref("frameworks")}>Frameworks</Link>.</>}
+      description={<>Active frameworks from <Link href={workspaceHref("frameworks")} hasUnderline>Frameworks</Link>.</>}
       actions={!enabled ? (
         <Button label="Turn on" variant="secondary" isLoading={busy} isDisabled={busy} onClick={onTurnOn} />
       ) : undefined}

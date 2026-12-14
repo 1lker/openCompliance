@@ -17,6 +17,7 @@ import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import type { AccessGrantState } from "./useAccessGrant";
+import { ActionLink } from "../../ui/layout/ActionLink";
 
 type Field = "name" | "accepted";
 
@@ -56,7 +57,7 @@ export function AccessGrantPage({
           description={ended
             ? "Ask the organization that shared it for a new link."
             : "Check that you copied the whole link, or ask the organization that shared it for a new one."}
-          actions={<Link href={trustCenterHref}>Open the Trust Center</Link>}
+          actions={<ActionLink href={trustCenterHref} label="Open the Trust Center" />}
         />
       </PublicTrustCenterShell>
     );

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -16,6 +15,7 @@ import {
   type DatadogIndexFinding,
   type DatadogSeverityCounts,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DESTINATION_LABELS: Readonly<Record<string, string>> = {
   s3: "Amazon S3",
@@ -365,7 +365,7 @@ export default function DatadogPostureRegion({ connection }: {
     <Region
       title="Observed log posture"
       description="Log index retention, archive destinations, and active detection rules observed from Datadog in the latest run."
-      actions={<Link href={testHref(DATADOG_RULE_ID)} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testHref(DATADOG_RULE_ID)} label="Test settings" />}
     >
       {showDetails && assessment && (
         <Facts placement="page" aria-label="Observed log posture summary">

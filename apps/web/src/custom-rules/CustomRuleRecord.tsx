@@ -45,6 +45,7 @@ import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -111,7 +112,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       return (
         <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
           <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
-            actions={<Link href={testHref()} hasUnderline>Back to tests</Link>} />
+            actions={<ActionLink href={testHref()} label="Back to tests" />} />
         </Page>
       );
     }

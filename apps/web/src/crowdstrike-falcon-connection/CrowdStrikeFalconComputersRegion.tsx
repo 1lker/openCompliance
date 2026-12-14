@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +15,7 @@ import {
   type CrowdstrikeFalconRun,
   type CrowdstrikeFalconUnmatchedHost,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const PLATFORM_LABELS: Readonly<Record<CrowdstrikeFalconComputerResult["platform"], string>> = {
   macos: "macOS",
@@ -273,7 +273,7 @@ export default function CrowdStrikeFalconComputersRegion({
     <Region
       title="Managed computers"
       description="Latest device roster joined to Falcon hosts by serial number, then hostname."
-      actions={<Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Sensor coverage parameters">
         <MetadataListItem label="Device roster">{rosterFactText(run)}</MetadataListItem>

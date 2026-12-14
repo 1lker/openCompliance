@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,6 +18,7 @@ import {
   type OnepasswordUserEventMetadata,
   type OnepasswordVaultState,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const HR_STATUS_LABELS: Readonly<Record<OnepasswordPersonResult["hrStatus"], string>> = {
   active: "Active",
@@ -347,7 +347,7 @@ export default function OnePasswordPeopleRegion({
     <Region
       title="Workforce enrollment and leavers"
       description="HR people matched by work email against 1Password accounts."
-      actions={<Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Enrollment and leaver parameters">
         <MetadataListItem label="HR people roster">{rosterFactText(run)}</MetadataListItem>

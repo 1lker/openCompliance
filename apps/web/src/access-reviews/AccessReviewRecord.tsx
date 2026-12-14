@@ -29,6 +29,7 @@ import { DecideAccountDialog, RecordRemovalDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref } from "./route";
 import { signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type AccountTab = "to_decide" | "revoked" | "kept";
 type Opened = { kind: "decide" | "removal"; account: AccessReviewAccount } | { kind: "sign_off" } | null;
@@ -142,7 +143,7 @@ export default function AccessReviewRecord({
             headingLevel={2}
             title="Access review unavailable"
             description="It does not exist in this workspace, or you are not its reviewer."
-            actions={<Link href={accessReviewsHref()} hasUnderline>Back to access reviews</Link>}
+            actions={<ActionLink href={accessReviewsHref()} label="Back to access reviews" />}
           />
         </Page>
       );
