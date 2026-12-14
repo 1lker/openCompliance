@@ -1,0 +1,427 @@
+#!/bin/bash
+# Installs, configures and starts Open Compliance on one Ubuntu 24.04 server. The cloud templates in
+# deploy/cloud run it on first boot through cloud-init.sh.tftpl; `opencompliance update` runs it
+# again. Every step checks what is already there, so running it twice changes nothing.
+#
+# Settings come from /etc/opencompliance/deploy.env (see cloud-init.sh.tftpl). Generated secrets,
+# certificates, Docker's data and the backups live under /var/lib/opencompliance, on the separate
+# data disk when the cloud gives one, so a replaced server keeps them.
+set -euo pipefail
+umask 077
+# systemd runs the timers with a minimal environment; gcloud and aws come from snaps.
+export PATH="$PATH:/snap/bin" HOME="${HOME:-/root}"
+
+CONFIG=${OC_CONFIG:-/etc/opencompliance/deploy.env}
+SETTINGS=${OC_SETTINGS:-/etc/opencompliance/settings.env}
+SRC=${OC_SRC:-/opt/opencompliance/src}
+DATA=${OC_DATA:-/var/lib/opencompliance}
+PROJECT=opencompliance
+DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# Docker's default address pools: only the bundled proxy reaches the app on these networks.
+TRUSTED_PROXY_IPS=172.16.0.0/12,192.168.0.0/16
+
+log() { printf '[opencompliance] %s\n' "$*" >&2; }
+fail() { log "ERROR: $*"; exit 1; }
+
+# Prints to the serial console too, where the cloud console shows it without SSH.
+console() {
+    log "$*"
+    if [ -w /dev/ttyS0 ]; then printf '[opencompliance] %s\r\n' "$*" >/dev/ttyS0 2>/dev/null || true; fi
+    if [ -w /dev/console ]; then printf '[opencompliance] %s\r\n' "$*" >/dev/console 2>/dev/null || true; fi
+}
+
+load_config() {
+    [ -r "$CONFIG" ] || fail "missing $CONFIG"
+    # shellcheck disable=SC1090
+    . "$CONFIG"
+    OC_CLOUD=${OC_CLOUD:-generic}
+    OC_DOMAIN=${OC_DOMAIN:-}
+    OC_TRUST_DOMAIN=${OC_TRUST_DOMAIN:-}
+    OC_ADMIN_EMAIL=${OC_ADMIN_EMAIL:-}
+    OC_IMAGE=${OC_IMAGE:-ghcr.io/1lker/opencompliance}
+    OC_VERSION=${OC_VERSION:-latest}
+    OC_DATA_DEVICE=${OC_DATA_DEVICE:-}
+    OC_BACKUP_TARGET=${OC_BACKUP_TARGET:-}
+    OC_AUTO_UPDATE=${OC_AUTO_UPDATE:-false}
+    OC_ACME_STAGING=${OC_ACME_STAGING:-false}
+    OC_DEMO=${OC_DEMO:-false}
+
+    valid_hostname "$OC_DOMAIN" || [ -z "$OC_DOMAIN" ] || fail "OC_DOMAIN is not a host name: $OC_DOMAIN"
+    valid_hostname "$OC_TRUST_DOMAIN" || [ -z "$OC_TRUST_DOMAIN" ] || fail "OC_TRUST_DOMAIN is not a host name: $OC_TRUST_DOMAIN"
+    [ -z "$OC_TRUST_DOMAIN" ] || [ "$OC_TRUST_DOMAIN" != "$OC_DOMAIN" ] || fail "the Trust Center needs its own host name"
+    [[ "$OC_ADMIN_EMAIL" =~ ^[^@[:space:]\']+@[^@[:space:]\']+\.[^@[:space:]\']+$ ]] || fail "OC_ADMIN_EMAIL is not an email address"
+    [[ "$OC_IMAGE" =~ ^[a-z0-9./_-]+$ ]] || fail "OC_IMAGE is not an image name: $OC_IMAGE"
+    [[ "$OC_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || fail "OC_VERSION is not an image tag: $OC_VERSION"
+    case "$OC_AUTO_UPDATE" in true|false) ;; *) fail "OC_AUTO_UPDATE must be true or false" ;; esac
+    case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
+    case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
+}
+
+valid_hostname() {
+    local name=$1
+    [ "${#name}" -le 253 ] || return 1
+    [[ "$name" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]
+}
+
+# The server's public IPv4 address, from the cloud's metadata service when it reports one.
+public_ip() {
+    local ip="" token
+    case "$OC_CLOUD" in
+        gcp)
+            ip=$(curl -fsS --max-time 3 -H 'Metadata-Flavor: Google' \
+                http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)
+            ;;
+        aws)
+            token=$(curl -fsS --max-time 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' \
+                http://169.254.169.254/latest/api/token 2>/dev/null || true)
+            [ -z "$token" ] || ip=$(curl -fsS --max-time 3 -H "X-aws-ec2-metadata-token: $token" \
+                http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || true)
+            ;;
+    esac
+    # Oracle's metadata service does not report the public address.
+    [ -n "$ip" ] || ip=$(curl -fsS --max-time 5 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && printf '%s\n' "$ip"
+}
+
+# Without a domain, the app gets <ip>.sslip.io, a public DNS name that resolves to that address.
+resolve_domain() {
+    [ -z "$OC_DOMAIN" ] || return 0
+    local ip attempt
+    for attempt in $(seq 1 60); do
+        ip=$(public_ip || true)
+        [ -z "$ip" ] || break
+        log "waiting for a public IP address (attempt $attempt)"
+        sleep 10
+    done
+    [ -n "$ip" ] || fail "no public IP address; set OC_DOMAIN"
+    OC_DOMAIN="${ip//./-}.sslip.io"
+    log "no domain given, using $OC_DOMAIN"
+    sed -i "s/^OC_DOMAIN=.*/OC_DOMAIN='$OC_DOMAIN'/" "$CONFIG"
+}
+
+data_device_path() {
+    local candidate
+    for candidate in "$OC_DATA_DEVICE" "${OC_DATA_DEVICE/vol-/vol}"; do
+        [ -n "$candidate" ] && [ -b "$candidate" ] && { readlink -f "$candidate"; return 0; }
+    done
+    return 1
+}
+
+# The one whole disk that is neither the boot disk nor partitioned, mounted or formatted, for clouds
+# whose device names cannot be known in advance.
+blank_disk() {
+    local root_disk name found=""
+    root_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" 2>/dev/null || true)
+    while read -r name; do
+        [ "$name" != "$root_disk" ] || continue
+        [ "$(lsblk -no NAME "/dev/$name" | wc -l)" = 1 ] || continue
+        ! blkid "/dev/$name" >/dev/null 2>&1 || continue
+        [ -z "$found" ] || return 1
+        found="/dev/$name"
+    done < <(lsblk -dno NAME,TYPE | awk '$2 == "disk" {print $1}')
+    [ -n "$found" ] && printf '%s\n' "$found"
+}
+
+prepare_data_disk() {
+    if mountpoint -q "$DATA"; then return 0; fi
+    if [ -z "$OC_DATA_DEVICE" ]; then
+        install -d -m 0755 "$DATA"
+        return 0
+    fi
+    local device="" attempt uuid
+    for attempt in $(seq 1 60); do
+        device=$(data_device_path || true)
+        [ -z "$device" ] || break
+        log "waiting for the data disk $OC_DATA_DEVICE (attempt $attempt)"
+        sleep 5
+    done
+    # A disk this script formatted before carries the label ocdata.
+    if [ -z "$device" ] && device=$(blkid -L ocdata 2>/dev/null); then
+        log "$OC_DATA_DEVICE did not appear; using the disk labelled ocdata, $device"
+    elif [ -z "$device" ] && device=$(blank_disk); then
+        log "$OC_DATA_DEVICE did not appear; using the only blank disk, $device"
+    fi
+    [ -n "$device" ] || fail "the data disk $OC_DATA_DEVICE did not appear"
+    if ! blkid -o value -s TYPE "$device" >/dev/null 2>&1; then
+        log "formatting the new data disk $device"
+        mkfs.ext4 -q -L ocdata "$device"
+    fi
+    uuid=$(blkid -o value -s UUID "$device")
+    install -d -m 0755 "$DATA"
+    if ! grep -q "UUID=$uuid" /etc/fstab; then
+        printf 'UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=60s 0 2\n' "$uuid" "$DATA" >>/etc/fstab
+        systemctl daemon-reload
+    fi
+    mount "$DATA"
+    chmod 0755 "$DATA"
+}
+
+ensure_swap() {
+    local memory_kib
+    memory_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+    [ "$memory_kib" -lt 3000000 ] || return 0
+    [ ! -e /swapfile ] || return 0
+    log "adding a 2 GiB swap file for this small server"
+    fallocate -l 2G /swapfile
+    chmod 0600 /swapfile
+    mkswap -q /swapfile
+    swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || printf '/swapfile none swap sw 0 0\n' >>/etc/fstab
+}
+
+apt_install() {
+    local attempt
+    for attempt in 1 2 3 4 5 6; do
+        if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$@"; then return 0; fi
+        log "apt-get install failed (attempt $attempt), retrying"
+        sleep 10
+        apt-get update -q || true
+    done
+    fail "could not install $*"
+}
+
+install_packages() {
+    apt-get update -q
+    apt_install ca-certificates curl gnupg openssl python3 jq
+    # Certificates and the ACME account live on the data disk with the rest.
+    install -d -m 0700 "$DATA/letsencrypt"
+    if [ ! -L /etc/letsencrypt ]; then
+        if [ -d /etc/letsencrypt ]; then cp -a /etc/letsencrypt/. "$DATA/letsencrypt/" && rm -rf /etc/letsencrypt; fi
+        ln -s "$DATA/letsencrypt" /etc/letsencrypt
+    fi
+    apt_install certbot
+}
+
+install_docker() {
+    install -d -m 0755 /etc/docker
+    local restart=0
+    if [ ! -f /etc/docker/daemon.json ]; then
+        restart=1
+        install -d -m 0710 "$DATA/docker"
+        cat >/etc/docker/daemon.json <<JSON
+{
+  "data-root": "$DATA/docker",
+  "log-driver": "local",
+  "log-opts": { "max-size": "20m", "max-file": "5" },
+  "live-restore": true
+}
+JSON
+    fi
+    if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+        systemctl enable --now docker >/dev/null
+        # A Docker that was already there picks up the data root on the data disk.
+        [ "$restart" = 0 ] || systemctl restart docker
+        return 0
+    fi
+    log "installing Docker Engine from download.docker.com"
+    local keyring=/etc/apt/keyrings/docker.asc codename arch
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new"
+    gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$DOCKER_KEY_FINGERPRINT:" \
+        || fail "Docker's signing key does not have the expected fingerprint"
+    mv "$keyring.new" "$keyring"
+    chmod 0644 "$keyring"
+    codename=$(. /etc/os-release && printf '%s' "$VERSION_CODENAME")
+    arch=$(dpkg --print-architecture)
+    printf 'deb [arch=%s signed-by=%s] https://download.docker.com/linux/ubuntu %s stable\n' \
+        "$arch" "$keyring" "$codename" >/etc/apt/sources.list.d/docker.list
+    apt-get update -q
+    apt_install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+    systemctl enable --now docker >/dev/null
+}
+
+# Oracle's Ubuntu images reject inbound traffic other than SSH in iptables, below the cloud's own
+# security list. Port 80 answers Let's Encrypt; 443 reaches Docker through FORWARD already.
+open_host_firewall() {
+    [ "$OC_CLOUD" = oracle ] || return 0
+    command -v iptables >/dev/null 2>&1 || return 0
+    local port changed=0
+    for port in 80 443; do
+        if ! iptables -C INPUT -p tcp --dport "$port" -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null; then
+            iptables -I INPUT 1 -p tcp --dport "$port" -m conntrack --ctstate NEW -j ACCEPT
+            changed=1
+        fi
+    done
+    if [ "$changed" = 1 ] && command -v netfilter-persistent >/dev/null 2>&1; then
+        netfilter-persistent save >/dev/null 2>&1 || true
+    fi
+}
+
+random_secret() { openssl rand -hex "$1"; }
+
+ensure_secrets() {
+    install -d -m 0700 "$DATA/secrets"
+    [ -s "$DATA/secrets/postgres-password" ] || random_secret 24 >"$DATA/secrets/postgres-password"
+    [ -s "$DATA/secrets/encryption-secret" ] || random_secret 32 >"$DATA/secrets/encryption-secret"
+    chmod 0600 "$DATA/secrets/postgres-password"
+    # The app runs as UID/GID 10001 and reads the encryption secret as a Compose secret.
+    chown 10001:10001 "$DATA/secrets/encryption-secret"
+    chmod 0400 "$DATA/secrets/encryption-secret"
+}
+
+# A short-lived self-signed certificate lets the proxy start before Let's Encrypt has answered.
+ensure_placeholder_certificate() {
+    local name=$1 host=$2 dir="$DATA/tls/$1"
+    install -d -m 0755 "$DATA/tls" "$dir"
+    if [ ! -s "$dir/fullchain.pem" ] || [ ! -s "$dir/privkey.pem" ]; then
+        log "creating a temporary self-signed certificate for $host"
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 \
+            -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
+            -keyout "$dir/privkey.pem" -out "$dir/fullchain.pem" 2>/dev/null
+    fi
+    # The proxy runs as UID/GID 101.
+    chown 101:101 "$dir/privkey.pem" "$dir/fullchain.pem"
+    chmod 0400 "$dir/privkey.pem"
+    chmod 0444 "$dir/fullchain.pem"
+}
+
+compose_files() {
+    local files="compose.yaml:compose.image.yaml"
+    # The public demo serves fictional records from its own database volume.
+    [ "$OC_DEMO" != true ] || files="$files:compose.demo.yaml"
+    files="$files:compose.evidence-store.yaml:compose.encryption-secret.yaml:compose.https.yaml"
+    if [ -n "$OC_TRUST_DOMAIN" ]; then
+        if [ "$OC_DEMO" = true ]; then
+            log "the public demo cannot also publish a Trust Center site; the Trust Center address is ignored"
+        elif [ -f "$SRC/compose.trust-center.yaml" ]; then
+            files="$files:compose.trust-center.yaml"
+        else
+            log "this version has no compose.trust-center.yaml; the Trust Center address is ignored"
+        fi
+    fi
+    printf '%s:deploy/cloud/host/compose.host.yaml\n' "$files"
+}
+
+# Writes the .env file Compose reads from the checkout. settings.env, if present, is appended last
+# so an operator can add SMTP, OIDC or connector settings there and keep them across updates.
+write_compose_env() {
+    local env_file="$SRC/.env" tmp
+    tmp=$(mktemp "$SRC/.env.XXXXXX")
+    {
+        printf '# Written by deploy/cloud/host/install.sh. Put your own settings in %s.\n' "$SETTINGS"
+        printf 'COMPOSE_PROJECT_NAME=%s\n' "$PROJECT"
+        printf 'COMPOSE_FILE=%s\n' "$(compose_files)"
+        printf 'OPEN_COMPLIANCE_IMAGE=%s\n' "$OC_IMAGE"
+        printf 'OPEN_COMPLIANCE_VERSION=%s\n' "$OC_VERSION"
+        printf 'OPEN_COMPLIANCE_POSTGRES_PASSWORD=%s\n' "$(cat "$DATA/secrets/postgres-password")"
+        printf 'OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=%s\n' "$DATA/secrets/encryption-secret"
+        printf 'OPEN_COMPLIANCE_HTTPS_AUTHORITY=%s\n' "$OC_DOMAIN"
+        printf 'OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0\n'
+        printf 'OPEN_COMPLIANCE_HTTPS_PORT=443\n'
+        printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
+        printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
+        printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
+        if [ -n "$OC_TRUST_DOMAIN" ]; then
+            printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
+            printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"
+            printf 'OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE=%s\n' "$DATA/tls/trust/privkey.pem"
+        fi
+        if [ -r "$SETTINGS" ]; then
+            printf '# From %s\n' "$SETTINGS"
+            cat "$SETTINGS"
+        fi
+    } >"$tmp"
+    chmod 0600 "$tmp"
+    mv "$tmp" "$env_file"
+}
+
+compose() { (cd "$SRC" && docker compose "$@"); }
+
+pull_image() {
+    local attempt
+    for attempt in 1 2 3 4 5 6; do
+        if docker pull -q "$OC_IMAGE:$OC_VERSION" >/dev/null; then return 0; fi
+        log "could not pull $OC_IMAGE:$OC_VERSION (attempt $attempt)"
+        sleep 20
+    done
+    fail "could not pull $OC_IMAGE:$OC_VERSION. Is the package public on GitHub?"
+}
+
+# Compose files, the nginx templates and the backup script come from the checkout, so it must match
+# the commit the image was built from.
+align_checkout() {
+    local revision current
+    revision=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' \
+        "$OC_IMAGE:$OC_VERSION" 2>/dev/null || true)
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { log "the image names no source revision; keeping the checkout"; return 1; }
+    current=$(git -C "$SRC" rev-parse HEAD)
+    [ "$revision" != "$current" ] || return 1
+    log "moving the checkout from ${current:0:12} to the image's revision ${revision:0:12}"
+    git -C "$SRC" fetch --quiet --depth 1 origin "$revision"
+    git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$revision"
+    return 0
+}
+
+install_units() {
+    local unit changed=0
+    for unit in "$SRC"/deploy/cloud/host/systemd/*; do
+        if ! cmp -s "$unit" "/etc/systemd/system/$(basename "$unit")"; then
+            install -m 0644 "$unit" /etc/systemd/system/
+            changed=1
+        fi
+    done
+    install -d -m 0755 /usr/local/lib/opencompliance
+    install -m 0755 "$SRC/deploy/cloud/host/certificate-deployed.sh" /usr/local/lib/opencompliance/certificate-deployed
+    install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+    ln -sf /usr/local/lib/opencompliance/certificate-deployed /etc/letsencrypt/renewal-hooks/deploy/opencompliance
+    ln -sf "$SRC/deploy/cloud/host/opencompliance" /usr/local/bin/opencompliance
+    [ "$changed" = 0 ] || systemctl daemon-reload
+    systemctl enable --quiet opencompliance.service
+    systemctl enable --quiet --now opencompliance-certs.timer
+    if [ "$OC_DEMO" = true ]; then
+        systemctl disable --quiet --now opencompliance-backup.timer 2>/dev/null || true
+    else
+        systemctl enable --quiet --now opencompliance-backup.timer
+    fi
+    if [ "$OC_AUTO_UPDATE" = true ]; then
+        systemctl enable --quiet --now opencompliance-update.timer
+    else
+        systemctl disable --quiet --now opencompliance-update.timer 2>/dev/null || true
+    fi
+}
+
+start_stack() {
+    log "starting Open Compliance"
+    compose up -d --remove-orphans --wait --wait-timeout 600 \
+        || { compose ps; compose logs --tail 80 app; fail "the stack did not become healthy"; }
+}
+
+announce() {
+    console "Open Compliance is running at https://$OC_DOMAIN"
+    if [ "$OC_DEMO" = true ]; then
+        console "This is the public demo: it shows fictional records and needs no sign-in."
+        return 0
+    fi
+    [ -z "$OC_TRUST_DOMAIN" ] || console "The Trust Center is published at https://$OC_TRUST_DOMAIN"
+    /usr/local/bin/opencompliance setup-link --console || true
+}
+
+main() {
+    [ "$(id -u)" = 0 ] || fail "run as root"
+    exec 9>/run/opencompliance.lock
+    flock 9
+    load_config
+    prepare_data_disk
+    ensure_swap
+    install_packages
+    install_docker
+    open_host_firewall
+    resolve_domain
+    pull_image
+    if align_checkout && [ -z "${OC_REEXEC:-}" ]; then
+        flock -u 9
+        OC_REEXEC=1 exec "$SRC/deploy/cloud/host/install.sh"
+    fi
+    ensure_secrets
+    ensure_placeholder_certificate app "$OC_DOMAIN"
+    [ -z "$OC_TRUST_DOMAIN" ] || ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"
+    write_compose_env
+    install_units
+    start_stack
+    /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
+    announce
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Open Compliance to the newest image of its version (after a backup)
+After=opencompliance.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/opencompliance update
+TimeoutStartSec=3600

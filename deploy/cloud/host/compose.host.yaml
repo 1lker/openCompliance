@@ -1,0 +1,11 @@
+# Settings for a single-server cloud install (deploy/cloud). install.sh adds this file last.
+services:
+  app:
+    restart: unless-stopped
+    environment:
+      # Sign-in with invitation links and access codes. Switch to oidc in settings.env.
+      OPEN_COMPLIANCE_AUTH_MODE: "${OPEN_COMPLIANCE_AUTH_MODE:-preview}"
+  db:
+    restart: unless-stopped
+  proxy:
+    restart: unless-stopped
