@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
@@ -94,14 +94,25 @@ function governance(page: Page) {
 }
 
 /**
- * Focuses the window, as a return from another tab does, until the page has read the session again and `noticed` holds.
- * One focus is not enough: a focus that comes while an earlier session check is still out reads nothing more.
+ * Focuses the window, as a return from another tab does, until the page reads the session again. A focus that comes
+ * while an earlier session check is still out reads nothing more, so focus returns until a read is served after the
+ * switch, with the new actor. `expect.poll` gives up after 5 s, well before the monitor's own 15 s check.
  */
-async function focusUntil(page: Page, noticed: () => Promise<void>) {
-  await expect(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await noticed();
-  }).toPass({ timeout: 15_000 });
+async function readSessionOnFocus(page: Page) {
+  let reads = 0;
+  const count = (route: Route) => {
+    reads += 1;
+    return route.fallback();
+  };
+  await page.route("**/api/session", count);
+  try {
+    await expect.poll(async () => {
+      if (reads === 0) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return reads;
+    }).toBeGreaterThan(0);
+  } finally {
+    await page.unroute("**/api/session", count);
+  }
 }
 
 function currentResult(page: Page) {
@@ -767,7 +778,8 @@ test("drops a held compensating control catalogue when the operator becomes a re
   await started;
   try {
     active = reviewer;
-    await focusUntil(page, () => expect(governance(page)).toContainText(historical.title, { timeout: 2_000 }));
+    await readSessionOnFocus(page);
+    await expect(governance(page)).toContainText(historical.title);
     await expect(governance(page).getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   } finally {
     release();
@@ -1041,7 +1053,8 @@ test("ignores a held decision after the active actor switches and clears a refus
   try {
     active = { ...operator, workspaceId: "replacement-workspace" };
     deny = true;
-    await focusUntil(page, () => expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible({ timeout: 2_000 }));
+    await readSessionOnFocus(page);
+    await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   } finally {
     release();
     await settled;
