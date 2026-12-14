@@ -1374,7 +1374,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 22] = [
+const PUBLIC_ROUTES: [(&str, &str); 26] = [
     // An AI assistant reads where to sign in before it holds a token.
     ("GET", "/oauth/protected-resource"),
     // An AI assistant reads how to sign in before it holds a token.
@@ -1421,6 +1421,18 @@ const PUBLIC_ROUTES: [(&str, &str); 22] = [
     ("GET", "/public/trust-center/{slug}"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
+    // A visitor asks for documents published on request; the request opens nothing until an
+    // operator approves it, and the per-workspace hourly and waiting limits bound it.
+    ("POST", "/public/trust-center/{slug}/access-requests"),
+    // The unguessable token of an approved access link, stored only as a digest, is the credential.
+    ("GET", "/public/trust-center/{slug}/access/{token}"),
+    // The holder of an approved access link accepts the confidentiality terms.
+    ("POST", "/public/trust-center/{slug}/access/{token}/accept"),
+    // The holder of an approved access link downloads a granted version after accepting the terms.
+    (
+        "GET",
+        "/public/trust-center/{slug}/access/{token}/documents/{id}/download",
+    ),
 ];
 
 type MethodAndPath = (String, String);

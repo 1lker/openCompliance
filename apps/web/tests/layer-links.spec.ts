@@ -74,6 +74,8 @@ const publishedDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 async function setWindowMarker(page: Page, value: string) {
@@ -222,11 +224,17 @@ test("drawer and peek links navigate inside the app while API download links kee
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
     },
     documents: [publishedDoc],
     publishedCount: 1,
     withdrawnCount: 0,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>

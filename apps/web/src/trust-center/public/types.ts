@@ -3,6 +3,9 @@ import type { components } from "../../generated/schema";
 export type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
 export type PublicTrustCenterDocument = components["schemas"]["PublicTrustCenterDocument"];
 export type PublicSubprocessor = components["schemas"]["PublicSubprocessor"];
+export type PublicFramework = components["schemas"]["PublicFramework"];
+export type PublicAccessGrant = components["schemas"]["PublicAccessGrant"];
+export type GrantedDocument = components["schemas"]["GrantedDocument"];
 export type PublicProcessingRole = components["schemas"]["ProcessingRole"];
 export type PublicVendorStatus = components["schemas"]["VendorStatus"];
 

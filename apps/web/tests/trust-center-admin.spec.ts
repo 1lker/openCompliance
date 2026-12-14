@@ -64,6 +64,8 @@ const publishedDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 const withdrawnDoc: TrustCenterDocument = {
@@ -82,6 +84,8 @@ const withdrawnDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: "2026-12-02T14:15:00Z",
   withdrawnBy: priya,
+  access: "public",
+  downloadCount: 0,
 };
 
 const sampleSubprocessors: PublicSubprocessor[] = [
@@ -104,11 +108,17 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
     },
     documents,
     publishedCount,
     withdrawnCount,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
     ...overrides,
   };
 }
@@ -165,7 +175,9 @@ test("shows empty Trust Center state with link to public page and disabled subpr
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More Trust Center actions", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No documents published yet", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Vendors", exact: true })).toHaveAttribute("href", "/vendors");
 });
 
@@ -667,6 +679,8 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
       status: "withdrawn",
       withdrawnAt: "2026-12-06T12:00:00Z",
       withdrawnBy: priya,
+      access: "public",
+      downloadCount: 0,
     };
     overview = makeOverview({ documents: [withdrawn] });
     return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -724,6 +738,8 @@ test("keeps focus inside the open document peek when cancelling or confirming wi
       status: "withdrawn",
       withdrawnAt: "2026-12-06T12:00:00Z",
       withdrawnBy: priya,
+      access: "public",
+      downloadCount: 0,
     };
     overview = makeOverview({ documents: [withdrawn] });
     return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -775,6 +791,10 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
     subprocessorsEnabled: false,
     updatedAt: null,
     updatedBy: null,
+    frameworksEnabled: false,
+    ndaText: null,
+    ndaVersion: null,
+    accessDays: 30,
   };
   const updates: unknown[] = [];
 
@@ -836,6 +856,10 @@ test("edits Trust Center heading and summary from its section dialog with valida
     subprocessorsEnabled: true,
     updatedAt: null,
     updatedBy: null,
+    frameworksEnabled: false,
+    ndaText: null,
+    ndaVersion: null,
+    accessDays: 30,
   };
   let failFirstServerUpdate = true;
   const updates: UpdateTrustCenterSettingsBody[] = [];
@@ -873,6 +897,8 @@ test("edits Trust Center heading and summary from its section dialog with valida
         documents: [],
         subprocessorsEnabled: settings.subprocessorsEnabled,
         subprocessors: [],
+        frameworks: [],
+        ndaRequired: false,
       } satisfies components["schemas"]["PublicTrustCenter"],
     }),
   );
@@ -1143,6 +1169,8 @@ test("shows original publisher and last updater in the admin table and peek, inc
     updatedBy: omar,
     withdrawnAt: "2026-12-02T14:15:00Z",
     withdrawnBy: priya,
+    access: "public",
+    downloadCount: 0,
   };
   const uneditedPublishedDoc: TrustCenterDocument = {
     ...publishedDoc,
@@ -1256,13 +1284,13 @@ test("recovers on Retry after an initial error and keeps loaded rows under a ref
 
   // Trigger a background invalidation refresh failure while keeping loaded rows visible.
   failReads = true;
-  await page.getByRole("button", { name: "Turn on", exact: true }).click();
+  await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();
   const refreshWarningHeading = main.getByRole("heading", { name: "Trust Center could not be refreshed", exact: true });
   await expect(refreshWarningHeading).toBeVisible();
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 
   failReads = false;
-  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await main.getByRole("status").filter({ hasText: "Trust Center could not be refreshed" }).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshWarningHeading).toHaveCount(0);
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 });
@@ -1404,6 +1432,10 @@ test("shows error with Retry instead of an empty match message when publish draw
           subprocessorsEnabled: false,
           updatedAt: null,
           updatedBy: null,
+          frameworksEnabled: false,
+          ndaText: null,
+          ndaVersion: null,
+          accessDays: 30,
         },
       }),
     }),

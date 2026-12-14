@@ -1,0 +1,496 @@
+//! Trust Center access requests (IAN-76) through the router: request, approve with an NDA,
+//! pinned versions, downloads, new links, revocation, expiry, declines, limits and isolation.
+
+use super::*;
+
+async fn publish(fx: &Fixture, request_id: &str, document_id: &str, access: &str) -> String {
+    let (status, body) = call_json(
+        &fx.app,
+        Method::POST,
+        "/api/trust-center/documents",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "requestId": request_id,
+            "documentId": document_id,
+            "confirmNonPublicDisclosure": true,
+            "access": access,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["document"]["access"], access);
+    body["document"]["id"].as_str().unwrap().to_owned()
+}
+
+async fn ask(fx: &Fixture, slug: &str, email: &str, documents: &[&str]) -> (StatusCode, Value) {
+    call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/public/trust-center/{slug}/access-requests"),
+        None,
+        Some(json!({
+            "name": "Ana Lopez",
+            "email": email,
+            "organisation": "Example Buyer Ltd",
+            "purpose": "Vendor security review",
+            "documentIds": documents,
+        })),
+    )
+    .await
+}
+
+async fn requests(fx: &Fixture) -> Value {
+    let (status, body) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center/access-requests",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+async fn decide(fx: &Fixture, id: &str, action: &str, extra: Value) -> (StatusCode, Value) {
+    let mut body = json!({ "workspaceId": fx.workspace, "memberId": "priya" });
+    if let (Some(target), Some(source)) = (body.as_object_mut(), extra.as_object()) {
+        target.extend(source.clone());
+    }
+    call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/trust-center/access-requests/{id}/{action}"),
+        Some(&fx.operator),
+        Some(body),
+    )
+    .await
+}
+
+fn token_of(path: &str) -> String {
+    path.rsplit('/').next().unwrap().to_owned()
+}
+
+async fn pending_id(fx: &Fixture, email: &str) -> String {
+    requests(fx).await["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["requesterEmail"] == email && r["status"] == "pending")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn request_approve_accept_terms_download_reissue_and_revoke() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let overview_bytes = b"%PDF-1.7 synthetic security overview";
+    let report_v1 = b"%PDF-1.7 synthetic SOC 2 report v1";
+    let report_v2 = b"%PDF-1.7 synthetic SOC 2 report v2";
+    let overview = upload_pdf(
+        &actor,
+        "up-overview",
+        "Security overview",
+        "overview.pdf",
+        overview_bytes,
+    )
+    .await;
+    let report = upload_pdf(&actor, "up-report", "SOC 2 report", "soc2.pdf", report_v1).await;
+    let overview_doc = overview["document"]["id"].as_str().unwrap().to_owned();
+    let report_doc = report["document"]["id"].as_str().unwrap().to_owned();
+    let public_id = publish(&fx, "pub-overview", &overview_doc, "public").await;
+    let private_id = publish(&fx, "pub-report", &report_doc, "on_request").await;
+    let slug = fx.workspace.clone();
+
+    // The public page lists the private document without a download path, and refuses it.
+    let (status, page) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let private_row = page["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == private_id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(private_row["access"], "on_request");
+    assert_eq!(private_row["downloadPath"], Value::Null);
+    assert_eq!(page["ndaRequired"], false);
+    let (status, _, _) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}/documents/{private_id}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, bytes) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}/documents/{public_id}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, overview_bytes);
+
+    // Confidentiality terms, a default length and the frameworks switch.
+    let (status, body) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+            "ndaText": "Keep these documents confidential.", "accessDays": 7, "frameworksEnabled": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["settings"]["ndaVersion"], 1);
+    assert_eq!(body["settings"]["accessDays"], 7);
+    assert_eq!(body["settings"]["frameworksEnabled"], true);
+    let (_, page) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(page["ndaRequired"], true);
+
+    // A visitor asks; asking again from the same address adds nothing.
+    let (status, body) = ask(&fx, &slug, "ana@buyer.example", &[&private_id]).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let (status, _) = ask(&fx, &slug, "ANA@buyer.example", &[&private_id]).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _) = ask(&fx, &slug, "ana@buyer.example", &[&public_id]).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a public document is not requested"
+    );
+    let (status, _) = ask(
+        &fx,
+        "no-such-workspace-xyz",
+        "ana@buyer.example",
+        &[&private_id],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let list = requests(&fx).await;
+    assert_eq!(list["pendingCount"], 1, "{list}");
+    let request = &list["requests"][0];
+    assert_eq!(request["requesterName"], "Ana Lopez");
+    assert_eq!(request["organisation"], "Example Buyer Ltd");
+    assert_eq!(request["documents"][0]["id"], private_id.as_str());
+    assert_eq!(request["documents"][0]["documentVersion"], Value::Null);
+    let id = request["id"].as_str().unwrap().to_owned();
+    let (_, overview_body) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(overview_body["pendingRequestCount"], 1);
+
+    // Approve: the version is pinned, the link is returned once, the terms come first.
+    let (status, decision) = decide(&fx, &id, "approve", json!({ "days": 3 })).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    assert_eq!(decision["request"]["status"], "approved");
+    assert_eq!(decision["request"]["ndaVersion"], 1);
+    assert_eq!(decision["request"]["documents"][0]["documentVersion"], 1);
+    let path = decision["accessUrl"].as_str().unwrap().to_owned();
+    assert!(
+        path.ends_with(&format!("/trust/{slug}/access/{}", token_of(&path)))
+            && path.starts_with("http"),
+        "{path}"
+    );
+    let token = token_of(&path);
+    let stored_digest: Vec<u8> = sqlx::query_scalar(
+        "SELECT token_digest FROM trust_center_access_requests WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&id)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_digest,
+        Sha256::digest(token.as_bytes()).to_vec(),
+        "only the digest is stored"
+    );
+    let (status, again) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(
+        (status, again["error"].as_str()),
+        (StatusCode::CONFLICT, Some("access_request_decided"))
+    );
+
+    let grant_uri = format!("/api/public/trust-center/{slug}/access/{token}");
+    let (status, grant) = call_json(&fx.app, Method::GET, &grant_uri, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{grant}");
+    assert_eq!(grant["ndaText"], "Keep these documents confidential.");
+    assert_eq!(grant["documents"][0]["downloadPath"], Value::Null);
+    let download_uri = format!("{grant_uri}/documents/{private_id}/download");
+    let (status, body) = call_json(&fx.app, Method::GET, &download_uri, None, None).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("nda_acceptance_required"))
+    );
+    let (status, _) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("{grant_uri}/accept"),
+        None,
+        Some(json!({ "name": "Ana Lopez", "ndaVersion": 2 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, accepted) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("{grant_uri}/accept"),
+        None,
+        Some(json!({ "name": "Ana Lopez", "ndaVersion": 1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(
+        accepted["documents"][0]["downloadPath"],
+        download_uri.as_str()
+    );
+
+    // A newer version published in place does not change what the grant opens.
+    upload_pdf_version(&actor, &report_doc, "up-report-v2", "soc2.pdf", report_v2).await;
+    let (status, body) = call_json(&fx.app, Method::PUT, &format!("/api/trust-center/documents/{private_id}"), Some(&fx.operator),
+        Some(json!({ "workspaceId": fx.workspace, "memberId": "priya", "version": 2, "confirmNonPublicDisclosure": true }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_uri, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, report_v1);
+    let list = requests(&fx).await;
+    assert_eq!(list["requests"][0]["downloadCount"], 1);
+    assert_eq!(list["requests"][0]["ndaAcceptedName"], "Ana Lopez");
+
+    // A new link replaces the old one.
+    let (status, reissued) = decide(&fx, &id, "link", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    let new_token = token_of(reissued["accessUrl"].as_str().unwrap());
+    assert_ne!(new_token, token);
+    let (status, _) = call_json(&fx.app, Method::GET, &grant_uri, None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let new_grant_uri = format!("/api/public/trust-center/{slug}/access/{new_token}");
+    let (status, grant) = call_json(&fx.app, Method::GET, &new_grant_uri, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        grant["ndaAcceptedAt"].is_string(),
+        "the acceptance stays with the request"
+    );
+
+    // Revocation ends access at once and keeps the record.
+    let (status, revoked) = decide(&fx, &id, "revoke", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    assert_eq!(revoked["request"]["status"], "revoked");
+    assert!(revoked["request"]["ndaAcceptedAt"].is_string());
+    let (status, body) = call_json(&fx.app, Method::GET, &new_grant_uri, None, None).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::GONE, Some("trust_center_access_revoked"))
+    );
+    let (status, _) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("{new_grant_uri}/documents/{private_id}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE);
+    let (status, _) = decide(&fx, &id, "link", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let kinds: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND trust_center_access_request_id = $2 ORDER BY id",
+    )
+    .bind(&fx.workspace).bind(&id).fetch_all(&fx.pool).await.unwrap();
+    assert_eq!(
+        kinds,
+        [
+            "trust_center_access_approved",
+            "trust_center_access_link_reissued",
+            "trust_center_access_revoked"
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn expiry_decline_limits_and_other_workspaces() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let report = upload_pdf(
+        &actor,
+        "up-report",
+        "SOC 2 report",
+        "soc2.pdf",
+        b"%PDF-1.7 synthetic report",
+    )
+    .await;
+    let private_id = publish(
+        &fx,
+        "pub-report",
+        report["document"]["id"].as_str().unwrap(),
+        "on_request",
+    )
+    .await;
+    let slug = fx.workspace.clone();
+
+    // Without terms, an approved link downloads at once; after its end it answers 410.
+    assert_eq!(
+        ask(&fx, &slug, "buyer@one.example", &[&private_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let id = pending_id(&fx, "buyer@one.example").await;
+    let (_, decision) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(decision["request"]["ndaVersion"], Value::Null);
+    let token = token_of(decision["accessUrl"].as_str().unwrap());
+    let download =
+        format!("/api/public/trust-center/{slug}/access/{token}/documents/{private_id}/download");
+    assert_eq!(
+        send_raw(&fx.app, Method::GET, &download, None, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE trust_center_access_requests SET expires_at = statement_timestamp() - interval '1 minute' WHERE workspace_id = $1 AND id = $2")
+        .bind(&fx.workspace).bind(&id).execute(&fx.pool).await.unwrap();
+    let (status, body) = call_json(&fx.app, Method::GET, &download, None, None).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::GONE, Some("trust_center_access_expired"))
+    );
+    let list = requests(&fx).await;
+    assert_eq!(
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id.as_str())
+            .unwrap()["status"],
+        "expired"
+    );
+    let (status, _) = decide(&fx, &id, "link", json!({})).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "an ended grant gets no new link"
+    );
+
+    // Decline, then nothing more can be decided.
+    assert_eq!(
+        ask(&fx, &slug, "buyer@two.example", &[&private_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let declined_id = pending_id(&fx, "buyer@two.example").await;
+    let (status, declined) = decide(
+        &fx,
+        &declined_id,
+        "decline",
+        json!({ "reason": "Not a customer yet" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{declined}");
+    assert_eq!(declined["request"]["status"], "declined");
+    assert_eq!(declined.get("accessUrl"), None);
+    let (status, _) = decide(&fx, &declined_id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = decide(&fx, &declined_id, "approve", json!({ "days": 400 })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Another workspace's operator sees the request exactly like a missing one, and a token does
+    // not open under another slug.
+    let other_workspace = access::random_token().unwrap();
+    let other = sign_in_as(
+        &fx.pool,
+        &fx.app,
+        &other_workspace,
+        "omar",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let missing = "0123456789abcdef0123456789abcdef";
+    let mut bodies = Vec::new();
+    for target in [declined_id.as_str(), missing] {
+        let (status, _, bytes) = send_raw(
+            &fx.app,
+            Method::POST,
+            &format!("/api/trust-center/access-requests/{target}/revoke"),
+            Some(&other),
+            Some(json!({ "workspaceId": other_workspace, "memberId": "omar" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        bodies.push(bytes);
+    }
+    assert_eq!(bodies[0], bodies[1]);
+    let (status, _) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{other_workspace}/access/{token}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, list) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center/access-requests",
+        Some(&other),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["requests"], json!([]));
+
+    // At most 30 new requests an hour.
+    sqlx::query(
+        "INSERT INTO trust_center_access_requests (workspace_id, id, requester_name, requester_email, organisation, status, decided_by_member_id, decided_at)
+         SELECT $1, md5(g::text || $1), 'Flood', 'flood' || g || '@x.example', 'X', 'declined', 'priya', statement_timestamp()
+         FROM generate_series(1, 30) g",
+    )
+    .bind(&fx.workspace).execute(&fx.pool).await.unwrap();
+    let (status, body) = ask(&fx, &slug, "late@three.example", &[&private_id]).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
+    );
+}

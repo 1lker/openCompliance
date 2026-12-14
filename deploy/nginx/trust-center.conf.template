@@ -1,6 +1,7 @@
 # The public Trust Center site (compose.trust-center.yaml): its own host name and certificate on the
 # same TLS listener, proxied to the app's Trust Center listener, which serves only the published
-# Trust Center page, its document downloads, the web app's assets, robots.txt and sitemap.xml.
+# Trust Center page, its document downloads, access requests and access links, the web app's
+# assets, robots.txt and sitemap.xml.
 
 upstream open_compliance_trust_center {
     zone open_compliance_trust_center 64k;
@@ -21,8 +22,8 @@ server {
     # No includeSubDomains or preload: the organization's other host names are not ours to bind.
     add_header Strict-Transport-Security "max-age=31536000" always;
 
-    # The site answers reads only.
-    client_max_body_size 1k;
+    # The site answers reads, plus two small forms: an access request and accepting the terms.
+    client_max_body_size 8k;
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";

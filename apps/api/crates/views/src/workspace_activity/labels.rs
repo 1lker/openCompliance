@@ -262,6 +262,19 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "trust_center_settings_updated",
         "Trust Center settings updated",
     ),
+    (
+        "trust_center_access_approved",
+        "Trust Center access request approved",
+    ),
+    (
+        "trust_center_access_declined",
+        "Trust Center access request declined",
+    ),
+    ("trust_center_access_revoked", "Trust Center access revoked"),
+    (
+        "trust_center_access_link_reissued",
+        "Trust Center access link reissued",
+    ),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (

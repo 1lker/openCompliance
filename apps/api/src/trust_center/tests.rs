@@ -591,6 +591,7 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
             "contentType",
             "sizeBytes",
             "publishedAt",
+            "access",
             "downloadPath",
         ]),
         "{}",
@@ -2890,3 +2891,5 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
     assert_eq!(status_unknown_ws, StatusCode::NOT_FOUND);
     assert_eq!(body_wrong_ws, body_unknown_ws);
 }
+
+mod access_requests;
