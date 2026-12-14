@@ -117,6 +117,8 @@ export function DateTimeField({
   onBlur,
   isOptional = false,
   isDisabled = false,
+  min,
+  max,
   error,
 }: {
   label: string;
@@ -128,6 +130,10 @@ export function DateTimeField({
   onBlur?: () => void;
   isOptional?: boolean;
   isDisabled?: boolean;
+  /** The first day the date picker offers; a typed day before it is rejected, as an unreadable one is. */
+  min?: DateInputProps["min"];
+  /** The last day the date picker offers; a typed day after it is rejected, as an unreadable one is. */
+  max?: DateInputProps["max"];
   error?: { part: "date" | "time"; message: string } | null;
 }) {
   const resolvedDateLabel = dateLabel ?? `${label} date (UTC)`;
@@ -144,6 +150,8 @@ export function DateTimeField({
           onChange={(nextDate) => onChange({ ...value, date: nextDate ?? "" })}
           isOptional={isOptional}
           isDisabled={isDisabled}
+          min={min}
+          max={max}
           status={dateStatus}
         />
         <TextInput
