@@ -1,6 +1,8 @@
 //! Asks for each period's evidence when the period begins, unless evidence already counts for
 //! it or none is required for it. Every run is idempotent: a control gets one request per period however often or
-//! concurrently the job runs.
+//! concurrently the job runs. A control added from the starter library or an imported list is
+//! first asked for the first period that begins on or after the day it was added: the period
+//! already under way stays on its schedule, open for evidence, but opens no request.
 
 use chrono::NaiveDate;
 use sqlx::PgPool;
@@ -34,7 +36,9 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
 
 /// SQL: the applicable controls with a periodic schedule, of workspace `$2` and control `$3`
 /// when given, whose schedule period containing `$1` (today when null) has no request and is
-/// `uncovered` under [`period_answer`]: it requires evidence and none counts for it yet.
+/// `uncovered` under [`period_answer`]: it requires evidence and none counts for it yet. A
+/// control created by an adoption (`control_adoption_entries`) is left out while that period
+/// began before the day it was created.
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
     let answer = period_answer("c.workspace_id", "c.id", "current.period");
@@ -56,6 +60,13 @@ fn due_controls() -> String {
                SELECT 1 FROM control_evidence_request_periods existing
                WHERE (existing.workspace_id,existing.control_id)=(c.workspace_id,c.id)
                  AND daterange(existing.period_start,existing.period_end,'[]') && current.period
+           )
+           AND NOT (
+               lower(current.period)<(c.created_at AT TIME ZONE 'UTC')::date
+               AND EXISTS (
+                   SELECT 1 FROM control_adoption_entries adopted
+                   WHERE (adopted.workspace_id,adopted.control_id)=(c.workspace_id,c.id)
+               )
            )
            AND {answer}='uncovered'
          ORDER BY c.workspace_id,c.id"
