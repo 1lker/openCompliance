@@ -16,6 +16,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
+import RecordComments from "../comments/RecordComments";
 import ControlActivity from "./ControlActivity";
 import ControlAutomatedRule from "./ControlAutomatedRule";
 import ControlDocumentPins from "./ControlDocumentPins";
@@ -427,6 +428,15 @@ export default function ControlDetailSection({
           key={`activity:${control.id}`}
           access={access}
           controlId={control.id}
+          onAccessError={onAccessError}
+        />
+      )}
+      {tab === "comments" && (
+        <RecordComments
+          key={`comments:${control.id}`}
+          access={access}
+          kind="control"
+          recordId={control.id}
           onAccessError={onAccessError}
         />
       )}

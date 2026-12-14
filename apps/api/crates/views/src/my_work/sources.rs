@@ -24,6 +24,7 @@ mod vendor_reviews;
 mod change_records;
 mod data_subject_requests;
 mod incidents;
+mod mentions;
 mod processing_activities;
 mod vulnerabilities;
 
@@ -71,4 +72,5 @@ pub const SOURCES: &[&Source] = &[
     &incidents::FOLLOW_UPS,
     &policy_acknowledgement_follow_ups::OVERDUE,
     &policy_acknowledgement_follow_ups::RENEWALS,
+    &mentions::SOURCE,
 ];

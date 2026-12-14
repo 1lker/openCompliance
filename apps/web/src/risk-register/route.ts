@@ -3,9 +3,9 @@ import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { parsePageParam } from "../shared/pageParam";
 
 /** The sections of a risk record page, kept in the URL's `tab` parameter. */
-export type RiskTab = "controls" | "exceptions" | "acceptance" | "details" | "history";
+export type RiskTab = "controls" | "exceptions" | "acceptance" | "details" | "history" | "comments";
 
-export const RISK_TABS: readonly RiskTab[] = ["controls", "exceptions", "acceptance", "details", "history"];
+export const RISK_TABS: readonly RiskTab[] = ["controls", "exceptions", "acceptance", "details", "history", "comments"];
 
 /**
  * The register's two lists, kept in the URL's `list` parameter: open risks (the default, no parameter) and closed

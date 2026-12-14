@@ -60,6 +60,7 @@ export const kindLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
   policy_acknowledgements_overdue: "Overdue acknowledgements",
   policy_acknowledgement_renewal: "Acknowledgement renewal",
+  mention: "Mention",
 };
 
 /**

@@ -146,6 +146,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
+  "mention",
 ];
 const workKinds = allWorkKinds;
 
@@ -534,6 +535,26 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
   }
 }
 
+/** The comments of the record a mention names in its `parentId`. */
+function mentionHref(parentId: string | null): string {
+  const [kind, first, second] = (parentId ?? "").split(":");
+  if (!first) return views["my-work"].href;
+  switch (kind) {
+    case "control":
+      return controlRecordHref(first, { tab: "comments" });
+    case "policy":
+      return policyRecordHref(first, { tab: "comments" });
+    case "risk":
+      return riskRecordHref(first, "comments");
+    case "vendor":
+      return vendorHref(first, null, "comments");
+    case "evidence_request":
+      return second ? evidenceRequestHref(first, second) : views["my-work"].href;
+    default:
+      return views["my-work"].href;
+  }
+}
+
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
@@ -641,5 +662,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return policyRecordHref(item.id, { tab: "acknowledgements", status: "overdue" });
     case "policy_acknowledgement_renewal":
       return policyRecordHref(item.id, { tab: "acknowledgements" });
+    // A mention names its record as `<kind>:<id>`, or `evidence_request:<control ID>:<request ID>`, and opens its comments.
+    case "mention":
+      return mentionHref(item.parentId);
   }
 }

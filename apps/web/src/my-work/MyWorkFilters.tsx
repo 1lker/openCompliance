@@ -50,6 +50,7 @@ export const kindFilterLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
   policy_acknowledgements_overdue: "Overdue acknowledgements",
   policy_acknowledgement_renewal: "Acknowledgement renewal",
+  mention: "Mention",
 };
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
