@@ -29,7 +29,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -57,6 +56,7 @@ import {
   type JumpcloudRegion,
   type JumpcloudRunFailure,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const JUMPCLOUD_MARK = { kind: "connector", id: "jumpcloud" } as const;
 
@@ -492,44 +492,44 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   if (!connection.configured) {
     return (
       <Page type="connection" mark={JUMPCLOUD_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="JumpCloud"
+        <ConnectorNotSetUp
+          provider="jumpcloud"
           labelledBy={headingId}
           access={access}
           consequence="JumpCloud tests cannot run until the server administrator configures a JumpCloud API key file for this workspace."
+          permissions={connection.scopes.length > 0 && (
+            <Region
+              title="Access"
+              meta={`${connection.scopes.length} scopes`}
+              description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
+            >
+              <Rows aria-label="JumpCloud access">
+                {connection.scopes.map((scope) => {
+                  const status = (
+                    <LifecycleText
+                      kind="connector_scope"
+                      state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
+                    />
+                  );
+                  return (
+                    <ListItem
+                      key={scope.scope}
+                      align="first-line"
+                      label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+                      description={(
+                        <TightStack>
+                          <Text color="secondary">{scope.purpose}</Text>
+                          {narrow && status}
+                        </TightStack>
+                      )}
+                      endContent={narrow ? undefined : status}
+                    />
+                  );
+                })}
+              </Rows>
+            </Region>
+          )}
         />
-        {connection.scopes.length > 0 && (
-          <Region
-            title="Access"
-            meta={`${connection.scopes.length} scopes`}
-            description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
-          >
-            <Rows aria-label="JumpCloud access">
-              {connection.scopes.map((scope) => {
-                const status = (
-                  <LifecycleText
-                    kind="connector_scope"
-                    state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
-                  />
-                );
-                return (
-                  <ListItem
-                    key={scope.scope}
-                    align="first-line"
-                    label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
-                    description={(
-                      <TightStack>
-                        <Text color="secondary">{scope.purpose}</Text>
-                        {narrow && status}
-                      </TightStack>
-                    )}
-                    endContent={narrow ? undefined : status}
-                  />
-                );
-              })}
-            </Rows>
-          </Region>
-        )}
       </Page>
     );
   }

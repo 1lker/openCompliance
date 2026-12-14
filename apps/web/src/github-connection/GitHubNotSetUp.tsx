@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { usePageHeadingId } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 
 /**
  * The not-set-up block for the GitHub connection page (DESIGN.md 4.5). Because the page title
@@ -18,8 +18,8 @@ export default function GitHubNotSetUp({
 }) {
   const pageHeadingId = usePageHeadingId();
   return (
-    <NotSetUp
-      capability="GitHub"
+    <ConnectorNotSetUp
+      provider="github"
       labelledBy={headingId ?? pageHeadingId}
       consequence={consequence}
       access={access}

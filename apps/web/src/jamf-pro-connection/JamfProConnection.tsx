@@ -33,7 +33,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -54,6 +53,7 @@ import {
   type JamfProPrivilege,
   type JamfProRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const JAMF_PRO_MARK = { kind: "connector", id: "jamf_pro" } as const;
 
@@ -544,18 +544,18 @@ export default function JamfProConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={JAMF_PRO_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Jamf Pro"
+        <ConnectorNotSetUp
+          provider="jamf_pro"
           labelledBy={headingId}
           access={access}
           consequence="The FileVault and anti-malware checks cannot run until the server administrator connects a Jamf Pro 11.30.0 or later server with a read-only API client."
+          permissions={connection.privileges.length > 0 && (
+            <AccessRegion
+              privileges={connection.privileges}
+              description="The read-only API role privilege the API client needs. Grant it when the connection is set up."
+            />
+          )}
         />
-        {connection.privileges.length > 0 && (
-          <AccessRegion
-            privileges={connection.privileges}
-            description="The read-only API role privilege the API client needs. Grant it when the connection is set up."
-          />
-        )}
       </Page>
     );
   }

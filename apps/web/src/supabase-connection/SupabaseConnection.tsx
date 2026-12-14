@@ -31,7 +31,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -48,6 +47,7 @@ import {
   type SupabaseConnection as Connection,
   type SupabaseRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const SUPABASE_MARK = { kind: "connector", id: "supabase" } as const;
 
@@ -457,8 +457,8 @@ export default function SupabaseConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={SUPABASE_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Supabase"
+        <ConnectorNotSetUp
+          provider="supabase"
           labelledBy={headingId}
           access={access}
           consequence="Supabase security checks cannot run until the server administrator connects a Supabase organization with a read-only Scoped Personal Access Token."

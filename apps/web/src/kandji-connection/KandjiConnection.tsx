@@ -33,7 +33,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -53,6 +52,7 @@ import {
   type KandjiPermission,
   type KandjiRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const KANDJI_MARK = { kind: "connector", id: "kandji" } as const;
 
@@ -532,18 +532,18 @@ export default function KandjiConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={KANDJI_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Kandji (Iru)"
+        <ConnectorNotSetUp
+          provider="kandji"
           labelledBy={headingId}
           access={access}
           consequence="FileVault disk encryption checks and the shared Kandji (Iru) device roster cannot run until the server administrator connects a Kandji (Iru) tenant with a read-only Bearer API token file."
+          permissions={connection.permissions.length > 0 && (
+            <AccessRegion
+              permissions={connection.permissions}
+              description={ACCESS_DESCRIPTION_SETUP}
+            />
+          )}
         />
-        {connection.permissions.length > 0 && (
-          <AccessRegion
-            permissions={connection.permissions}
-            description={ACCESS_DESCRIPTION_SETUP}
-          />
-        )}
       </Page>
     );
   }

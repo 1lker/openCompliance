@@ -378,10 +378,54 @@ test("Google Workspace that the server has no settings for reads as not connecte
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await page.route("**/api/connectors/google-workspace/latest", (route) =>
     route.fulfill({ json: googleLatestReply(null, "verified") }));
-  await page.route("**/api/connectors/google-workspace/status", (route) =>
-    route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }));
-  await routeInventory(page, googleAccess, () => []);
+  let statusReads = 0;
+  await page.route("**/api/connectors/google-workspace/status", (route) => {
+    statusReads += 1;
+    return route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } });
+  });
+  const inventoryReads = await routeInventory(page, googleAccess, () => []);
   await page.goto("/google-workspace");
   await expectNotSetUp(page.getByRole("group", { name: "Google Workspace", exact: true }), { isOperator: true });
   await expect(headerStatus(page)).toHaveCount(0);
+
+  // The inventory, which lists every connector the server sets up here, already says so: the page never
+  // asks for a status the server answers with 404, neither on load nor when it reads again on focus.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => inventoryReads()).toBeGreaterThanOrEqual(2);
+  expect(statusReads).toBe(0);
+});
+
+test("Google Workspace whose inventory cannot be read still reads its status and shows what it holds", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: googleAccess }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/google-workspace/latest", (route) =>
+    route.fulfill({ json: googleLatestReply(null, "configured") }));
+  let statusReads = 0;
+  await page.route(statusPath, (route) => {
+    statusReads += 1;
+    return route.fulfill({
+      json: googleStatusReply({
+        grant: {
+          consentedAt: "2026-12-03T09:00:00Z",
+          consentedBy: { id: "priya-shah", displayName: "Priya Shah" },
+          grantedScopes: googleStatusReply().requestedScopes,
+        },
+        schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T06:00:00Z" },
+      }),
+    });
+  });
+  let inventoryReads = 0;
+  await page.route(inventoryPath, (route) => {
+    inventoryReads += 1;
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/google-workspace");
+
+  // Without the inventory the page cannot tell that the server has no settings, so it asks for the status, and what
+  // the status holds is what the page shows: a schedule, not the not-connected state.
+  await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
+  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeEnabled();
+  await expect(page.locator('[data-status-form="plain"]', { hasText: "Not connected" })).toHaveCount(0);
+  expect(inventoryReads).toBeGreaterThan(0);
+  expect(statusReads).toBeGreaterThan(0);
 });
