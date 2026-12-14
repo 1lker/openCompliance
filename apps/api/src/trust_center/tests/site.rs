@@ -81,7 +81,7 @@ async fn publish(fx: &SiteFixture, title: &str) -> String {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{published}");
+    assert_eq!(status, StatusCode::CREATED, "{published}");
     published["document"]["id"].as_str().unwrap().to_owned()
 }
 
