@@ -493,6 +493,10 @@ test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour de
   // Live preview shows exact 72-hour statutory deadline 3 days later at 10:00 UTC.
   await expect(drawer.getByText("4 Dec 2026, 10:00 UTC")).toBeVisible();
 
+  // The breach is saved from the last step; nothing is sent while moving through the steps.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(breachBodies).toHaveLength(0);
   await drawer.getByRole("button", { name: "Flag breach", exact: true }).click();
   await expect(toast(page, "Personal data breach flagged.")).toBeVisible();
   await expect(drawer).toHaveCount(0);
@@ -570,6 +574,7 @@ test("requires a reason for delay on late authority notification and keeps the b
   const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
   await expect(drawer).toBeVisible();
 
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await drawer.getByRole("radiogroup", { name: /^Authority notification decision/ })
     .getByRole("radio", { name: "Notify", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Authority decision reasoning/ })
@@ -582,18 +587,18 @@ test("requires a reason for delay on late authority notification and keeps the b
   const delayInput = drawer.getByRole("textbox", { name: /^Reason for delay/ });
   await expect(delayInput).toBeVisible();
 
+  // Continue checks this step: the missing delay reason holds it here.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
+  await expect(delayInput).toBeFocused();
+  await delayInput.fill("Forensic log correlation required external cloud provider support.");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
   await drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ })
     .getByRole("radio", { name: "Not required", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })
     .fill("Low likelihood of high risk.");
 
-  // Submitting without delay reason fails validation and focuses the delay reason field.
-  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
-  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
-  await expect(delayInput).toBeFocused();
-  expect(savedPayloads).toHaveLength(0);
-
-  await delayInput.fill("Forensic log correlation required external cloud provider support.");
   await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
 
   await expect(toast(page, "Breach assessment saved.")).toBeVisible();

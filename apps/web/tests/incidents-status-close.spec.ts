@@ -242,7 +242,8 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await expect(page).toHaveURL(/\/incidents\/202\?tab=details$/);
   await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
 
-  // Save both required decisions and reasoning.
+  // Save both required decisions and reasoning: the authority on the second step, data subjects on the third.
+  await breachDrawer.getByRole("button", { name: "Continue", exact: true }).click();
   await breachDrawer
     .getByRole("radiogroup", { name: /^Authority notification decision/ })
     .getByRole("radio", { name: "Not required", exact: true })
@@ -250,6 +251,7 @@ test("gates Close incident when breach decisions are pending, hides the closing 
   await breachDrawer
     .getByRole("textbox", { name: /^Authority decision reasoning/ })
     .fill("Link was never accessed externally per access logs.");
+  await breachDrawer.getByRole("button", { name: "Continue", exact: true }).click();
   await breachDrawer
     .getByRole("radiogroup", { name: /^Data subjects notification decision/ })
     .getByRole("radio", { name: "Not required", exact: true })
