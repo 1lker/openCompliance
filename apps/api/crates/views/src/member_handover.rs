@@ -998,11 +998,10 @@ async fn change_owner(
 ) -> Result<bool, AppError> {
     let skipped = match kind {
         OwnedKind::Control => {
-            bulk::assign_control_owner(&mut **tx, actor, id, owner, item_request_id).await?
+            bulk::assign_control_owner(tx, actor, id, owner, item_request_id).await?
         }
         OwnedKind::Risk => {
-            let skipped =
-                bulk::assign_risk_owner(&mut **tx, actor, id, owner, item_request_id).await?;
+            let skipped = bulk::assign_risk_owner(tx, actor, id, owner, item_request_id).await?;
             if skipped.is_none() {
                 sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, risk_id)
@@ -1020,7 +1019,7 @@ async fn change_owner(
         OwnedKind::EvidenceRequest => {
             let control = parent.ok_or_else(invalid)?;
             bulk::assign_evidence_request_owner(
-                &mut **tx,
+                tx,
                 actor,
                 control,
                 id,
@@ -1032,14 +1031,14 @@ async fn change_owner(
             .await?
         }
         OwnedKind::RemediationTask => {
-            bulk::assign_remediation_owner(&mut **tx, actor, id, owner, installation).await?
+            bulk::assign_remediation_owner(tx, actor, id, owner, installation).await?
         }
         OwnedKind::CorrectiveAction => {
             bulk::assign_corrective_action_owner(tx, actor, id, owner, item_request_id, digest)
                 .await?
         }
         OwnedKind::Policy => {
-            return hand_over_policy(&mut **tx, actor, id, owner, item_request_id).await;
+            return hand_over_policy(tx, actor, id, owner, item_request_id).await;
         }
     };
     Ok(skipped.is_none())

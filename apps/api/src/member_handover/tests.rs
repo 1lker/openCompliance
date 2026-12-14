@@ -549,7 +549,7 @@ async fn an_administrator_picks_owners_who_may_own_each_kind_and_a_refused_membe
     assert_eq!(member_ids(&page), ["marcus-owner"]);
     for bad in [
         format!("/api/members/{LEAVER}/handover-owners"),
-        owners("policy", ""),
+        owners("vendor", ""),
         owners("control", "&after=Not%20an%20id"),
     ] {
         let (status, body) = call(&app, &bad, Some(&ada), None).await;
