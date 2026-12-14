@@ -44,3 +44,25 @@ jobs:
         with:
           sarif_file: scorecard.sarif
           category: scorecard
+
+  # The analysis job may only use Scorecard's allow-listed actions (it publishes signed results),
+  # so the readable summary runs in a job of its own.
+  summary:
+    name: Scorecard summary
+    needs: analysis
+    if: ${{ !cancelled() && needs.analysis.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/security-summary.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scorecard-sarif
+      - name: Summary
+        run: python3 scripts/security-summary.py scorecard --sarif scorecard.sarif
