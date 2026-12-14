@@ -633,7 +633,7 @@ test(
       currentSession = { kind: "status", status: 401 };
       sessionGate = null;
       recordGate.release.resolve();
-      await expect(page.getByRole("heading", { name: "Sign in to view audits" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sign in to view internal audits" })).toBeVisible();
       expect(audit11Reads).toBe(0);
       const leakedDetail = await page.evaluate(() => {
         const g = window as unknown as { __ocLeakedDetail?: boolean; __stopDetailWatch?: () => void };

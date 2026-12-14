@@ -401,11 +401,14 @@ export default function WorkspaceShell({
         : undefined;
 
   const provider = view === undefined ? undefined : providerOfScreen(workspaceHref(view));
-  const mark: MarkRef | undefined = provider
-    ? { kind: "connector", id: provider }
-    : view === "prowler-scans"
-      ? { kind: "scanner", id: "prowler" }
-      : undefined;
+  // A page titled with its area shows no mark of its own, as its screen shows none.
+  const mark: MarkRef | undefined = areaTitle !== undefined
+    ? undefined
+    : provider
+      ? { kind: "connector", id: provider }
+      : view === "prowler-scans"
+        ? { kind: "scanner", id: "prowler" }
+        : undefined;
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
 
