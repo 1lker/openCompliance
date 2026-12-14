@@ -270,7 +270,7 @@ export default function RecordComments({
       if (code === "comment_thread_resolved") {
         // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
         void thread.refetch();
-        toast.failed("This thread was resolved. Reopen it to reply; your text is kept.");
+        toast.failed("This thread was resolved. Reopen it to reply.");
         return;
       }
       showError(code === "mention_not_readable"

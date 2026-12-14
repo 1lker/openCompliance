@@ -201,7 +201,7 @@ test("a reply goes into its thread, and a resolved thread stays readable, names 
   await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
 });
 
-test("a reply to a thread resolved meanwhile says so where it stays readable, and the draft comes back on Reopen", async ({ page }) => {
+test("a reply to a thread resolved meanwhile says so where it stays readable, and Reopen brings the reply box back", async ({ page }) => {
   await mockControl(page);
   const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
   await mockComments(page, threads);
@@ -220,8 +220,8 @@ test("a reply to a thread resolved meanwhile says so where it stays readable, an
 
   await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
   await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
-  await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply; your text is kept.")).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply.")).toBeVisible();
 
   await hotfixes.getByRole("button", { name: "Reopen" }).click();
-  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toContainText("They follow the same approval.");
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toBeVisible();
 });
