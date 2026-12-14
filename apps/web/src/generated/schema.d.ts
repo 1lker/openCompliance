@@ -12439,7 +12439,11 @@ export interface components {
             lastAttemptAt: string | null;
             /** @description Why the newest attempt did not deliver. */
             lastFailure: string | null;
-            /** @description `sent`, `failed` or `pending` (retrying) for the newest attempted message. */
+            /**
+             * @description `sent`, `failed`, `pending` (retrying) or `suppressed` (when the server-level webhook is
+             *     blocked at send time with `lastFailure: blocked_destination`) for the newest attempted
+             *     message.
+             */
             lastStatus: string | null;
         };
         Check: {

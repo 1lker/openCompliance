@@ -37,7 +37,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -57,6 +56,7 @@ import {
   type RipplingDevice,
   type RipplingRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const RIPPLING_MARK = { kind: "connector", id: "rippling" } as const;
 
@@ -771,8 +771,12 @@ export default function RipplingConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={RIPPLING_MARK} headingId={headingId} actions={null}>
-        <NotSetUp capability="Rippling" labelledBy={headingId} access={access}
-          consequence="The people roster and the device disk encryption check cannot run until the server administrator connects a Rippling company with an API token." />
+        <ConnectorNotSetUp
+          provider="rippling"
+          labelledBy={headingId}
+          access={access}
+          consequence="The people roster and the device disk encryption check cannot run until the server administrator connects a Rippling company with an API token."
+        />
       </Page>
     );
   }

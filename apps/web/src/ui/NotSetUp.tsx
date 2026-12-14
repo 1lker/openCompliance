@@ -16,6 +16,8 @@ const OPERATOR_ADVICE = "Your server administrator sets this up. Workspace setti
 const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
 const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
+/** What an operator does about a connector the server is not set up for: its setup guide, not Setup check. */
+const OPERATOR_GUIDE_ADVICE = "Your server administrator connects it by following the setup guide.";
 
 /** The line under a settings group whose values the viewer cannot edit because the server sets them. */
 export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
@@ -54,6 +56,12 @@ export type NotSetUpProps = {
    * listed on Setup check, naming where the server administrator sets it up.
    */
   operatorAdvice?: string;
+  /**
+   * The capability's own section of the setup guide (a connector). An operator is sent there, the one
+   * place that says what to set up, in place of Setup check, which lists a connector the server is not
+   * set up for without saying how.
+   */
+  setupGuideHref?: string;
 } & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
@@ -70,7 +78,8 @@ export type NotSetUpProps = {
 /**
  * The one state for a capability the server is not set up for: the capability's name with the plain
  * `Not connected` status (or the status alone when `labelledBy` names the page heading), what the
- * person cannot do yet, and who can change that. An operator also gets a link to Setup check when
+ * person cannot do yet, and who can change that. For a connector (`setupGuideHref`) an operator gets its
+ * section of the setup guide, where its connect steps are. Otherwise an operator gets a link to Setup check when
  * Setup check probes the capability (`inSetupCheck`, default `true`) and they are not already on
  * Setup check (otherwise `onSetupCheckAdvice` can give plain guidance instead); in the example
  * workspace everyone is told a private workspace's server administrator sets it up; everyone else is
@@ -86,22 +95,26 @@ export function NotSetUp({
   labelledBy,
   onSetupCheckAdvice,
   operatorAdvice,
+  setupGuideHref,
 }: NotSetUpProps) {
   const nameId = useId();
   const externalHeadingId = useResolvedPageHeadingId(labelledBy);
   const isDemoWorkspace = access?.workspaceId === "demo";
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
   const onSetupCheck = isOnSetupCheck();
-  const offerSetupCheck = inSetupCheck && canOpenSetupCheck && !onSetupCheck && operatorAdvice === undefined;
+  const offerGuide = setupGuideHref !== undefined && canOpenSetupCheck && !isDemoWorkspace;
+  const offerSetupCheck = !offerGuide && inSetupCheck && canOpenSetupCheck && !onSetupCheck && operatorAdvice === undefined;
   const advice = isDemoWorkspace
     ? DEMO_ADVICE
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
-      : operatorAdvice !== undefined
-        ? operatorAdvice
-        : !inSetupCheck || onSetupCheck
-          ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
-          : OPERATOR_ADVICE;
+      : offerGuide
+        ? OPERATOR_GUIDE_ADVICE
+        : operatorAdvice !== undefined
+          ? operatorAdvice
+          : !inSetupCheck || onSetupCheck
+            ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
+            : OPERATOR_ADVICE;
   const renderedTitle = !externalHeadingId ? (
     headingLevel === 2 || headingLevel === 3
       ? <Heading level={headingLevel} id={nameId}>{capability}</Heading>
@@ -115,6 +128,7 @@ export function NotSetUp({
       </HStack>
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
+      {offerGuide && <HStack><Link href={setupGuideHref} isExternalLink hasUnderline>Open setup guide</Link></HStack>}
       {offerSetupCheck && <HStack><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link></HStack>}
     </VStack>
   );

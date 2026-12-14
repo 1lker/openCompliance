@@ -29,7 +29,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -55,6 +54,7 @@ import {
   type BamboohrConnection as Connection,
   type BamboohrRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const BAMBOOHR_MARK = { kind: "connector", id: "bamboohr" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -535,17 +535,19 @@ export default function BambooHRConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={BAMBOOHR_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="BambooHR"
+        <ConnectorNotSetUp
+          provider="bamboohr"
           labelledBy={headingId}
           access={access}
           consequence="The BambooHR people roster check and downstream offboarding checks cannot read employees from BambooHR until the server administrator connects a BambooHR company with an API key or OAuth access token file."
-        />
-        <BambooHRAccessRegion
-          scopes={connection.scopes}
-          configured={false}
-          subdomain={null}
-          credentialSource={null}
+          permissions={(
+            <BambooHRAccessRegion
+              scopes={connection.scopes}
+              configured={false}
+              subdomain={null}
+              credentialSource={null}
+            />
+          )}
         />
       </Page>
     );

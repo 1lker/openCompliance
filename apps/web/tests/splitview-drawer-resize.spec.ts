@@ -398,8 +398,8 @@ test(
 
     const customPaths = "observations.actor, accountEmail";
     const redactionReason = "Mask reviewer email addresses before external sharing.";
-    await drawer.getByRole("button", { name: "Additional field paths", exact: true }).click();
-    const customPathsField = drawer.getByRole("textbox", { name: /^Additional field paths/ });
+    await drawer.getByRole("button", { name: "Other fields to hide", exact: true }).click();
+    const customPathsField = drawer.getByRole("textbox", { name: /^Other fields to hide/ });
     const reasonField = drawer.getByRole("textbox", { name: /^Reason/ });
     await customPathsField.fill(customPaths);
     await reasonField.fill(redactionReason);
