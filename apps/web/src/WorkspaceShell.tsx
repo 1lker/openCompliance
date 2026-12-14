@@ -3,7 +3,9 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore,
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
+import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
+import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
@@ -11,6 +13,7 @@ import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { presetLabels } from "./members/transport";
+import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
@@ -244,7 +247,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { locationHref } = useWorkspaceRoute();
+  const { locationHref, search } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
@@ -388,13 +391,24 @@ export default function WorkspaceShell({
 
   const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
+  // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.
+  const areaTitle = isAuditsView(view)
+    ? auditsAreaTitle(view, access, search)
+    : isConnectorAreaView(view)
+      ? connectorsAreaTitle(view, access, locationHref)
+      : isPrivacyView(view)
+        ? privacyAreaTitle(view, access, search, locationHref)
+        : undefined;
 
   const provider = view === undefined ? undefined : providerOfScreen(workspaceHref(view));
-  const mark: MarkRef | undefined = provider
-    ? { kind: "connector", id: provider }
-    : view === "prowler-scans"
-      ? { kind: "scanner", id: "prowler" }
-      : undefined;
+  // A page titled with its area shows no mark of its own, as its screen shows none.
+  const mark: MarkRef | undefined = areaTitle !== undefined
+    ? undefined
+    : provider
+      ? { kind: "connector", id: provider }
+      : view === "prowler-scans"
+        ? { kind: "scanner", id: "prowler" }
+        : undefined;
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
 
@@ -429,7 +443,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title, headingId: pageHeadingId, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, actions },
           banners,
         }}
       >

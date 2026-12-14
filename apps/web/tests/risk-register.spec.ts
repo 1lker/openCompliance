@@ -418,7 +418,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
   const operatorReads = reads;
   active = undefined;
   await page.goto("/?view=risk-register");
-  await expect(page.getByRole("heading", { name: "Sign in to view the risk register" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view risks" })).toBeVisible();
   for (const restricted of [{ ...operator, role: "reviewer" }, { ...operator, role: "tester" }, { ...operator, workspaceId: "demo" }] as const) {
     active = restricted;
     await page.goto("/?view=risk-register");

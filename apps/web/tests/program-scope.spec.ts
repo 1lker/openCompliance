@@ -451,6 +451,59 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(section).toHaveCount(0);
 });
 
+test("an assignment the server already holds leaves the page on screen as it is and reads nothing", async ({ page }) => {
+  await mockSession(page);
+  await mockControlRecord(page);
+  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [environment, system, entity], nextBefore: null } }));
+  const listed: Assignment[] = [
+    { ...historical, controlRevision: control.revision },
+    { ...historical, id: "30", scopeEntry: entity, controlRevision: control.revision },
+  ];
+  const cursors: Array<string | null> = [];
+  const writes: Attach[] = [];
+  await page.route(assignmentPath, (route) => {
+    if (route.request().method() === "POST") {
+      const input: Attach = route.request().postDataJSON();
+      writes.push(input);
+      return route.fulfill({ status: 200, json: { access: operator, link: listed.find(({ scopeEntry }) => scopeEntry.id === input.scopeEntryId) } });
+    }
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    const rest = listed.filter(({ id }) => before === null || BigInt(id) < BigInt(before));
+    return route.fulfill({ json: { access: operator, links: rest.slice(0, 1), nextBefore: rest.length > 1 ? rest[0]!.id : null } });
+  });
+  async function assign(section: Locator, name: string) {
+    await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
+    await selectEntry(form, name);
+    await form.getByRole("button", { name: "Save scope assignment" }).click();
+    await expect(form).toBeHidden();
+  }
+
+  const section = await openControl(page);
+  const rows = section.getByRole("list", { name: "Control scope assignments" });
+  await expect(rows).toContainText(environment.name);
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows).toContainText(entity.name);
+  // The assignment is on the first page: a 200 moves no rows, so the second page stays on screen.
+  await assign(section, environment.name);
+  await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
+  await expect(rows).toContainText(entity.name);
+  await expect(rows).not.toContainText(environment.name);
+  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(rows).toContainText(environment.name);
+  // The answer to the write read nothing: only the walk between pages did.
+  expect(cursors).toEqual([null, historical.id, null]);
+
+  // The first page holds the assignment, so the same answer changes the row in place and reads nothing.
+  await assign(section, environment.name);
+  await expect(rows).toContainText(environment.name);
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows).toContainText(entity.name);
+  expect(cursors).toEqual([null, historical.id, null, historical.id]);
+  expect(writes.map(({ scopeEntryId }) => scopeEntryId)).toEqual([environment.id, environment.id]);
+});
+
 test("retires an entry from its detail with a required reason and lists open requests before confirming", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const retiredOn = "2026-12-31";

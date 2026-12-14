@@ -498,7 +498,7 @@ test("opens every workspace view at its own path", async () => {
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
   await page.goto("/risk-register");
-  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
+  await expect(signInHeading(page, "Sign in to view risks")).toBeVisible();
 
   await page.goto("/?view=controls&control=701&revision=2");
   await expect(page).toHaveURL("/controls?control=701&revision=2");
@@ -510,7 +510,7 @@ test("redirects a legacy view link to its path with every parameter and no extra
 
   await page.goto("/missing-page?view=risk-register");
   await expect(page).toHaveURL("/risk-register");
-  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
+  await expect(signInHeading(page, "Sign in to view risks")).toBeVisible();
 });
 
 test("handles /roadmap, which has no page any more, the way it handles any unknown path", async ({ page }) => {
@@ -633,7 +633,7 @@ test("returns to sign-in when the session expires during a risk register query",
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
 
   await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view risks", exact: true })).toBeVisible();
   await expect(page.getByText(restoreRisk.title, { exact: true })).toHaveCount(0);
 });
 

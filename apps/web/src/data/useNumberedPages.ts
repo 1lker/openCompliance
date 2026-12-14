@@ -72,6 +72,11 @@ export function useNumberedPages<P>(
     else void reload();
   }, [reload]);
 
+  const replace = useCallback((holds: (data: P) => boolean, change: (data: P) => P) => {
+    const current = shownRef.current;
+    if (current && holds(current.data)) setShown({ ...current, data: change(current.data) });
+  }, []);
+
   const remove = useCallback((change: (data: P) => P, isEmpty: (data: P) => boolean) => {
     const current = shownRef.current;
     if (!current) return;
@@ -108,6 +113,12 @@ export function useNumberedPages<P>(
      * again instead of the page on screen taking an extra row.
      */
     add,
+    /**
+     * Shows a record the server already held, which it answered with 200 and which can be of any age: no row moved, so
+     * the page on screen changes in place when it holds the record, and otherwise stays exactly as it is, with its
+     * page number and cursors, and nothing is read.
+     */
+    replace,
     /**
      * Changes the page on screen after a delete the server accepted. A page past the first that is left with no rows
      * reads the page before it again, so no empty page sits above the pager while earlier pages hold rows.

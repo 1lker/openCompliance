@@ -762,7 +762,7 @@ test.describe("scope entry record filter bounds, validation, abort, and security
     await (await recordTypeCombobox(page)).click();
     await page.getByRole("option", { name: "Scope entry", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to view the activity log" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
     expect(scopeRequests).toHaveLength(4);
   });

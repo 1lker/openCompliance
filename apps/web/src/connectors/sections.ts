@@ -99,6 +99,13 @@ export function isProwlerRecordPath(view: ConnectorAreaView, locationHref: strin
   return view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
 }
 
+/** The title of the Connectors page while its views are tabs under it; a connector's page or a scan record keeps its own. */
+export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAccess | undefined, locationHref: string): string | undefined {
+  return CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecordPath(view, locationHref) && visibleConnectorOverviewItems(access).length > 1
+    ? "Connectors"
+    : undefined;
+}
+
 export function visibleConnectorOverviewItems(
   access: WorkspaceAccess | undefined,
 ): readonly { view: ConnectorTabView; label: string }[] {
