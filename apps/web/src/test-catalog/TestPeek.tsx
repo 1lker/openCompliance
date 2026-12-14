@@ -30,6 +30,7 @@ import {
   firstSentence,
   lastCompleteRun,
   runInsufficientReason,
+  setupActionLabel,
   versionLabel,
 } from "./display";
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
@@ -219,7 +220,7 @@ export default function TestPeek({
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
-                  <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+                  <Link href={provider.setup.href} hasUnderline>{setupActionLabel(entry)}</Link>
                 )}
               </TightStack>
             </MetadataListItem>
