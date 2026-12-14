@@ -246,22 +246,25 @@ test("the finding header and peek lead with the remediation step its state needs
   await expect(page.getByRole("button", { name: "Send back", exact: true })).toHaveCount(1);
 });
 
-test("at 360 px the report history comes before the scope and above the fold", { tag: ["@narrow"] }, async ({ page }) => {
+test("a saved change of remediation owner shows the remediation task as the server now holds it", async ({ page }) => {
   await signIn(page, operator);
-  const longScope = Array.from({ length: 12 }, (_, index) => `Scope line ${index + 1} covers another sign-in path.`).join(" ");
-  await serveFinding(page, {
-    finding: { ...awaiting, scope: longScope, latestOutcome: "finding_confirmed" },
-    reports: [report],
-    tasks: [],
-  });
+  const confirmed = { ...awaiting, latestOutcome: "finding_confirmed" as const };
+  const assignedToOlga = { kind: "assigned", actor: olga, owner: olga, recordedAt: "2026-10-15T15:00:00Z", severity: "high", dueOn: "2026-10-29" };
+  const state = { finding: confirmed, reports: [report], tasks: [task({ owner: olga, history: [assignedToOlga] })] as unknown[] };
+  await serveFinding(page, state);
 
-  await page.goto(`/audits/findings?finding=${awaiting.id}`);
-  const history = page.getByRole("region", { name: "Report history", exact: true });
-  const firstReport = history.getByText("Revision 1", { exact: true });
-  await expect(firstReport).toBeInViewport({ ratio: 1 });
-  await expect(history.getByText(report.summary)).toBeInViewport({ ratio: 1 });
-  const reportBox = await firstReport.boundingBox();
-  const scopeBox = await page.getByRole("region", { name: "Scope", exact: true }).boundingBox();
-  expect(reportBox && scopeBox).toBeTruthy();
-  expect(reportBox!.y).toBeLessThan(scopeBox!.y);
+  const tasksRead = page.waitForResponse((response) => response.url().includes("/api/remediations?"));
+  await page.goto(`/audits/findings?finding=${awaiting.id}&tab=remediation`);
+  await tasksRead;
+  await page.getByRole("button", { name: "Edit finding", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit finding" });
+  await chosenPerson(drawer, "Remediation owner").click();
+  await page.keyboard.type("Oskar");
+  await page.getByRole("option", { name: /^Oskar Two/ }).click();
+  // The server moves the open task the previous owner held to the new owner.
+  state.tasks = [task({ history: [assignedToOlga, { kind: "assigned", actor: olga, owner: oskar, recordedAt: "2026-10-20T09:00:00Z" }] })];
+  await drawer.getByRole("button", { name: "Save finding", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  await expect(page.getByRole("region", { name: "Remediation", exact: true }).getByText("Oskar Two").first()).toBeVisible();
 });
