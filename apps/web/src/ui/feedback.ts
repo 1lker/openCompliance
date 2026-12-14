@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
-import { createElement, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { afterClickHandled } from "./layout/NavigationLink";
 import { raiseToastViewport } from "./overlay/OverlayPresence";
 
@@ -68,6 +68,18 @@ export function fieldStatus<Field extends string>(problem: FormFieldProblems<Fie
   }
   const message = problem[field];
   return message ? { type: "error" as const, message } : undefined;
+}
+
+/**
+ * The text fields a person has left. A form shows a field's check once the person has left the field or tried to
+ * submit (DESIGN.md pattern 2), never before: put `leave(field)` on the field's `onBlur`.
+ */
+export function useLeftFields<Field extends string>() {
+  const [left, setLeft] = useState<ReadonlySet<Field>>(() => new Set());
+  const leave = useCallback((field: Field) => {
+    setLeft((current) => (current.has(field) ? current : new Set(current).add(field)));
+  }, []);
+  return { left, leave };
 }
 
 /**

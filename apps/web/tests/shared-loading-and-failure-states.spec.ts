@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { memberRow, mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
+import { fillEngagement } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
@@ -162,6 +163,7 @@ test("PolicyRosterPicker hides competing Load older on page failure and retries 
 
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await expect(drawer).toBeVisible();
+  await fillEngagement(page);
   await drawer.getByRole("button", { name: "Browse policy versions and rosters" }).click();
 
   const loadOlder = drawer.getByRole("button", { name: "Load older policies" });

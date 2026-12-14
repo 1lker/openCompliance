@@ -16,7 +16,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { revealFilterButton, revealFilterCombobox } from "./support/filterBar";
 import { releasedTeam } from "./support/auditTeam";
 import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { checkCandidate, continueToEvidence, routeEvidenceCandidates } from "./support/engagementPicker";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -1875,6 +1875,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   await createForm.getByLabel("Access ends").fill("2027-01-31");
   await createForm.getByRole("checkbox", { name: "Uploaded documents" }).check();
   await createForm.getByRole("checkbox", { name: "Connector check receipts" }).check();
+  await continueToEvidence(createForm);
   await createForm.getByRole("checkbox", { name: sampleCheck.title, exact: true }).check();
   await createForm.getByRole("button", { name: "Create engagement" }).click();
   await expect(createForm).toHaveCount(0);

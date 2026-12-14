@@ -85,15 +85,33 @@ export async function openEngagementDrawer(page: Page) {
   return openedAt;
 }
 
-/** Fills the engagement's title, type, period from 1 Nov 2026 and access dates. */
-export async function fillEngagement(page: Page) {
+/** Fills the first step of the create drawer: title, type, period from 1 Nov 2026 and access dates. */
+export async function fillEngagementScope(page: Page) {
   await page.getByLabel("Engagement title").fill("Northwind December sample");
   await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-11-01");
   await page.getByLabel("Audit period end").fill("2026-12-31");
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
-  await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
+}
+
+/** Moves the create drawer from its scope step to its evidence step and waits for the picker. */
+export async function continueToEvidence(scope: Page | Locator) {
+  await scope.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(scope.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
+}
+
+/** Goes back to the scope step, runs `change` there, and returns to the evidence step. */
+export async function changeScopeStep(scope: Page | Locator, change: () => Promise<void>) {
+  await scope.getByRole("button", { name: "Back", exact: true }).click();
+  await change();
+  await continueToEvidence(scope);
+}
+
+/** Fills the engagement's first step, then opens its evidence step. */
+export async function fillEngagement(page: Page) {
+  await fillEngagementScope(page);
+  await continueToEvidence(page);
 }
 
 /** Opens the engagement form on its evidence picker, as `prepareCheckPicker` routes it, with its fields filled. */

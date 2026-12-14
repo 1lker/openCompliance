@@ -15,6 +15,7 @@ import {
   routeEvidenceCandidates,
   showTrayItems,
   trayCount,
+  continueToEvidence,
 } from "./support/engagementPicker";
 import { dismissToasts, notifications } from "./support/toast";
 
@@ -341,6 +342,7 @@ test("the create form selects a pinned version inside the period, names API toke
   await form.getByLabel("Audit period end").fill("2026-09-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   await chooseEvidenceTypes(page, ["Document version"], form);
   const table = form.getByRole("table", { name: "Evidence records", exact: true });
   const rows = table.getByRole("row").filter({ has: page.getByRole("checkbox") });

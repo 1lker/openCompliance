@@ -16,7 +16,7 @@ import { ANNEX_A_CODES } from "../src/risk-register/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { routeContinuity } from "./support/engagementAssurance";
-import { showTrayItems, trayCount } from "./support/engagementPicker";
+import { continueToEvidence, fillEngagementScope, showTrayItems, trayCount } from "./support/engagementPicker";
 import { policyCandidate, routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { memberPage } from "./support/personPicker";
 import { TODAY_READING, type FrameworkReadiness } from "./support/readiness";
@@ -2202,6 +2202,9 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);
 
+  // The tray that totals every selection belongs to the evidence step.
+  await fillEngagementScope(page);
+  await continueToEvidence(createDrawer);
   await expect(trayCount(createDrawer)).toHaveText("2 of 50 selected");
   await showTrayItems(createDrawer);
   const createTray = createDrawer.getByLabel("Selected items", { exact: true });

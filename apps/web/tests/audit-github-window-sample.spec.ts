@@ -9,7 +9,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -66,6 +66,7 @@ async function formFor(page: Page) {
   await form.getByLabel("Audit period end").fill("2026-10-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   return form;
 }
 
@@ -209,6 +210,7 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   await form.getByLabel("As of", { exact: true }).fill(asOf.asOfOn);
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   const picker = form.getByRole("region", { name: "GitHub collection window", exact: true });
   await picker.getByRole("button", { name: "Choose collection window" }).click();
   const preview = await reviewWindow(picker, "17");

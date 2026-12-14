@@ -3,7 +3,7 @@ import {
   check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { changePolicy, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
-import { showTrayItems } from "./support/engagementPicker";
+import { continueToEvidence, fillEngagementScope } from "./support/engagementPicker";
 
 async function openScopePicker(drawer: Locator) {
   const trigger = drawer.getByRole("button", { name: "Choose scope entries", exact: true });
@@ -73,9 +73,10 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   const scopeTable = await openScopePicker(drawer);
   await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
   await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
-  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
+  await continueToEvidence(drawer);
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -124,14 +125,15 @@ test("a create refused because the session ended reaches the server again on the
   const scopeTable = await openScopePicker(drawer);
   await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
   await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
-  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
+  await continueToEvidence(drawer);
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   const create = drawer.getByRole("button", { name: "Create engagement" });
   await create.click();
   await expect.poll(() => creates.length).toBe(1);
   await expect(create).not.toHaveAttribute("aria-busy", "true");
-  await expect(drawer.getByLabel("Engagement title")).toHaveValue("FY2026 SOC 2 Type I");
+  await expect(drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true })).toBeChecked();
 
   await create.click();
   await expect.poll(() => creates.length).toBe(2);
@@ -171,7 +173,6 @@ test("each register the drawer offers loads on its own: one that fails leaves th
 
   await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
   await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
   const scopeTable = await openScopePicker(drawer);
   await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toBeVisible();
@@ -181,6 +182,11 @@ test("each register the drawer offers loads on its own: one that fails leaves th
   await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
   await expect(drawer.getByRole("button", { name: "Load more scope entries", exact: true })).toHaveCount(0);
   expect(scopeReads).toContain("12");
+
+  // The evidence register that fails has its own step and says so there.
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
 });
 
 test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", async ({ page }) => {
@@ -261,19 +267,22 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   await expect(scopeTable.getByRole("row").filter({ hasText: "Payments API" })).toContainText("1 Nov 2025");
   await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
   await scopeTable.getByRole("checkbox", { name: "Data warehouse", exact: true }).check();
-  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
+  await continueToEvidence(drawer);
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
+  // The refused entry belongs to the first step's scope and dates, so the drawer returns there and names it.
   await expect(scopeSection).toContainText(/Data warehouse \(in scope[^)]*15 Nov 2026/);
   await expect(scopeSection).not.toContainText(/Payments API \(in scope/);
-  await showTrayItems(drawer);
-  await expect(drawer.locator("[data-refused-row]")).toContainText("Data warehouse");
+  const reopened = await openScopePicker(drawer);
+  await expect(reopened.getByRole("row").filter({ hasText: "Data warehouse" })).toContainText("Refused on submit");
+  await expect(reopened.getByRole("row").filter({ hasText: "Payments API" })).not.toContainText("Refused on submit");
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ scopeEntryIds: ["12", "13"] });
 
-  await scopeTable.getByRole("checkbox", { name: "Data warehouse", exact: true }).uncheck();
+  await reopened.getByRole("checkbox", { name: "Data warehouse", exact: true }).uncheck();
   await expect(scopeSection).not.toContainText(/Data warehouse \(in scope/);
   await expect(drawer).toBeVisible();
 });
@@ -372,9 +381,10 @@ test("a past period offers a retired entry that was in scope then, not one that 
   expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2026-01-01", periodUntil: "2026-07-01" })}`);
 
   await scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true }).check();
-  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
   await drawer.getByLabel("Access ends").fill("2026-09-30");
+  await continueToEvidence(drawer);
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);
@@ -428,9 +438,10 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   await expect(scopeTable.getByRole("row").filter({ hasText: "Same-day sandbox" })).toContainText("10 Feb 2026 – no end date");
 
   await scopeTable.getByRole("checkbox", { name: "Same-day sandbox", exact: true }).check();
-  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
   await drawer.getByLabel("Access ends").fill("2026-09-30");
+  await continueToEvidence(drawer);
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   retiredOn = firstDay;
   await drawer.getByRole("button", { name: "Create engagement" }).click();
   await expect(scopeSection).toContainText(/Same-day sandbox \(in scope on no day\)/);
