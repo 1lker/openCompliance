@@ -109,14 +109,26 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
   }
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+# A write that replaces a backup keeps the old one as a previous version.
+resource "aws_s3_bucket_versioning" "backups" {
   bucket = aws_s3_bucket.backups.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+  bucket     = aws_s3_bucket.backups.id
+  depends_on = [aws_s3_bucket_versioning.backups]
   rule {
     id     = "expire-backups"
     status = "Enabled"
     filter {}
     expiration {
       days = var.backup_retention_days
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = var.backup_retention_days
     }
     abort_incomplete_multipart_upload {
       days_after_initiation = 2
@@ -183,8 +195,10 @@ resource "aws_instance" "server" {
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.main.id
   vpc_security_group_ids = [aws_security_group.web.id]
-  iam_instance_profile   = aws_iam_instance_profile.server.name
-  tags                   = { Name = var.name }
+  # Reaches the internet at first boot, before the Elastic IP is associated.
+  associate_public_ip_address = true
+  iam_instance_profile        = aws_iam_instance_profile.server.name
+  tags                        = { Name = var.name }
 
   metadata_options {
     http_tokens                 = "required"

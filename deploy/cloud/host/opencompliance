@@ -30,7 +30,8 @@ require_root() { [ "$(id -u)" = 0 ] || fail "run with sudo"; }
 
 compose_file_args() {
     local files file
-    files=$(sed -n 's/^COMPOSE_FILE=//p' "$SRC/.env")
+    # Compose takes the last value when settings.env repeats a name.
+    files=$(sed -n 's/^COMPOSE_FILE=//p' "$SRC/.env" | tail -n 1)
     printf '%s\n' -p "$PROJECT"
     IFS=: read -r -a list <<<"$files"
     for file in "${list[@]}"; do printf '%s\n' -f "$file"; done
@@ -62,9 +63,13 @@ cmd_setup_link() {
             log "$output"
             return 0
         fi
-        log "This version cannot print a setup link. Issue an access code instead:"
-        log "  sudo opencompliance compose exec -T app open-compliance-api issue-access default owner operator"
-        return 1
+        # Versions before the setup link: a single-use access code for the owner, valid 15 minutes.
+        output=$(compose exec -T app open-compliance-api issue-access default owner operator 2>&1) || {
+            log "$output"
+            return 1
+        }
+        output="Sign in at https://$OC_DOMAIN with this access code within 15 minutes:
+$output"
     fi
     if [ "$to_console" = 1 ]; then
         console "First administrator setup (one-time link):"
@@ -74,10 +79,16 @@ cmd_setup_link() {
     fi
 }
 
+fingerprint() { openssl x509 -noout -fingerprint -sha256 -in "$1" 2>/dev/null; }
+
 obtain_certificate() {
     local name=$1 host=$2 lineage="/etc/letsencrypt/live/opencompliance-$1" ip
     if [ -f "$lineage/fullchain.pem" ] \
         && openssl x509 -noout -ext subjectAltName -in "$lineage/fullchain.pem" 2>/dev/null | grep -qF "DNS:$host"; then
+        # Issued already; make sure the proxy has it, in case the deploy hook did not finish.
+        if [ "$(fingerprint "$lineage/fullchain.pem")" != "$(fingerprint "$DATA/tls/$name/fullchain.pem")" ]; then
+            RENEWED_LINEAGE=$lineage /usr/local/lib/opencompliance/certificate-deployed
+        fi
         return 0
     fi
     ip=$(public_ip || true)
@@ -95,8 +106,10 @@ obtain_certificate() {
 
 cmd_certs() {
     local status=0
+    exec 8>/run/opencompliance-certs.lock
+    flock -n 8 || { log "another certificate request is running"; return 0; }
     obtain_certificate app "$OC_DOMAIN" || status=1
-    [ -z "$OC_TRUST_DOMAIN" ] || obtain_certificate trust "$OC_TRUST_DOMAIN" || status=1
+    if trust_site; then obtain_certificate trust "$OC_TRUST_DOMAIN" || status=1; fi
     return "$status"
 }
 
@@ -109,7 +122,8 @@ upload_backup() {
     case "$target" in
         gs://*)
             command -v gcloud >/dev/null 2>&1 || snap install google-cloud-cli --classic >/dev/null
-            gcloud storage cp --recursive --quiet "$dir/*" "${target%/}/$prefix/"
+            # Composite uploads delete their parts afterwards, which the server may not do.
+            CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED=False gcloud storage cp --recursive --quiet "$dir/*" "${target%/}/$prefix/"
             ;;
         s3://*)
             command -v aws >/dev/null 2>&1 || snap install aws-cli --classic >/dev/null
@@ -167,7 +181,7 @@ run() {
         update) cmd_update "$@" ;;
         check) compose run --rm --no-deps app check-deployment --live ;;
         certs) cmd_certs ;;
-        up) compose up -d --remove-orphans --wait --wait-timeout 600 ;;
+        up) block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
         compose) compose "$@" ;;
         *) usage >&2; return 2 ;;
     esac

@@ -5,7 +5,7 @@ Each package creates one server in your own cloud account and installs Open Comp
 - HTTPS from Let's Encrypt, renewed automatically;
 - a fixed public address;
 - the database, evidence, secrets and certificates on a separate disk that survives replacing the server;
-- a backup every night, copied to a bucket in the same account that the server can add to but never delete from;
+- a backup every night, copied to a bucket in the same account that the server can add to but never delete from or overwrite;
 - generated passwords and encryption secret, so you type none;
 - `sudo opencompliance update` to move to a newer version, after a backup.
 
@@ -36,7 +36,9 @@ server never builds it.
    else under **Settings > Members**.
 
 The setup link works once. On the server, `sudo opencompliance setup-link` prints a new one while no
-administrator exists.
+administrator exists. A version without setup links (before #701) writes a single-use access code for
+the `owner` member instead, valid for 15 minutes; after that, open a shell on the server and run
+`sudo opencompliance setup-link` for a new one.
 
 ## Google Cloud
 
@@ -76,6 +78,7 @@ choose `opencompliance.yaml` (also attached to every release), fill in the form 
 - There is no SSH port. Open a shell with Session Manager: the `ShellCommand` output.
 - Set `HostedZoneId` to have the A records created in Route 53.
 - Deleting the stack keeps the backup bucket and leaves a snapshot of the data volume.
+- The template has a `Demo` parameter for the public demo.
 
 A Terraform version of the same install is in [`aws/terraform`](aws/terraform), for teams that
 manage AWS with Terraform. It also picks the arm64 image for Graviton types such as `t4g.small`.
@@ -105,7 +108,8 @@ From the CLI, put `tenancy_ocid`, `compartment_ocid`, `region` and `admin_email`
 
 ## A public demo
 
-Every package has a `demo` option (Oracle: **Public demo with fictional records**). It runs
+Every package has a demo option (`demo` in Terraform, `Demo` in CloudFormation, **Public demo with
+fictional records** on Oracle). It runs
 `compose.demo.yaml`: anyone can look around the fictional workspace, nobody can sign up, and nothing
 is backed up. Use it to show Open Compliance, never for real records. The demo cannot also publish a
 separate Trust Center site; its Trust Center is at `/trust/<workspace>` on the demo's own address.
@@ -127,9 +131,17 @@ Open a shell on the server and run `sudo opencompliance help`:
 ### Settings
 
 The install writes its settings to `/etc/opencompliance/deploy.env`. Add your own Open Compliance
-settings, such as SMTP for email invitations or single sign-on, to `/etc/opencompliance/settings.env`
-(one `NAME=value` per line, see the main [README](../../README.md)) and run `sudo opencompliance update`
-to apply them. They are kept across updates.
+settings, such as SMTP for email invitations or single sign-on, to
+`/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see the main
+[README](../../README.md)) and run `sudo opencompliance update` to apply them. The file is on the data
+disk, so it is kept across updates and a replaced server.
+
+Containers cannot reach the cloud's metadata service, where the server's own credentials are. A
+Google Cloud connector that should use the server's identity
+(`OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY`) needs `OC_ALLOW_METADATA='true'` in `deploy.env`.
+
+The Trust Center domain needs a version with `compose.trust-center.yaml` (#693); an older version
+ignores it and says so in the install log.
 
 ### Updates
 
@@ -151,9 +163,14 @@ consistent snapshot of the database and the evidence volume while the app keeps 
 it to the bucket under `<domain>/<time>/`. The server keeps its last three backups locally under
 `/var/lib/opencompliance/backups`.
 
-The server can only add to the bucket: on Google Cloud it may create and read objects, on AWS only
-put them, and on Oracle it writes through a write-only pre-authenticated request. The bucket deletes
-backups after the retention period. Deleting the install keeps the bucket.
+The server can only add to the bucket: on Google Cloud it may create and read objects but not replace
+them, on AWS it may only put them and versioning keeps anything it replaces, and on Oracle it writes
+through a write-only pre-authenticated request, again with versioning. The bucket deletes backups,
+and replaced versions, after the retention period.
+
+`terraform destroy` deletes the server and the data disk, then stops at a backup bucket that still
+holds backups (Google Cloud, AWS). Deleting the AWS stack keeps the bucket and snapshots the data
+volume.
 
 The backup does not contain the encryption secret. Keep a copy of
 `/var/lib/opencompliance/secrets/encryption-secret` in your password manager: without it, stored

@@ -92,13 +92,15 @@ resource "oci_core_subnet" "main" {
 }
 
 # Nightly backups go in through a write-only pre-authenticated request: the server can add backups,
-# never list, read or delete them. The bucket deletes them after backup_retention_days.
+# never list, read or delete them, and versioning keeps anything it replaces. The bucket deletes them after backup_retention_days.
 resource "oci_objectstorage_bucket" "backups" {
   count          = local.backups ? 1 : 0
   compartment_id = var.compartment_ocid
   namespace      = data.oci_objectstorage_namespace.this.namespace
   name           = "${var.name}-backups"
   access_type    = "NoPublicAccess"
+  # A write that replaces a backup keeps the old one as a previous version.
+  versioning = "Enabled"
 }
 
 resource "oci_objectstorage_preauthrequest" "backups" {
@@ -107,7 +109,7 @@ resource "oci_objectstorage_preauthrequest" "backups" {
   bucket       = oci_objectstorage_bucket.backups[0].name
   name         = "${var.name}-server-writes-backups"
   access_type  = "AnyObjectWrite"
-  time_expires = timeadd(plantimestamp(), "87600h")
+  time_expires = timeadd(timestamp(), "87600h")
   lifecycle {
     ignore_changes = [time_expires]
   }
@@ -132,6 +134,14 @@ resource "oci_objectstorage_object_lifecycle_policy" "backups" {
     action      = "DELETE"
     is_enabled  = true
     target      = "objects"
+    time_amount = var.backup_retention_days
+    time_unit   = "DAYS"
+  }
+  rules {
+    name        = "expire-replaced-backups"
+    action      = "DELETE"
+    is_enabled  = true
+    target      = "previous-object-versions"
     time_amount = var.backup_retention_days
     time_unit   = "DAYS"
   }

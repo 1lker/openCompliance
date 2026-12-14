@@ -12,9 +12,10 @@ umask 077
 export PATH="$PATH:/snap/bin" HOME="${HOME:-/root}"
 
 CONFIG=${OC_CONFIG:-/etc/opencompliance/deploy.env}
-SETTINGS=${OC_SETTINGS:-/etc/opencompliance/settings.env}
 SRC=${OC_SRC:-/opt/opencompliance/src}
 DATA=${OC_DATA:-/var/lib/opencompliance}
+# On the data disk, so it outlives a replaced server.
+SETTINGS=${OC_SETTINGS:-$DATA/settings.env}
 PROJECT=opencompliance
 DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 # Docker's default address pools: only the bundled proxy reaches the app on these networks.
@@ -45,6 +46,7 @@ load_config() {
     OC_AUTO_UPDATE=${OC_AUTO_UPDATE:-false}
     OC_ACME_STAGING=${OC_ACME_STAGING:-false}
     OC_DEMO=${OC_DEMO:-false}
+    OC_ALLOW_METADATA=${OC_ALLOW_METADATA:-false}
 
     valid_hostname "$OC_DOMAIN" || [ -z "$OC_DOMAIN" ] || fail "OC_DOMAIN is not a host name: $OC_DOMAIN"
     valid_hostname "$OC_TRUST_DOMAIN" || [ -z "$OC_TRUST_DOMAIN" ] || fail "OC_TRUST_DOMAIN is not a host name: $OC_TRUST_DOMAIN"
@@ -55,6 +57,12 @@ load_config() {
     case "$OC_AUTO_UPDATE" in true|false) ;; *) fail "OC_AUTO_UPDATE must be true or false" ;; esac
     case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
     case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
+}
+
+# The Trust Center gets its own site only where this version has the overlay, and never with the
+# public demo, which the server refuses to combine with a site.
+trust_site() {
+    [ -n "$OC_TRUST_DOMAIN" ] && [ "$OC_DEMO" != true ] && [ -f "$SRC/compose.trust-center.yaml" ]
 }
 
 valid_hostname() {
@@ -247,6 +255,18 @@ open_host_firewall() {
     fi
 }
 
+# Containers must not reach the cloud's metadata service, where the server's own credentials are
+# (AWS blocks it with a hop limit already). OC_ALLOW_METADATA=true allows it, for a connector that
+# uses the server's identity on purpose. Docker rebuilds DOCKER-USER when it starts, so `up` runs
+# this on every boot.
+block_metadata_from_containers() {
+    [ "$OC_ALLOW_METADATA" != true ] || return 0
+    command -v iptables >/dev/null 2>&1 || return 0
+    iptables -L DOCKER-USER >/dev/null 2>&1 || return 0
+    iptables -C DOCKER-USER -d 169.254.169.254/32 -j DROP 2>/dev/null \
+        || iptables -I DOCKER-USER -d 169.254.169.254/32 -j DROP
+}
+
 random_secret() { openssl rand -hex "$1"; }
 
 ensure_secrets() {
@@ -280,14 +300,12 @@ compose_files() {
     # The public demo serves fictional records from its own database volume.
     [ "$OC_DEMO" != true ] || files="$files:compose.demo.yaml"
     files="$files:compose.evidence-store.yaml:compose.encryption-secret.yaml:compose.https.yaml"
-    if [ -n "$OC_TRUST_DOMAIN" ]; then
-        if [ "$OC_DEMO" = true ]; then
-            log "the public demo cannot also publish a Trust Center site; the Trust Center address is ignored"
-        elif [ -f "$SRC/compose.trust-center.yaml" ]; then
-            files="$files:compose.trust-center.yaml"
-        else
-            log "this version has no compose.trust-center.yaml; the Trust Center address is ignored"
-        fi
+    if trust_site; then
+        files="$files:compose.trust-center.yaml"
+    elif [ -n "$OC_TRUST_DOMAIN" ] && [ "$OC_DEMO" = true ]; then
+        log "the public demo cannot also publish a Trust Center site; the Trust Center address is ignored"
+    elif [ -n "$OC_TRUST_DOMAIN" ]; then
+        log "this version has no compose.trust-center.yaml; the Trust Center address is ignored"
     fi
     printf '%s:deploy/cloud/host/compose.host.yaml\n' "$files"
 }
@@ -311,7 +329,7 @@ write_compose_env() {
         printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
         printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
         printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
-        if [ -n "$OC_TRUST_DOMAIN" ]; then
+        if trust_site; then
             printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_KEY_FILE=%s\n' "$DATA/tls/trust/privkey.pem"
@@ -347,8 +365,8 @@ align_checkout() {
     current=$(git -C "$SRC" rev-parse HEAD)
     [ "$revision" != "$current" ] || return 1
     log "moving the checkout from ${current:0:12} to the image's revision ${revision:0:12}"
-    git -C "$SRC" fetch --quiet --depth 1 origin "$revision"
-    git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$revision"
+    git -C "$SRC" fetch --quiet --depth 1 origin "$revision" || fail "could not fetch commit $revision"
+    git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$revision" || fail "could not check out $revision"
     return 0
 }
 
@@ -362,12 +380,25 @@ install_units() {
     done
     install -d -m 0755 /usr/local/lib/opencompliance
     install -m 0755 "$SRC/deploy/cloud/host/certificate-deployed.sh" /usr/local/lib/opencompliance/certificate-deployed
-    install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
-    ln -sf /usr/local/lib/opencompliance/certificate-deployed /etc/letsencrypt/renewal-hooks/deploy/opencompliance
+    # certbot keeps the --deploy-hook in each certificate's renewal settings; no directory hook.
+    rm -f /etc/letsencrypt/renewal-hooks/deploy/opencompliance
+    if mountpoint -q "$DATA"; then
+        # The data disk is mounted with nofail, which takes it out of local-fs.target: make Docker
+        # and the stack wait for it, so Docker never starts on an empty data root.
+        local unit dropin
+        for unit in docker.service opencompliance.service; do
+            dropin="/etc/systemd/system/$unit.d/opencompliance-data.conf"
+            install -d -m 0755 "$(dirname "$dropin")"
+            if [ ! -f "$dropin" ]; then
+                printf '[Unit]\nRequiresMountsFor=%s\n' "$DATA" >"$dropin"
+                chmod 0644 "$dropin"
+                changed=1
+            fi
+        done
+    fi
     ln -sf "$SRC/deploy/cloud/host/opencompliance" /usr/local/bin/opencompliance
     [ "$changed" = 0 ] || systemctl daemon-reload
     systemctl enable --quiet opencompliance.service
-    systemctl enable --quiet --now opencompliance-certs.timer
     if [ "$OC_DEMO" = true ]; then
         systemctl disable --quiet --now opencompliance-backup.timer 2>/dev/null || true
     else
@@ -382,6 +413,7 @@ install_units() {
 
 start_stack() {
     log "starting Open Compliance"
+    block_metadata_from_containers
     compose up -d --remove-orphans --wait --wait-timeout 600 \
         || { compose ps; compose logs --tail 80 app; fail "the stack did not become healthy"; }
 }
@@ -392,8 +424,11 @@ announce() {
         console "This is the public demo: it shows fictional records and needs no sign-in."
         return 0
     fi
-    [ -z "$OC_TRUST_DOMAIN" ] || console "The Trust Center is published at https://$OC_TRUST_DOMAIN"
-    /usr/local/bin/opencompliance setup-link --console || true
+    if trust_site; then console "The Trust Center is published at https://$OC_TRUST_DOMAIN"; fi
+    # Only on the first install; later `sudo opencompliance setup-link` prints a new one.
+    if [ ! -e "$DATA/.setup-link-shown" ] && /usr/local/bin/opencompliance setup-link --console; then
+        touch "$DATA/.setup-link-shown"
+    fi
 }
 
 main() {
@@ -404,8 +439,8 @@ main() {
     prepare_data_disk
     ensure_swap
     install_packages
-    install_docker
     open_host_firewall
+    install_docker
     resolve_domain
     pull_image
     if align_checkout && [ -z "${OC_REEXEC:-}" ]; then
@@ -414,11 +449,13 @@ main() {
     fi
     ensure_secrets
     ensure_placeholder_certificate app "$OC_DOMAIN"
-    [ -z "$OC_TRUST_DOMAIN" ] || ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"
+    if trust_site; then ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"; fi
     write_compose_env
     install_units
     start_stack
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
+    # Started only now, so a retry never runs while the stack is still starting.
+    systemctl enable --quiet --now opencompliance-certs.timer
     announce
 }
 

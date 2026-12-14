@@ -107,6 +107,10 @@ OC_ADMIN_EMAIL='admin@example.com'"
 check "an unknown cloud is refused" refused "OC_CLOUD='azure'
 OC_ADMIN_EMAIL='admin@example.com'"
 
+for script in install.sh opencompliance certificate-deployed.sh; do
+    check "host/$script is executable" test -x "$repo/deploy/cloud/host/$script"
+done
+
 # Every cloud keeps an identical copy of the first-boot script.
 for copy in "$repo"/deploy/cloud/*/cloud-init.sh.tftpl; do
     check "$(basename "$(dirname "$copy")")/cloud-init.sh.tftpl matches host/" cmp -s "$copy" "$repo/deploy/cloud/host/cloud-init.sh.tftpl"

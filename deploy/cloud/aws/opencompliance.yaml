@@ -11,7 +11,7 @@ Metadata:
       - Label: { default: Addresses }
         Parameters: [DomainName, TrustCenterDomainName, HostedZoneId]
       - Label: { default: Server }
-        Parameters: [InstanceType, DataVolumeSize, VersionTag, AutoUpdate, BackupRetentionDays]
+        Parameters: [InstanceType, DataVolumeSize, VersionTag, AutoUpdate, BackupRetentionDays, Demo]
       - Label: { default: Advanced }
         Parameters: [UbuntuAmi, ContainerImage, Repository, RepositoryRef, AcmeStaging]
     ParameterLabels:
@@ -68,6 +68,11 @@ Parameters:
     Default: 30
     MinValue: 1
     Description: Days the S3 bucket keeps each nightly backup.
+  Demo:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Run the public demo with fictional records. Anyone can look around, nobody signs up, nothing is backed up.
   UbuntuAmi:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
@@ -157,7 +162,8 @@ Resources:
       Domain: vpc
       Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
 
-  # Nightly backups. The server may only add objects; the bucket deletes them after
+  # Nightly backups. The server may only add objects, and versioning keeps anything it replaces;
+  # the bucket deletes them after
   # BackupRetentionDays. Deleting the stack keeps the bucket.
   BackupBucket:
     Type: AWS::S3::Bucket
@@ -174,11 +180,15 @@ Resources:
         RestrictPublicBuckets: true
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      # A write that replaces a backup keeps the old one as a previous version.
+      VersioningConfiguration:
+        Status: Enabled
       LifecycleConfiguration:
         Rules:
           - Id: expire-backups
             Status: Enabled
             ExpirationInDays: !Ref BackupRetentionDays
+            NoncurrentVersionExpiration: { NoncurrentDays: !Ref BackupRetentionDays }
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 2 }
   BackupBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -280,7 +290,7 @@ Resources:
             OC_BACKUP_TARGET='s3://${BackupBucket}'
             OC_AUTO_UPDATE='${AutoUpdate}'
             OC_ACME_STAGING='${AcmeStaging}'
-            OC_DEMO='false'
+            OC_DEMO='${Demo}'
             SETTINGS
             export DEBIAN_FRONTEND=noninteractive
             for attempt in $(seq 1 40); do
