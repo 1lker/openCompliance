@@ -123,6 +123,15 @@ dialog.oc-command-menu {
   min-inline-size: 0;
 }
 
+/* A command's own shortcut sits at the end of its row, as the Search button's does. */
+.oc-command-row {
+  inline-size: 100%;
+}
+
+.oc-command-row-shortcut {
+  margin-inline-start: auto;
+}
+
 .workspace-sidebar-section {
   padding-block: 0;
 }

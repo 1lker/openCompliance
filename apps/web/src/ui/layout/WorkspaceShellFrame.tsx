@@ -23,7 +23,17 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { usePageEnter } from "../motion/usePageEnter";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
-import { CommandMenu, CommandMenuTrigger, followRailHref, useCommandMenuShortcut, type ShellCommand } from "../CommandMenu";
+import {
+  CommandMenu,
+  CommandMenuTrigger,
+  followRailHref,
+  modShortcutAria,
+  modShortcutText,
+  useCommandMenuShortcut,
+  useCommandShortcuts,
+  type RecordCommand,
+  type ShellCommand,
+} from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import "../shell.css";
@@ -175,8 +185,8 @@ function RailTopContent({
   if (compactRail) {
     return (
       <VStack gap={1} hAlign="center" className="rail-collapsed-expand">
-        <Tooltip content="Expand sidebar" placement="end">
-          <SideNavCollapseButton size="sm" className="rail-collapse-btn" onClick={onExpandActivate}>
+        <Tooltip content={`Expand sidebar (${modShortcutText("b")})`} placement="end">
+          <SideNavCollapseButton size="sm" className="rail-collapse-btn" aria-keyshortcuts={modShortcutAria("b")} onClick={onExpandActivate}>
             <SidebarToggleIcon isCollapsed />
           </SideNavCollapseButton>
         </Tooltip>
@@ -233,8 +243,8 @@ function WorkspaceRailHeader({
         showInlineCollapse ? (
           <HStack gap={0} vAlign="center" className="oc-rail-heading-actions">
             {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
-            <Tooltip content="Collapse sidebar" placement="below">
-              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
+            <Tooltip content={`Collapse sidebar (${modShortcutText("b")})`} placement="below">
+              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn" aria-keyshortcuts={modShortcutAria("b")}>
                 <SidebarToggleIcon isCollapsed={false} />
               </SideNavCollapseButton>
             </Tooltip>
@@ -648,6 +658,7 @@ export function WorkspaceShellFrame({
   overlays,
   commands,
   pageKey,
+  searchRecords,
   children,
 }: {
   headingHref: string;
@@ -666,6 +677,8 @@ export function WorkspaceShellFrame({
   commands?: readonly ShellCommand[];
   /** PREVIEW (catalog 09): the page on screen; a change plays the page enter. */
   pageKey?: string;
+  /** Finds records for the command menu's typed words (preview); without it the menu lists pages and commands only. */
+  searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -743,8 +756,14 @@ export function WorkspaceShellFrame({
       group: "Layout",
       icon: "oc:sidebar",
       keywords: ["sidebar", "navigation", "rail"],
-      run: () => {
+      shortcut: "b",
+      run: (via) => {
         // The Search button the palette hands focus back to changes place with the rail, so focus follows the toggle.
+        // From the shortcut, focus stays where the person is working.
+        if (via === "shortcut") {
+          handleRailCollapsedChange(!isRailCollapsed);
+          return;
+        }
         if (isRailCollapsed) {
           expandFocusPendingRef.current = true;
         } else {
@@ -757,6 +776,7 @@ export function WorkspaceShellFrame({
     }];
     return [...pages, ...commands, ...layout];
   }, [commands, publicLinks, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+  useCommandShortcuts(allCommands, hasCommandMenu && !commandMenuOpen);
 
   const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
   const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
@@ -948,7 +968,12 @@ export function WorkspaceShellFrame({
       {children}
       {overlays}
       {hasCommandMenu && (
-        <CommandMenu commands={allCommands} isOpen={commandMenuOpen} onOpenChange={handleCommandMenuOpenChange} />
+        <CommandMenu
+          commands={allCommands}
+          isOpen={commandMenuOpen}
+          onOpenChange={handleCommandMenuOpenChange}
+          searchRecords={searchRecords}
+        />
       )}
     </AppShell>
   );

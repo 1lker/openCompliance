@@ -76,11 +76,6 @@ export default function SubprocessorsSection({
     <Region
       title="Subprocessor list"
       meta={!enabled ? "Hidden" : undefined}
-      description={(
-        <>
-          In-use subprocessors from <Link href={workspaceHref("vendors")}>Vendors</Link>.
-        </>
-      )}
       actions={!enabled ? (
         <Button
           label="Turn on"

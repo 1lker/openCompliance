@@ -2,6 +2,7 @@ import {
   DropdownMenu,
   DropdownMenuDivider,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
@@ -12,6 +13,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
+import {
+  AppearanceDialog,
+  openAppearanceDialog,
+  useAppearanceDialogOpen,
+  type ThemePreset,
+} from "./ui/AppearancePicker";
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
 import { AppearanceGlyph } from "./ui/nav-icons";
@@ -477,9 +484,20 @@ export function useAppearance() {
 const modeCommandLabels = { light: "Light theme", dark: "Dark theme", system: "Match system theme" } as const;
 const modeCommandIcons = { light: "oc:themeLight", dark: "oc:themeDark", system: "oc:themeSystem" } as const;
 
-/** The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted. */
+/** The mode the page shows now: the chosen one, or the system's for `system`. */
+function resolvedMode(mode: Mode): "light" | "dark" {
+  if (mode !== "system") return mode;
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/**
+ * The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted.
+ * `Mod+D` switches between light and dark with the same reveal: it is bound to whichever of the two is not showing, and
+ * that row carries the key hint.
+ */
 export function useAppearanceCommands(): readonly ShellCommand[] {
   const { appearance, setAppearance } = useAppearance();
+  const toggleTarget = resolvedMode(appearance.mode) === "dark" ? "light" : "dark";
   return useMemo(
     () => (Object.keys(modeLabels) as Mode[]).map((mode) => ({
       id: `theme:${mode}`,
@@ -488,9 +506,10 @@ export function useAppearanceCommands(): readonly ShellCommand[] {
       icon: modeCommandIcons[mode],
       keywords: ["appearance", "mode", modeLabels[mode]],
       hint: appearance.mode === mode ? "Current" : undefined,
+      shortcut: mode === toggleTarget ? "d" : undefined,
       run: () => setAppearance((current) => ({ ...current, mode })),
     })),
-    [appearance.mode, setAppearance],
+    [appearance.mode, setAppearance, toggleTarget],
   );
 }
 
@@ -559,9 +578,12 @@ function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
 export function AppearanceMenuItems({
   appearance,
   onChange,
+  showPreviews = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
+  /** Adds `Show previews…`, which opens the Appearance dialog (preview; the signed-in account menu only). */
+  showPreviews?: boolean;
 }) {
   return (
     <>
@@ -593,7 +615,49 @@ export function AppearanceMenuItems({
           if (isAccent(accent)) onChange({ ...appearance, accent });
         }}
       />
+      {showPreviews && (
+        <>
+          <DropdownMenuDivider />
+          <DropdownMenuItem label="Show previews…" onClick={openAppearanceDialog} />
+        </>
+      )}
     </>
+  );
+}
+
+/**
+ * Extra theme presets the Appearance dialog pictures (preview only, not built): each would be its own `defineTheme`
+ * with a typeface and corner scale of its own, beside the accents.
+ */
+const themePresets: readonly ThemePreset[] = [
+  { id: "sharp", label: "Sharp", note: "System sans, small corners", fontFamily: "ui-sans-serif, system-ui, sans-serif", radius: "2px", accent: "light-dark(#1d4ed8, #60a5fa)" },
+  { id: "editorial", label: "Editorial", note: "Serif titles, soft corners", fontFamily: "ui-serif, Georgia, serif", radius: "10px", accent: "light-dark(#9a3412, #fdba74)" },
+  { id: "terminal", label: "Terminal", note: "Monospace, square", fontFamily: "ui-monospace, SFMono-Regular, monospace", radius: "0px", accent: "light-dark(#0f766e, #5eead4)" },
+];
+
+/** The Appearance dialog, opened from the account menu's Appearance (preview). Mounted once by the workspace shell. */
+export function AppearanceDialogHost() {
+  const [isOpen, close] = useAppearanceDialogOpen();
+  const { appearance, setAppearance } = useAppearance();
+  return (
+    <AppearanceDialog
+      isOpen={isOpen}
+      onClose={close}
+      modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
+      mode={appearance.mode}
+      onModeChange={(mode) => {
+        if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
+      }}
+      accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        const [lightColor, darkColor] = accentColors(value);
+        return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
+      })}
+      accent={appearance.accent}
+      onAccentChange={(accent) => {
+        if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
+      }}
+      presets={themePresets}
+    />
   );
 }
 

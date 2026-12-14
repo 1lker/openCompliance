@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { MarkRef } from "../marks/manifest";
+import type { PageHelp } from "./PageHelp";
 
 export type ShellHeaderDefaults = {
   title: string;
@@ -7,6 +8,8 @@ export type ShellHeaderDefaults = {
   headingId?: string;
   mark?: MarkRef;
   description?: string;
+  /** The view's (i) help; a page with help shows no description line, its overview holds that sentence. */
+  help?: PageHelp;
   actions?: ReactNode;
 };
 
