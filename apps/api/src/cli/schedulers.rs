@@ -16,8 +16,9 @@ use crate::{
     google_routes, google_schedule, handoff_package, heroku_connector, intune, jamf_pro, jira,
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
-    pagerduty_connector, platform_migration, render_connector, rippling, signin_throttle,
-    slack_connector, snowflake, snyk, sophos_central, supabase, vercel,
+    pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
+    signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
+    vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -342,6 +343,17 @@ pub(super) async fn start_and_layer(
     let snowflake_schedule = snowflake
         .clone()
         .map(|config| tokio::spawn(snowflake::schedule(state.pool.clone(), config)));
+    let tenable_vm = enabled_or_off("Tenable VM", tenable_vm::Config::load(&state.access, oidc));
+    let tenable_vm_schedule = tenable_vm
+        .clone()
+        .map(|config| tokio::spawn(tenable_vm::schedule(state.pool.clone(), config)));
+    let qualys_vmdr = enabled_or_off(
+        "Qualys VMDR",
+        qualys_vmdr::Config::load(&state.access, oidc),
+    );
+    let qualys_vmdr_schedule = qualys_vmdr
+        .clone()
+        .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
     let notifier = tokio::spawn(notifications::worker::run(
         state.clone(),
@@ -496,6 +508,12 @@ pub(super) async fn start_and_layer(
     if let Some(config) = snowflake {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = tenable_vm {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = qualys_vmdr {
+        router = router.layer(Extension(config));
+    }
 
     let handles = [
         scheduler,
@@ -540,6 +558,8 @@ pub(super) async fn start_and_layer(
         snyk_schedule,
         sophos_central_schedule,
         snowflake_schedule,
+        tenable_vm_schedule,
+        qualys_vmdr_schedule,
     ]
     .into_iter()
     .flatten()

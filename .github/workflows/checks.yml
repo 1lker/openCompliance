@@ -1,12 +1,24 @@
 name: Checks
-on: [workflow_dispatch]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
+    # Hosted runners are free for public repositories. While the repository is
+    # private the run is opt-in (workflow_dispatch) to save Actions minutes.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
@@ -21,12 +33,15 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
       - run: npm install --global pnpm@11.25.0
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: cargo fmt --all -- --check
+      - run: pnpm --dir apps/web lint
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - name: Test database-backed permission boundaries

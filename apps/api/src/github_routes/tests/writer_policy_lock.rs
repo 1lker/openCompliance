@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 170] {
+fn writers() -> [Writer; 174] {
     [
         Writer {
             name: "record a remediation fix",
@@ -744,6 +744,34 @@ fn writers() -> [Writer; 170] {
             path: "/api/connectors/snowflake/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("snowflake_schedule_configured"),
+        },
+        Writer {
+            name: "run the Tenable VM check",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("tenable_vm_collected"),
+        },
+        Writer {
+            name: "configure the Tenable VM schedule",
+            method: Method::POST,
+            path: "/api/connectors/tenable-vm/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("tenable_vm_schedule_configured"),
+        },
+        Writer {
+            name: "run the Qualys VMDR check",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("qualys_vmdr_collected"),
+        },
+        Writer {
+            name: "configure the Qualys VMDR schedule",
+            method: Method::POST,
+            path: "/api/connectors/qualys-vmdr/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("qualys_vmdr_schedule_configured"),
         },
         Writer {
             name: "record a control review",

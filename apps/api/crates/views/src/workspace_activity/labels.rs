@@ -733,6 +733,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "notification_delivery_retried",
         "Notification delivery retried",
     ),
+    ("tenable_vm_collected", "Tenable VM check run"),
+    (
+        "tenable_vm_schedule_configured",
+        "Tenable VM schedule updated",
+    ),
+    ("qualys_vmdr_collected", "Qualys VMDR check run"),
+    (
+        "qualys_vmdr_schedule_configured",
+        "Qualys VMDR schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -818,7 +828,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0237_external_finding_edits.sql");
+        include_str!("../../../../migrations/0239_tenable_vm_and_qualys_vmdr_connectors.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

@@ -428,6 +428,8 @@ mod tests {
             "open_compliance_scheduler_lag_seconds{connector=\"snyk\"} 0",
             "open_compliance_scheduler_lag_seconds{connector=\"sophos_central\"} 0",
             "open_compliance_scheduler_lag_seconds{connector=\"snowflake\"} 0",
+            "open_compliance_scheduler_lag_seconds{connector=\"tenable_vm\"} 0",
+            "open_compliance_scheduler_lag_seconds{connector=\"qualys_vmdr\"} 0",
             "# TYPE open_compliance_connector_last_complete_collection_timestamp_seconds gauge",
             "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"github\"} 1765000000",
             "# TYPE open_compliance_connector_failed_runs_total counter",

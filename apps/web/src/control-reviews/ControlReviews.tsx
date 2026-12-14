@@ -182,12 +182,19 @@ export default function ControlReviews({
     closeFocusCleanup.current?.();
     closeFocusCleanup.current = null;
   }, []);
+  /**
+   * Waits for the read of this control's reviews that `invalidateControlData` has just started, so a save
+   * settles once the list shows it, without sending that read a second time.
+   */
+  function waitForReviews() {
+    return queryClient.refetchQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
+  }
   const record = useMutation({
     mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
       recordControlReview(access, control.id, review, signal),
     onSuccess: () => {
       invalidateControlData(queryClient, access);
-      return queryClient.invalidateQueries({ queryKey: key });
+      return waitForReviews();
     },
   });
   const interval = useMutation({
@@ -195,7 +202,7 @@ export default function ControlReviews({
       setControlReviewInterval(access, control.id, months, signal),
     onSuccess: () => {
       invalidateControlData(queryClient, access);
-      return queryClient.invalidateQueries({ queryKey: key, exact: true });
+      return waitForReviews();
     },
   });
   const first = reviews.data?.pages[0];

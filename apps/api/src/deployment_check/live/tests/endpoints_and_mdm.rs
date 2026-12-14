@@ -658,6 +658,8 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1403,6 +1405,8 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1634,6 +1638,8 @@ async fn kandji_workspace_probe_checks_existence_and_scope() {
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
         snowflake: ConnectorSetup::Disabled,
+        tenable_vm: ConnectorSetup::Disabled,
+        qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

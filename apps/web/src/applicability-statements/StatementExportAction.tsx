@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Link } from "@astryxdesign/core/Link";
@@ -18,6 +17,7 @@ import { InfoDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { exportStatement } from "./statementExport";
 import type { Statement, StatementEntry } from "./transport";
+import { Notice } from "../ui/states";
 
 type ReadyExport = {
   filename: string;
@@ -118,12 +118,10 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
       )}
     >
       {error && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={error}
-          collapsible={false}
-          endContent={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
+          action={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
         />
       )}
       <Facts placement="stack">

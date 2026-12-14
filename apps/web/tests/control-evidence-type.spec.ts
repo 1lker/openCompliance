@@ -798,9 +798,13 @@ test("withdraws the register when the list can no longer be read after a save be
 test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance and opens its screen", async ({ page }) => {
   const SOPHOS_RULE = "sophos-central-sensor-coverage@1";
   const SNOWFLAKE_RULE = "snowflake.users-mfa-or-sso@1";
+  const TENABLE_RULE = "tenable-vm.assets-scanned@1";
+  const QUALYS_RULE = "qualys-vmdr.hosts-scanned@1";
   const PEOPLE_JOINS_RULE = "people-joins-background-check-before-start@1";
   const sophosGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#sophos-central-setup";
   const snowflakeGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#snowflake-setup";
+  const tenableGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#tenable-vulnerability-management-setup";
+  const qualysGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#qualys-vmdr-setup";
 
   const sophosEntry: Entry = {
     ruleId: "sophos-central-sensor-coverage",
@@ -839,6 +843,48 @@ test("a control linked to a screenless connector shows standard connection guida
       passesWhen: "Every active human Snowflake user has MFA or SSO.",
       failsWhen: "An active human Snowflake user lacks MFA or SSO.",
       insufficientWhen: "ACCOUNT_USAGE views are unreadable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const tenableEntry: Entry = {
+    ruleId: "tenable-vm.assets-scanned",
+    title: "In-scope assets recently scanned by Tenable VM",
+    provider: "tenable_vm",
+    version: TENABLE_RULE,
+    permissions: ["Basic [16] with Can View on All Assets"],
+    resourceScope: "In-scope assets in Tenable VM.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Onboard in-scope assets to Tenable VM and configure API credentials.",
+    versions: [{
+      version: TENABLE_RULE,
+      checks: "Checks that every in-scope asset was recently scanned by Tenable VM.",
+      passesWhen: "Every in-scope asset was scanned within scan_window_days.",
+      failsWhen: "An in-scope asset is missing, never scanned, or stale.",
+      insufficientWhen: "Tenable VM cannot be read or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const qualysEntry: Entry = {
+    ruleId: "qualys-vmdr.hosts-scanned",
+    title: "In-scope hosts recently scanned by Qualys VMDR",
+    provider: "qualys_vmdr",
+    version: QUALYS_RULE,
+    permissions: ["Reader (API access; never Auditor)"],
+    resourceScope: "In-scope hosts in Qualys VMDR.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Onboard in-scope hosts to Qualys VMDR and configure Reader API credentials.",
+    versions: [{
+      version: QUALYS_RULE,
+      checks: "Checks that every in-scope host was recently scanned by Qualys VMDR.",
+      passesWhen: "Every in-scope host was scanned within scan_window_days.",
+      failsWhen: "An in-scope host is missing, never scanned, or stale.",
+      insufficientWhen: "Qualys VMDR cannot be read or scan_window_days is unset.",
     }],
     connectorHealth: "not_configured",
     state: "disabled",
@@ -937,12 +983,79 @@ test("a control linked to a screenless connector shows standard connection guida
       openRemediationDueOn: null,
     },
   };
-  const controls = [sophosNoChecks, sophosWithChecks, peopleJoinsControl, snowflakeNoChecks, snowflakeWithChecks];
+  const tenableNoChecks: Control = {
+    ...base,
+    id: "13",
+    title: "Tenable VM vulnerability scanning",
+    evidenceCadence: "continuous_automated",
+    automatedRule: TENABLE_RULE,
+  };
+  const tenableWithChecks: Control = {
+    ...base,
+    id: "14",
+    title: "Tenable VM vulnerability scanning with history",
+    evidenceCadence: "continuous_automated",
+    automatedRule: TENABLE_RULE,
+    health: {
+      state: "source_disconnected",
+      evidenceDate: "2026-12-01",
+      latestCheckResult: "passed",
+      latestCheckAt: "2026-12-01T10:00:00Z",
+      latestFailedCheckAt: null,
+      failedChecks: 0,
+      insufficientChecks: 0,
+      notReportedChecks: 0,
+      passedChecks: 1,
+      missingRequiredItems: 0,
+      totalRequiredItems: 0,
+      sourceProvider: "tenable_vm",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+      openRemediationCount: 0,
+      openRemediationDueOn: null,
+    },
+  };
+  const qualysNoChecks: Control = {
+    ...base,
+    id: "15",
+    title: "Qualys VMDR host scanning",
+    evidenceCadence: "continuous_automated",
+    automatedRule: QUALYS_RULE,
+  };
+  const qualysWithChecks: Control = {
+    ...base,
+    id: "16",
+    title: "Qualys VMDR host scanning with history",
+    evidenceCadence: "continuous_automated",
+    automatedRule: QUALYS_RULE,
+    health: {
+      state: "source_disconnected",
+      evidenceDate: "2026-12-01",
+      latestCheckResult: "passed",
+      latestCheckAt: "2026-12-01T10:00:00Z",
+      latestFailedCheckAt: null,
+      failedChecks: 0,
+      insufficientChecks: 0,
+      notReportedChecks: 0,
+      passedChecks: 1,
+      missingRequiredItems: 0,
+      totalRequiredItems: 0,
+      sourceProvider: "qualys_vmdr",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+      openRemediationCount: 0,
+      openRemediationDueOn: null,
+    },
+  };
+  const controls = [
+    sophosNoChecks, sophosWithChecks, peopleJoinsControl, snowflakeNoChecks, snowflakeWithChecks,
+    tenableNoChecks, tenableWithChecks, qualysNoChecks, qualysWithChecks,
+  ];
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/test-catalog", (route) =>
-    route.fulfill({ json: { access: operator, entries: [sophosEntry, snowflakeEntry, peopleJoinsEntry], unknown: [] } }));
+    route.fulfill({ json: { access: operator, entries: [sophosEntry, snowflakeEntry, tenableEntry, qualysEntry, peopleJoinsEntry], unknown: [] } }));
   await page.route("**/api/controls/*/revisions*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/")[3];
     const match = controls.find((control) => control.id === id);
@@ -1009,4 +1122,34 @@ test("a control linked to a screenless connector shows standard connection guida
   await expect(snowflakeHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
   await expect(snowflakeHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
   await expect(snowflakeHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", snowflakeGuideHref);
+
+  // 6. Tenable VM with and without linked checks shows standard connection guidance + Tenable setup guide link.
+  await page.goto("/controls/13?tab=details");
+  const tenableRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(tenableRegion).toContainText("Tenable VM");
+  await expect(tenableRegion).toContainText("Not connected");
+  await expect(tenableRegion).toContainText("Connect this source to run automated checks.");
+  await expect(tenableRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(tenableRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", tenableGuideHref);
+
+  await page.goto("/controls/14?tab=details");
+  const tenableHistoryRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(tenableHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
+  await expect(tenableHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(tenableHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", tenableGuideHref);
+
+  // 7. Qualys VMDR with and without linked checks shows standard connection guidance + Qualys setup guide link.
+  await page.goto("/controls/15?tab=details");
+  const qualysRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(qualysRegion).toContainText("Qualys VMDR");
+  await expect(qualysRegion).toContainText("Not connected");
+  await expect(qualysRegion).toContainText("Connect this source to run automated checks.");
+  await expect(qualysRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(qualysRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", qualysGuideHref);
+
+  await page.goto("/controls/16?tab=details");
+  const qualysHistoryRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(qualysHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
+  await expect(qualysHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(qualysHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", qualysGuideHref);
 });

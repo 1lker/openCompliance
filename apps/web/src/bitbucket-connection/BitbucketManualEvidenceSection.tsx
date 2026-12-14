@@ -385,6 +385,7 @@ export function ManualEvidenceDrawer({
       />
       <DateField
         label="Evidence date"
+        utcSuffix={false}
         value={evidenceDate}
         onChange={setEvidenceDate}
         isDisabled={busy}
