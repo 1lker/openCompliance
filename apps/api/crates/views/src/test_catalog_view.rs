@@ -191,11 +191,11 @@ pub(crate) const VISIBLE: &str = concat!(
 );
 
 /// SQL predicate: the reviewer `reviewer_seat.member_id` reads a result of the rule whose ID is
-/// `rule.rule_id`, as [`VISIBLE`] reads it for them, in workspace `reviewer_seat.workspace_id`.
+/// `test_rule.rule_id`, as [`VISIBLE`] reads it for them, in workspace `reviewer_seat.workspace_id`.
 pub(crate) const REVIEWER_READS_RULE: &str = concat!(
     "EXISTS (SELECT 1 FROM connector_check_records check_record
              WHERE check_record.workspace_id = reviewer_seat.workspace_id
-               AND check_record.rule_id = rule.rule_id
+               AND check_record.rule_id = test_rule.rule_id
                AND check_record.target_id NOT LIKE 'prowler:%' AND ",
     selected_for_reviewer!("check_record", "reviewer_seat.member_id"),
     ")"
