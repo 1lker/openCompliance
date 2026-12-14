@@ -426,8 +426,9 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Column widths | Proportional or shared presets inside `RegisterTable`. A screen never passes layout spacing or scroll wrappers |
 | Scroll | The `Table` owns its overflow. No wrapper `div` with `overflow-x` |
 | Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have |
+| Paging a list inside a record or a drawer | `RecordPages` (`src/ui/layout`): `Pagination variant="none"` under the last row, one page at a time, no pager for a single page, and a page that fails shows its failure and Retry where the pager is while the rows read last stay. The page is kept in the URL where the list owns one; a section of a record keeps it while the record is open. Data comes from `usePagedRecordsQuery` with `numbered`, or `useNumberedPages` for a section that reads its own list |
 | Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
-| "Load more / older" buttons | Gone |
+| "Load more / older" buttons | Only on time-ordered logs and feeds read newest first (activity, audit timelines, revision history, delivery log, connector run history), where new entries shift what a numbered page holds. Record lists page by number |
 | Stacked rows | `RegisterTable` measures the box it sits in and swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) when the box is narrower than 640 px, when the columns would scroll sideways, or when a word does not fit its column. Wide cells never break a word. The register tries its columns again when the box grows wider than where they did not fit |
 | Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end |
 
