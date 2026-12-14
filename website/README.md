@@ -41,8 +41,9 @@ Analytics stay off unless the operator's name and privacy contact and at least o
 | `OC_SITE_GA_ID` | Google Analytics 4 measurement ID (`G-…`) |
 | `OC_SITE_POSTHOG_KEY` | PostHog project API key (`phc_…`), EU Cloud |
 | `OC_SITE_DEMO_URL` | Public demo address, shown as a button when set |
+| `OC_SITE_VERCEL_INSIGHTS` | `0` turns off Vercel Web Analytics and Speed Insights (cookieless, on by default in Vercel production builds; enable both in the Vercel project) |
 
-With analytics on, the site shows a consent banner and loads nothing until the visitor accepts. Declining removes analytics cookies. The privacy notice at `/privacy` describes exactly what is loaded. The self-hosted app never contains analytics.
+With GA4 or PostHog on, the site shows a consent banner and loads neither until the visitor accepts (the cookieless Vercel scripts need no consent). Declining removes analytics cookies. The privacy notice at `/privacy` describes exactly what is loaded. The self-hosted app never contains analytics.
 
 ## Deploying on Vercel
 
