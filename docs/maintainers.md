@@ -1,0 +1,61 @@
+# Maintainers
+
+How the repository is protected, how a release is made, and how anyone can check that an image came from this repository. Contributors start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Who can merge
+
+[`.github/CODEOWNERS`](../.github/CODEOWNERS) names the code owners: [@1lker](https://github.com/1lker) and [@canerkosem](https://github.com/canerkosem). Both need write access. Everyone else contributes through a fork and a pull request.
+
+## Rulesets
+
+The rulesets live in [`.github/rulesets`](../.github/rulesets) so changes to them are reviewed like code. Rulesets need a public repository (or GitHub Pro). Apply them once, and again after editing a file:
+
+```sh
+for f in .github/rulesets/*.json; do
+  gh api --method POST repos/1lker/openCompliance/rulesets --input "$f"
+done
+```
+
+To update an existing ruleset, find its ID with `gh api repos/1lker/openCompliance/rulesets` and `PUT` the file to `repos/1lker/openCompliance/rulesets/<id>`. You can also import a file under **Settings → Rules → Rulesets → New ruleset → Import a ruleset**.
+
+| Ruleset | What it enforces | Who can bypass |
+|---|---|---|
+| `main-checks.json` | No deletion, no force push, linear history, changes only by pull request, squash merge only, conversations resolved, required checks green (`verify`, `DCO`, `Secret scan`, `Workflow security`, `Dependency review`) and no new high CodeQL alert | Nobody |
+| `main-review.json` | One approving review from a code owner, on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
+| `release-tags.json` | Only admins create `v*` tags; tags cannot be moved or deleted | Repository admins |
+
+The `verify` job runs the full suite (Rust tests, database tests, contract check, web build and the Playwright matrix against Compose). While the repository is private it only runs when started by hand, so a required check reports as skipped.
+
+## Repository settings
+
+Set these under **Settings** once the repository is public:
+
+- **General → Pull requests:** allow squash merging only; enable *Always suggest updating pull request branches* and *Automatically delete head branches*.
+- **Actions → General:** *Fork pull request workflows from outside collaborators* → **Require approval for all external contributors**. *Workflow permissions* → **Read repository contents and packages permissions**; leave *Allow GitHub Actions to create and approve pull requests* off.
+- **Advanced Security:** enable *Private vulnerability reporting*, *Dependency graph*, *Dependabot alerts* and *security updates*, *Secret scanning* with *Push protection*, and *Code scanning* (the [CodeQL workflow](../.github/workflows/codeql.yml) is already set up; do not also enable default setup).
+- **General → Releases:** enable *immutable releases*, so a published release's assets and tag cannot change.
+- **Environments:** if a workflow ever deploys with a secret, put that secret in an environment limited to the `main` branch, with a required reviewer. Never give a secret to a workflow that a pull request can start.
+
+## Make a release
+
+1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change).
+2. Create a signed, annotated tag on a commit of `main` and push it. Your SSH or GPG signing key must be added to your GitHub account as a signing key.
+
+   ```sh
+   git switch main && git pull --ff-only
+   git tag -s v0.4.0 -m "v0.4.0"
+   git push origin v0.4.0
+   ```
+
+3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless GitHub verified its signature and it points at a commit on `main`, then publishes the GitHub release with generated notes.
+4. The image workflow builds the tagged image, pushes it to GitHub Container Registry and attaches a signed build provenance attestation.
+
+## Verify a release
+
+Every image built by this repository's workflows carries a build provenance attestation signed through GitHub's Sigstore instance. It records the repository, workflow, commit and tag the image was built from. To check an image before you run it, with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://ghcr.io/1lker/opencompliance:v0.4.0 --repo 1lker/openCompliance
+```
+
+The command fails if the image was not built by a workflow of this repository. Pin the digest it prints (`ghcr.io/1lker/opencompliance@sha256:…`) in your Compose file to run exactly that image.
