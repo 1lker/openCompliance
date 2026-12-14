@@ -29,7 +29,7 @@ export function useAssignedPolicies(
   onAccessChange: (error?: ApiError) => void,
   initialAssignmentId?: string | null,
   onAssignmentChange?: (assignmentId: string | null, options?: { replace?: boolean }) => void,
-  paging?: { page: number; onPageChange: (page: number, options: { replace: boolean }) => void },
+  paging?: { page: number; onPageChange: (page: number) => void },
 ) {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [pageRead, setPageRead] = useState<"loading" | "error">();
@@ -125,7 +125,7 @@ export function useAssignedPolicies(
       const result = holder ?? shown!;
       depth.current = result.number;
       const asked = pagingRef.current?.page ?? 1;
-      if (result.number !== asked) pagingRef.current?.onPageChange(result.number, { replace: true });
+      if (result.number !== asked) pagingRef.current?.onPageChange(result.number);
       return result;
     },
     [access],
@@ -330,7 +330,7 @@ export function useAssignedPolicies(
     );
   }, [readPages, rejectScope, run]);
 
-  // Previous and Next are links: the page the URL names now is read.
+  // Previous and Next move the URL, and so does Back: the page the URL names now is read.
   useEffect(() => {
     if (askedPage === depth.current) return;
     readPage(askedPage);

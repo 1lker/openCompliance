@@ -524,7 +524,7 @@ test("documents page by number: Next and Previous move one page, a reload keeps 
   const pager = page.getByRole("navigation", { name: "Document pages" });
   await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toBeVisible();
 
-  await pager.getByRole("link", { name: /next/i }).click();
+  await pager.getByRole("button", { name: /next/i }).click();
   await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
   await expect(table.getByRole("link", { name: "Backup policy", exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
@@ -535,14 +535,14 @@ test("documents page by number: Next and Previous move one page, a reload keeps 
 
   // A page that cannot be read leaves the rows read last on screen, with Retry where the pager is.
   failNext = true;
-  await pager.getByRole("link", { name: /next/i }).click();
+  await pager.getByRole("button", { name: /next/i }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
-  await pager.getByRole("link", { name: /previous/i }).click();
+  await pager.getByRole("button", { name: /previous/i }).click();
   await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
   await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
 });
@@ -569,7 +569,7 @@ test("a later page read for a search that is no longer current is dropped, and i
   await page.goto("/?view=evidence&section=documents");
   const table = page.getByRole("table", { name: "Documents" });
   const search = page.getByRole("searchbox", { name: "Search documents" });
-  const next = page.getByRole("navigation", { name: "Document pages" }).getByRole("link", { name: /next/i });
+  const next = page.getByRole("navigation", { name: "Document pages" }).getByRole("button", { name: /next/i });
   const staleAnswers = [
     { json: { access: operator, limits, documents: [pagedDocument("3", "Change approval log")], total: 1, nextBefore: null } },
     { status: 403, json: { error: "document_access_denied" } },

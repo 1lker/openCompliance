@@ -275,7 +275,7 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
   await page.goto(assignedView);
   const older = page.getByRole("button", { name: assignment.title, exact: true });
   try {
-    await page.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("link", { name: /next/i }).press("Enter");
+    await page.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("button", { name: /next/i }).press("Enter");
     await expect.poll(() => heldStarted).toBe(true);
     live = live.filter(({ id }) => id !== revokedDuringPaging.id);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -324,7 +324,7 @@ test("assigned policies page by number: Next and Previous move one page, and a r
   await expect(newest).toBeVisible();
   await expect(oldest).toHaveCount(0);
 
-  await pager.getByRole("link", { name: /next/i }).click();
+  await pager.getByRole("button", { name: /next/i }).click();
   await expect(oldest).toBeVisible();
   await expect(newest).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
@@ -333,7 +333,7 @@ test("assigned policies page by number: Next and Previous move one page, and a r
   await expect(oldest).toBeVisible();
   await expect(newest).toHaveCount(0);
 
-  await pager.getByRole("link", { name: /previous/i }).click();
+  await pager.getByRole("button", { name: /previous/i }).click();
   await expect(newest).toBeVisible();
   await expect(oldest).toHaveCount(0);
 });

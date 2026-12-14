@@ -58,8 +58,8 @@ export default function AccessReviewList({
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
   const { status } = route;
-  const toPage = useCallback((page: number, { replace }: { replace: boolean }) => {
-    onNavigateSearch(accessReviewsSearch({ status, page }), { replace, settled: true });
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(accessReviewsSearch({ status, page }), { replace: true, settled: true });
   }, [onNavigateSearch, status]);
   const records = usePagedRecordsQuery(
     accessReviewKeys.list(access, status),
@@ -151,8 +151,7 @@ export default function AccessReviewList({
             isOneColumnList
             pagination={(
               <RecordPages label="Access review pages" page={records.pageNumber} hasMore={records.hasNext}
-                isDisabled={records.busy} onChange={() => undefined}
-                getPageHref={(target) => accessReviewsHref({ status, page: target })}
+                isDisabled={records.busy} onChange={records.goTo}
                 failure={records.pageFailed
                   ? { title: "Could not load this page of access reviews.", onRetry: records.retryPage, isRetrying: records.busy }
                   : undefined} />

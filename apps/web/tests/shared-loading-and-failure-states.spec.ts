@@ -215,7 +215,7 @@ test("AssignedPolicies hides duplicate Retry on older-page failure and recovers 
   const main = page.getByRole("main");
   await expect(main.getByRole("button", { name: firstItem.title, exact: true })).toBeVisible();
 
-  await main.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("link", { name: /next/i }).click();
+  await main.getByRole("navigation", { name: "Assigned policy pages" }).getByRole("button", { name: /next/i }).click();
 
   // The page that could not be read shows its failure and one Retry where the pager is; the rows read last stay.
   const alert = main.getByRole("alert");

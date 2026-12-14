@@ -198,8 +198,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             page={vm.pageNumber}
             pagination={(
               <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
-                isDisabled={vm.pagingBusy} onChange={() => undefined}
-                getPageHref={(target) => hrefForViewSearch(documentsListSearch(vm.filters.search, null, target))}
+                isDisabled={vm.pagingBusy} onChange={vm.goToPage}
                 failure={vm.pageFailed
                   ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
                   : undefined} />

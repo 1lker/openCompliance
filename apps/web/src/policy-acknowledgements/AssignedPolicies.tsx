@@ -7,7 +7,6 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { hrefForViewSearch } from "../routes/paths";
 import { parsePageParam } from "../shared/pageParam";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -171,8 +170,8 @@ export default function AssignedPolicies({
     },
     [onNavigateSearch],
   );
-  const handlePageChange = useCallback((nextPage: number, { replace }: { replace: boolean }) => {
-    onNavigateSearch?.(buildAssignedPoliciesSearch(parseAssignmentParam(searchRef.current), nextPage), { replace, settled: true });
+  const handlePageChange = useCallback((nextPage: number) => {
+    onNavigateSearch?.(buildAssignedPoliciesSearch(parseAssignmentParam(searchRef.current), nextPage), { replace: true, settled: true });
   }, [onNavigateSearch]);
   const paging = useMemo(() => ({ page, onPageChange: handlePageChange }), [page, handlePageChange]);
   const model = useAssignedPolicies(access, onAccessChange, initialAssignmentId, handleAssignmentChange, paging);
@@ -288,8 +287,7 @@ export default function AssignedPolicies({
             />
           )}
           <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
-            isDisabled={model.pageRead === "loading"} onChange={() => undefined}
-            getPageHref={(target) => hrefForViewSearch(buildAssignedPoliciesSearch(null, target))}
+            isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
             failure={model.pageRead === "error"
               ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }
               : undefined} />

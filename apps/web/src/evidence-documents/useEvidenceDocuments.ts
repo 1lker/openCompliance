@@ -181,9 +181,9 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
   const queryClient = useQueryClient();
   const listKey = useMemo(() => evidenceDocumentKeys.list(access, filters), [access, filters]);
   const [refusal, setRefusal] = useState<"denied" | "error" | null>(null);
-  const toPage = useCallback((page: number, { replace }: { replace: boolean }) => {
+  const toPage = useCallback((page: number) => {
     const current = parsedRef.current;
-    navigateRef.current(documentsListSearch(current.q, current.requestedId, page), { replace, settled: true });
+    navigateRef.current(documentsListSearch(current.q, current.requestedId, page), { replace: true, settled: true });
   }, []);
   const records = usePagedRecordsQuery<EvidenceDocument>(
     listKey,
@@ -386,6 +386,7 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
     retryingDetail: reloadingDetail || loadingMoreVersions,
     pageNumber: records.pageNumber,
     hasNextPage: records.hasNext,
+    goToPage: records.goTo,
     pageFailed: records.pageFailed,
     retryPage: records.retryPage,
     pagingBusy: records.busy,
