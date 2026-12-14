@@ -1,6 +1,7 @@
 //! Comprehensive unit, synthetic-fixture, streaming-transport, private-CA TLS, 64 KiB portable
 //! replay, and DB-backed tests for the GitLab connector (IAN-68).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     io::Write as _,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -5377,7 +5378,7 @@ fn readdress_gitlab_bundle(bundle: &mut portable::Bundle, check_prefix: &str) {
     let mut canonical = bundle.record.clone();
     canonical.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
-    bundle.check_id = format!("{check_prefix}-{digest:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(digest));
 }
 
 #[test]

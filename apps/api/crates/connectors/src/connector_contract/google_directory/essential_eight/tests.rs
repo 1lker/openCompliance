@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -205,7 +206,11 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bu
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
-        check_id: format!("{}-{digest:x}", result.collection().rule.check_prefix),
+        check_id: format!(
+            "{}-{}",
+            result.collection().rule.check_prefix,
+            hex_lower(digest)
+        ),
         record: document,
     }
 }

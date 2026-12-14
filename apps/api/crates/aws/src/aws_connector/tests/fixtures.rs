@@ -4,6 +4,7 @@
 //! `inspector_hybrid`, `security_findings_triage`).
 
 use chrono::{DateTime, TimeZone, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -68,7 +69,7 @@ pub(super) fn verify_portable_bundle(check: &CheckResult) -> portable::Verificat
         bytes.len(),
         portable::MAX_BYTES
     );
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     let verified = portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES)
         .expect("exported bundle must verify offline");
     assert_eq!(verified.outcome, check.outcome());
@@ -87,7 +88,7 @@ pub(super) fn export_and_verify_judged_all_versions(
 ) -> std::io::Result<portable::Verification> {
     let bundle = portable::export(TENANT, check).expect("bundle exports");
     let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     portable::verify_judged(
         &bytes[..],
         &digest,

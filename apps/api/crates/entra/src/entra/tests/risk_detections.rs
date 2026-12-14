@@ -2,6 +2,7 @@
 //! offline-replay tests for Microsoft Entra ID Protection risk detections timely triage
 //! (`IAN-523`). No test calls Microsoft.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::{Duration, TimeZone, Utc};
@@ -58,7 +59,7 @@ fn replay_risk(check: &CheckResult) -> std::io::Result<portable::Verification> {
 fn readdress(mut bundle: portable::Bundle, check_prefix: &str) -> portable::Bundle {
     bundle.record.sort_all_objects();
     let hash = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{check_prefix}-{hash:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(hash));
     bundle
 }
 

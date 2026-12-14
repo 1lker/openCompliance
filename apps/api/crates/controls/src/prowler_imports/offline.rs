@@ -507,7 +507,10 @@ mod tests {
             }],
         })])
         .expect("encode unsupported source");
-        let unsupported_digest = format!("sha256:{:x}", Sha256::digest(&unsupported_source));
+        let unsupported_digest = format!(
+            "sha256:{}",
+            open_compliance_core::canonical_json::hex_lower(Sha256::digest(&unsupported_source))
+        );
         let mut unsupported_source_receipt = base_value.clone();
         unsupported_source_receipt["finding"]["sourceDigest"] = json!(&unsupported_digest);
         let source_err = verify_value(
@@ -635,7 +638,7 @@ mod tests {
         .to_string();
         let legacy_receipt = json!({
             "evidence": {
-                "sourceDigest": format!("sha256:{:x}", Sha256::digest(legacy_report.as_bytes())),
+                "sourceDigest": format!("sha256:{}", open_compliance_core::canonical_json::hex_lower(Sha256::digest(legacy_report.as_bytes()))),
                 "scannerVersion": "5.53.0",
                 "accountId": ACCOUNT,
                 "checkId": check,
@@ -793,7 +796,12 @@ mod tests {
         let pinned_source_digest =
             "sha256:214d34da868bbf3e896a9b73112c6b79d8c5b1156e48c8ae9930fdfecb2d1ba1";
         assert_eq!(
-            format!("sha256:{:x}", Sha256::digest(&legacy_report_bytes)),
+            format!(
+                "sha256:{}",
+                open_compliance_core::canonical_json::hex_lower(Sha256::digest(
+                    &legacy_report_bytes
+                ))
+            ),
             pinned_source_digest
         );
 

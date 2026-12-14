@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::body::to_bytes;
@@ -662,7 +663,7 @@ async fn upload_fix_document(
     request_id: &str,
     bytes: &[u8],
 ) -> (StatusCode, Value) {
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let path = format!(
         "{TASKS}/{task_id}/documents?workspaceId={workspace}&memberId={member}\
          &requestId={request_id}&title=Vendor%20addendum&classification=internal\
