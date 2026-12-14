@@ -12,7 +12,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -323,11 +323,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       overlays={overlays}
     >
       {!documentUnavailable && storageSetUp === false && (
-        <NotSetUp
-          capability="Document storage"
+        <ServerCapabilityNotSetUp
+          capability="document-storage"
           consequence="Files cannot be uploaded or downloaded until private storage is set up."
           access={access}
           headingLevel={2}
+          showSteps
         />
       )}
       {body}

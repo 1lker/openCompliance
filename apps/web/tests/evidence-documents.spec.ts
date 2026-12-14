@@ -373,8 +373,10 @@ test("says document storage is not set up instead of offering an upload that wou
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Workspace settings" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
+  // The operator gets the steps that turn it on, with the Compose file to add.
+  const steps = page.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on document storage" });
+  await expect(steps).toContainText("compose.evidence-store.yaml");
   expect(posts).toEqual([]);
 
   // Reaching Documents from Evidence likewise opens no upload form when storage is not set up.
@@ -914,8 +916,7 @@ test("a list that finds storage not set up while the upload form asks to discard
   // The page says storage is not set up, closes the form, and the question goes with it.
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Workspace settings" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
 });
 
 test("opening a document title marks the row selected, opens the peek with facts and fingerprints in Details, and closes cleanly", async ({ page }) => {
