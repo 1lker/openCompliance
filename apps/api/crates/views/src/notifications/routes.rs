@@ -142,7 +142,9 @@ pub(crate) struct ChannelHealth {
     /// `not_set_up` when the server has no settings for it, `needs_attention` when the newest
     /// attempt did not deliver, otherwise `connected`.
     health: &'static str,
-    /// `sent`, `failed` or `pending` (retrying) for the newest attempted message.
+    /// `sent`, `failed`, `pending` (retrying) or `suppressed` (when the server-level webhook is
+    /// blocked at send time with `lastFailure: blocked_destination`) for the newest attempted
+    /// message.
     #[schema(required = true)]
     last_status: Option<String>,
     /// Why the newest attempt did not deliver.

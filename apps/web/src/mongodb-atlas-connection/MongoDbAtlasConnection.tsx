@@ -25,7 +25,6 @@ import {
   Rows,
   type FactItem,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -54,6 +53,7 @@ import {
   type MongodbAtlasConnection as Connection,
   type MongodbAtlasConnectRequest,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const MONGODB_ATLAS_MARK = { kind: "connector", id: "mongodb_atlas" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs read the organization at this interval, in UTC, until you turn the schedule off.";
@@ -294,8 +294,8 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   if (!connection.configured) {
     return (
       <Page type="connection" mark={MONGODB_ATLAS_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="MongoDB Atlas"
+        <ConnectorNotSetUp
+          provider="mongodb_atlas"
           labelledBy={headingId}
           access={access}
           consequence="MongoDB Atlas tests cannot run until the server administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."

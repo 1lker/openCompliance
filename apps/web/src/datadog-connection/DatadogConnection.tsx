@@ -30,7 +30,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -57,6 +56,7 @@ import {
   type DatadogConnection as Connection,
   type DatadogRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const DATADOG_MARK = { kind: "connector", id: "datadog" } as const;
 
@@ -499,16 +499,18 @@ export default function DatadogConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={DATADOG_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Datadog"
+        <ConnectorNotSetUp
+          provider="datadog"
           labelledBy={headingId}
           access={access}
           consequence="Log retention, archive, and detection rule checks cannot run until the server administrator connects a Datadog site with operator-managed API and application key files."
-        />
-        <DatadogAccessRegion
-          permissions={connection.permissions}
-          configured={false}
-          description="Use a custom role with only the four read permissions below, or scope the Application Key to them. The built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default, so never pair it with an unscoped Application Key."
+          permissions={(
+            <DatadogAccessRegion
+              permissions={connection.permissions}
+              configured={false}
+              description="Use a custom role with only the four read permissions below, or scope the Application Key to them. The built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default, so never pair it with an unscoped Application Key."
+            />
+          )}
         />
       </Page>
     );

@@ -454,7 +454,7 @@ function TestDetails({
   setupNote?: string;
 }) {
   const permissions = entry.permissions.map((permission) => formatPermission(permission, entry.provider));
-  const rawScopes = permissions.flatMap((permission) => (permission.raw ? [permission.raw] : []));
+  const scoped = permissions.flatMap(({ label, raw }) => (raw ? [{ label, raw }] : []));
   return (
     <>
       <DetailRegion title="How the result is decided">
@@ -486,12 +486,18 @@ function TestDetails({
           facts={[
             {
               label: "Provider scopes",
-              value: rawScopes.length > 0 ? (
+              value: scoped.length > 0 ? (
                 <TightStack>
-                  {rawScopes.map((raw) => (
-                    <MachineText key={raw} as="span" type="supporting" color="secondary">
-                      <BreakAtSeparators value={raw} />
-                    </MachineText>
+                  {scoped.map((permission) => (
+                    <ItemLines
+                      key={permission.raw}
+                      lead={<Text>{permission.label}</Text>}
+                      supporting={(
+                        <MachineText as="span" type="supporting" color="secondary">
+                          <BreakAtSeparators value={permission.raw} />
+                        </MachineText>
+                      )}
+                    />
                   ))}
                 </TightStack>
               ) : null,

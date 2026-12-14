@@ -407,7 +407,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
   "src/audit-engagements/FollowUpThreadPanel.tsx": { count: 2, reason: "Follow-up reply and resolve mutation errors." },
   "src/audit-engagements/GitHubWindowPicker.tsx": { count: 2, reason: "Window date-range warning and sample validation error." },
-  "src/audit-engagements/PinnedEvidencePanel.tsx": { count: 1, reason: "Redacted derivative requirement warning." },
+  "src/audit-engagements/PinnedEvidencePanel.tsx": { count: 1, reason: "Redacted copy requirement warning." },
   "src/audit-engagements/PolicyRosterInspectDrawer.tsx": { count: 1, reason: "Policy roster export action error." },
   "src/auditor-review/AuditorReview.tsx": { count: 2, reason: "Review optimistic-concurrency conflict warning and save error." },
   "src/auditor-review/DispositionSection.tsx": { count: 1, reason: "Evidence revision changed since prior disposition warning." },

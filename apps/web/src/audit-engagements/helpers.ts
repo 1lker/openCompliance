@@ -514,7 +514,7 @@ export function isReviewerInspectableSelection(selection: PinnedSelection): bool
   return !selection.withdrawnAt && !(selection.kind === "check" && Boolean(selection.redactionMissing));
 }
 
-/** True when a pinned check's original receipt was tombstoned under retention with no redacted derivative. */
+/** True when a pinned check's original receipt was tombstoned under retention with no redacted copy. */
 export function isTombstonedUnredactedCheck(selection: PinnedSelection): boolean {
   return selection.kind === "check" && Boolean(selection.tombstonedAt) && !selection.redacted;
 }

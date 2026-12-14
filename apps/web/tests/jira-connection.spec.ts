@@ -262,6 +262,7 @@ test("shows the not-configured state with every required scope and reason and ne
   await page.goto("/jira");
   await expect(page.getByRole("heading", { name: "Jira Cloud", level: 1 })).toBeVisible();
   await expectNotSetUp(page.getByRole("group", { name: "Jira Cloud", exact: true }), { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
 
   const accessRegion = page.getByRole("region", { name: "Access", exact: true });
   await expect(accessRegion.locator("dl")).toHaveCount(0);

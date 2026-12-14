@@ -34,7 +34,6 @@ import {
   TightStack,
   type FactItem,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -54,6 +53,7 @@ import {
   type AwsTest,
   type AwsVerification,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const SCHEDULE_SUBTITLE = "Scheduled runs read the account at this interval, in UTC, until you turn the schedule off.";
 const AWS_MARK = { kind: "connector", id: "aws" } as const;
@@ -501,11 +501,17 @@ export default function AwsConnection({ access }: {
     const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
       <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="AWS"
+        <ConnectorNotSetUp
+          provider="aws"
           labelledBy={headingId}
           access={access}
           consequence="AWS tests cannot run until an account is connected through a read-only role."
+          permissions={(
+            <>
+              <IdentityCenterScopeRegion />
+              <OptionalAppControlPolicyRegion roleName={connection.roleName} />
+            </>
+          )}
         />
         {canOpenProwler && (
           <Region
@@ -520,8 +526,6 @@ export default function AwsConnection({ access }: {
             </InlineRow>
           </Region>
         )}
-        <IdentityCenterScopeRegion />
-        <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>
     );
   }

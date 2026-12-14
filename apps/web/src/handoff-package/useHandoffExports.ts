@@ -15,7 +15,7 @@ const refusals: Record<string, string> = {
   handoff_signing_not_configured: "Signing is not set up on this server, so no package can be exported.",
   handoff_signing_key_unreadable: "The signing key cannot be opened with this server's secret. An operator can rotate the key in Workspace settings.",
   audit_handoff_too_large: "This handoff exceeds the maximum export size.",
-  redacted_derivative_required: "Redacted derivatives are required before exporting this restricted handoff.",
+  redacted_derivative_required: "Redacted copies are required before exporting this restricted handoff.",
 };
 const GENERIC = "Could not export the package. Try again.";
 

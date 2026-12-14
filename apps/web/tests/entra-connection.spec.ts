@@ -299,6 +299,7 @@ test("an unconfigured connection says it is not set up and lists the permissions
   });
   const group = page.getByRole("group", { name: "Microsoft Entra ID" });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   const header = pageHeader(page);
   const breadcrumbs = header.getByRole("navigation", { name: "Page location", exact: true });
   await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
@@ -954,6 +955,7 @@ test("permission codes, descriptions and long licence sentences stay readable wi
     ...notConfigured,
     permissions: [...permissions, backupPermission, purviewPermission],
   });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   for (const item of [permissions[1]!, backupPermission, purviewPermission]) {

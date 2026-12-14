@@ -712,7 +712,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
 
 const DENIAL_REASON_LABELS: Record<string, string> = {
   withdrawn: "Record was withdrawn from the engagement",
-  unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
+  unredacted_export_restricted: "Engagement is restricted to redacted copies",
 };
 
 const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {

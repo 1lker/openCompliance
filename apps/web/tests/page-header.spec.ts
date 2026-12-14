@@ -161,7 +161,10 @@ const operatorViews: ViewCase[] = [
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
     primary: "Connect Google Workspace", actions: ["More Google Workspace actions", "Connect Google Workspace"],
-    mock: signedInWithShared,
+    mock: async (page) => {
+      await signedInWithShared(page);
+      await routeInventory(page, operator, () => [connector("google_workspace")]);
+    },
   },
   {
     name: "Google Workspace, connected", path: viewPaths["google-workspace"], title: "Google Workspace",

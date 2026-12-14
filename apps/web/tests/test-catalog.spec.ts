@@ -358,7 +358,8 @@ test("a disabled test's record sends the operator to connect its source", async 
   // Details reads the permission by name; the provider's scope string waits behind "Technical details".
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   const reads = page.getByRole("region", { name: "What it reads" });
-  await expect(reads.getByText("Read directory users", { exact: true })).toBeVisible();
+  const permissions = reads.getByRole("term").filter({ hasText: /^Provider permissions$/ }).locator("+ dd");
+  await expect(permissions.getByText("Read directory users", { exact: true })).toBeVisible();
   const scope = reads.getByText(/admin\.directory\.user\.readonly/);
   await expect(scope).toBeHidden();
   await reads.getByRole("button", { name: "Technical details" }).click();

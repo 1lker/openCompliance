@@ -116,8 +116,8 @@ export function ExportRestrictionsDialog({
       error={error || undefined}
     >
       <CheckboxList
-        label="Restrict to redacted derivatives"
-        description="Selected record types are served and exported as redacted derivatives only. Unredacted originals are refused for reviewers."
+        label="Restrict to redacted copies"
+        description="Selected record types are served and exported as redacted copies only. Unredacted originals are refused for reviewers."
         value={classes}
         onChange={(values) => {
           setClasses(values as RestrictedExportClass[]);

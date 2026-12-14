@@ -411,7 +411,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     });
     await routeGoogleStatus(page);
     await page.route(/\/api\/connectors\/inventory$/, (route) =>
-      route.fulfill({ json: { access: operatorAccess, connectors: [] } }));
+      route.fulfill({ json: { access: operatorAccess, connectors: [connector("google_workspace")] } }));
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
