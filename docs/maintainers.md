@@ -39,15 +39,15 @@ Set these under **Settings** once the repository is public:
 ## Make a release
 
 1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change).
-2. Create a signed, annotated tag on a commit of `main` and push it. Your SSH or GPG signing key must be added to your GitHub account as a signing key.
+2. Create an annotated tag on a commit of `main` and push it. Only repository admins can create `v*` tags. Sign it (`git tag -s`) if you have a signing key on your GitHub account.
 
    ```sh
-   git switch main && git pull --ff-only
-   git tag -s v0.4.0 -m "v0.4.0"
+   git fetch origin main
+   git tag -a v0.4.0 -m "v0.4.0" origin/main
    git push origin v0.4.0
    ```
 
-3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless GitHub verified its signature and it points at a commit on `main`, then publishes the GitHub release with generated notes.
+3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit on `main` whose signature GitHub verified (every squash merge made on github.com is), then publishes the GitHub release with generated notes.
 4. The image workflow builds the tagged image, pushes it to GitHub Container Registry and attaches a signed build provenance attestation.
 
 ## Verify a release
