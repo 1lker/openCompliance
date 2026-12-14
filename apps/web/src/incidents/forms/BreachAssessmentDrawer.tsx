@@ -815,6 +815,7 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label="Approximate data subjects"
+        description="Approximate number of affected individuals."
         value={draft.approximateDataSubjects}
         min={0}
         isIntegerOnly
