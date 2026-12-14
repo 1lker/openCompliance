@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -91,6 +92,9 @@ export const dsrKeys = {
   detail: (access: WorkspaceAccess, id: string) => [...dsrKeys.details(access), id] as const,
   events: (access: WorkspaceAccess, id: string, before: string | null) =>
     [...dsrKeys.detail(access, id), "events", before ?? ""] as const,
+  /** Page `page` (2 or later) of the audit timeline, counted from the first page the request record carries. */
+  eventPage: (access: WorkspaceAccess, id: string, page: number, firstPageEnd: string | null, total: number) =>
+    [...dsrKeys.detail(access, id), "event-page", page, firstPageEnd ?? "", total] as const,
   requester: (access: WorkspaceAccess, id: string) => [...dsrKeys.detail(access, id), "requester"] as const,
 };
 
@@ -853,6 +857,34 @@ export function listDataSubjectRequestEvents(
     { method: "GET" },
     signal,
   );
+}
+
+/**
+ * Page `page` (2 or later) of a request's audit timeline, newest first. The first page is the one the request record
+ * carries, which ends on `firstPageEnd`; each later page starts where the one before it ended. The pages in between
+ * are read once per cursor: the events before a cursor never change, so only the page asked for is read fresh.
+ */
+export async function readDataSubjectRequestEventPage(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+  id: string,
+  page: number,
+  firstPageEnd: string | null,
+  signal: AbortSignal,
+): Promise<DsrEventPage> {
+  let before = firstPageEnd;
+  for (let next = 2; next < page; next += 1) {
+    if (before === null) break;
+    const cursor = before;
+    const between = await queryClient.fetchQuery({
+      queryKey: dsrKeys.events(access, id, cursor),
+      queryFn: ({ signal: pageSignal }) => listDataSubjectRequestEvents(id, cursor, pageSignal),
+      staleTime: Infinity,
+    });
+    before = between.nextBefore;
+  }
+  if (before === null) throw new Error("The audit timeline has no such page");
+  return listDataSubjectRequestEvents(id, before, signal);
 }
 
 export function getDataSubjectRequestRequester(
