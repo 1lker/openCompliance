@@ -9,7 +9,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";

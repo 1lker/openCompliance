@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import type { ApiError, WorkspaceAccess } from "./api";
 import { useState } from "react";
+import type { ApiError, WorkspaceAccess } from "./api";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
 import { EditFindingDrawer } from "./external-findings/EditFindingDrawer";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";

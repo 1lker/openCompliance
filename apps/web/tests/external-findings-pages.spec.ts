@@ -930,7 +930,7 @@ test("an operator assigns a confirmed finding's remediation from its record with
   });
 
   await page.goto(`/audits/findings?finding=${confirmed.id}&tab=remediation`);
-  const section = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(page.getByRole("region", { name: "Remediation", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Assign remediation", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign remediation" });
   await expect(drawer).toContainText(confirmed.title);

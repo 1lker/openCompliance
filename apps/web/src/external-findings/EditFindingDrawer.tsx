@@ -33,7 +33,7 @@ function failureText(failure: unknown): string {
       return "This edit was already saved with other values. Review and save again.";
     }
     if (failure.status === 404) {
-      return "The tester or remediation owner no longer has that role here. Choose another.";
+      return "The finding, or the tester or remediation owner you chose, is no longer available here. Refreshed the finding.";
     }
     if (failure.status === 400) return "Check the title, scope, tester and remediation owner, then try again.";
   }
