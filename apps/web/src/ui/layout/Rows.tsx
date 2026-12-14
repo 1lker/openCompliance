@@ -291,6 +291,10 @@ export type ListRowProps = {
  *   title line and the `date` on the metadata line. The overflow `menu` (`MoreMenu`) sits last on the
  *   title line instead of a fixed side column so narrow screens keep full content width.
  * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - The title line is one text line for a button, a link and plain text, and a `MoreMenu` adds no height to it, so a
+ *   row is as tall and as padded whether or not it can be activated or has a menu; only the cursor, the hover fill and
+ *   the focus ring differ. A text button in `menu` on a row with a status is the exception below 640 px: it drops to
+ *   its own line under the status and keeps its height, so the row is taller by that line.
  * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
  *   the text on both sides, so the text stays on the content line.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
