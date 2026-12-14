@@ -14,7 +14,9 @@ type PagedData<T> = InfiniteData<RecordsPage<T>, string | null>;
  * A newest-first, cursor-paged record list held in the query cache. A failed refetch or
  * older-page read keeps the records already shown; a scope failure withdraws the list.
  * With `serverOrder` the records keep the order the server sent them in (a list sorted by
- * something other than newest first) instead of being ordered newest first.
+ * something other than newest first) instead of being ordered newest first. `remember` replaces a record such a list
+ * shows in its place and never adds one it does not show: the list is read again, so the record appears where the
+ * server sorts it, on the page that holds it.
  *
  * With `numbered` the list shows one page at a time for `RecordPages`: `page` holds the page
  * on screen, `goTo` moves to the page before or after it, and a page read once is shown again
@@ -186,6 +188,13 @@ export function usePagedRecordsQuery<T extends { id: string }>(
             readByHand(() => fetchNextPage());
           }
         });
+        return;
+      }
+      if (serverOrder && !listed) {
+        // A sorted list has no place of its own for a new record: which page holds it, and where, is the server's to
+        // say. Adding it to the page on screen would append it out of order, or onto a page it does not belong to,
+        // until the read lands, so the list is read again instead.
+        void queryClient.invalidateQueries({ queryKey, exact: true });
         return;
       }
       queryClient.setQueryData<PagedData<T>>(queryKey, (current) => {

@@ -425,3 +425,172 @@ async fn vendor_register_pages_across_the_page_boundary_in_every_order_without_r
     assert_eq!(by_number["hasMore"], false);
     assert!(by_number["nextBefore"].is_null());
 }
+
+/// The ID of the vendor named `name` in the fixture's workspace.
+async fn vendor_named(fx: &Fixture, name: &str) -> String {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT vendor_id FROM vendor_current WHERE workspace_id = $1 AND name = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(name)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap()
+    .to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_register_pages_a_reviewer_through_the_selected_vendors_only_in_every_order() {
+    let fx = fixture(None).await;
+    seed_vendors(&fx).await;
+    seed_fixture_vendors(&fx).await;
+    let auditor = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let alpha = vendor_named(&fx, "Alpha Cloud").await;
+
+    // An open, released engagement selects 32 of the 35 vendors: all but Charlie Pay, delta fax
+    // and Echo Stats.
+    let (status, engagement) = fx
+        .engagement(
+            json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "requestId": "sort-audit",
+                "title": "2026 SOC 2 audit", "reviewerMemberId": "auditor",
+                "periodFrom": "2026-01-01", "periodUntil": "2027-01-01",
+                "selections": [], "vendorIds": [alpha]
+            }),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    sqlx::query(
+        "INSERT INTO audit_engagement_vendors (workspace_id, engagement_id, vendor_id)
+         SELECT workspace_id, $2, vendor_id FROM vendor_current
+         WHERE workspace_id = $1 AND name NOT IN ('Charlie Pay', 'delta fax', 'Echo Stats')
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&fx.workspace)
+    .bind(engagement["id"].as_str().unwrap())
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let orders = [
+        (
+            "name_asc",
+            [strings(&["Alpha Cloud", "bravo mail"]), zz(1..=28)].concat(),
+            zz(29..=30),
+        ),
+        (
+            "name_desc",
+            zz((1..=30).rev()),
+            strings(&["bravo mail", "Alpha Cloud"]),
+        ),
+        (
+            "next_review_asc",
+            [strings(&["bravo mail", "Alpha Cloud"]), zz((3..=30).rev())].concat(),
+            zz((1..=2).rev()),
+        ),
+        (
+            "next_review_desc",
+            zz((1..=30).rev()),
+            strings(&["Alpha Cloud", "bravo mail"]),
+        ),
+    ];
+    for (sort, first, second) in orders {
+        let (status, page1) = call(
+            &fx.app,
+            &format!("{VENDORS}?sort={sort}&page=1"),
+            Some(&auditor),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{sort}: {page1}");
+        assert_eq!(names(&page1), first, "{sort} page 1");
+        assert_eq!(page1["hasMore"], true, "{sort}");
+        assert_eq!(page1["total"], 32, "{sort}");
+        let (_, page2) = call(
+            &fx.app,
+            &format!("{VENDORS}?sort={sort}&page=2"),
+            Some(&auditor),
+            None,
+        )
+        .await;
+        assert_eq!(names(&page2), second, "{sort} page 2");
+        assert_eq!(page2["hasMore"], false, "{sort}");
+        assert_eq!(page2["total"], 32, "{sort}");
+        let both: BTreeSet<String> = vendor_ids(&page1)
+            .into_iter()
+            .chain(vendor_ids(&page2))
+            .collect();
+        assert_eq!(both.len(), 32, "{sort}: a vendor repeats or is missing");
+        let (_, page3) = call(
+            &fx.app,
+            &format!("{VENDORS}?sort={sort}&page=3"),
+            Some(&auditor),
+            None,
+        )
+        .await;
+        assert_eq!(names(&page3), Vec::<String>::new(), "{sort}");
+    }
+
+    // The operator's register is not narrowed by the engagement: all 35 vendors are still on its pages.
+    let operator = list_ok(&fx, "sort=name_asc&page=1").await;
+    assert_eq!(operator["total"], 35);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_register_puts_vendors_of_one_name_newest_first_in_both_name_orders_across_the_page_boundary()
+ {
+    let fx = fixture(None).await;
+    for number in 1..=29 {
+        fx.create(
+            &format!("sort-pg-{number}"),
+            &format!("Pg {number:02}"),
+            "none",
+            "none",
+        )
+        .await;
+    }
+    // Three vendors share a name, which sorts after the 29 others, so the page boundary falls
+    // between the newest of them and the other two. They keep the order of their IDs, newest
+    // first, as vendors that tie do in every order.
+    let mut twins = Vec::new();
+    for number in 1..=3 {
+        let twin = fx
+            .create(
+                &format!("sort-twin-{number}"),
+                "Twin vendor",
+                "none",
+                "none",
+            )
+            .await;
+        twins.push(twin["id"].as_str().unwrap().to_owned());
+    }
+    let newest_first: Vec<String> = twins.iter().rev().cloned().collect();
+    assert!(twins[0].parse::<i64>().unwrap() < twins[2].parse::<i64>().unwrap());
+
+    let page1 = list_ok(&fx, "sort=name_asc&page=1").await;
+    let page2 = list_ok(&fx, "sort=name_asc&page=2").await;
+    assert_eq!(page1["total"], 32);
+    assert_eq!(page1["hasMore"], true);
+    assert_eq!(page2["hasMore"], false);
+    let first = vendor_ids(&page1);
+    assert_eq!(first.len(), PAGE_SIZE);
+    assert_eq!(first.last().unwrap(), &newest_first[0]);
+    assert_eq!(vendor_ids(&page2), newest_first[1..]);
+    assert_eq!(
+        names(&page1)[..29],
+        (1..=29)
+            .map(|number| format!("Pg {number:02}"))
+            .collect::<Vec<_>>()
+    );
+
+    // Z to A turns the names around and keeps the vendors of one name newest first.
+    let page1 = list_ok(&fx, "sort=name_desc&page=1").await;
+    let page2 = list_ok(&fx, "sort=name_desc&page=2").await;
+    assert_eq!(vendor_ids(&page1)[..3], newest_first);
+    assert_eq!(names(&page1)[3], "Pg 29");
+    assert_eq!(names(&page2), strings(&["Pg 02", "Pg 01"]));
+    assert_eq!(page2["hasMore"], false);
+}
