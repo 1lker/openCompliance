@@ -125,8 +125,10 @@ pub struct CreatePolicy {
     workspace_id: String,
     member_id: String,
     request_id: String,
+    #[schema(max_length = 160)]
     title: String,
     /// Plain text, up to 16,000 Unicode characters.
+    #[schema(max_length = 16000)]
     content: String,
 }
 
@@ -137,14 +139,17 @@ pub struct RevisePolicy {
     member_id: String,
     request_id: String,
     expected_revision: i32,
+    #[schema(max_length = 160)]
     title: String,
     /// Plain text, up to 16,000 Unicode characters.
+    #[schema(max_length = 16000)]
     content: String,
     /// Material changes require re-acknowledgement; minor changes need a reason.
     /// Optional while no revision of this policy has been published, or when editing a draft in place.
     #[serde(default)]
     change_class: Option<PolicyChangeClass>,
     #[serde(default)]
+    #[schema(max_length = 2000)]
     change_reason: Option<String>,
     /// When true, updates the current unpublished draft revision in place without bumping the revision number.
     #[serde(default)]

@@ -22,6 +22,7 @@ import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CountLinks,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -37,6 +38,7 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -45,12 +47,14 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { frameworkEditionKey, partitionRequirementGroups, useActiveFrameworks } from "./activeFrameworks";
 import {
   cadenceText,
+  COUNTED_RESULTS,
+  countResults,
   disabledReason,
   lastCompleteRun,
+  matchesTestStatus,
   NarrowEntryState,
   ScopeResult,
   TEST_STATUS_OPTIONS,
-  testEntryStatus,
   undecidedReason,
 } from "./display";
 import {
@@ -261,17 +265,23 @@ function CatalogList({
       .map(({ value, label }) => ({ value, label }));
   }, [activeFrameworks, entries]);
 
-  const filtered = useMemo(() => {
+  // The whole catalog is read at once, so the list, its pages and its counts all come from every test, never only the
+  // page shown. The counts follow every filter but Status, which they choose between.
+  const scoped = useMemo(() => {
     const needle = filters.q.trim().toLowerCase();
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
-      if (filters.status.length > 0 && !filters.status.includes(testEntryStatus(entry, reviewer))) return false;
       if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.includes(req.framework))) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
       return `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`.toLowerCase().includes(needle);
     });
-  }, [entries, filters.framework, filters.provider, filters.q, filters.status, reviewer]);
+  }, [entries, filters.framework, filters.provider, filters.q]);
+  const filtered = useMemo(
+    () => scoped.filter((entry) => matchesTestStatus(entry, filters.status, reviewer)),
+    [filters.status, reviewer, scoped],
+  );
+  const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
 
   const pageStart = (filters.page - 1) * CATALOG_PAGE_SIZE;
   const pageRows = useMemo(
@@ -365,6 +375,7 @@ function CatalogList({
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
+        const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
         return (
           <RowSummary
             title={(
@@ -394,11 +405,11 @@ function CatalogList({
             meta={(
               <InlineFacts
                 items={reason ? [
-                  providerDisplay[entry.provider].label,
+                  source,
                   <Text key="reason" type="supporting" color="primary">{reason}</Text>,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
                 ] : [
-                  disabled ? disabledReason(entry) : providerDisplay[entry.provider].label,
+                  source,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
                   cadenceText(entry.cadence, reviewer),
                 ]}
@@ -444,28 +455,55 @@ function CatalogList({
       />
     );
 
-    return (
-      <RegisterTable
-        kind="records"
-        aria-label="Tests"
-        data={pageRows}
-        idKey="ruleId"
-        columns={columns}
-        isOneColumnList
-        emptyState={emptyTable}
-        pagination={showPagination ? (
-          <NavigationRoot onClick={onPaginationClick}>
-            <Pagination
-              variant="none"
-              label="Tests pages"
-              page={filters.page}
-              hasMore={hasMore}
-              onChange={() => undefined}
-              getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
-            />
-          </NavigationRoot>
-        ) : undefined}
+    // Each count opens the list filtered to its result, keeping the other filters; zero counts link nowhere.
+    const counts = scoped.length > 0 ? (
+      <CountLinks
+        aria-label="Test results"
+        items={COUNTED_RESULTS.map((result) => {
+          const count = resultCounts[result];
+          return {
+            id: result,
+            label: count > 0
+              ? <CheckResultBadge result={result} />
+              : <Text color="secondary">{CHECK_RESULT_FORMS[result].label}</Text>,
+            count,
+            href: catalogHref({ ...filters, status: [result], page: 1 }),
+            isCurrent: filters.status.length === 1 && filters.status[0] === result,
+            onClick: (event: MouseEvent) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              updateFilters({ status: [result] });
+            },
+          };
+        })}
       />
+    ) : null;
+
+    return (
+      <ContentStack>
+        {counts}
+        <RegisterTable
+          kind="records"
+          aria-label="Tests"
+          data={pageRows}
+          idKey="ruleId"
+          columns={columns}
+          isOneColumnList
+          emptyState={emptyTable}
+          pagination={showPagination ? (
+            <NavigationRoot onClick={onPaginationClick}>
+              <Pagination
+                variant="none"
+                label="Tests pages"
+                page={filters.page}
+                hasMore={hasMore}
+                onChange={() => undefined}
+                getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
+              />
+            </NavigationRoot>
+          ) : undefined}
+        />
+      </ContentStack>
     );
   }, [
     activeFrameworks,
@@ -479,7 +517,9 @@ function CatalogList({
     openPeek,
     pageRows,
     peekRuleId,
+    resultCounts,
     reviewer,
+    scoped.length,
     searchable,
     showPagination,
     updateFilters,

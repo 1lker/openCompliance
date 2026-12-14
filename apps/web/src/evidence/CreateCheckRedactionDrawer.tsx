@@ -28,8 +28,8 @@ const FAILURE_MESSAGES: Record<string, string> = {
   redaction_unchanged: "None of the selected fields changed the check copy. Choose at least one field present on this check.",
   evidence_tombstoned: "This check record was deleted under retention and cannot be redacted.",
   role_not_allowed: "Your role cannot create redacted copies.",
-  request_id_reused: "This request conflicts with an earlier redaction submission. Try again.",
-  conflict: "This request conflicts with an earlier redaction submission. Try again.",
+  request_id_reused: "This request conflicts with an earlier request for a redacted copy. Try again.",
+  conflict: "This request conflicts with an earlier request for a redacted copy. Try again.",
 };
 
 function mergeFields(presets: readonly string[], customRaw: string): string[] {
@@ -192,13 +192,13 @@ export function CreateCheckRedactionDrawer({
 
       <Collapsible
         defaultIsOpen={false}
-        trigger={<Text as="span" type="label">Additional field paths</Text>}
+        trigger={<Text as="span" type="label">Other fields to hide</Text>}
       >
         <TextInput
-          label="Additional field paths"
+          label="Other fields to hide"
           isLabelHidden
           isOptional
-          description="Comma-separated field paths to hide, such as observations.actor or accountEmail."
+          description="Field names from the downloaded evidence, separated by commas. A field inside another takes both names joined by a dot, such as observations.actor."
           value={customFields}
           onChange={setCustomFields}
           isDisabled={busy}

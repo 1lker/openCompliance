@@ -34,6 +34,17 @@ function overlappingSettingsText(overlappingSettings?: readonly string[]): strin
   return `${settingListFormat.format(overlappingSettings)} overlap`;
 }
 
+/**
+ * The words of the link to a test's source: "Connect" while the source is not connected, so the link names the step the
+ * Connection fact and the empty Runs tab ask for, and the source's own "Open" label once it is.
+ */
+export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "connectorHealth">): string {
+  const provider = providerDisplay[entry.provider];
+  // People joins is not connected as such: an HR roster and imports set it up, so its screen keeps its own label.
+  if (entry.provider === "people_joins") return provider.setup.label;
+  return entry.connectorHealth === "not_configured" ? `Connect ${provider.label}` : provider.setup.label;
+}
+
 export function testHref(ruleId?: string) {
   return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
 }
@@ -153,7 +164,7 @@ export function disabledReason(entry: TestCatalogEntry): string {
  * recorded insufficient evidence, or nothing when the test decided.
  */
 export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
-  if (testEntryStatus(entry, reviewer) !== "insufficient_evidence") return undefined;
+  if (testEntryResult(entry, reviewer) !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
     if (scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);
@@ -234,14 +245,46 @@ export function restOfChecks(text: string): string {
 /** Worst-first outcome priority for classifying a test with multiple scopes. */
 const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
 
-/** The single status facet value a catalog entry belongs to. */
-export function testEntryStatus(entry: TestCatalogEntry, reviewer = false): TestStatusFilter {
-  if (entry.state === "disabled" && (!reviewer || entry.scopes.length === 0)) return "disabled";
-  if (entry.state === "never_run" || entry.scopes.length === 0) return "not_run";
-  for (const candidate of RESULT_PRIORITY) {
-    if (entry.scopes.some((scope) => scope.result === candidate)) return candidate;
+/**
+ * The latest result a test counts under: the worst of its scopes' latest results, or not run while its connected source
+ * has recorded none. A test whose source is no longer connected keeps a recorded failure or insufficient evidence, so
+ * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A reviewer reads
+ * the results shared with them whatever the connection. Null when the test counts under no result.
+ */
+export function testEntryResult(entry: TestCatalogEntry, reviewer = false): CheckResult | null {
+  const disabled = entry.state === "disabled";
+  if (entry.scopes.length === 0) return disabled ? null : "not_run";
+  if (entry.state === "never_run") return "not_run";
+  const worst = RESULT_PRIORITY.find((candidate) => entry.scopes.some((scope) => scope.result === candidate)) ?? "not_run";
+  if (disabled && !reviewer && worst !== "failed" && worst !== "insufficient_evidence") return null;
+  return worst;
+}
+
+/** Whether a test's source is not connected; a reviewer reads it so only when nothing of it is shared with them. */
+export function testEntryDisabled(entry: TestCatalogEntry, reviewer = false): boolean {
+  return entry.state === "disabled" && (!reviewer || entry.scopes.length === 0);
+}
+
+/** Whether a test is among the chosen Status values: by its result, or by Disabled while its source is not connected. */
+export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
+  if (statuses.length === 0) return true;
+  if (statuses.includes("disabled") && testEntryDisabled(entry, reviewer)) return true;
+  const result = testEntryResult(entry, reviewer);
+  return result !== null && statuses.includes(result);
+}
+
+/** The results counted above the tests list, worst first. */
+export const COUNTED_RESULTS = ["failed", "insufficient_evidence", "passed", "not_run"] as const;
+export type CountedResult = (typeof COUNTED_RESULTS)[number];
+
+/** How many of the tests count under each counted result; a test counts under one result at most. */
+export function countResults(entries: readonly TestCatalogEntry[], reviewer = false): Record<CountedResult, number> {
+  const counts: Record<CountedResult, number> = { failed: 0, insufficient_evidence: 0, passed: 0, not_run: 0 };
+  for (const entry of entries) {
+    const result = testEntryResult(entry, reviewer);
+    if (result !== null && result !== "not_applicable") counts[result] += 1;
   }
-  return "not_run";
+  return counts;
 }
 
 export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
@@ -255,11 +298,9 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
-  const status = testEntryStatus(entry, reviewer);
-  if (status === "disabled") {
-    return reviewer
-      ? <Text color="secondary">Shared evidence</Text>
-      : <LifecycleText kind="test" state="disabled" />;
-  }
-  return <CheckResultBadge result={status} />;
+  const result = testEntryResult(entry, reviewer);
+  if (result) return <CheckResultBadge result={result} />;
+  return reviewer
+    ? <Text color="secondary">Shared evidence</Text>
+    : <LifecycleText kind="test" state="disabled" />;
 }

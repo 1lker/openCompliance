@@ -941,6 +941,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             snyk_interval_hours: None,
             sophos_central_interval_hours: None,
             snowflake_interval_hours: None,
+            tenable_vm_interval_hours: None,
+            qualys_vmdr_interval_hours: None,
         },
         &rules,
         shipped_library(),

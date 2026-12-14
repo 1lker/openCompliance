@@ -28,7 +28,7 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
  * One rule picks between on and done: when an attention or failure state of the kind is the bad answer to the
  * same question, the state is the good answer (in force next to missing, encrypted next to not encrypted), so it
  * is done; a state that only says something is in effect is on, even when an unrelated state of its kind asks
- * for attention (a redacted derivative beside an active hold, a person still within onboarding grace).
+ * for attention (a redacted copy beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
   record: {
@@ -415,7 +415,7 @@ export const LIFECYCLES = {
   retention: {
     active_hold: attention("Active hold"),
     released: plain("Released"),
-    redacted: on("Redacted derivative"),
+    redacted: on("Redacted copy"),
     withdrawn: plain("Withdrawn"),
     tombstoned: plain("Tombstoned"),
     not_set: plain("Not set"),

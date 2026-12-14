@@ -474,7 +474,8 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(definition).toContainText("Scope");
   await expect(definition).toContainText("Evidence type");
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
-  await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toBeVisible();
+  await expect(autoRule.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveAttribute("href", "/github");
+  await expect(autoRule.getByRole("link", { name: "Open GitHub connection" })).toHaveCount(0);
   await expect(autoRule.getByRole("link", { name: /What GitHub would test/ })).toHaveCount(0);
 
   // 4. Overdue control promotes Record review once on Details (595-18), does not reopen drawer on revisit (595-8),
@@ -690,11 +691,12 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
   await receipt.getByRole("button", { name: "Close" }).click();
   await expect(receipt).toHaveCount(0);
 
-  // Details > Automated test also withholds Open GitHub connection for non-admins.
+  // Details > Automated test also withholds Connect GitHub for non-admins.
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule).toContainText("Not connected");
-  await expect(autoRule.getByRole("link", { name: "Open GitHub connection", exact: true })).toHaveCount(0);
+  await expect(autoRule.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  await expect(autoRule.getByRole("link", { name: "Open GitHub connection" })).toHaveCount(0);
 });
 
 /** Routes one control's record page for `access`, with `items` as its evidence items. */

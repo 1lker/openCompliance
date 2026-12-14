@@ -556,11 +556,15 @@ impl ControlSort {
 #[derive(Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ControlDefinition {
+    #[schema(max_length = 160)]
     title: String,
+    #[schema(max_length = 2000)]
     objective: String,
+    #[schema(max_length = 2000)]
     scope: String,
     owner_member_id: String,
     applicability: Applicability,
+    #[schema(max_length = 2000)]
     applicability_rationale: Option<String>,
     next_review_on: NaiveDate,
     #[serde(flatten)]

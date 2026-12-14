@@ -1,6 +1,7 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import {
   InlineFacts,
@@ -10,7 +11,9 @@ import {
   RegisterTable,
   TruncatedMachineValue,
 } from "../ui/layout";
+import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { memberOfPeopleRecord } from "./peopleRecordSources";
 import {
   blockerKindLabel,
   EVIDENCE_CLASS_LABELS,
@@ -19,6 +22,31 @@ import {
   type RetentionPreviewItem,
   type RetentionPreviewResponse,
 } from "./types";
+
+/**
+ * The record of a preview row. A workspace member's people record reads as that person; the server names a
+ * member with no display name and no email by their ID, which is never shown as the name.
+ */
+function RecordLines({
+  item,
+  supporting,
+  body,
+}: {
+  item: Pick<RetentionPreviewItem, "evidenceClass" | "recordId" | "label">;
+  supporting: ReactNode;
+  body?: ReactNode;
+}) {
+  const memberId = memberOfPeopleRecord(item);
+  if (memberId === null) {
+    return <ItemLines lead={<Text weight="semibold">{item.label}</Text>} supporting={supporting} body={body} />;
+  }
+  return (
+    <Person
+      person={{ id: memberId, displayName: item.label === memberId ? "" : item.label }}
+      lines={<ItemLines supporting={supporting} body={body} />}
+    />
+  );
+}
 
 function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
   const primary = blockers[0];
@@ -81,12 +109,7 @@ export function RetentionPreviewTab({
       key: "record",
       header: "Record",
       width: proportional(2),
-      renderCell: (item) => (
-        <ItemLines
-          lead={<Text weight="semibold">{item.label}</Text>}
-          supporting={<TruncatedMachineValue value={item.recordId} />}
-        />
-      ),
+      renderCell: (item) => <RecordLines item={item} supporting={<TruncatedMachineValue value={item.recordId} />} />,
     },
     {
       key: "digest",
@@ -114,8 +137,8 @@ export function RetentionPreviewTab({
       header: "Eligible record",
       width: proportional(1),
       renderCell: (item) => (
-        <ItemLines
-          lead={<Text weight="semibold">{item.label}</Text>}
+        <RecordLines
+          item={item}
           supporting={(
             <InlineFacts
               items={[
@@ -149,12 +172,7 @@ export function RetentionPreviewTab({
       key: "record",
       header: "Record",
       width: proportional(1.8),
-      renderCell: (item) => (
-        <ItemLines
-          lead={<Text weight="semibold">{item.label}</Text>}
-          supporting={<TruncatedMachineValue value={item.recordId} />}
-        />
-      ),
+      renderCell: (item) => <RecordLines item={item} supporting={<TruncatedMachineValue value={item.recordId} />} />,
     },
     {
       key: "retentionDueAt",
@@ -176,8 +194,8 @@ export function RetentionPreviewTab({
       header: "Held record",
       width: proportional(1),
       renderCell: (item) => (
-        <ItemLines
-          lead={<Text weight="semibold">{item.label}</Text>}
+        <RecordLines
+          item={item}
           supporting={(
             <InlineFacts
               items={[

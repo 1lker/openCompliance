@@ -274,3 +274,85 @@ test("a reviewer, who reads the list, and a narrow list have no way to select vu
   await expect(table(narrowPage)).toContainText(gateway.title);
   await expect(table(narrowPage).getByRole("checkbox")).toHaveCount(0);
 });
+
+test("collected Tenable VM and Qualys VMDR findings support bulk owner reassignment and bulk status changes like every other vulnerability row", async ({ page }) => {
+  const tenableFinding = makeVulnerability({
+    id: "201",
+    title: "OpenSSL buffer overflow on prod-web-01",
+    source: "scanner_import",
+    severity: "critical",
+    scannerName: "Tenable VM",
+    externalKey: "tenable_vm:cloud:asset-1:19506",
+    references: ["CVE-2026-1234"],
+  });
+  const qualysFinding = makeVulnerability({
+    id: "202",
+    title: "Outdated OpenSSH server on prod-db-01",
+    source: "scanner_import",
+    severity: "high",
+    scannerName: "Qualys VMDR",
+    externalKey: "qualys_vmdr:US1:1001:9001",
+    references: ["QID-38173"],
+  });
+  let list = [tenableFinding, qualysFinding];
+  const ownerWrites: OwnerRequest[] = [];
+  const statusWrites: StatusRequest[] = [];
+  await mockWorkspace(page, operator, () => list);
+  await page.route("**/api/vulnerabilities/reassign-owner", (route) => {
+    const body = route.request().postDataJSON() as OwnerRequest;
+    ownerWrites.push(body);
+    list = list.map((item) => ({ ...item, ownerMemberId: omar.id, owner: omar }));
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, updated: list, skipped: [] },
+    });
+  });
+  await page.route("**/api/vulnerabilities/change-status", (route) => {
+    const body = route.request().postDataJSON() as StatusRequest;
+    statusWrites.push(body);
+    list = list.map((item) => ({ ...item, status: "in_progress" as const }));
+    return route.fulfill({
+      status: 201,
+      json: { access: operator, updated: list, skipped: [] },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await expect(row(page, tenableFinding)).toContainText("Tenable VM");
+  await expect(row(page, qualysFinding)).toContainText("Qualys VMDR");
+
+  await select(page, tenableFinding, qualysFinding);
+  await page.getByRole("toolbar", { name: "Selected vulnerabilities" })
+    .getByRole("button", { name: "Reassign owner", exact: true }).click();
+  const ownerDialog = page.getByRole("dialog", { name: "Reassign vulnerability owner" });
+  await ownerDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await ownerDialog.getByRole("button", { name: "Reassign 2 vulnerabilities", exact: true }).click();
+  await expect(ownerDialog).toHaveCount(0);
+  expect(ownerWrites).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^vuln-owner/),
+    vulnerabilityIds: [tenableFinding.id, qualysFinding.id],
+    ownerMemberId: omar.id,
+  }]);
+  await expect(row(page, tenableFinding)).toContainText("Omar Haddad");
+  await expect(row(page, qualysFinding)).toContainText("Omar Haddad");
+
+  await select(page, tenableFinding, qualysFinding);
+  await page.getByRole("toolbar", { name: "Selected vulnerabilities" })
+    .getByRole("button", { name: "Change status", exact: true }).click();
+  const statusDialog = page.getByRole("dialog", { name: "Change vulnerability status" });
+  await statusDialog.getByRole("radio", { name: "In progress" }).check();
+  await statusDialog.getByRole("button", { name: "Change status of 2 vulnerabilities", exact: true }).click();
+  await expect(statusDialog).toHaveCount(0);
+  expect(statusWrites).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^vuln-status/),
+    vulnerabilityIds: [tenableFinding.id, qualysFinding.id],
+    status: "in_progress",
+  }]);
+  await expect(row(page, tenableFinding)).toContainText("In progress");
+  await expect(row(page, qualysFinding)).toContainText("In progress");
+});

@@ -3,13 +3,13 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, Page, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -57,13 +57,17 @@ export default function AccessReviewList({
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
+  const { status } = route;
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(accessReviewsSearch({ status, page }), { replace: true, settled: true });
+  }, [onNavigateSearch, status]);
   const records = usePagedRecordsQuery(
-    accessReviewKeys.list(access, route.status),
-    (before, signal) => listAccessReviews(access, route.status, before, signal),
+    accessReviewKeys.list(access, status),
+    (before, signal) => listAccessReviews(access, status, before, signal),
     (failure) => onAccessChange(failure instanceof ApiError ? failure : undefined),
+    { numbered: true, page: route.page, onPageChange: toPage },
   );
   const reviews = records.page?.items ?? [];
-  const cursor = records.page?.nextBefore ?? null;
 
   const open = (id: string) => onNavigateSearch(accessReviewsSearch({ reviewId: id }), { settled: true });
 
@@ -145,13 +149,20 @@ export default function AccessReviewList({
             idKey="id"
             columns={columns}
             isOneColumnList
+            pagination={(
+              <RecordPages label="Access review pages" page={records.pageNumber} hasMore={records.hasNext}
+                isDisabled={records.busy} onChange={records.goTo}
+                failure={records.pageFailed
+                  ? { title: "Could not load this page of access reviews.", onRetry: records.retryPage, isRetrying: records.busy }
+                  : undefined} />
+            )}
           />
         ) : null}
         <ScopePageActions
           label="access reviews"
           status={records.status}
-          hasOlder={cursor !== null}
-          load={() => records.load(cursor)}
+          hasOlder={false}
+          load={() => records.load()}
         />
       </ContentStack>
     </Page>

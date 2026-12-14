@@ -80,8 +80,8 @@ async function openOneTimeCodeDialog(page: Page): Promise<Locator> {
 
   await page.goto("/members");
   await page.getByRole("button", { name: "Actions for Tess Tester" }).click();
-  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Sign-in code for Tess Tester" });
+  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -128,10 +128,10 @@ const dialogs = [
   {
     name: "sign-in code dialog",
     open: openOneTimeCodeDialog,
-    valueLabel: "Sign-in code",
-    copyButtonLabel: "Copy sign-in code",
-    storedCheckboxLabel: "I stored this sign-in code",
-    expectedValue: signInCode,
+    valueLabel: "Invitation link",
+    copyButtonLabel: "Copy link",
+    storedCheckboxLabel: "I copied this link",
+    expectedValue: (page: Page) => `${new URL(page.url()).origin}/#code=${signInCode}`,
   },
   {
     name: "API token value dialog",
@@ -139,7 +139,7 @@ const dialogs = [
     valueLabel: "API token",
     copyButtonLabel: "Copy API token",
     storedCheckboxLabel: "I stored this API token",
-    expectedValue: apiTokenValue,
+    expectedValue: () => apiTokenValue,
   },
 ] as const;
 
@@ -151,7 +151,7 @@ for (const subject of dialogs) {
     // Value is labelled on a grouping element that permits aria-labelledby, not on <code>.
     const valueGroup = dialog.getByRole("group", { name: subject.valueLabel, exact: true });
     await expect(valueGroup).toBeVisible();
-    await expect(valueGroup).toContainText(subject.expectedValue);
+    await expect(valueGroup).toContainText(subject.expectedValue(page));
     await expect(dialog.locator("code[aria-label], code[aria-labelledby]")).toHaveCount(0);
 
     const copyButton = dialog.getByRole("button", { name: subject.copyButtonLabel, exact: true });
@@ -172,7 +172,7 @@ for (const subject of dialogs) {
     await expect(codeElement).toBeVisible();
     await codeElement.click({ clickCount: 3 });
     const selected = await page.evaluate(() => window.getSelection()?.toString() ?? "");
-    expect(selected.trim()).toBe(subject.expectedValue);
+    expect(selected.trim()).toBe(subject.expectedValue(page));
 
     // Done starts disabled until the stored checkbox is ticked, reverts when unticked, and closes the dialog once confirmed.
     const doneButton = dialog.getByRole("button", { name: "Done", exact: true });
@@ -201,7 +201,7 @@ for (const subject of dialogs) {
     await copyButton.click();
 
     await expect(fieldError(dialog, /copy|clipboard/i)).toBeVisible();
-    await expect(valueGroup).toContainText(subject.expectedValue);
+    await expect(valueGroup).toContainText(subject.expectedValue(page));
 
     await page.evaluate(() => {
       (window as unknown as { __clipboardState: { allow: boolean } }).__clipboardState.allow = true;
@@ -210,6 +210,6 @@ for (const subject of dialogs) {
 
     await expect(fieldError(dialog, /\S/)).toHaveCount(0);
     const copied = await page.evaluate(() => (window as unknown as { __clipboardState: { copied: string[] } }).__clipboardState.copied);
-    expect(copied).toEqual([subject.expectedValue]);
+    expect(copied).toEqual([subject.expectedValue(page)]);
   });
 }

@@ -79,10 +79,10 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   expect(inviteBody).toMatchObject({ lead: false, person: { kind: "new", displayName: "Daniel Okafor" } });
   expect(String((inviteBody.person as Record<string, string>).newMemberId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
-  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Daniel Okafor" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Daniel Okafor" });
   await expect(codeDialog.getByText("ab".repeat(32))).toBeVisible();
   await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
-  await codeDialog.getByLabel("I stored this sign-in code").check();
+  await codeDialog.getByLabel("I copied this link").check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("ab".repeat(32))).toHaveCount(0);
   expect(page.url()).not.toContain("ab".repeat(32));
@@ -217,7 +217,7 @@ async function signInWithCode(page: Page, start: string) {
   });
 
   await page.goto(start);
-  await page.getByLabel("Access code").fill("one-time-code-for-priya");
+  await page.getByLabel("Sign-in link or code").fill("one-time-code-for-priya");
   await page.getByRole("button", { name: "Sign in" }).click();
   return reads;
 }

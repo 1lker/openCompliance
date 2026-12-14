@@ -10,6 +10,7 @@ import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/lay
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
@@ -37,12 +38,12 @@ function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
   if (member.role === null) return null;
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
   }
   return (
     <>
-      Sign-in code
-      {member.codeExpiresAt && <>{"\u00a0· "}Unused code until <CheckTimestamp value={member.codeExpiresAt} /></>}
+      {signInLinkSummary(member)}
+      {member.codeExpiresAt && <>{"\u00a0· "}{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></>}
     </>
   );
 }
@@ -168,13 +169,13 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
   if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
   if (method === "oidc") {
-    return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
+    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked"}</Text>;
   }
   return (
     <TightStack>
-      <Text>Sign-in code</Text>
+      <Text>{signInLinkSummary(member)}</Text>
       {member.codeExpiresAt && (
-        <Text type="supporting">Unused code until <CheckTimestamp value={member.codeExpiresAt} /></Text>
+        <Text type="supporting">{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></Text>
       )}
     </TightStack>
   );
@@ -219,8 +220,8 @@ export default function MemberTable({
           items={[
             { label: "Change role", onClick: () => onAction(member, "role") },
             ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
-            ...(method === "accessCode"
-              ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
+            ...(method === "accessCode" || !member.identityLinked
+              ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),
             ...(member.memberId === selfId ? [] : [
               { type: "divider" as const },

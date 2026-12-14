@@ -900,31 +900,28 @@ test("renders Not recorded for empty or whitespace-only change notes on the Over
     },
   });
 
-  // 1. API empty strings ("") render "Not recorded" for all three notes on Overview -> Change details.
+  // 1. API empty strings ("") render "Not recorded" for all three notes on Overview, each under its own heading.
+  const note = (title: string) => page.getByRole("region", { name: title, exact: true });
   await page.goto("/changes/301");
   await expect(page.getByRole("heading", { level: 1, name: emptyNotesChange.title })).toBeVisible();
-  const emptyDetails = page.getByRole("region", { name: "Change details" });
-  await expect(emptyDetails).toBeVisible();
-  await expect(detailFactValue(emptyDetails, "Risk and impact")).toHaveText("Not recorded");
-  await expect(detailFactValue(emptyDetails, "Testing note")).toHaveText("Not recorded");
-  await expect(detailFactValue(emptyDetails, "Rollback plan")).toHaveText("Not recorded");
+  await expect(note("Risk and impact")).toContainText("Not recorded");
+  await expect(note("Testing")).toContainText("Not recorded");
+  await expect(note("Rollback plan")).toContainText("Not recorded");
 
   // 2. Whitespace-only strings also render "Not recorded" rather than blank values.
   await page.goto("/changes/302");
   await expect(page.getByRole("heading", { level: 1, name: whitespaceNotesChange.title })).toBeVisible();
-  const blankDetails = page.getByRole("region", { name: "Change details" });
-  await expect(blankDetails).toBeVisible();
-  await expect(detailFactValue(blankDetails, "Risk and impact")).toHaveText("Not recorded");
-  await expect(detailFactValue(blankDetails, "Testing note")).toHaveText("Not recorded");
-  await expect(detailFactValue(blankDetails, "Rollback plan")).toHaveText("Not recorded");
+  await expect(note("Risk and impact")).toContainText("Not recorded");
+  await expect(note("Testing")).toContainText("Not recorded");
+  await expect(note("Rollback plan")).toContainText("Not recorded");
 
   // 3. Recorded notes continue to render their text verbatim.
   await page.goto("/changes/101");
   await expect(page.getByRole("heading", { level: 1, name: unapprovedNormalChange.title })).toBeVisible();
-  const populatedDetails = page.getByRole("region", { name: "Change details" });
-  await expect(detailFactValue(populatedDetails, "Risk and impact")).toHaveText(unapprovedNormalChange.riskImpactNote!);
-  await expect(detailFactValue(populatedDetails, "Testing note")).toHaveText(unapprovedNormalChange.testingNote!);
-  await expect(detailFactValue(populatedDetails, "Rollback plan")).toHaveText(unapprovedNormalChange.rollbackPlan!);
+  await expect(note("Risk and impact")).toContainText(unapprovedNormalChange.riskImpactNote!);
+  await expect(note("Testing")).toContainText(unapprovedNormalChange.testingNote!);
+  await expect(note("Rollback plan")).toContainText(unapprovedNormalChange.rollbackPlan!);
+  await expect(note("Risk and impact")).not.toContainText("Not recorded");
 });
 
 test("reads an older history page answered for another member only once, and opens the record again on page 1", async ({ page }) => {
@@ -974,7 +971,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+  await expect(page.getByText(/Emergency approval window: Not set/i)).toHaveCount(0);
 
   // 2. Participant also does not see unconfigured window notice.
   await page.unrouteAll();
@@ -985,7 +982,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+  await expect(page.getByText(/Emergency approval window: Not set/i)).toHaveCount(0);
 
   // 3. Read-only Reviewer DOES see a configured window value when set.
   await page.unrouteAll();
@@ -1008,7 +1005,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
   await page.getByRole("button", { name: "More change register actions" }).click();
-  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not set/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
 });

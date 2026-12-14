@@ -806,7 +806,7 @@ test("a contributor who signs in with a code at the start page lands on their wo
   const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/]);
 
   await page.goto("/");
-  await page.getByLabel("Access code").fill("one-time-code-for-cara");
+  await page.getByLabel("Sign-in link or code").fill("one-time-code-for-cara");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/my-work$/);
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();

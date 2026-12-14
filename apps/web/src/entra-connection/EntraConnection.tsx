@@ -11,7 +11,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -25,6 +24,7 @@ import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
 
@@ -90,15 +90,17 @@ function NotConfigured({ connection, access, headingId }: {
 }) {
   return (
     <Page type="connection" mark={ENTRA_MARK} headingId={headingId} actions={null}>
-      <NotSetUp
-        capability="Microsoft Entra ID"
+      <ConnectorNotSetUp
+        provider="entra"
         labelledBy={headingId}
         consequence="Microsoft Entra ID tests do not run until the server has Microsoft Entra ID settings for this workspace."
         access={access}
-      />
-      <EntraPermissions
-        permissions={connection.permissions}
-        description="The app registration reads with these application permissions. Grant them, with admin consent, when the connection is set up."
+        permissions={(
+          <EntraPermissions
+            permissions={connection.permissions}
+            description="The app registration reads with these application permissions. Grant them, with admin consent, when the connection is set up."
+          />
+        )}
       />
     </Page>
   );

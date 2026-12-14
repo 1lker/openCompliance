@@ -131,7 +131,7 @@ export default function RiskForm({
       size="wide"
       submitLabel="Save risk"
       isSubmitting={busy && !conflict}
-      isSubmitDisabled={conflict}
+      disabledReason={conflict ? "Load the latest revision to save the risk." : undefined}
       isDirty={isDirty}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}

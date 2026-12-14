@@ -483,6 +483,7 @@ test("unconfigured Defender connection shows NotSetUp without run, schedule, or 
   await page.goto("/microsoft-defender-endpoint");
   const group = page.getByRole("group", { name: "Microsoft Defender for Endpoint", exact: true });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Microsoft Defender for Endpoint connection actions" })).toHaveCount(0);
@@ -1114,6 +1115,7 @@ test("optional ThreatHunting.Read.All ungranted emits no blocking banner and mis
 
   // 1. Unconfigured tenant: optional ThreatHunting.Read.All shows unchecked Optional state without Granted/Missing.
   await page.goto("/microsoft-defender-endpoint");
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   const permList = page.getByRole("list", { name: "Microsoft Defender for Endpoint permissions" });
   await expect(permList.getByRole("listitem")).toHaveCount(5);
   const huntingItem = permList.getByRole("listitem").filter({ hasText: "ThreatHunting.Read.All" });

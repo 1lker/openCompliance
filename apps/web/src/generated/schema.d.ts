@@ -3684,6 +3684,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/qualys-vmdr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readQualysVmdrConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/qualys-vmdr/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runQualysVmdrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/qualys-vmdr/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleQualysVmdrCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/render": {
         parameters: {
             query?: never;
@@ -4158,6 +4206,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["scheduleSupabaseChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTenableVmConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runTenableVmCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/tenable-vm/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleTenableVmCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8685,6 +8781,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFirstSetup"];
+        put?: never;
+        post: operations["createFirstAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/starter-controls": {
         parameters: {
             query?: never;
@@ -10148,7 +10260,11 @@ export interface components {
              *     suffix when that identifier is already in use in the workspace.
              */
             newMemberId?: string | null;
-            /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
+            /**
+             * @description The member's subject at the identity provider, when the workspace signs in with OIDC and it
+             *     is known; refused in access-code mode. Left out in OIDC mode, the member gets an
+             *     invitation link instead, and their first identity sign-in links their identity.
+             */
             oidcSubject?: string | null;
             /**
              * @description For an internal member (role `operator`), the presets of the permission matrix. Left out,
@@ -11062,6 +11178,11 @@ export interface components {
         };
         AuthOptions: {
             oidc: boolean;
+            /**
+             * @description With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
+             *     sign-in screen need not ask for it.
+             */
+            workspaceId: string | null;
         };
         AwsConnection: {
             access: components["schemas"]["Member"];
@@ -13143,7 +13264,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "sophos_central" | "snowflake";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "heroku" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -17069,7 +17190,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pagerduty_run_in_progress" | "pause_interval_overlaps" | "payload_too_large" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -18142,6 +18263,30 @@ export interface components {
             scannerVersion: string;
             service: string;
             sourceDigest: string;
+        };
+        FirstAdministrator: {
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * @description The administrator's one-time invitation code: with access codes, sign in with it now;
+             *     with identity sign-in, start single sign-on with it.
+             */
+            invitationCode: string;
+            /** @description How the administrator signs in next. */
+            signInMethod: components["schemas"]["SignInMethod"];
+        };
+        FirstSetup: {
+            /**
+             * @description The first administrator's work email. With identity sign-in, a provider-verified email
+             *     that matches it also links their account.
+             */
+            contactEmail?: string | null;
+            /** @description The first administrator's name. */
+            displayName: string;
+            /** @description The code after `#setup=` in the setup link. */
+            setupCode: string;
+            /** @description What people call the workspace. Left out, it keeps no name until an administrator gives it one. */
+            workspaceName?: string | null;
         };
         FixDocument: {
             id: string;
@@ -26392,7 +26537,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -27080,6 +27225,264 @@ export interface components {
             resultId: string;
             ruleId: string;
             subject: string;
+        };
+        /** @description Full connection response for `GET /api/connectors/qualys-vmdr` and POST mutations. */
+        QualysVmdrConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has Qualys VMDR configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Static display hint describing how the server reads credentials; never host paths or
+             *     secret values.
+             */
+            credentialSource: string | null;
+            /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
+            healthReason: string | null;
+            latestRun: null | components["schemas"]["QualysVmdrRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["QualysVmdrParametersView"];
+            permissions: components["schemas"]["QualysVmdrPermission"][];
+            platform: null | components["schemas"]["QualysVmdrPlatform"];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["QualysVmdrSchedule"];
+            scopeId: string | null;
+        };
+        /**
+         * @description SLA standing for one open critical or high Qualys VMDR finding.
+         * @enum {string}
+         */
+        QualysVmdrFindingStatus: "past_deadline" | "missing_first_found" | "deadline_unset" | "within_deadline" | "accepted" | "false_positive";
+        /** @description One open critical or high Qualys VMDR finding recorded on the assessment and connection view. */
+        QualysVmdrFindingSummary: {
+            /** Format: int32 */
+            ageDays: number | null;
+            assetId: string;
+            assetName: string;
+            /** Format: int32 */
+            deadlineDays: number | null;
+            disabledUpstream: boolean;
+            externalKey: string;
+            /** Format: date-time */
+            firstFound: string | null;
+            identifier: string;
+            ignoredUpstream: boolean;
+            severity: components["schemas"]["QualysVmdrSeverity"];
+            status: components["schemas"]["QualysVmdrFindingStatus"];
+            title: string;
+        };
+        /**
+         * @description Scan freshness status established for one in-scope host.
+         * @enum {string}
+         */
+        QualysVmdrHostScanStatus: "recent" | "stale" | "never_scanned" | "missing_from_scanner" | "not_decided";
+        /** @description Per-host scan coverage and finding summary exposed in the receipt and connection response. */
+        QualysVmdrHostStatus: {
+            dns: string | null;
+            /** Format: int32 */
+            fixedCount: number;
+            id: string;
+            ip: string | null;
+            /** Format: date-time */
+            lastScanAt: string | null;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            name: string;
+            netbios: string | null;
+            /** Format: int32 */
+            oldestOpenCriticalDays: number | null;
+            /** Format: int32 */
+            oldestOpenHighDays: number | null;
+            /** Format: int32 */
+            openCritical: number;
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            os: string | null;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            scanStatus: components["schemas"]["QualysVmdrHostScanStatus"];
+            trackingMethod: string | null;
+        };
+        QualysVmdrOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Check outcome recorded on a Qualys VMDR assessment.
+         * @enum {string}
+         */
+        QualysVmdrOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Current operator test parameters across both Qualys VMDR rules. */
+        QualysVmdrParametersView: {
+            /** Format: int32 */
+            criticalDays: number | null;
+            /** Format: int32 */
+            highDays: number | null;
+            inScopeHosts: string[];
+            /** Format: int32 */
+            scanWindowDays: number | null;
+            slaInScopeHosts: string[];
+            /** Format: int32 */
+            slaScanWindowDays: number | null;
+        };
+        /** @description One required Qualys VMDR read-only permission and whether the latest run held it. */
+        QualysVmdrPermission: {
+            /**
+             * @description Whether the latest run succeeded under this permission; null before the first run, or when
+             *     authentication failed before reading the endpoint.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        /**
+         * @description Official Qualys VMDR regional platforms (13 pods).
+         *     Source: <https://www.qualys.com/platform-identification/>
+         * @enum {string}
+         */
+        QualysVmdrPlatform: "US1" | "US2" | "US3" | "US4" | "EU1" | "EU2" | "EU3" | "IN1" | "CA1" | "AE1" | "UK1" | "AU1" | "KSA1";
+        /**
+         * @description Latest recorded Qualys VMDR collection run, both rule assessments, and vulnerabilities
+         *     register sync.
+         */
+        QualysVmdrRun: {
+            complete: boolean;
+            failure: null | components["schemas"]["QualysVmdrRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            scanned: components["schemas"]["QualysVmdrScannedAssessment"];
+            scannedCheckId: string;
+            sla: components["schemas"]["QualysVmdrSlaAssessment"];
+            slaCheckId: string;
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["QualysVmdrTestSummary"][];
+            trigger: components["schemas"]["QualysVmdrRunTrigger"];
+            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+        };
+        /**
+         * @description Why a Qualys VMDR collection run could not authenticate or reach Qualys.
+         * @enum {string}
+         */
+        QualysVmdrRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a Qualys VMDR collection run.
+         * @enum {string}
+         */
+        QualysVmdrRunTrigger: "scheduled" | "manual";
+        /** @description Assessment of Rule 1 (`qualys-vmdr.hosts-scanned@1`). */
+        QualysVmdrScannedAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            hosts: components["schemas"]["QualysVmdrHostStatus"][];
+            /** Format: int32 */
+            inScopeHosts: number;
+            /** Format: int32 */
+            missingFromScanner: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            neverScanned: number;
+            /** Format: int32 */
+            notDecided: number;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            reason: string;
+            /** Format: int32 */
+            scannedRecent: number;
+            scopeSource: components["schemas"]["QualysVmdrScopeSource"];
+            /** Format: int32 */
+            staleScan: number;
+        };
+        /** @description The workspace's Qualys VMDR schedule as an operator saved it. */
+        QualysVmdrSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        QualysVmdrScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Where a Qualys VMDR rule's in-scope host list came from.
+         * @enum {string}
+         */
+        QualysVmdrScopeSource: "parameter" | "qualys_hosts";
+        /**
+         * @description Normalized Qualys VMDR severity derived from QDS (1–100) with fallback to Qualys `SEVERITY`
+         *     (1–5).
+         * @enum {string}
+         */
+        QualysVmdrSeverity: "critical" | "high" | "medium" | "low";
+        /** @description Assessment of Rule 2 (`qualys-vmdr.critical-high-within-sla@1`). */
+        QualysVmdrSlaAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            disabledUpstreamCount: number;
+            /** Format: int32 */
+            disposedCount: number;
+            /** Format: int32 */
+            fixedCount: number;
+            /** Format: int32 */
+            ignoredUpstreamCount: number;
+            /** Format: int32 */
+            inScopeHosts: number;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            /** Format: int32 */
+            missingFirstFoundCount: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            openCritical: number;
+            openFindings: components["schemas"]["QualysVmdrFindingSummary"][];
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            /** Format: int32 */
+            scannedRecentHosts: number;
+            scopeSource: components["schemas"]["QualysVmdrScopeSource"];
+        };
+        /** @description Per-rule summary shown in the latest run's Tests table. */
+        QualysVmdrTestSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            missingParameters: string[];
+            outcome: components["schemas"]["QualysVmdrOutcome"];
+            ruleId: string;
+            title: string;
         };
         QuestionCondition: {
             field: string;
@@ -30431,6 +30834,10 @@ export interface components {
          * @enum {string}
          */
         SetupChecklistStepState: "done" | "to_do" | "not_available";
+        SetupState: {
+            /** @description No administrator exists yet, so the sign-in screen offers setup. */
+            needed: boolean;
+        };
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -31253,9 +31660,15 @@ export interface components {
             workspaceId: string;
         };
         StartLogin: {
+            /**
+             * @description The code of the invitation link the person opened. Their first identity sign-in links
+             *     their identity to the invited member.
+             */
+            invitation?: string | null;
             /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
             returnTo?: string | null;
-            workspaceId: string;
+            /** @description The workspace to sign in to. Left out when `invitation` is given: the invitation names it. */
+            workspaceId?: string | null;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
         StarterLibrary: {
@@ -31576,6 +31989,275 @@ export interface components {
             publisher: string;
             title: string;
             url: string;
+        };
+        /**
+         * @description Scan coverage status established for one in-scope asset.
+         * @enum {string}
+         */
+        TenableVmAssetScanStatus: "recent" | "stale" | "never_scanned" | "missing_from_scanner" | "not_decided";
+        /** @description Per-asset scan coverage and vulnerability posture exposed in the assessment and connection API. */
+        TenableVmAssetStatus: {
+            assetTypes: string[];
+            /** Format: int32 */
+            fixedCount: number;
+            id: string;
+            /** Format: date-time */
+            lastScanAt: string | null;
+            /** Format: date-time */
+            latestClosureAt: string | null;
+            name: string;
+            /** Format: int32 */
+            oldestOpenCriticalDays: number | null;
+            /** Format: int32 */
+            oldestOpenHighDays: number | null;
+            /** Format: int32 */
+            openCritical: number;
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            operatingSystems: string[];
+            outcome: components["schemas"]["TenableVmOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            scanStatus: components["schemas"]["TenableVmAssetScanStatus"];
+            sources: string[];
+        };
+        /** @description Full connection response for `GET /api/connectors/tenable-vm` and POST mutations. */
+        TenableVmConnection: {
+            access: components["schemas"]["Member"];
+            /** @description Whether this workspace has Tenable VM configured in deployment settings. */
+            configured: boolean;
+            /**
+             * @description Static display hint describing where the server reads the API keys; never a host path or
+             *     secret value.
+             */
+            credentialSource: string | null;
+            deployment: null | components["schemas"]["TenableVmDeployment"];
+            /** @description True when disconnected in the inventory: scheduled runs stop and Run now is refused. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            healthCoverageReason: null | components["schemas"]["ConnectorCoverageReason"];
+            /** @description Human-readable reason when `health` is degraded or revoked; null otherwise. */
+            healthReason: string | null;
+            latestRun: null | components["schemas"]["TenableVmRun"];
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off or the connector is disconnected.
+             */
+            nextRunAt: string | null;
+            parameters: components["schemas"]["TenableVmParametersView"];
+            permissions: components["schemas"]["TenableVmPermission"][];
+            /** @description Whether a run currently holds the schedule lease. */
+            running: boolean;
+            schedule: null | components["schemas"]["TenableVmSchedule"];
+            scopeId: string | null;
+        };
+        /**
+         * @description Official Tenable Vulnerability Management cloud deployments.
+         *     Source: <https://developer.tenable.com/docs/determine-your-tenable-cloud-region>
+         * @enum {string}
+         */
+        TenableVmDeployment: "cloud" | "fedcloud";
+        /**
+         * @description SLA standing for one open critical or high Tenable VM finding.
+         * @enum {string}
+         */
+        TenableVmFindingStatus: "past_deadline" | "missing_first_found" | "deadline_unset" | "within_deadline" | "accepted" | "false_positive";
+        /** @description One open critical or high Tenable VM finding on an in-scope asset. */
+        TenableVmFindingSummary: {
+            /** Format: int32 */
+            ageDays: number | null;
+            assetId: string;
+            assetName: string;
+            cves: string[];
+            /** Format: int32 */
+            cvss3ScoreTenths: number | null;
+            /** Format: int32 */
+            deadlineDays: number | null;
+            externalKey: string;
+            /** Format: date-time */
+            firstFound: string | null;
+            identifier: string;
+            ignoredUpstream: boolean;
+            /** Format: int64 */
+            pluginId: number;
+            severity: components["schemas"]["TenableVmSeverity"];
+            status: components["schemas"]["TenableVmFindingStatus"];
+            title: string;
+            /** Format: int32 */
+            vprScoreTenths: number | null;
+        };
+        TenableVmOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Check outcome recorded on a Tenable VM assessment.
+         * @enum {string}
+         */
+        TenableVmOutcome: "passed" | "failed" | "insufficient_evidence";
+        /** @description Current operator test parameters across both Tenable VM rules. */
+        TenableVmParametersView: {
+            /** Format: int32 */
+            criticalDays: number | null;
+            /** Format: int32 */
+            highDays: number | null;
+            inScopeAssets: string[];
+            /** Format: int32 */
+            scanWindowDays: number | null;
+            slaInScopeAssets: string[];
+            /** Format: int32 */
+            slaScanWindowDays: number | null;
+        };
+        /** @description One required Tenable VM read-only permission and whether the latest run held it. */
+        TenableVmPermission: {
+            /**
+             * @description Whether the latest run succeeded under this permission; null before the first run, or when
+             *     authentication failed before reading the endpoint.
+             */
+            granted: boolean | null;
+            permission: string;
+            purpose: string;
+        };
+        /**
+         * @description Latest recorded Tenable VM collection run, both rule assessments, and vulnerabilities register
+         *     sync.
+         */
+        TenableVmRun: {
+            complete: boolean;
+            failure: null | components["schemas"]["TenableVmRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            scanned: components["schemas"]["TenableVmScannedAssessment"];
+            scannedCheckId: string;
+            sla: components["schemas"]["TenableVmSlaAssessment"];
+            slaCheckId: string;
+            /** Format: date-time */
+            startedAt: string;
+            tests: components["schemas"]["TenableVmTestSummary"][];
+            trigger: components["schemas"]["TenableVmRunTrigger"];
+            vulnerabilitySync: null | components["schemas"]["VulnerabilityFeedSyncSummary"];
+        };
+        /**
+         * @description Why a Tenable VM collection run could not authenticate or reach Tenable VM at all.
+         * @enum {string}
+         */
+        TenableVmRunFailure: "secret_unreadable" | "credentials_refused" | "unavailable";
+        /**
+         * @description Who started a Tenable VM collection run.
+         * @enum {string}
+         */
+        TenableVmRunTrigger: "scheduled" | "manual";
+        /** @description Assessment of Rule 1 (`tenable-vm.assets-scanned@1`). */
+        TenableVmScannedAssessment: {
+            assets: components["schemas"]["TenableVmAssetStatus"][];
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            inScopeAssets: number;
+            /** Format: int32 */
+            missingFromScanner: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            neverScanned: number;
+            /** Format: int32 */
+            notDecided: number;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            reason: string;
+            /** Format: int32 */
+            recentlyScanned: number;
+            scansSummary: components["schemas"]["TenableVmScansSummary"];
+            scopeSource: components["schemas"]["TenableVmScopeSource"];
+            /** Format: int32 */
+            staleAssets: number;
+        };
+        /** @description Summary of configured Tenable VM scans read from `GET /scans`. */
+        TenableVmScansSummary: {
+            /** Format: int32 */
+            completedScans: number;
+            /** Format: int32 */
+            configuredScans: number;
+            /** Format: int32 */
+            externalOrRemoteScans: number;
+            /** Format: int32 */
+            internalOrAgentScans: number;
+            /** Format: date-time */
+            latestScanAt: string | null;
+        };
+        /** @description The workspace's Tenable VM schedule as an operator saved it. */
+        TenableVmSchedule: {
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Hours between scheduled runs.
+             */
+            intervalHours: number;
+        };
+        TenableVmScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description Where a Tenable VM rule's in-scope asset list came from.
+         * @enum {string}
+         */
+        TenableVmScopeSource: "parameter" | "tenable_assets";
+        /**
+         * @description Tenable VM vulnerability severities tracked by Open Compliance (`info` / `0` is skipped).
+         * @enum {string}
+         */
+        TenableVmSeverity: "critical" | "high" | "medium" | "low";
+        /** @description Assessment of Rule 2 (`tenable-vm.critical-high-within-sla@1`). */
+        TenableVmSlaAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** Format: int32 */
+            disposedCount: number;
+            /** Format: int32 */
+            fixedCount: number;
+            /** Format: int32 */
+            inScopeAssets: number;
+            /** Format: int32 */
+            missingFirstFoundCount: number;
+            missingParameters: string[];
+            /** Format: int32 */
+            openCritical: number;
+            openFindings: components["schemas"]["TenableVmFindingSummary"][];
+            /** Format: int32 */
+            openHigh: number;
+            /** Format: int32 */
+            openLow: number;
+            /** Format: int32 */
+            openMedium: number;
+            outcome: components["schemas"]["TenableVmOutcome"];
+            /** Format: int32 */
+            overdueCritical: number;
+            /** Format: int32 */
+            overdueHigh: number;
+            reason: string;
+            /** Format: int32 */
+            recentlyScannedAssets: number;
+            scopeSource: components["schemas"]["TenableVmScopeSource"];
+        };
+        /** @description Per-rule summary shown in the latest run's Tests table. */
+        TenableVmTestSummary: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            missingParameters: string[];
+            outcome: components["schemas"]["TenableVmOutcome"];
+            ruleId: string;
+            title: string;
         };
         TestCadence: {
             /** Format: int32 */
@@ -47472,7 +48154,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -47531,7 +48213,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -47590,7 +48272,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -47662,7 +48344,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -47743,7 +48425,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central or snowflake */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -50758,6 +51440,209 @@ export interface operations {
             };
         };
     };
+    readQualysVmdrConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Qualys VMDR connection, required read-only permissions, current test parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runQualysVmdrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualysVmdrOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Qualys VMDR connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (qualys_vmdr_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleQualysVmdrCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualysVmdrScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualysVmdrConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Qualys VMDR connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readRenderConnection: {
         parameters: {
             query?: never;
@@ -52644,6 +53529,209 @@ export interface operations {
                 };
             };
             /** @description No Supabase organization is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTenableVmConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's Tenable VM connection, required read-only permissions, current test parameters, and latest run assessments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runTenableVmCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenableVmOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Tenable VM connection is configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (tenable_vm_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleTenableVmCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenableVmScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule is saved; returns the updated connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenableVmConnection"];
+                };
+            };
+            /** @description Invalid request or schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No Tenable VM connection is configured for this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -65526,7 +66614,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Member added. In access-code mode the one-time code is included once. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
+            /** @description Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -65607,7 +66695,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
+            /** @description Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -65652,7 +66740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68281,7 +69369,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -68321,7 +69409,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Redirect to the identity provider */
+            /** @description Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -80202,6 +81290,104 @@ export interface operations {
                 };
             };
             /** @description Session could not be ended */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readFirstSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the deployment still needs its first administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createFirstAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstSetup"];
+            };
+        };
+        responses: {
+            /** @description The first administrator of the `default` workspace exists, with the Administrator and Compliance manager presets, and the setup link no longer works. The response carries their one-time invitation code once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstAdministrator"];
+                };
+            };
+            /** @description Invalid name, email or workspace name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No setup is pending, the setup code is not the current one, or this mode has no setup */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The administrator could not be created */
             500: {
                 headers: {
                     [name: string]: unknown;

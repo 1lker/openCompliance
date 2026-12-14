@@ -251,3 +251,91 @@ test("the start drawer and an account's decision dialog close with the shared ex
   await expect(decide).toHaveCount(0);
   expect(await overlayExitSeen(page)).toBe(true);
 });
+
+test("the register pages by number: a failed page retries in place, a reload keeps the page, and Previous goes back", async ({ page }) => {
+  const review = (id: string, systemName: string): Review => ({
+    id,
+    systemName,
+    source: "pasted_list",
+    sourceNote: "Exported from the admin console",
+    asOf: "2027-01-04T09:00:00Z",
+    dueOn: "2027-02-01",
+    reviewer: dana,
+    startedBy: priya,
+    status: "in_review",
+    signedOffBy: null,
+    signedOffAt: null,
+    accountCount: 2,
+    decidedCount: 0,
+    revokedCount: 0,
+    openRemovalCount: 0,
+    overdue: false,
+  });
+  const pages: Record<string, { reviews: Review[]; nextBefore: string | null }> = {
+    "": { reviews: [review("9", "Payroll"), review("8", "Source control")], nextBefore: "8" },
+    "8": { reviews: [review("5", "Cloud console"), review("4", "Ticketing")], nextBefore: "4" },
+    "4": { reviews: [review("2", "Mail")], nextBefore: null },
+  };
+  let failSecondPage = true;
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/access-reviews(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before") ?? "";
+    if (before === "8" && failSecondPage) {
+      failSecondPage = false;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    const held = pages[before]!;
+    return route.fulfill({ json: { access: operator, ...held } });
+  });
+
+  await page.goto("/audits/access-reviews");
+  const table = page.getByRole("table", { name: "Access reviews" });
+  const pager = page.getByRole("navigation", { name: "Access review pages" });
+  await expect(table.getByRole("link", { name: "Payroll", exact: true })).toBeVisible();
+  await expect(pager.getByRole("button", { name: /previous/i })).toBeDisabled();
+
+  await pager.getByRole("button", { name: /next/i }).click();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table.getByRole("link", { name: "Payroll", exact: true })).toBeVisible();
+  await retry.click();
+  await expect(table.getByRole("link", { name: "Cloud console", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Payroll", exact: true })).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+
+  await page.reload();
+  await expect(table.getByRole("link", { name: "Cloud console", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Payroll", exact: true })).toHaveCount(0);
+
+  await pager.getByRole("button", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: "Mail", exact: true })).toBeVisible();
+  await expect(pager.getByRole("button", { name: /next/i })).toBeDisabled();
+  await expect(page).toHaveURL(/[?&]page=3(?:&|$)/);
+
+  await pager.getByRole("button", { name: /previous/i }).click();
+  await pager.getByRole("button", { name: /previous/i }).click();
+  await expect(table.getByRole("link", { name: "Payroll", exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]page=/);
+});
+
+test("a page the register no longer holds moves back to the last page there is", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/access-reviews(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      reviews: [{
+        id: "3", systemName: "Payroll", source: "pasted_list", sourceNote: "Export", asOf: "2027-01-04T09:00:00Z",
+        dueOn: "2027-02-01", reviewer: dana, startedBy: priya, status: "in_review", signedOffBy: null, signedOffAt: null,
+        accountCount: 1, decidedCount: 0, revokedCount: 0, openRemovalCount: 0, overdue: false,
+      } satisfies Review],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/audits/access-reviews?page=4");
+  await expect(page.getByRole("table", { name: "Access reviews" }).getByRole("link", { name: "Payroll", exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]page=/);
+});

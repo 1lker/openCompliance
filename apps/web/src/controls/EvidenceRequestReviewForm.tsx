@@ -59,12 +59,12 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       next.decision = "Choose a review decision.";
     }
     if (!isValidText(normalizedReason, TEXT_MAX)) {
-      next.reason = "Enter a reason of up to 2,000 characters.";
+      next.reason = `Enter a reason of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
     }
     if (decision === "follow_up_requested") {
       if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
       if (!isValidText(normalizedPrompt, TEXT_MAX)) {
-        next.prompt = "Enter a request of up to 2,000 characters.";
+        next.prompt = `Enter a request of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
       }
       if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     }

@@ -23,7 +23,6 @@ import {
   Region,
   Rows,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -60,6 +59,7 @@ import {
   type GitlabRetrospectiveApprovalRequest,
 } from "./transport";
 import { useGitlabConnection, type GitlabSettingEntry } from "./useGitlabConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GITLAB_MARK = { kind: "connector", id: "gitlab" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect GitLab merge requests and project approval settings at this UTC interval until turned off.";
@@ -497,8 +497,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   if (!status.configured) {
     return (
       <Page type="connection" mark={GITLAB_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="GitLab"
+        <ConnectorNotSetUp
+          provider="gitlab"
           labelledBy={headingId}
           access={effectiveAccess}
           consequence="GitLab merge-request and approval tests cannot run until the server administrator sets up a read-only GitLab access token file for this workspace."

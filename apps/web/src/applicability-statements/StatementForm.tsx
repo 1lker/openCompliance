@@ -21,8 +21,8 @@ import {
 
 type Step = "details" | "controls";
 
-const TITLE_ERROR = "Enter a title of up to 160 characters.";
-const RATIONALE_ERROR = "Keep each statement rationale to 1,000 characters or fewer.";
+const TITLE_ERROR = `Enter a title of up to ${TITLE_MAX} characters.`;
+const RATIONALE_ERROR = `Keep each statement rationale to ${SHORT_REASON_MAX.toLocaleString("en")} characters or fewer.`;
 
 function isValidTitle(raw: string) {
   return isValidText(trimProgramText(raw), TITLE_MAX);

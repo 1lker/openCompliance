@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -21,6 +20,7 @@ import {
 } from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
+import { Notice } from "../ui/states";
 
 /**
  * Self-contained `Request evidence` form drawer usable from a control peek or record page
@@ -192,7 +192,7 @@ export default function EvidenceRequestForm({
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
     if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
-    if (!isValidText(text, TEXT_MAX)) next.prompt = "Enter a request of up to 2,000 characters.";
+    if (!isValidText(text, TEXT_MAX)) next.prompt = `Enter a request of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
     if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
@@ -207,12 +207,11 @@ export default function EvidenceRequestForm({
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>
       {showStaleBanner && onReloadControl && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title={reloadError || "The control revision changed."}
           description="Reload the control to update to the latest revision before sending this request."
-          endContent={
+          action={
             <Button
               type="button"
               label="Reload control"

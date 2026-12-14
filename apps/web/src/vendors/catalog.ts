@@ -74,6 +74,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   snyk: "snyk",
   sophos: "sophos_central",
   snowflake: "snowflake",
+  tenable: "tenable_vm",
+  qualys: "qualys_vmdr",
 };
 
 /**

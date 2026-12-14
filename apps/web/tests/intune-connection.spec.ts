@@ -815,6 +815,7 @@ test("an unconfigured Intune connection offers no run, schedule or disconnect co
   await page.goto("/intune");
   const group = page.getByRole("group", { name: "Microsoft Intune", exact: true });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Microsoft Intune connection actions" })).toHaveCount(0);

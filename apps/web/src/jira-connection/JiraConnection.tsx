@@ -36,7 +36,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -57,6 +56,7 @@ import {
   type JiraConnection as Connection,
   type JiraRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const JIRA_MARK = { kind: "connector", id: "jira" } as const;
 
@@ -521,19 +521,21 @@ export default function JiraConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={JIRA_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Jira Cloud"
+        <ConnectorNotSetUp
+          provider="jira"
           labelledBy={headingId}
           access={access}
           consequence="Change and access approval checks cannot run until a Jira Cloud site is connected."
-        />
-        <JiraAccessRegion
-          scopes={connection.scopes}
-          authMode={connection.authMode}
-          cloudId={connection.cloudId}
-          siteUrl={connection.siteUrl}
-          configured={false}
-          description="Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals."
+          permissions={(
+            <JiraAccessRegion
+              scopes={connection.scopes}
+              authMode={connection.authMode}
+              cloudId={connection.cloudId}
+              siteUrl={connection.siteUrl}
+              configured={false}
+              description="Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals."
+            />
+          )}
         />
       </Page>
     );

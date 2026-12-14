@@ -263,7 +263,7 @@ test("a control owner reads a test without links to the screens their presets do
   await mockCatalog(page, controlOwner);
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveCount(0);
   await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
@@ -287,7 +287,7 @@ test("the Okta test links to the Okta screen only for a member whose presets ope
     await mockCatalog(page, access, [github, google, okta]);
     await page.goto("/?view=tests&rule=okta.admin-mfa");
     await expect(page.getByText("Connect Okta to run this test", { exact: true }), access.presets.join(", ")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Okta" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect Okta" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
@@ -308,7 +308,7 @@ test("a JumpCloud test links to the JumpCloud screen only for a member whose pre
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, access, [github, google, jumpcloud]);
     await page.goto("/?view=tests&rule=jumpcloud.admin-mfa");
-    await expect(page.getByRole("link", { name: "Open JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
+    await expect(page.getByRole("link", { name: "Connect JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
   }
 });
 
@@ -352,8 +352,18 @@ test("a disabled test's record sends the operator to connect its source", async 
   const connection = page.getByRole("term").filter({ hasText: /^Connection$/ }).locator("+ dd");
   await expect(connection.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(connection.locator('[data-status-form="plain"]')).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveAttribute("href", "/google-workspace");
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveAttribute("href", "/google-workspace");
   await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  // Details reads the permission by name; the provider's scope string waits behind "Technical details".
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const reads = page.getByRole("region", { name: "What it reads" });
+  const permissions = reads.getByRole("term").filter({ hasText: /^Provider permissions$/ }).locator("+ dd");
+  await expect(permissions.getByText("Read directory users", { exact: true })).toBeVisible();
+  const scope = reads.getByText(/admin\.directory\.user\.readonly/);
+  await expect(scope).toBeHidden();
+  await reads.getByRole("button", { name: "Technical details" }).click();
+  await expect(scope).toBeVisible();
 });
 
 test("a reviewer reads only the tests behind their selections and no controls", async ({ page }) => {
@@ -461,6 +471,114 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await page.getByRole("textbox", { name: "Search tests" }).fill("2-Step");
   await expect(page).toHaveURL(/q=2-Step/);
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+});
+
+/** A recorded result for one scope of a test. */
+function recorded(entry: Entry, result: Entry["scopes"][number]["result"]): Entry["scopes"][number] {
+  return {
+    targetId: `${entry.ruleId}-target`, targetName: "northwind", result, ruleVersion: entry.version, versionKnown: true,
+    checkId: `${entry.ruleId}-check`, checkedAt: "2026-12-03T06:00:00Z", coverage: result === "insufficient_evidence" ? "partial" : "complete",
+    coverageReasons: result === "insufficient_evidence" ? ["missing_permission"] : [], runReason: null,
+    lastCompleteRunAt: result === "insufficient_evidence" ? null : "2026-12-03T06:00:00Z",
+  };
+}
+
+/** GitHub was disconnected after its test recorded a failure. */
+const disconnectedFailedGithub: Entry = {
+  ...github, connectorHealth: "not_configured", state: "disabled", scopes: [recorded(github, "failed")],
+};
+/** Google Workspace was disconnected after its test recorded a pass. */
+const disconnectedPassedGoogle: Entry = { ...google, scopes: [recorded(google, "passed")] };
+const insufficientAzure: Entry = {
+  ...awsRootMfa, ruleId: "azure.mfa-for-admins", title: "Administrators use MFA", provider: "azure", version: "azure.mfa-for-admins@1",
+  scopes: [recorded({ ...awsRootMfa, ruleId: "azure.mfa-for-admins", version: "azure.mfa-for-admins@1" }, "insufficient_evidence")],
+};
+const neverRunAws: Entry = {
+  ...awsRootMfa, ruleId: "aws.cloudtrail-enabled", title: "CloudTrail is on", version: "aws.cloudtrail-enabled@1",
+  state: "never_run", scopes: [],
+};
+
+test("a failure recorded before its source was disconnected stays under Failed, and a pass it recorded never counts", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, disconnectedPassedGoogle, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+
+  const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(githubRow.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(githubRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  await counts.getByRole("link", { name: "Failed 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests\?status=failed$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toHaveAttribute("aria-current", "true");
+
+  await page.goto("/tests?status=passed");
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.goto("/tests?status=disabled");
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+});
+
+test("the result counts follow the other filters, open the list filtered to their result and come back with the URL", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests?provider=aws");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link")).toHaveCount(2);
+
+  await counts.getByRole("link", { name: "Not run 1", exact: true }).click();
+  await expect(page).toHaveURL(/provider=aws/);
+  await expect(page).toHaveURL(/status=not_run/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+
+  await page.reload();
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+});
+
+test("on a phone the Status and Provider filters narrow the tests and come back with the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Passed 1", exact: true }).click();
+  await expect(page).toHaveURL(/status=passed/);
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "Azure", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/provider=azure/);
+  await expect(testsTable.getByRole("link", { name: "Administrators use MFA" })).toHaveCount(0);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
 });
 
 test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
@@ -1183,6 +1301,52 @@ test("a screenless connector other than people joins shows its own disconnected 
     state: "disabled",
     scopes: [],
   };
+  const tenableDisabled: Entry = {
+    ruleId: "tenable-vm.assets-scanned",
+    title: "In-scope assets recently scanned by Tenable VM",
+    provider: "tenable_vm",
+    version: "tenable-vm.assets-scanned@1",
+    permissions: ["Basic [16] with Can View on All Assets", "Can View [16] on Scans"],
+    resourceScope: "In-scope hosts, network devices, containers, and cloud assets in Tenable VM.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope asset to Tenable VM and configure API credentials.",
+    versions: [{
+      version: "tenable-vm.assets-scanned@1",
+      checks: "Checks that every in-scope asset is present in Tenable VM and was scanned within scan_window_days.",
+      passesWhen: "Asset export completed cleanly and every in-scope asset was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope asset is missing, never scanned, or stale.",
+      insufficientWhen: "Tenable VM credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const qualysDisabled: Entry = {
+    ruleId: "qualys-vmdr.hosts-scanned",
+    title: "In-scope hosts recently scanned by Qualys VMDR",
+    provider: "qualys_vmdr",
+    version: "qualys-vmdr.hosts-scanned@1",
+    permissions: ["Reader (API access; never Auditor)"],
+    resourceScope: "In-scope hosts discovered by Qualys VMDR on the configured regional platform.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope host into Qualys VMDR and configure Reader API credentials.",
+    versions: [{
+      version: "qualys-vmdr.hosts-scanned@1",
+      checks: "Checks that every in-scope host is known to Qualys VMDR and was scanned within scan_window_days.",
+      passesWhen: "Host inventory completed cleanly and every in-scope host was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope host is missing, never scanned, or stale.",
+      insufficientWhen: "Qualys VMDR credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
   const peopleJoinsDisabled: Entry = {
     ruleId: "people-joins-background-check-before-start",
     title: "Pre-employment screening before start",
@@ -1208,53 +1372,47 @@ test("a screenless connector other than people joins shows its own disconnected 
   };
 
   let peopleJoinsReads = 0;
-  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, peopleJoinsDisabled]);
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, tenableDisabled, qualysDisabled, peopleJoinsDisabled]);
   await page.route(/\/api\/people-joins$/, (route) => {
     peopleJoinsReads += 1;
     return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
   });
 
+  const screenlessCases = [
+    { entry: sophosDisabled, label: "Sophos Central" },
+    { entry: snowflakeDisabled, label: "Snowflake" },
+    { entry: tenableDisabled, label: "Tenable VM" },
+    { entry: qualysDisabled, label: "Qualys VMDR" },
+  ];
+
   await page.goto("/tests");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
-  const sophosRow = testsTable.getByRole("row").filter({
-    has: page.getByRole("link", { name: sophosDisabled.title }),
-  });
-  await expect(sophosRow).toContainText("Sophos Central is not connected");
-  await expect(sophosRow).not.toContainText("Needs HR roster and imports");
-
-  const snowflakeRow = testsTable.getByRole("row").filter({
-    has: page.getByRole("link", { name: snowflakeDisabled.title }),
-  });
-  await expect(snowflakeRow).toContainText("Snowflake is not connected");
-  await expect(snowflakeRow).not.toContainText("Needs HR roster and imports");
+  for (const { entry, label } of screenlessCases) {
+    const row = testsTable.getByRole("row").filter({
+      has: page.getByRole("link", { name: entry.title }),
+    });
+    await expect(row).toContainText(`${label} is not connected`);
+    await expect(row).not.toContainText("Needs HR roster and imports");
+  }
 
   const peopleJoinsRow = testsTable.getByRole("row").filter({
     has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
   });
   await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
 
-  await testsTable.getByRole("link", { name: sophosDisabled.title }).click();
-  const peek = page.getByRole("dialog", { name: sophosDisabled.title });
-  await expect(peek).toBeVisible();
-  await expect(peek).toContainText("Not connected");
-  await expect(peek).toContainText("Runs appear here once Sophos Central is connected and collects its first result.");
-  await expect(peek).not.toContainText("Needs HR roster and imports");
-
-  await peek.getByRole("link", { name: "Open full record" }).click();
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
-  await expect(main).not.toContainText("Needs HR roster and imports");
+  for (const [index, { entry, label }] of screenlessCases.entries()) {
+    if (index > 0) await page.goto("/tests");
+    await testsTable.getByRole("link", { name: entry.title }).click();
+    const peek = page.getByRole("dialog", { name: entry.title });
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText("Not connected");
+    await expect(peek).toContainText(`Runs appear here once ${label} is connected and collects its first result.`);
+    await expect(peek).not.toContainText("Needs HR roster and imports");
 
-  await page.goto("/tests");
-  await testsTable.getByRole("link", { name: snowflakeDisabled.title }).click();
-  const snowflakePeek = page.getByRole("dialog", { name: snowflakeDisabled.title });
-  await expect(snowflakePeek).toBeVisible();
-  await expect(snowflakePeek).toContainText("Not connected");
-  await expect(snowflakePeek).toContainText("Runs appear here once Snowflake is connected and collects its first result.");
-  await expect(snowflakePeek).not.toContainText("Needs HR roster and imports");
-
-  await snowflakePeek.getByRole("link", { name: "Open full record" }).click();
-  await expect(main.getByRole("heading", { name: "Connect Snowflake to run this test", level: 2 })).toBeVisible();
-  await expect(main).not.toContainText("Needs HR roster and imports");
+    await peek.getByRole("link", { name: "Open full record" }).click();
+    await expect(main.getByRole("heading", { name: `Connect ${label} to run this test`, level: 2 })).toBeVisible();
+    await expect(main).not.toContainText("Needs HR roster and imports");
+  }
   expect(peopleJoinsReads).toBe(0);
 });

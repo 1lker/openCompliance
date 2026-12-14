@@ -107,7 +107,7 @@ function recorded(input: RecordEvidence) {
 async function fillForm(page: Page, reference = metadata.documentReference) {
   const form = await openRecordManualDrawer(page);
   await form.getByLabel("Evidence title").fill(metadata.title);
-  await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
+  await form.getByLabel("Evidence date", { exact: true }).fill(metadata.evidenceOn);
   await form.getByLabel("Document reference").fill(reference);
   await form.getByLabel("File checksum").fill(metadata.documentDigest.slice("sha256:".length));
   return form;
@@ -236,7 +236,7 @@ test("requires an explicit reload and fresh entry when the control revision chan
   await expect(form.getByLabel("Evidence title")).toHaveValue("");
   await expect(form.getByLabel("Document reference")).toHaveValue("");
   await form.getByLabel("Evidence title").fill(metadata.title);
-  await form.getByLabel("Evidence date").fill(metadata.evidenceOn);
+  await form.getByLabel("Evidence date", { exact: true }).fill(metadata.evidenceOn);
   await form.getByLabel("Document reference").fill(metadata.documentReference);
   await form.getByLabel("File checksum").fill(metadata.documentDigest);
   await form.getByRole("button", { name: "Save manual evidence" }).click();

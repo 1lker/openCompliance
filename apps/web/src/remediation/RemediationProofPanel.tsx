@@ -7,12 +7,15 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import type { MemberViewer } from "../people/useMemberPeople";
+import type { WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { workspaceHref } from "../routes/paths";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type {
@@ -23,7 +26,7 @@ import type {
 } from "./types";
 
 export interface RemediationProofPanelProps {
-  viewer: MemberViewer;
+  viewer: WorkspaceAccess;
   failureCheckId: string;
   failureRunId: string | null;
   observedAt: string;
@@ -287,7 +290,10 @@ export function RemediationProofPanel({
           </form>
         ) : runsFetchError != null || !runsComplete ? null : (
           <Text as="p" color="secondary">
-            No passing run after <TabularTimestamp value={observedAt} /> yet.
+            No passing run after <TabularTimestamp value={observedAt} /> yet.{" "}
+            {isRoleRestricted(viewer, "github")
+              ? "Only a workspace administrator can change the GitHub connection and its schedule."
+              : <Link href={workspaceHref("github")} type="inherit" hasUnderline>{providerDisplay.github.setup.label}</Link>}
           </Text>
         )
       )}

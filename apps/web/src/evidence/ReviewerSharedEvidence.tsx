@@ -248,7 +248,7 @@ function checkLoadErrorText(error: unknown): string {
   if (isRecordLevelForbiddenError(error)) {
     return error.code === "audit_record_withdrawn"
       ? "Access to this record has been withdrawn."
-      : "This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet.";
+      : "This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet.";
   }
   return "Could not load this shared check revision.";
 }

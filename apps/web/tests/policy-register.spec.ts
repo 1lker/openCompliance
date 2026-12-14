@@ -190,7 +190,7 @@ test("stacked All policies rows name each state and in-force revision once and o
   await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 });
 
-test("policy row triggers disable while older policies are loading", async ({ page }) => {
+test("policy row triggers disable while the next page of policies is loading", async ({ page }) => {
   let releaseOlder!: () => void;
   const olderHeld = new Promise<void>((resolve) => { releaseOlder = resolve; });
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
@@ -226,14 +226,14 @@ test("policy row triggers disable while older policies are loading", async ({ pa
   await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
 
   try {
-    await page.getByRole("button", { name: "Load older policies", exact: true }).click();
+    await page.getByRole("navigation", { name: "Policy pages" }).getByRole("button", { name: /next/i }).click();
     await expect(trigger).toHaveAttribute("aria-disabled", "true");
   } finally {
     releaseOlder();
   }
 
-  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
   await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(trigger).toHaveCount(0);
 });
 
 test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {

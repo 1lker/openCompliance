@@ -420,7 +420,7 @@ export function validateRecordReport(
     ? "Use up to 160 letters, digits, dots, dashes or underscores."
     : undefined;
   const docDigestError = mode === "custodian" && normalizedDocDigest !== "" && !isValidDocumentDigest(normalizedDocDigest)
-    ? "Enter sha256: and 64 lowercase hex characters."
+    ? "Use the full SHA-256 fingerprint, starting with sha256: and all in lowercase."
     : undefined;
   const summaryError = normalizedSummary.includes("\0")
     ? "Remove the null character from the summary."

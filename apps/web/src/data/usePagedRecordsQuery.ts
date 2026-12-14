@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
+import { usePageInUrl } from "./usePageInUrl";
 import { useScopeWithdrawal } from "./useScopeWithdrawal";
 
 /** A page of records; a list that pages by number carries whether another page follows beside the items. */
@@ -20,12 +21,22 @@ type PagedData<T> = InfiniteData<RecordsPage<T>, string | null>;
  * from the cache. While the next page loads, and after it fails, the page read last stays on
  * screen with `pageFailed` set, and `retryPage` reads the failed page again. A record `remember` gets that no page
  * read holds reads the pages again, so no page shows more rows than the server puts on it.
+ *
+ * A register that keeps its page in the URL passes that page as `page` and moves the URL in `onPageChange`, which
+ * replaces the address (DESIGN.md 1.4); `usePageInUrl` reads the pages up to it.
  */
 export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
   read: (before: string | null, signal: AbortSignal) => Promise<RecordsPage<T>>,
   onAccessError?: (failure: unknown) => void,
-  { serverOrder = false, numbered = false }: { serverOrder?: boolean; numbered?: boolean } = {},
+  { serverOrder = false, numbered = false, page: askedPage, onPageChange }: {
+    serverOrder?: boolean;
+    numbered?: boolean;
+    /** For a numbered list that keeps its page in the URL: the page the URL names, 1-based. */
+    page?: number;
+    /** Moves the URL to another page, replacing the address. */
+    onPageChange?: (page: number) => void;
+  } = {},
 ) {
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
@@ -63,14 +74,31 @@ export function usePagedRecordsQuery<T extends { id: string }>(
   }, [withdraw]);
 
   const data = outOfScope ? undefined : query.data;
+  const inUrl = numbered && askedPage !== undefined;
   // The page a numbered list was asked to show, 0-based; a new key starts again on the first page.
   const [wanted, setWanted] = useState({ key: keyHash, index: 0 });
-  const wantedIndex = wanted.key === keyHash ? wanted.index : 0;
+  const wantedIndex = inUrl ? Math.max(0, askedPage - 1) : wanted.key === keyHash ? wanted.index : 0;
   const loadedPages = data?.pages.length ?? 0;
+  const nextPageError = numbered && query.isFetchNextPageError;
+  const busy = query.isFetching;
+  const { hasNextPage, fetchNextPage } = query;
+  const readNext = useCallback(() => readByHand(() => fetchNextPage()), [fetchNextPage, readByHand]);
+  const urlPage = usePageInUrl({
+    key: keyHash,
+    page: inUrl ? askedPage : undefined,
+    loaded: loadedPages,
+    hasMore: (data?.pages[loadedPages - 1]?.nextBefore ?? null) !== null,
+    failed: nextPageError,
+    busy,
+    isEmpty: (index) => data?.pages[index]?.items.length === 0,
+    readNext,
+    onPageChange,
+  });
   // A page that is still being read, or that failed, leaves the page read last on screen.
-  const shownIndex = Math.max(0, Math.min(wantedIndex, loadedPages - 1));
+  const shownIndex = inUrl ? urlPage.index : Math.max(0, Math.min(wantedIndex, loadedPages - 1));
+  const reaching = inUrl && urlPage.reaching;
   const page = useMemo<RecordsPage<T> | undefined>(() => {
-    if (!data) return undefined;
+    if (!data || reaching) return undefined;
     if (numbered) {
       const shown = data.pages[shownIndex];
       return shown && {
@@ -84,27 +112,28 @@ export function usePagedRecordsQuery<T extends { id: string }>(
       nextBefore: data.pages[data.pages.length - 1]?.nextBefore ?? null,
       hasMore: data.pages[data.pages.length - 1]?.hasMore,
     };
-  }, [data, numbered, serverOrder, shownIndex]);
-  const nextPageError = numbered && query.isFetchNextPageError;
+  }, [data, numbered, reaching, serverOrder, shownIndex]);
   const status = outOfScope
     ? "unavailable"
-    : (query.isFetchingNextPage && !numbered) || (query.isFetching && !data)
+    : (query.isFetchingNextPage && !numbered) || (query.isFetching && !data) || reaching
       ? "loading"
       : query.isError && !nextPageError ? "error" : data ? "ready" : "loading";
-  const busy = query.isFetching;
   const loadedAt = data && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined;
-  const { hasNextPage, fetchNextPage } = query;
 
   const goTo = useCallback((target: number) => {
     const index = target - 1;
     if (busy || index < 0 || index === shownIndex) return;
+    if (inUrl) {
+      if (index < loadedPages || (index === shownIndex + 1 && hasNextPage)) onPageChange?.(target);
+      return;
+    }
     if (index < loadedPages) {
       setWanted({ key: keyHash, index });
     } else if (index === loadedPages && index === shownIndex + 1 && hasNextPage) {
       setWanted({ key: keyHash, index });
       readByHand(() => fetchNextPage());
     }
-  }, [busy, fetchNextPage, hasNextPage, keyHash, loadedPages, readByHand, shownIndex]);
+  }, [busy, fetchNextPage, hasNextPage, inUrl, keyHash, loadedPages, onPageChange, readByHand, shownIndex]);
 
   return {
     page,
@@ -114,10 +143,12 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     busy,
     /** For a numbered list: the page on screen, 1-based. */
     pageNumber: shownIndex + 1,
+    /** For a numbered list: another page is being read, while the page read last stays on screen. */
+    readingPage: numbered && query.isFetchingNextPage,
     /** For a numbered list: a page follows the one on screen, read already or still to read. */
     hasNext: shownIndex < loadedPages - 1 || (page?.nextBefore ?? null) !== null,
     /** For a numbered list: the page asked for could not be read, and the page read last is still on screen. */
-    pageFailed: nextPageError && wantedIndex >= loadedPages,
+    pageFailed: inUrl ? urlPage.pageFailed : nextPageError && wantedIndex >= loadedPages,
     goTo,
     /** For a numbered list: reads the page that failed again. */
     retryPage: () => {
@@ -144,8 +175,13 @@ export function usePagedRecordsQuery<T extends { id: string }>(
           if (!fresh) return;
           const holder = fresh.pages.findIndex((entry) => entry.items.some(({ id }) => id === item.id));
           if (holder >= 0) {
-            setWanted({ key: keyHash, index: holder });
+            if (inUrl) onPageChange?.(holder + 1);
+            else setWanted({ key: keyHash, index: holder });
           } else if (complete && (fresh.pages.at(-1)?.nextBefore ?? null) !== null) {
+            if (inUrl) {
+              onPageChange?.(fresh.pages.length + 1);
+              return;
+            }
             setWanted({ key: keyHash, index: fresh.pages.length });
             readByHand(() => fetchNextPage());
           }

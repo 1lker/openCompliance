@@ -8,6 +8,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { localTodayIso, validatePolicyDecisionDates } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
+import { TEXT_MAX } from "../shared/limits";
 
 type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
 type Errors = { decision?: string; reason?: string; effectiveFrom?: string; nextReviewOn?: string };
@@ -44,7 +45,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   const disabledReason = !decision
     ? "Choose approve or request changes."
     : !normalized
-      ? (reason.trim() ? "Enter a review reason of up to 2,000 characters." : "Enter a review reason.")
+      ? (reason.trim() ? `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` : "Enter a review reason.")
       : approving && effectiveRejected
         ? "Enter a valid effective date."
         : approving && !effectiveFrom
@@ -75,7 +76,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   function submit() {
     const found: Errors = {};
     if (!decision) found.decision = "Choose approve or request changes.";
-    if (!normalized) found.reason = "Enter a review reason of up to 2,000 characters.";
+    if (!normalized) found.reason = `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
     let serverEffective: ISODateString | undefined;
     if (approving) {
       const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
@@ -132,11 +133,11 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
         </RadioList>
         <TextArea label="Review reason" value={reason} isDisabled={busy}
           onChange={(value) => { setReason(value); setErrors((current) => ({ ...current, reason: undefined })); }}
-          onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: "Enter a review reason of up to 2,000 characters." })); }}
+          onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` })); }}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && (
           <>
-            <DateField label="Effective from" description="Today or later. Any earlier revision stays in force until then."
+            <DateField label="Effective from" utcSuffix={false} description="Today or later. Any earlier revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}

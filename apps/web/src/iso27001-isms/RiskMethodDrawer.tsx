@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -14,6 +13,7 @@ import {
   upsertRiskAssessmentMethod,
   type RiskAssessmentMethod,
 } from "./transport";
+import { Notice } from "../ui/states";
 
 export default function RiskMethodDrawer({
   access,
@@ -182,12 +182,11 @@ export default function RiskMethodDrawer({
       disabledReason={submitted && missingReason ? missingReason : undefined}
     >
       {revisionConflict && (
-        <Banner
+        <Notice
           status="error"
-          role="alert"
           title="Method changed since you opened it"
           description={error}
-          endContent={(
+          action={(
             <Button
               label="Reload method"
               variant="secondary"

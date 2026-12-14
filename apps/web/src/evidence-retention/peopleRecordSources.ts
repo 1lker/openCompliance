@@ -99,6 +99,15 @@ export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
   },
 ];
 
+/** The start of a people record ID that names a workspace member: `member:<memberId>`. */
+export const MEMBER_RECORD_PREFIX = "member:";
+
+/** The member a retention record is, or null when it is not a workspace member's people record. */
+export function memberOfPeopleRecord(item: { evidenceClass: string; recordId: string }): string | null {
+  if (item.evidenceClass !== "people_records" || !item.recordId.startsWith(MEMBER_RECORD_PREFIX)) return null;
+  return item.recordId.slice(MEMBER_RECORD_PREFIX.length) || null;
+}
+
 export const MEMBER_PEOPLE_RECORD_SOURCE: ExternalSourceSpec = {
   prefix: "member",
   label: "Workspace member",

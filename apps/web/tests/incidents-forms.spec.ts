@@ -493,6 +493,10 @@ test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour de
   // Live preview shows exact 72-hour statutory deadline 3 days later at 10:00 UTC.
   await expect(drawer.getByText("4 Dec 2026, 10:00 UTC")).toBeVisible();
 
+  // The breach is saved from the last step; nothing is sent while moving through the steps.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  expect(breachBodies).toHaveLength(0);
   await drawer.getByRole("button", { name: "Flag breach", exact: true }).click();
   await expect(toast(page, "Personal data breach flagged.")).toBeVisible();
   await expect(drawer).toHaveCount(0);
@@ -570,6 +574,7 @@ test("requires a reason for delay on late authority notification and keeps the b
   const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
   await expect(drawer).toBeVisible();
 
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
   await drawer.getByRole("radiogroup", { name: /^Authority notification decision/ })
     .getByRole("radio", { name: "Notify", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Authority decision reasoning/ })
@@ -582,18 +587,18 @@ test("requires a reason for delay on late authority notification and keeps the b
   const delayInput = drawer.getByRole("textbox", { name: /^Reason for delay/ });
   await expect(delayInput).toBeVisible();
 
+  // Continue checks this step: the missing delay reason holds it here.
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
+  await expect(delayInput).toBeFocused();
+  await delayInput.fill("Forensic log correlation required external cloud provider support.");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
   await drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ })
     .getByRole("radio", { name: "Not required", exact: true }).check();
   await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })
     .fill("Low likelihood of high risk.");
 
-  // Submitting without delay reason fails validation and focuses the delay reason field.
-  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
-  await expect(delayInput).toHaveAttribute("aria-invalid", "true");
-  await expect(delayInput).toBeFocused();
-  expect(savedPayloads).toHaveLength(0);
-
-  await delayInput.fill("Forensic log correlation required external cloud provider support.");
   await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
 
   await expect(toast(page, "Breach assessment saved.")).toBeVisible();
@@ -631,6 +636,78 @@ test("requires a reason for delay on late authority notification and keeps the b
   expect(closeBodies[0]).toMatchObject({
     rootCause: "Overly permissive export bucket policy.",
     correctiveActions: "Restricted bucket ACL and rotated export keys.",
+  });
+});
+
+test("the breach assessment shows one step at a time, keeps input across steps, and saving reopens the first step with a problem", async ({ page }) => {
+  await routeBaseSession(page);
+  const current = makeBreachDetail({
+    dataSubjectCategories: [],
+    authorityNotificationDecision: "pending",
+    dataSubjectsNotificationDecision: "pending",
+  });
+  const savedPayloads: Record<string, unknown>[] = [];
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/breach$/, (route) => {
+    savedPayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/202?tab=breach");
+  await page.getByRole("button", { name: "Update assessment", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
+  await expect(drawer).toBeVisible();
+
+  const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
+  const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
+  const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
+
+  // The first step holds the breach and its impact only; the decisions wait for their own steps.
+  await expect(categories).toBeVisible();
+  await expect(authorityDecision).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Save assessment", exact: true })).toHaveCount(0);
+  await categories.fill("Customers, Employees");
+
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(categories).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await authorityDecision.getByRole("radio", { name: "Notify", exact: true }).check();
+
+  // Back keeps what was entered on every step.
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(categories).toHaveValue("Customers, Employees");
+
+  // The steps list opens the last step directly; the authority reasoning it skipped is still missing.
+  await drawer.getByRole("list", { name: "Breach assessment" }).getByRole("button", { name: /Data subjects/ }).click();
+  await expect(subjectsDecision).toBeVisible();
+  await subjectsDecision.getByRole("radio", { name: "Not required", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ }).fill("Low likelihood of high risk.");
+
+  // Saving checks every step: the authority step opens with focus on its missing reasoning, and nothing is sent.
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  const authorityReasoning = drawer.getByRole("textbox", { name: /^Authority decision reasoning/ });
+  await expect(authorityReasoning).toBeVisible();
+  await expect(authorityReasoning).toHaveAttribute("aria-invalid", "true");
+  await expect(authorityReasoning).toBeFocused();
+  expect(savedPayloads).toHaveLength(0);
+
+  await authorityReasoning.fill("Customer contact details were readable by anyone with the link.");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })).toHaveValue("Low likelihood of high risk.");
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({
+    dataSubjectCategories: ["Customers", "Employees"],
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Customer contact details were readable by anyone with the link.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low likelihood of high risk.",
   });
 });
 
@@ -1622,12 +1699,12 @@ test("keeps required empty breach facts visible while hiding unset optional fiel
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notified at$/ })).toBeVisible();
   await expect(dataSubjectsRegion.getByRole("term").filter({ hasText: /^Notification exemption$/ })).toHaveCount(0);
 
-  const impactRegion = page.getByRole("region", { name: "Affected people, data, and impact" });
+  const impactRegion = page.getByRole("region", { name: "Affected people and data" });
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Data subjects$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^Personal data records$/ })).toBeVisible();
   await expect(impactRegion.getByRole("term").filter({ hasText: /^DPO or contact point$/ })).toBeVisible();
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Likely consequences$/ })).toHaveCount(0);
-  await expect(impactRegion.getByRole("term").filter({ hasText: /^Measures taken$/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Likely consequences" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Measures taken" })).toHaveCount(0);
 
   // Pure controller with not_required / pending omits Controller informed and Notified at.
   await page.goto("/incidents/203?tab=breach");
