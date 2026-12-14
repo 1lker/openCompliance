@@ -102,6 +102,7 @@ mod sophos_central;
 mod supabase;
 mod tenable_vm;
 mod test_catalog;
+mod training;
 mod trust_center;
 mod vendors;
 mod vercel;

@@ -3661,6 +3661,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance",
+            "training",
             "mention"
         ]),
         "{queue}"

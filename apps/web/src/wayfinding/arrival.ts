@@ -117,6 +117,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   "iso27001-isms": "frameworks",
   "applicability-statements": "frameworks",
   policies: "policies",
+  people: "policies",
   "assigned-policies": "assigned-policies",
   "risk-register": "risk-register",
   vendors: "vendors",

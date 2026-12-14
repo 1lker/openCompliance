@@ -1,0 +1,18 @@
+# Reviewed gitleaks false positives in old commits, by fingerprint (commit:path:rule:line).
+# Only for findings in history that a regex allowlist in .gitleaks.toml cannot cover without also
+# hiding real secrets. Each was checked by hand on 2026-12-14; none is a credential.
+#
+# Snowflake client: PEM header string constants in decode_rsa_pem, not a key.
+2126802fcd63cef96773b28a60fcb8b9332757a2:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:702
+2126802fcd63cef96773b28a60fcb8b9332757a2:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:708
+7216c64056392c76d9f2a41a5890943b1a440235:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:724
+7216c64056392c76d9f2a41a5890943b1a440235:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:730
+# GitHub transport test: builds a PEM header around a key generated in the test.
+ba08bf519935254deb0c04f6ff3c2f7fc3be14b8:apps/api/crates/github-client/src/github_transport.rs:private-key:1004
+# CLI recovery tests: synthetic ian631/ian777 sentinel secrets that the test asserts never leak.
+3e0db83a7a407a01ca1094695d100298ceec4711:apps/api/tests/cli/installation_recovery.rs:generic-api-key:759
+b77072917f6eeb1440b1c5a6f0e103d869621069:apps/api/tests/cli/installation_recovery.rs:generic-api-key:560
+# Snyk tests: synthetic issue key SNYK-LIC-GPL3-0001.
+0438b051a358b1ce8a9f5414c4a7b924c284724d:apps/api/src/snyk/tests.rs:generic-api-key:2812
+# Vendor logo manifest: public asset download URL with a signed path segment.
+d14afdda7e39f73c36ac59ff7da7ec9ca13bdf99:apps/web/src/ui/marks/manifest.ts:generic-api-key:2680

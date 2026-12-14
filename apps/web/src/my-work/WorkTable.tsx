@@ -60,6 +60,7 @@ export const kindLabels: Record<WorkKind, string> = {
   incident_follow_up: "Incident follow-up",
   policy_acknowledgements_overdue: "Overdue acknowledgements",
   policy_acknowledgement_renewal: "Acknowledgement renewal",
+  training: "Training",
   mention: "Mention",
 };
 
@@ -136,6 +137,7 @@ export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess):
 export function hasWorkItemPeek(item: WorkItem): boolean {
   if (item.kind === "control_review" || item.kind === "control_owner") return true;
   if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
+  if (item.kind === "training") return true;
   return (
     (item.kind === "failed_check"
       || item.kind === "insufficient_evidence"

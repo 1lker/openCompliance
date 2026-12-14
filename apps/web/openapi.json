@@ -47455,6 +47455,120 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people": {
+      "get": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "listPeopleRegister",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name, email or department contains this text (case-insensitive).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active` (default), `left` or `all`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which people the register lists.",
+              "enum": [
+                "active",
+                "left",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "description": "Only people with something overdue.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Only people in this group.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleRegisterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies": {
       "get": {
         "tags": [
@@ -56005,6 +56119,609 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/trainings": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "listTrainings",
+        "responses": {
+          "200": {
+            "description": "Active trainings, newest first, with who they are assigned to and where those people stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Trainings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "createTraining",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTraining"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The training this requestId already created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Training created and assigned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An active training has this title, or requestId was used for another training",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "readTraining",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The training with every assigned person, most urgent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "updateTraining",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTraining"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Training saved; its audience is now exactly the one sent, and targets kept keep their assignment dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training (see createTraining)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another active training has this title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}/archive": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "archiveTraining",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Training archived: nobody is asked to complete it any more; its completions are kept"
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training could not be archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}/completions": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "recordTrainingCompletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTrainingCompletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Completion recorded (a second record of the same day changes nothing)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingCompletionRecorded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion, or a date in the future or before 2000 (training_completion_date_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training unavailable in this scope, or the person is not assigned to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}/completions/{completion_id}/withdraw": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "withdrawTrainingCompletion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "completion_id",
+            "in": "path",
+            "description": "Completion ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Completion withdrawn; it is kept with who withdrew it and when"
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training or standing completion unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/prowler-imports": {
       "get": {
         "tags": [
@@ -60793,6 +61510,149 @@
           }
         },
         "x-required-capability": "test_settings:workspace"
+      }
+    },
+    "/api/trainings/mine": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "listMyTrainings",
+        "responses": {
+          "200": {
+            "description": "Trainings assigned to the signed-in member: overdue, then due by date, then complete",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTrainingList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Trainings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/trainings/{id}/complete": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "completeMyTraining",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteMyTraining"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's completion is recorded (a second record of the same day changes nothing)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTraining"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or a date in the future or before 2000 (training_completion_date_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such training is assigned to the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/trust-center": {
@@ -78827,6 +79687,31 @@
         },
         "additionalProperties": false
       },
+      "CompleteMyTraining": {
+        "type": "object",
+        "description": "The signed-in member's own completion.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it was completed (UTC), not in the future; today when left out."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConditionOperator": {
         "type": "string",
         "enum": [
@@ -83856,6 +84741,64 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTraining": {
+        "type": "object",
+        "description": "A new training.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "materialKind",
+          "materialUrl",
+          "dueDays",
+          "audience"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/TrainingAudienceInput"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 365."
+          },
+          "materialKind": {
+            "$ref": "#/components/schemas/TrainingMaterialKind"
+          },
+          "materialUrl": {
+            "type": "string",
+            "description": "An `https://` (or `http://`) address of the material."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "renewalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 60; leave out for a training completed once."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -94305,6 +95248,11 @@
           "token_seal_failed",
           "token_unavailable",
           "too_many_controls",
+          "training_audience_empty",
+          "training_audience_unknown",
+          "training_completion_date_invalid",
+          "training_material_url_invalid",
+          "training_title_taken",
           "transfer_safeguard_requires_transfers",
           "treatment_not_accept",
           "unattended_not_set_up",
@@ -118365,6 +119313,84 @@
           }
         }
       },
+      "MyTraining": {
+        "type": "object",
+        "description": "A training assigned to the signed-in member.",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "materialKind",
+          "materialUrl",
+          "renewalMonths",
+          "state",
+          "dueOn",
+          "completedOn"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "materialKind": {
+            "$ref": "#/components/schemas/TrainingMaterialKind"
+          },
+          "materialUrl": {
+            "type": "string"
+          },
+          "renewalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TrainingState"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MyTrainingList": {
+        "type": "object",
+        "description": "The trainings assigned to the signed-in member: open ones first, by due date.",
+        "required": [
+          "access",
+          "trainings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "trainings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyTraining"
+            }
+          }
+        }
+      },
       "MyWork": {
         "type": "object",
         "required": [
@@ -124349,6 +125375,75 @@
           "hris_fields"
         ]
       },
+      "PeopleRegisterPage": {
+        "type": "object",
+        "description": "A page of the register, by name.",
+        "required": [
+          "access",
+          "people",
+          "total",
+          "page",
+          "pageSize",
+          "summary"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterPerson"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PeopleSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People matching the filters."
+          }
+        }
+      },
+      "PeopleSummary": {
+        "type": "object",
+        "description": "Totals over the active people of the directory, whatever the filters.",
+        "required": [
+          "active",
+          "overduePolicies",
+          "overdueTrainings",
+          "excluded"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overduePolicies": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active people with at least one overdue policy acknowledgement."
+          },
+          "overdueTrainings": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active people with at least one overdue training."
+          }
+        }
+      },
       "PeriodEvidence": {
         "type": "string",
         "description": "Whether a schedule period of a control had evidence, judged as of an audit period's last day.",
@@ -124723,6 +125818,22 @@
           "unavailable"
         ]
       },
+      "PersonGroup": {
+        "type": "object",
+        "description": "A group the person belongs to.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "PersonRef": {
         "type": "object",
         "description": "A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when\nthe member never set one.",
@@ -124740,6 +125851,41 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "PersonSource": {
+        "type": "string",
+        "description": "Where a person of the directory came from.",
+        "enum": [
+          "member",
+          "hr_roster",
+          "manual"
+        ]
+      },
+      "PersonTaskCounts": {
+        "type": "object",
+        "description": "Counts of what was asked of a person.",
+        "required": [
+          "assigned",
+          "done",
+          "overdue"
+        ],
+        "properties": {
+          "assigned": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Asked of them: policies in an open round, trainings assigned."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Acknowledged or completed."
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Not done, and the due date has passed."
           }
         }
       },
@@ -132856,6 +134002,41 @@
           }
         }
       },
+      "RecordTrainingCompletion": {
+        "type": "object",
+        "description": "A completion a program manager records for an assigned person.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "personId",
+          "completedOn"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was completed (UTC), not in the future."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string",
+            "description": "The directory person who completed it."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A certificate number or another reference, up to 160 characters."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordVendorReview": {
         "allOf": [
           {
@@ -133450,6 +134631,105 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RegisterPerson": {
+        "type": "object",
+        "description": "One person of the register.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department",
+          "source",
+          "memberRole",
+          "active",
+          "joinedOn",
+          "leftOn",
+          "groups",
+          "excludedReason",
+          "policies",
+          "trainings",
+          "screening",
+          "screeningCompletedOn"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excludedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why an active workspace-wide exclusion takes them out of the counts."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonGroup"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "The directory person's ID."
+          },
+          "joinedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "Their workspace role, when they are a member."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policies": {
+            "$ref": "#/components/schemas/PersonTaskCounts"
+          },
+          "screening": {
+            "$ref": "#/components/schemas/ScreeningState"
+          },
+          "screeningCompletedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PersonSource"
+          },
+          "trainings": {
+            "$ref": "#/components/schemas/PersonTaskCounts"
           }
         }
       },
@@ -141842,6 +143122,16 @@
           "retired"
         ]
       },
+      "ScreeningState": {
+        "type": "string",
+        "description": "The latest recorded pre-employment screening of a person.",
+        "enum": [
+          "completed",
+          "pending",
+          "unknown",
+          "not_recorded"
+        ]
+      },
       "SeedIso27001SoaFromAdopted": {
         "type": "object",
         "required": [
@@ -149981,6 +151271,374 @@
           }
         }
       },
+      "Training": {
+        "type": "object",
+        "description": "One training with who it is assigned to and where they stand.",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "materialKind",
+          "materialUrl",
+          "dueDays",
+          "renewalMonths",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+          "audience",
+          "counts"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/TrainingAudience"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TrainingCounts"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days a newly assigned person has to complete it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "materialKind": {
+            "$ref": "#/components/schemas/TrainingMaterialKind"
+          },
+          "materialUrl": {
+            "type": "string"
+          },
+          "renewalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Months after a completion when it lapses and is due again; null when completed once."
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TrainingActor": {
+        "type": "object",
+        "description": "Binds a request to the signed-in member.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TrainingAudience": {
+        "type": "object",
+        "description": "Who a training is assigned to.",
+        "required": [
+          "everyone",
+          "groups",
+          "people"
+        ],
+        "properties": {
+          "everyone": {
+            "type": "boolean",
+            "description": "Every active person of the directory except outside reviewers and testers."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingGroupTarget"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingPersonTarget"
+            }
+          }
+        }
+      },
+      "TrainingAudienceInput": {
+        "type": "object",
+        "description": "Who to assign a training to.",
+        "properties": {
+          "everyone": {
+            "type": "boolean"
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "personIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TrainingCompletion": {
+        "type": "object",
+        "description": "A recorded completion.",
+        "required": [
+          "id",
+          "completedOn",
+          "reference",
+          "selfAttested",
+          "recordedBy",
+          "recordedAt"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selfAttested": {
+            "type": "boolean",
+            "description": "Recorded by the person themselves."
+          }
+        }
+      },
+      "TrainingCompletionRecorded": {
+        "type": "object",
+        "description": "The completion recorded, and where the person now stands.",
+        "required": [
+          "access",
+          "person"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "person": {
+            "$ref": "#/components/schemas/TrainingPersonStatus"
+          }
+        }
+      },
+      "TrainingCounts": {
+        "type": "object",
+        "description": "How many assigned people stand where.",
+        "required": [
+          "assigned",
+          "complete",
+          "due",
+          "overdue",
+          "excluded"
+        ],
+        "properties": {
+          "assigned": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active people the training is assigned to, excluded ones included."
+          },
+          "complete": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrainingDetail": {
+        "type": "object",
+        "description": "One training with every assigned person, most urgent first.",
+        "required": [
+          "access",
+          "training",
+          "people"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingPersonStatus"
+            }
+          },
+          "training": {
+            "$ref": "#/components/schemas/Training"
+          }
+        }
+      },
+      "TrainingGroupTarget": {
+        "type": "object",
+        "description": "A group of the people directory a training is assigned to.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TrainingList": {
+        "type": "object",
+        "description": "The trainings of the workspace, newest first.",
+        "required": [
+          "access",
+          "trainings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "trainings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Training"
+            }
+          }
+        }
+      },
+      "TrainingMaterialKind": {
+        "type": "string",
+        "description": "Where a training's material is.",
+        "enum": [
+          "link",
+          "video"
+        ]
+      },
+      "TrainingPersonStatus": {
+        "type": "object",
+        "description": "One assigned person of a training.",
+        "required": [
+          "personId",
+          "displayName",
+          "email",
+          "state",
+          "assignedOn",
+          "dueOn",
+          "completion"
+        ],
+        "properties": {
+          "assignedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "completion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingCompletion",
+                "description": "Their latest standing completion."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it is due: the renewal date while a completion stands."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string",
+            "description": "The directory person's ID."
+          },
+          "state": {
+            "$ref": "#/components/schemas/TrainingState"
+          }
+        }
+      },
+      "TrainingPersonTarget": {
+        "type": "object",
+        "description": "A person of the people directory a training is assigned to by name.",
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "TrainingState": {
+        "type": "string",
+        "description": "Where one person stands on one training today (UTC).",
+        "enum": [
+          "complete",
+          "due",
+          "overdue",
+          "excluded"
+        ]
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -151417,6 +153075,57 @@
           },
           "severity": {
             "$ref": "#/components/schemas/IncidentSeverity"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateTraining": {
+        "type": "object",
+        "description": "A training's new fields and audience, replacing the old ones.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "title",
+          "materialKind",
+          "materialUrl",
+          "dueDays",
+          "audience"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/TrainingAudienceInput"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "materialKind": {
+            "$ref": "#/components/schemas/TrainingMaterialKind"
+          },
+          "materialUrl": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "renewalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -154872,7 +156581,8 @@
           "open_incident",
           "open_incident_follow_up",
           "send_reminders",
-          "start_renewal"
+          "start_renewal",
+          "complete_training"
         ]
       },
       "WorkGroup": {
@@ -155139,6 +156849,7 @@
           "incident_follow_up",
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",
+          "training",
           "mention"
         ]
       },

@@ -2,6 +2,7 @@
 
 mod controls;
 mod evidence;
+mod people;
 mod policies;
 mod program;
 mod registers;
@@ -15,4 +16,5 @@ pub fn routes() -> ApiRoutes {
         .merge(program::routes())
         .merge(evidence::routes())
         .merge(registers::routes())
+        .merge(people::routes())
 }

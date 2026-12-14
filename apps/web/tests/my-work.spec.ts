@@ -75,6 +75,7 @@ const actions: Record<WorkKind, WorkAction> = {
   incident_follow_up: "open_incident_follow_up",
   policy_acknowledgements_overdue: "send_reminders",
   policy_acknowledgement_renewal: "start_renewal",
+  training: "complete_training",
   mention: "respond",
 };
 
@@ -586,7 +587,7 @@ test("asks a signed-out visitor to sign in and requests no queue", async ({ page
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.goto("/?view=my-work");
-  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view your work" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view my work" })).toBeVisible();
   expect(requested).toBe(false);
 });
 
@@ -2270,7 +2271,7 @@ test("reuses requestId across transient retries, recovers from 409 conflict with
   await page.getByRole("option", { name: /^Omar Haddad/ }).click();
   await expiredDialog.getByRole("button", { name: "Assign 1 item", exact: true }).click();
   await expect(expiredDialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view your work" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in to view my work" })).toBeVisible();
 });
 
 test("forwards scope and kind on group page requests and resets to page 1 when filters change", async ({ page }) => {

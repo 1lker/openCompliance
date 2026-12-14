@@ -169,6 +169,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "corrective_action",
             "setup_evidence",
             "data_subject_request",
+            "training",
             "mention",
         ]
     );
@@ -228,6 +229,7 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             "POST",
             "/program/policies/{id}/distribution/rounds",
         ),
+        (WorkKind::Training, "POST", "/trainings/{id}/complete"),
     ] {
         let source = SOURCES
             .iter()
@@ -415,6 +417,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "policy_acknowledgement",
             "risk_owner_acceptance",
             "corrective_action",
+            "training",
             "mention",
         ]
     );
@@ -427,6 +430,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "connector_attention",
             "setup_step",
             "data_subject_request",
+            "training",
             "mention",
         ]
     );
@@ -451,6 +455,7 @@ fn an_approver_is_asked_only_for_approval_items_and_owned_risk_acceptances() {
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance",
+            "training",
             "mention",
         ]
     );
