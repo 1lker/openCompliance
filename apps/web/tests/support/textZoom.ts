@@ -1,7 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
 
-/** Doubles the root text size, as a browser's 200% text setting does (WCAG 1.4.4). */
+/**
+ * Doubles the browser's text size (WCAG 1.4.4). In Chromium this is the browser's own default font size, as its text
+ * size setting changes it, so `rem` and the `40rem` and `64rem` media queries (and `useIsNarrow`) move with the text:
+ * at 768 px the page takes its narrow layout. WebKit has no such switch for tests, so there the root font size doubles
+ * instead; that doubles `rem` but leaves the media queries at their default-size widths.
+ */
 export async function doubleTextSize(page: Page) {
+  if (page.context().browser()?.browserType().name() === "chromium") {
+    const standard = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const session = await page.context().newCDPSession(page);
+    await session.send("Page.setFontSizes", { fontSizes: { standard: 2 * standard } });
+    return;
+  }
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
 }
 
@@ -35,8 +46,10 @@ export function splitWords(scope: Locator): Promise<string[]> {
     const range = document.createRange();
     const split: string[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    // A `display: contents` wrapper (an Astryx Tooltip's) draws no box of its own; its children are measured.
     const hidden = (element: Element | null) => {
       for (let box = element; box && box !== root; box = box.parentElement) {
+        if (getComputedStyle(box).display === "contents") continue;
         const rect = box.getBoundingClientRect();
         if (rect.width <= 1 || rect.height <= 1) return true;
       }

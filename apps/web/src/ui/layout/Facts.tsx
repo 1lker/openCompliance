@@ -42,6 +42,9 @@ export type FactsProps = {
   children?: ReactNode;
 };
 
+/** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
+const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
+
 /** True when a fact's value has something to show; an empty value means the fact is left out. */
 function hasFactValue(value: ReactNode): boolean {
   if (value === null || value === undefined || typeof value === "boolean") return false;
@@ -130,9 +133,13 @@ function factValueWraps(root: Element): boolean {
   return false;
 }
 
-/** True when `element` is a box a reader does not see, or sits inside one below `cell`: visually hidden text is a one-pixel box. */
+/**
+ * True when `element` is a box a reader does not see, or sits inside one below `cell`: visually hidden text is a one-pixel
+ * box. A `display: contents` wrapper (an Astryx `Tooltip`'s) draws no box of its own, so only its children are measured.
+ */
 function isHidden(element: Element | null, cell: Element): boolean {
   for (let box = element; box && box !== cell; box = box.parentElement) {
+    if (getComputedStyle(box).display === "contents") continue;
     const rect = box.getBoundingClientRect();
     if (rect.width <= SCROLL_EPSILON_PX || rect.height <= SCROLL_EPSILON_PX) return true;
   }
@@ -218,31 +225,38 @@ export function Facts({
   const itemCount = facts.length;
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
   // Label and value pairs (below 640 px, and a peek) put each label over its value while a word does not fit beside
-  // its label, and try the pairs again in a wider box. A CSS switch on the same elements, so no value remounts.
+  // its label. A CSS switch on the same elements, so no value remounts.
   const pairs = placement === "peek" || (narrow && placement !== "stack");
-  const [pairsMisfitAt, setPairsMisfitAt] = useState<number | null>(null);
-  const labelsOnTop = pairs && pairsMisfitAt !== null;
+  const [pairsMisfit, setPairsMisfit] = useState(false);
+  const labelsOnTop = pairs && pairsMisfit;
+  const hasFacts = itemCount > 0;
 
+  // Watched once per mounted list: measured again when its box or its content changes. Each measure lays the pairs out
+  // side by side first, whatever they show, so labels go back beside their values once the words fit again (a wider
+  // box, smaller text). The attribute is put back before the browser paints, and React's own value stays the same.
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!pairs || !root) return undefined;
+    if (!pairs || !hasFacts || !root) return undefined;
     const check = () => {
-      const width = root.getBoundingClientRect().width;
-      if (width <= 0) return;
-      if (pairsMisfitAt !== null) {
-        if (width > pairsMisfitAt) setPairsMisfitAt(null);
-        return;
-      }
-      if (pairWordDoesNotFit(root)) setPairsMisfitAt(width);
+      if (root.getBoundingClientRect().width <= 0) return;
+      const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
+      root.removeAttribute(LABELS_TOP_ATTRIBUTE);
+      const misfit = pairWordDoesNotFit(root);
+      if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
+      setPairsMisfit(misfit);
     };
     check();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(check);
-    observer.observe(root);
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(check);
+    resized?.observe(root);
     const list = root.querySelector("dl");
-    if (list) observer.observe(list);
-    return () => observer.disconnect();
-  });
+    if (list) resized?.observe(list);
+    const changed = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(check);
+    changed?.observe(root, { childList: true, characterData: true, subtree: true });
+    return () => {
+      resized?.disconnect();
+      changed?.disconnect();
+    };
+  }, [pairs, hasFacts]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a

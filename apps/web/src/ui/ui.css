@@ -262,15 +262,25 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
+ * The title line's controls are touch targets (`--spacing-11`), taller than the line. As in every header, they hang over
+ * it evenly, so the row stays one title line tall with the primary centred on the title. Only a control taller than the
+ * touch target (a label that wraps onto more lines) makes the box, and the row, grow with it.
+ */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  margin-block: min(var(--spacing-0), calc((var(--oc-header-title-line) - var(--spacing-11)) / 2));
+}
+
+/*
  * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
  * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
- * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`).
+ * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
+ * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
  */
 :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
   white-space: normal;
   text-align: center;
   block-size: auto;
-  padding-block: 0;
+  padding-block: var(--spacing-0-5);
 }
 
 :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="sm"]:not([aria-haspopup]) {
@@ -790,7 +800,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
- * A status never truncates (DESIGN.md 2.4). Beside other content a badge keeps its whole width and the content around
+ * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
  * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
  * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
  * instead (`RegisterTable`), so there it stays on one line.
