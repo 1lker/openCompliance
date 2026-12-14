@@ -43,7 +43,7 @@ jobs:
   host-e2e:
     # Builds the image from this commit and runs the host script's steps against it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -52,8 +52,9 @@ jobs:
       # heap on a 7 GB runner, it runs out of memory.
       - name: Build the web bundle
         run: docker build --target web --build-arg NODE_OPTIONS=--max-old-space-size=4096 .
+      # Two compile jobs keep the release build inside a 7 GB runner's memory.
       - name: Build the image
-        run: docker build --build-arg NODE_OPTIONS=--max-old-space-size=4096 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
+        run: docker build --build-arg NODE_OPTIONS=--max-old-space-size=4096 --build-arg CARGO_BUILD_JOBS=2 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
       - name: Run the host script against it
         run: sudo deploy/cloud/test/host-e2e.sh opencompliance-e2e ci
 

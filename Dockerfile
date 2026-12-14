@@ -11,6 +11,8 @@ RUN pnpm build
 
 FROM rust:1.95.0-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS api
 WORKDIR /workspace
+# Optional, for builders with little memory: --build-arg CARGO_BUILD_JOBS=2
+ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml apps/api/
 COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/
