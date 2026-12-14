@@ -496,7 +496,7 @@ pub(crate) fn describe(tool: &Tool) -> Value {
         let schema = match argument.kind {
             Kind::Text => json!({"type": "string", "maxLength": TEXT_MAX}),
             Kind::OneOf(values) => json!({"type": "string", "enum": values}),
-            Kind::Number => json!({"type": "integer", "minimum": 1}),
+            Kind::Number => json!({"type": "integer", "minimum": 1, "maximum": 1_000_000}),
             Kind::Flag => json!({"type": "boolean"}),
         };
         let mut schema = schema;
@@ -565,19 +565,19 @@ fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
         }
         (Kind::Number, Value::Number(number)) => match number.as_u64() {
             Some(number) if (1..=1_000_000).contains(&number) => Ok(number.to_string()),
-            _ => refuse("must be a whole number from 1"),
+            _ => refuse("must be a whole number from 1 to 1000000"),
         },
         (Kind::Number, Value::String(text))
             if !text.is_empty() && text.len() <= 7 && text.bytes().all(|b| b.is_ascii_digit()) =>
         {
             match text.parse::<u64>() {
-                Ok(number) if number >= 1 => Ok(number.to_string()),
-                _ => refuse("must be a whole number from 1"),
+                Ok(number) if (1..=1_000_000).contains(&number) => Ok(number.to_string()),
+                _ => refuse("must be a whole number from 1 to 1000000"),
             }
         }
         (Kind::Flag, Value::Bool(flag)) => Ok(flag.to_string()),
         (Kind::Text | Kind::OneOf(_), _) => refuse("must be a string"),
-        (Kind::Number, _) => refuse("must be a whole number from 1"),
+        (Kind::Number, _) => refuse("must be a whole number from 1 to 1000000"),
         (Kind::Flag, _) => refuse("must be true or false"),
     }
 }

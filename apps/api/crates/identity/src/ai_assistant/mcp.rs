@@ -145,6 +145,7 @@ async fn record_call(
 pub async fn serve(
     State(state): State<AppState>,
     Extension(internal): Extension<InternalApi>,
+    extensions: axum::http::Extensions,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, AppError> {
@@ -236,7 +237,7 @@ pub async fn serve(
                 .map_err(errors::database_unavailable)?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             let read = assistant
-                .reading(internal.get(&address, ANSWER_LIMIT))
+                .reading(internal.get(&address, ANSWER_LIMIT, &extensions))
                 .await?;
             return Ok(json_response(StatusCode::OK, &result(&id, answer(read))));
         }

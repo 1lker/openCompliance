@@ -329,7 +329,8 @@ export default function AiAssistantsView({ access }: { access: WorkspaceAccess }
     queryFn: ({ signal }) => readAiAssistantAccess(access, signal),
   });
   const [task, setTask] = useState<Task>();
-  const requestId = useRef<string | undefined>(undefined);
+  // A retry of the same token reuses its request ID, so a create that timed out after the server stored it is not made twice.
+  const requestId = useRef<{ id: string; input: string } | undefined>(undefined);
   const canTurn = reachesSection(access, "aiAssistantAccess");
 
   const turn = useMutation({
@@ -342,8 +343,9 @@ export default function AiAssistantsView({ access }: { access: WorkspaceAccess }
   });
   const create = useMutation({
     mutationFn: (input: { name: string; expiresOn: string }) => {
-      requestId.current ??= createRequestId();
-      return createAiAssistantToken(access, input, requestId.current, withRequestTimeout());
+      const same = JSON.stringify(input);
+      if (requestId.current?.input !== same) requestId.current = { id: createRequestId(), input: same };
+      return createAiAssistantToken(access, input, requestId.current.id, withRequestTimeout());
     },
     onSuccess: (created) => {
       requestId.current = undefined;

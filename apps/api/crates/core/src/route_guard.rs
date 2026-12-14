@@ -948,10 +948,13 @@ pub struct InternalAnswer {
 
 impl InternalApi {
     /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
+    /// `extensions` are the calling request's: the deployment's settings and connector
+    /// configurations reach the API through them, so the read answers as it would in the browser.
     pub async fn get(
         &self,
         path_and_query: &str,
         limit: usize,
+        extensions: &axum::http::Extensions,
     ) -> Result<InternalAnswer, AppError> {
         use tower::ServiceExt;
 
@@ -965,6 +968,13 @@ impl InternalApi {
             .header(header::ACCEPT, "application/json")
             .body(axum::body::Body::empty())
             .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        let mut request = request;
+        let carried = request.extensions_mut();
+        *carried = extensions.clone();
+        // What routing set for the calling request describes its path, not this one's.
+        carried.remove::<axum::extract::OriginalUri>();
+        carried.remove::<axum::extract::MatchedPath>();
+        carried.remove::<axum::extract::NestedPath>();
         let Ok(response) = router.oneshot(request).await;
         let status = response.status();
         match axum::body::to_bytes(response.into_body(), limit).await {
@@ -973,11 +983,23 @@ impl InternalApi {
                 body,
                 too_large: false,
             }),
-            Err(_) => Ok(InternalAnswer {
-                status,
-                body: axum::body::Bytes::new(),
-                too_large: true,
-            }),
+            Err(error) => {
+                let too_large = std::error::Error::source(&error)
+                    .is_some_and(|source| source.to_string().contains("length limit exceeded"));
+                if !too_large {
+                    tracing::warn!(error = %error, "An internal read's answer could not be read");
+                }
+                Ok(InternalAnswer {
+                    // An answer that broke off is a failure to try again, not one to narrow.
+                    status: if too_large {
+                        status
+                    } else {
+                        StatusCode::INTERNAL_SERVER_ERROR
+                    },
+                    body: axum::body::Bytes::new(),
+                    too_large,
+                })
+            }
         }
     }
 }
