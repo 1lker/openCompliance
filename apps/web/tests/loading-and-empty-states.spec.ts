@@ -396,6 +396,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/access-ended/AccessEndedBanner.tsx": { count: 2, reason: "Audit engagement access-ended notices." },
   "src/activity/ActivityExportDialog.tsx": { count: 1, reason: "Activity export action failure with export retry." },
   "src/ai-assistants/AiAssistantsView.tsx": { count: 1, reason: "One-time assistant token display warning (DESIGN.md pattern 12)." },
+  "src/ai-assistants/AuthorizeDialog.tsx": { count: 3, reason: "Refused client request, assistant access turned off, and allow/refuse action error." },
   "src/api-tokens/ApiTokenValueDialog.tsx": { count: 1, reason: "One-time API token display warning (DESIGN.md pattern 12)." },
   "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
   "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
