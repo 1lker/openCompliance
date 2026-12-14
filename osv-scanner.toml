@@ -3,10 +3,10 @@
 # has a matching cargo-deny entry or a reason it does not apply. effectiveUntil forces a re-review.
 
 [[IgnoredVulns]]
-# Reason: Accepted risk (A1-11, reviewed 2026-12-10). Same as deny.toml RUSTSEC-2023-0071.
+# Reason: Accepted risk (A1-11, reviewed 2026-12-14). Same as deny.toml RUSTSEC-2023-0071.
 id = "RUSTSEC-2023-0071"
 effectiveUntil = 2027-06-30
-reason = "rsa via openidconnect 4.1.0; app performs RSA signature verification only, never PKCS#1 v1.5 decryption"
+reason = "No fix upstream; RSA is used for signature verification and for signing connector JWT assertions the server sends on its own schedule, never for decryption, so the timing oracle is not reachable"
 
 [[IgnoredVulns]]
 # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Same as deny.toml RUSTSEC-2026-0543.

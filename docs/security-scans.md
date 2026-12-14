@@ -17,7 +17,7 @@ Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday fo
 - **Security tab → Code scanning**: every SARIF result above, filterable by tool. Dismiss a false positive there with a reason; it stays dismissed on later runs.
 - **Security tab → Dependabot alerts** and **Secret scanning**: GitHub's own alerts, free on a public repository (turn them on under Settings → Code security).
 - **Actions tab**: a red scheduled run means cargo-deny, gitleaks or the dynamic checks found something. GitHub emails the person who last changed that workflow's schedule.
-- **Run summary** of `security-daily.yml` and `dast.yml`: a readable table of what was found.
+- **Run summary** of every scan above: a short verdict per scanner (🟢 nothing to review, 🟡 to review, 🔴 serious), what is still open in the Security tab and what to do; for Scorecard, the score and one row per check with what it means and how to raise it. `scripts/security-summary.py` writes them.
 
 ## Accepting a finding
 
