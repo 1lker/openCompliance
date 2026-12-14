@@ -4,7 +4,7 @@ How the repository is protected, how a release is made, and how anyone can check
 
 ## Who can merge
 
-[`.github/CODEOWNERS`](../.github/CODEOWNERS) names the code owners: [@1lker](https://github.com/1lker) and [@canerkosem](https://github.com/canerkosem). Both need write access. Everyone else contributes through a fork and a pull request.
+[`.github/CODEOWNERS`](../.github/CODEOWNERS) names the code owners: [@1lker](https://github.com/1lker) and [@canerkosem](https://github.com/canerkosem). Both need write access. Only the repository admin ([@1lker](https://github.com/1lker)) merges into `main`: an admin's own pull request merges once the required checks pass (tick **Merge without waiting for requirements to be met**), and everyone else's needs a code owner's approval first. Everyone else contributes through a fork and a pull request.
 
 ## Rulesets
 
@@ -21,7 +21,7 @@ To update an existing ruleset, find its ID with `gh api repos/1lker/openComplian
 | Ruleset | What it enforces | Who can bypass |
 |---|---|---|
 | `main-checks.json` | No deletion, no force push, linear history, changes only by pull request, squash merge only, conversations resolved, required checks green (`verify`, `DCO`, `Secret scan`, `Workflow security`, `Dependency review`) and no new high CodeQL alert | Nobody |
-| `main-review.json` | One approving review from a code owner, on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
+| `main-review.json` | Only repository admins may update `main`, so only an admin merges. Every other pull request needs one approving review from a code owner, on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
 | `release-tags.json` | Only admins create `v*` tags; tags cannot be moved or deleted | Repository admins |
 
 The `verify` job runs the full suite (Rust tests, database tests, contract check, web build and the Playwright matrix against Compose). While the repository is private it only runs when started by hand, so a required check reports as skipped.
