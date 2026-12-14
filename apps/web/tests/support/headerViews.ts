@@ -1517,6 +1517,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
       },
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
+    ["/api/trust-center/access-requests", { requests: [], pendingCount: 0 }],
     ["/api/notifications", { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
     ["/api/processing-activities", {
       summary: {

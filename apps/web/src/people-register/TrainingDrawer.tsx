@@ -15,6 +15,7 @@ import AudiencePicker from "../policy-acknowledgements/AudiencePicker";
 import { useAudienceGroupsPicker } from "../policy-acknowledgements/useAudienceGroupsPicker";
 import { useAudiencePeoplePicker } from "../policy-acknowledgements/useAudiencePeoplePicker";
 import { ApiError, apiErrorCode } from "../shared/apiError";
+import { TEXT_MAX, TITLE_MAX, TRAINING_URL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
@@ -65,7 +66,7 @@ const RENEWAL_OPTIONS = [
 
 /** Whether `value` is an http(s) address with a host and no credentials, as the server accepts. */
 export function isMaterialUrl(value: string): boolean {
-  if (!/^https?:\/\/[^\s/]/i.test(value) || value.length > 2048) return false;
+  if (!/^https?:\/\/[^\s/]/i.test(value) || value.length > TRAINING_URL_MAX) return false;
   try {
     const url = new URL(value);
     return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname)
@@ -137,7 +138,7 @@ export default function TrainingDrawer({
     const keptFile = isFile && !materialFile ? training?.materialFile ?? null : null;
     const days = /^\d{1,3}$/.test(dueDays.trim()) ? Number(dueDays.trim()) : NaN;
     const next: Partial<Record<Field, string>> = {};
-    if (!trimmedTitle || trimmedTitle.length > 160 || trimmedTitle.includes("\n")) next.title = "Name the training in one line.";
+    if (!trimmedTitle || trimmedTitle.length > TITLE_MAX || trimmedTitle.includes("\n")) next.title = "Name the training in one line.";
     if (!isFile && !isMaterialUrl(url)) next.url = "Enter an address that starts with https://.";
     if (isFile && !materialFile && !keptFile) next.file = "Choose the file people should take.";
     if (isFile && materialFile && fileLimits) {
@@ -301,7 +302,7 @@ export default function TrainingDrawer({
         isOptional
         description="Shown to each person beside the material."
         value={description}
-        maxLength={2000}
+        maxLength={TEXT_MAX}
         onChange={setDescription}
         isDisabled={busy}
       />
