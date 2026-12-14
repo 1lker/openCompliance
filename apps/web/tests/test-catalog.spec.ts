@@ -473,6 +473,114 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
+/** A recorded result for one scope of a test. */
+function recorded(entry: Entry, result: Entry["scopes"][number]["result"]): Entry["scopes"][number] {
+  return {
+    targetId: `${entry.ruleId}-target`, targetName: "northwind", result, ruleVersion: entry.version, versionKnown: true,
+    checkId: `${entry.ruleId}-check`, checkedAt: "2026-12-03T06:00:00Z", coverage: result === "insufficient_evidence" ? "partial" : "complete",
+    coverageReasons: result === "insufficient_evidence" ? ["missing_permission"] : [], runReason: null,
+    lastCompleteRunAt: result === "insufficient_evidence" ? null : "2026-12-03T06:00:00Z",
+  };
+}
+
+/** GitHub was disconnected after its test recorded a failure. */
+const disconnectedFailedGithub: Entry = {
+  ...github, connectorHealth: "not_configured", state: "disabled", scopes: [recorded(github, "failed")],
+};
+/** Google Workspace was disconnected after its test recorded a pass. */
+const disconnectedPassedGoogle: Entry = { ...google, scopes: [recorded(google, "passed")] };
+const insufficientAzure: Entry = {
+  ...awsRootMfa, ruleId: "azure.mfa-for-admins", title: "Administrators use MFA", provider: "azure", version: "azure.mfa-for-admins@1",
+  scopes: [recorded({ ...awsRootMfa, ruleId: "azure.mfa-for-admins", version: "azure.mfa-for-admins@1" }, "insufficient_evidence")],
+};
+const neverRunAws: Entry = {
+  ...awsRootMfa, ruleId: "aws.cloudtrail-enabled", title: "CloudTrail is on", version: "aws.cloudtrail-enabled@1",
+  state: "never_run", scopes: [],
+};
+
+test("a failure recorded before its source was disconnected stays under Failed, and a pass it recorded never counts", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, disconnectedPassedGoogle, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+
+  const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(githubRow.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(githubRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  await counts.getByRole("link", { name: "Failed 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests\?status=failed$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toHaveAttribute("aria-current", "true");
+
+  await page.goto("/tests?status=passed");
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.goto("/tests?status=disabled");
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+});
+
+test("the result counts follow the other filters, open the list filtered to their result and come back with the URL", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests?provider=aws");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link")).toHaveCount(2);
+
+  await counts.getByRole("link", { name: "Not run 1", exact: true }).click();
+  await expect(page).toHaveURL(/provider=aws/);
+  await expect(page).toHaveURL(/status=not_run/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+
+  await page.reload();
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+});
+
+test("on a phone the Status and Provider filters narrow the tests and come back with the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Passed 1", exact: true }).click();
+  await expect(page).toHaveURL(/status=passed/);
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "Azure", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/provider=azure/);
+  await expect(testsTable.getByRole("link", { name: "Administrators use MFA" })).toHaveCount(0);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
+});
+
 test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
