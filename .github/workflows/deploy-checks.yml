@@ -48,6 +48,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      # The web bundle first: built next to the Rust compile, Node runs out of memory on the runner.
+      - name: Build the web bundle
+        run: docker build --target web .
       - name: Build the image
         run: docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
       - name: Run the host script against it

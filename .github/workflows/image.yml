@@ -46,7 +46,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # No build cache: a published image is built from the commit alone.
+      # The web bundle first: built next to the Rust compile, Node runs out of memory on the runner.
+      # It stays in this job's builder only; no cache outlives the job.
+      - name: Build the web bundle
+        run: docker buildx build --platform "$PLATFORM" --target web .
+        env:
+          PLATFORM: ${{ matrix.platform }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
