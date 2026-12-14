@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 169] {
+fn writers() -> [Writer; 170] {
     [
         Writer {
             name: "record a remediation fix",
@@ -256,6 +256,18 @@ fn writers() -> [Writer; 169] {
                 })
             },
             event: Some("risk_revised"),
+        },
+        Writer {
+            name: "edit an external finding",
+            method: Method::PUT,
+            path: "/api/external-findings/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "edit-finding",
+                    "title": "Edited finding",
+                })
+            },
+            event: Some("external_finding_updated"),
         },
         Writer {
             name: "rename the workspace",

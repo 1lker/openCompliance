@@ -22,7 +22,7 @@ import {
   type FindingStatus,
   type ListState,
 } from "./helpers";
-import { getExternalFinding, listExternalFindings } from "./transport";
+import { getExternalFinding, listExternalFindings, type Finding } from "./transport";
 import { useFindingMutations } from "./useFindingMutations";
 
 type SessionVerdict = "scope_changed" | "confirmed_same";
@@ -639,6 +639,20 @@ export function useExternalFindings({
       refreshDetail();
     },
     onReportPageChange: handleReportPageChange,
+    /** Shows a finding as an edit saved it, in the open record and in the list. */
+    applyEditedFinding: (finding: Finding) => {
+      setDetailState((current) => (current.kind !== "ready" || current.details.id !== finding.id ? current : {
+        ...current,
+        details: { ...current.details, ...finding },
+        loadedAt: new Date().toISOString(),
+      }));
+      setListState((current) => (current.kind !== "ready" ? current : {
+        ...current,
+        findings: current.findings.map((item) => (item.id === finding.id ? { ...item, ...finding } : item)),
+      }));
+      refreshList();
+    },
+    refreshDetail,
     createForm: mutations.createForm,
     reportForm: mutations.reportForm,
   };

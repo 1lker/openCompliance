@@ -149,6 +149,7 @@ define_openapi! {
         external_findings::list,
         external_findings::create,
         external_findings::read,
+        external_findings::update,
         external_findings::record_report,
         external_findings::report_files::upload,
         external_findings::report_files::download,

@@ -6,6 +6,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -238,8 +239,10 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByLabel(/^Title/i).fill("Picker finding");
   await page.getByRole("textbox", { name: /^Scope/i }).fill("Scope text");
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByText("Choose a tester.").first()).toBeVisible();
+  await expectBlockedWithReason(
+    page.getByRole("dialog", { name: "New finding" }),
+    page.getByRole("button", { name: "Create finding", exact: true }),
+  );
   expect(findingRequests).toHaveLength(0);
 
   await page.getByRole("combobox", { name: /^Tester/ }).click();

@@ -1,0 +1,382 @@
+import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import type { Classification } from "../evidence-documents/transport";
+import {
+  loadFindingRemediationTasks,
+  recordRemediationFix,
+  sendBackRemediationFix,
+  verifyRemediationFix,
+  type RemediationTaskRecord,
+} from "../remediation/remediationTransport";
+import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { reachesSection } from "../workspace-session/capabilities";
+import { AssignFindingRemediationDrawer } from "./AssignFindingRemediationDrawer";
+import { findingStatus } from "./helpers";
+import { RecordFixDrawer } from "./RecordFixDrawer";
+import type { FindingDetails, Report } from "./transport";
+
+/** Query keys of external findings' remediation tasks, all scoped to the signed-in session. */
+export const findingRemediationKeys = {
+  all: (access: WorkspaceAccess) => ["external-findings", ...sessionScopeKey(access), "remediation"] as const,
+  tasks: (access: WorkspaceAccess, findingId: string) => [...findingRemediationKeys.all(access), findingId] as const,
+};
+
+export type FindingRemediationState =
+  | { kind: "off" }
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; tasks: RemediationTaskRecord[] };
+
+export interface FindingRemediation {
+  state: FindingRemediationState;
+  /** The task the finding's remediation is about: the open one, else the newest; null when none was opened. */
+  task: RemediationTaskRecord | null | undefined;
+  /** The member recorded the fix and another member with program management verifies it. */
+  blockedBySod: boolean;
+  isOpen: boolean;
+  isVerified: boolean;
+  sentBackAt: string | null;
+  canAssign: boolean;
+  isResolved: boolean;
+  /** The state's one primary step: Assign remediation, Record fix or Verify fix. */
+  primary?: ReactNode;
+  /** Send back and Replace fix, beside the Remediation region's heading. */
+  secondary?: ReactNode;
+  /** The Remediation region's "..." menu (Change owner). */
+  menu?: ReactNode;
+  actionError: string;
+  /** True while one of the remediation drawers or dialogs is open, so a peek steps aside. */
+  hasOpenOverlay: boolean;
+  overlays: ReactNode;
+  reload: () => void;
+}
+
+export interface UseFindingRemediationOptions {
+  access: WorkspaceAccess;
+  /** The finding on screen, once its details are loaded; null keeps the remediation unread. */
+  details: FindingDetails | null;
+  latestReport?: Report;
+  onAccessChange: (error?: ApiError) => void;
+}
+
+/**
+ * One read of an external finding's remediation tasks for its record page and its peek (IAN-421, IAN-422, IAN-839),
+ * the state's one primary step, and the drawers that act on the task. Program management verifies or sends back a
+ * recorded fix with separation of duties enforced; the assignee records or replaces the fix document.
+ */
+export function useFindingRemediation({
+  access,
+  details,
+  latestReport,
+  onAccessChange,
+}: UseFindingRemediationOptions): FindingRemediation {
+  const toast = useActionToast();
+  const queryClient = useQueryClient();
+  const findingId = details?.id ?? null;
+  const enabled = findingId !== null && access.role === "operator" && access.workspaceId !== "demo";
+  const queryKey = findingRemediationKeys.tasks(access, findingId ?? "");
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => (await loadFindingRemediationTasks(findingId ?? "", withRequestTimeout(signal))) ?? [],
+    enabled,
+  });
+
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [fixOpen, setFixOpen] = useState(false);
+  const [fixBusy, setFixBusy] = useState(false);
+  const [fixError, setFixError] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [sendBackOpen, setSendBackOpen] = useState(false);
+  const [sendBackBusy, setSendBackBusy] = useState(false);
+  const [sendBackError, setSendBackError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const mountedControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    mountedControllerRef.current = controller;
+    setAssignOpen(false);
+    setFixOpen(false);
+    setFixBusy(false);
+    setFixError("");
+    setVerifying(false);
+    setSendBackOpen(false);
+    setSendBackBusy(false);
+    setSendBackError("");
+    setActionError("");
+    return () => controller.abort();
+  }, [findingId]);
+
+  const reload = useCallback(() => {
+    if (!findingId) return;
+    void queryClient.invalidateQueries({ queryKey: findingRemediationKeys.tasks(access, findingId), exact: true });
+  }, [access, findingId, queryClient]);
+
+  const updateTask = useCallback((updated: RemediationTaskRecord) => {
+    if (!findingId) return;
+    queryClient.setQueryData<RemediationTaskRecord[]>(findingRemediationKeys.tasks(access, findingId), (current) => {
+      if (!current) return [updated];
+      return current.some((item) => item.id === updated.id)
+        ? current.map((item) => (item.id === updated.id ? updated : item))
+        : [updated, ...current];
+    });
+  }, [access, findingId, queryClient]);
+
+  const state: FindingRemediationState = !enabled
+    ? { kind: "off" }
+    : query.data
+      ? { kind: "ready", tasks: query.data }
+      : query.isError
+        ? { kind: "error" }
+        : { kind: "loading" };
+  const tasks = state.kind === "ready" ? state.tasks : undefined;
+  const task = tasks ? tasks.find((item) => item.status !== "verified") ?? tasks[0] ?? null : undefined;
+  const status = details ? findingStatus(details, latestReport ? [latestReport] : details.reports) : undefined;
+  const isConfirmed = status !== undefined && status !== "awaiting_report";
+  const isResolved = status === "resolved";
+
+  const manages = access.role === "operator" && reachesSection(access, "verifyRemediation");
+  const canAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
+  const isAssignee = task != null && task.owner?.id === access.memberId;
+  const isFixer = task?.fixedBy?.id === access.memberId;
+  const isOpen = task?.status === "open";
+  const isFixed = task?.status === "fixed";
+  const isVerified = task?.status === "verified";
+  // A fix sent back reopens the task; the reason stays in its history.
+  const lastEvent = task ? task.history[task.history.length - 1] : undefined;
+  const sentBackAt = lastEvent?.kind === "returned" ? lastEvent.recordedAt : null;
+
+  // Separation of duties: the member who recorded the fix cannot verify it while another member manages the program.
+  const canVerify = Boolean(task && isFixed && manages && (!isFixer || task.fixerMayVerify));
+  const blockedBySod = Boolean(task && isFixed && manages && isFixer && !task.fixerMayVerify);
+  const canSendBack = Boolean(task && isFixed && manages);
+  const canRecordFix = Boolean(task && (isOpen || isFixed) && isAssignee);
+  const canOpenOrReassign = Boolean(canAssign && (!task ? !isResolved : isOpen));
+  const canAssignButton = Boolean(canOpenOrReassign && (!task || task.unowned));
+  const canChangeOwner = Boolean(canOpenOrReassign && task && !task.unowned);
+
+  const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
+    updateTask(saved);
+    toast.done(task ? "Owner changed." : "Remediation assigned.");
+  }, [task, toast, updateTask]);
+
+  async function handleVerify() {
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || verifying || !mountedSignal || mountedSignal.aborted) return;
+    setVerifying(true);
+    setActionError("");
+    try {
+      const updated = await verifyRemediationFix(access, task.id, withRequestTimeout(mountedSignal));
+      if (mountedSignal.aborted) return;
+      updateTask(updated);
+      toast.done("Fix verified.");
+    } catch (failure) {
+      if (mountedSignal.aborted) return;
+      if (isAuthError(failure)) {
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409) {
+        setActionError(failure.code === "remediation_self_verification"
+          ? "You recorded this fix, so another member with program management must verify it."
+          : "The remediation task changed. Refreshed the current state.");
+        reload();
+        return;
+      }
+      setActionError("Could not verify the fix. Try again.");
+    } finally {
+      if (!mountedSignal.aborted) setVerifying(false);
+    }
+  }
+
+  async function handleSendBack(reason: string) {
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || sendBackBusy || !mountedSignal || mountedSignal.aborted) return;
+    setSendBackBusy(true);
+    setSendBackError("");
+    try {
+      const updated = await sendBackRemediationFix(access, task.id, reason, withRequestTimeout(mountedSignal));
+      if (mountedSignal.aborted) return;
+      setSendBackOpen(false);
+      updateTask(updated);
+      toast.done("Fix sent back to the assignee.");
+    } catch (failure) {
+      if (mountedSignal.aborted) return;
+      if (isAuthError(failure)) {
+        setSendBackOpen(false);
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409) {
+        setSendBackOpen(false);
+        setSendBackError("");
+        setActionError("The remediation task changed and can no longer be sent back. Refreshed the current state.");
+        reload();
+        return;
+      }
+      setSendBackError("Could not send the fix back. Try again.");
+    } finally {
+      if (!mountedSignal.aborted) setSendBackBusy(false);
+    }
+  }
+
+  async function handleRecordFix(input: {
+    file: File;
+    title: string;
+    classification: Classification;
+    requestId: string;
+  }) {
+    const mountedSignal = mountedControllerRef.current?.signal;
+    if (!task || fixBusy || !mountedSignal || mountedSignal.aborted) return;
+    setFixBusy(true);
+    setFixError("");
+    try {
+      const updated = await recordRemediationFix(access, task.id, input, mountedSignal);
+      if (mountedSignal.aborted) return;
+      setFixOpen(false);
+      updateTask(updated);
+      toast.done(isFixed ? "Fix document replaced. Waiting for verification." : "Fix recorded. Waiting for verification.");
+    } catch (failure) {
+      if (mountedSignal.aborted) return;
+      if (isAuthError(failure)) {
+        setFixOpen(false);
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409) {
+        setFixOpen(false);
+        setFixError("");
+        setActionError("This task no longer accepts a fix document. Refreshed the current state.");
+        reload();
+        return;
+      }
+      setFixError("Could not record the fix. Try again.");
+    } finally {
+      if (!mountedSignal.aborted) setFixBusy(false);
+    }
+  }
+
+  const ready = tasks !== undefined;
+  const openFix = () => {
+    setFixError("");
+    setFixOpen(true);
+  };
+  // One primary step: verify the recorded fix, record the fix, or assign the task.
+  const primary = !ready ? undefined : canVerify ? (
+    <Button
+      label="Verify fix"
+      variant="primary"
+      isLoading={verifying}
+      isDisabled={verifying}
+      onClick={() => void handleVerify()}
+    />
+  ) : canRecordFix && !isFixed ? (
+    <Button label="Record fix" variant="primary" onClick={openFix} />
+  ) : canAssignButton ? (
+    <Button
+      label={task ? "Assign owner" : "Assign remediation"}
+      variant="primary"
+      onClick={() => setAssignOpen(true)}
+    />
+  ) : undefined;
+
+  const secondary = ready && (canSendBack || (canRecordFix && isFixed)) ? (
+    <>
+      {canSendBack && (
+        <Button
+          label="Send back"
+          variant="secondary"
+          isDisabled={verifying}
+          onClick={() => {
+            setSendBackError("");
+            setSendBackOpen(true);
+          }}
+        />
+      )}
+      {canRecordFix && isFixed && (
+        <Button label="Replace fix" variant="secondary" isDisabled={verifying} onClick={openFix} />
+      )}
+    </>
+  ) : undefined;
+
+  const menu = ready && canChangeOwner ? (
+    <MoreMenu
+      label="More actions for remediation"
+      alignment="end"
+      items={[{ id: "change-owner", label: "Change owner", onClick: () => setAssignOpen(true) }]}
+    />
+  ) : undefined;
+
+  const overlays = details && enabled ? (
+    <>
+      <OverlayPresence value={canAssign && assignOpen ? { task: isOpen ? task ?? null : null } : null}>
+        {(active) => (
+          <AssignFindingRemediationDrawer
+            access={access}
+            findingId={details.id}
+            findingTitle={details.title}
+            remediationOwner={details.remediationOwner ?? null}
+            isConfirmed={isConfirmed}
+            task={active.task}
+            onClose={() => setAssignOpen(false)}
+            onAssigned={handleAssigned}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={canRecordFix && fixOpen ? (isFixed ? "replace" : "record") : null}>
+        {(mode) => (
+          <RecordFixDrawer
+            isOpen
+            isReplacing={mode === "replace"}
+            fileLimits={details.reportFileLimits ?? null}
+            busy={fixBusy}
+            error={fixError}
+            onSubmit={(input) => void handleRecordFix(input)}
+            onClose={() => setFixOpen(false)}
+          />
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={canSendBack && sendBackOpen ? (task?.title ?? "") : null}>
+        {(activeTitle) => (
+          <SendBackFixDialog
+            isOpen
+            taskTitle={activeTitle || undefined}
+            busy={sendBackBusy}
+            error={sendBackError}
+            onSubmit={(reason) => void handleSendBack(reason)}
+            onClose={() => setSendBackOpen(false)}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  ) : null;
+
+  return {
+    state,
+    task,
+    blockedBySod,
+    isOpen,
+    isVerified,
+    sentBackAt,
+    canAssign,
+    isResolved,
+    primary,
+    secondary,
+    menu,
+    actionError,
+    hasOpenOverlay: enabled && ((canAssign && assignOpen) || (canRecordFix && fixOpen) || (canSendBack && sendBackOpen)),
+    overlays,
+    reload,
+  };
+}

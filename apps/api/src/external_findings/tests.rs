@@ -758,3 +758,270 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
         (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
     );
 }
+
+async fn put(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    payload: Value,
+) -> (StatusCode, axum::body::Bytes) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    (
+        status,
+        to_bytes(response.into_body(), 128 * 1024).await.unwrap(),
+    )
+}
+
+async fn edit(app: &Router, path: &str, cookie: &str, payload: Value) -> (StatusCode, Value) {
+    let (status, bytes) = put(app, path, cookie, payload).await;
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_operator_edits_title_and_scope_until_the_first_report_and_its_people_at_any_time() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "next-owner", Role::Operator, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let next_tester = sign_in(&app, &pool, &workspace, "next-tester", Role::Tester, None).await;
+    sign_in(&app, &pool, &workspace, "last-tester", Role::Tester, None).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let (status, finding) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "edited-finding",
+            "title": "Synthetic login sample", "scope": "Authorized login scope",
+            "testerMemberId": "tester", "remediationOwnerMemberId": "owner"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{finding}");
+    let id = finding["id"].as_str().unwrap().to_owned();
+    let detail = format!("{FINDINGS}/{id}");
+    let body = |request: &str, fields: Value| {
+        let mut payload = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request,
+        });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        payload
+    };
+
+    // A tester, who reads the finding, may not edit it.
+    let mut as_tester = body("tester-edit", json!({"title": "Renamed by tester"}));
+    as_tester["memberId"] = json!("tester");
+    assert_eq!(
+        edit(&app, &detail, &tester, as_tester).await,
+        (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
+    );
+
+    // Another workspace's finding answers exactly like a finding that does not exist.
+    let mut as_foreign = body("foreign-edit", json!({"title": "Renamed elsewhere"}));
+    as_foreign["workspaceId"] = json!(other_workspace);
+    let (foreign_status, foreign_body) = put(&app, &detail, &foreign, as_foreign.clone()).await;
+    let (missing_status, missing_body) = put(
+        &app,
+        &format!("{FINDINGS}/00000000-0000-4000-8000-000000000000"),
+        &foreign,
+        as_foreign,
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        (foreign_status, foreign_body),
+        (missing_status, missing_body)
+    );
+
+    // Nothing to change, or one member as tester and remediation owner, is refused.
+    assert_eq!(
+        edit(&app, &detail, &operator, body("empty-edit", json!({})))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        edit(
+            &app,
+            &detail,
+            &operator,
+            body(
+                "operator-as-tester",
+                json!({"testerMemberId": "next-owner"})
+            )
+        )
+        .await,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+
+    // Before the first report, title, scope and tester change; the finding moves to the new tester.
+    let first = body(
+        "first-edit",
+        json!({
+            "title": "Synthetic sign-in sample", "scope": "Authorized sign-in scope",
+            "testerMemberId": "next-tester"
+        }),
+    );
+    let (status, edited) = edit(&app, &detail, &operator, first.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["title"], "Synthetic sign-in sample");
+    assert_eq!(edited["scope"], "Authorized sign-in scope");
+    assert_eq!(edited["testerMemberId"], "next-tester");
+    assert_eq!(edited["remediationOwnerMemberId"], "owner");
+    assert_eq!(
+        call(&app, &detail, &next_tester, None).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&app, &detail, &tester, None).await,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+
+    // A retry returns the finding without editing it twice; the same request ID for other values is refused.
+    assert_eq!(
+        edit(&app, &detail, &operator, first).await,
+        (StatusCode::OK, edited.clone())
+    );
+    assert_eq!(
+        edit(
+            &app,
+            &detail,
+            &operator,
+            body("first-edit", json!({"title": "Another title"}))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+
+    let (status, report) = call(
+        &app,
+        &format!("{detail}/reports"),
+        &next_tester,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "next-tester", "requestId": "edited-report",
+            "assessedOn": "2026-01-10", "documentReference": "report-1.pdf",
+            "documentDigest": format!("sha256:{}", "a".repeat(64)),
+            "summary": "Synthetic finding", "outcome": "finding_confirmed"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{report}");
+
+    // Once a report is recorded, title and scope are locked; the people still change.
+    for locked in [
+        json!({"title": "Renamed after the report"}),
+        json!({"scope": "Rescoped after the report"}),
+        json!({"title": "Renamed after the report", "testerMemberId": "last-tester"}),
+    ] {
+        assert_eq!(
+            edit(&app, &detail, &operator, body("locked-edit", locked)).await,
+            (
+                StatusCode::CONFLICT,
+                json!({"error": "original_report_already_recorded"})
+            )
+        );
+    }
+    let (status, after_report) = edit(
+        &app,
+        &detail,
+        &operator,
+        body(
+            "people-edit",
+            json!({
+                "title": "Synthetic sign-in sample",
+                "testerMemberId": "last-tester", "remediationOwnerMemberId": "next-owner"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_report}");
+    assert_eq!(after_report["title"], "Synthetic sign-in sample");
+    assert_eq!(after_report["testerMemberId"], "last-tester");
+    assert_eq!(after_report["remediationOwnerMemberId"], "next-owner");
+    assert_eq!(after_report["latestOutcome"], "finding_confirmed");
+
+    // The recorded report revision is untouched.
+    let (status, details) = call(&app, &detail, &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let reports = details["reports"].as_array().unwrap();
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0]["id"], report["id"]);
+    assert_eq!(reports[0]["summary"], "Synthetic finding");
+    assert_eq!(reports[0]["recordedByMemberId"], "next-tester");
+
+    // Each edit is one history row and one activity event.
+    let edits: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT title_before, title_after, tester_before, tester_after FROM external_finding_edits
+         WHERE workspace_id = $1 AND finding_id = $2 ORDER BY id",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        edits,
+        [
+            (
+                "Synthetic login sample".to_owned(),
+                "Synthetic sign-in sample".to_owned(),
+                "tester".to_owned(),
+                "next-tester".to_owned()
+            ),
+            (
+                "Synthetic sign-in sample".to_owned(),
+                "Synthetic sign-in sample".to_owned(),
+                "next-tester".to_owned(),
+                "last-tester".to_owned()
+            ),
+        ]
+    );
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND external_finding_id = $2 AND kind = 'external_finding_updated'",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+}
