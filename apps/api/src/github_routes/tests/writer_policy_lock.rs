@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 167] {
+fn writers() -> [Writer; 169] {
     [
         Writer {
             name: "record a remediation fix",
@@ -167,6 +167,38 @@ fn writers() -> [Writer; 167] {
                 })
             },
             event: Some("control_evidence_requested"),
+        },
+        Writer {
+            name: "reassign every matching evidence request",
+            method: Method::POST,
+            path: "/api/workspace/evidence-requests/reassign",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "register-reassign-lock-1",
+                    "matching": {"count": 1},
+                    "assigneeMemberId": member,
+                    "reason": "Covers the quarter.",
+                })
+            },
+            event: Some("control_evidence_request_reassigned"),
+        },
+        Writer {
+            name: "change the due date of every matching evidence request",
+            method: Method::POST,
+            path: "/api/workspace/evidence-requests/due-date",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "register-due-lock-1",
+                    "matching": {"count": 1},
+                    "dueOn": "2999-12-31",
+                    "reason": "Covers the quarter.",
+                })
+            },
+            event: Some("control_evidence_request_due_date_changed"),
         },
         Writer {
             name: "reassign policy owners in bulk",
