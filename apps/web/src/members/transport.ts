@@ -227,7 +227,7 @@ export async function handOverWork(access: WorkspaceAccess, memberId: string, re
   const payload = await post(access, memberPath(memberId, "handover"), body, signal);
   const { handedOver, skipped, member } = payload;
   if (!Array.isArray(handedOver) || !handedOver.every(isItemOf) || !Array.isArray(skipped)
-    || !skipped.every((item) => isItemOf(item) && SKIP_REASONS.has(item.reason))
+    || !skipped.every((item) => isRecord(item) && SKIP_REASONS.has(item.reason) && isItemOf(item))
     || !(member === null || (isMemberRow(member) && member.memberId === memberId))
     || (memberChange !== null && skipped.length === 0) !== (member !== null)) {
     throw new Error("Invalid handover outcome");

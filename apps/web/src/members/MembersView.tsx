@@ -403,7 +403,7 @@ export default function MembersView({
     changed(member, change, fromPeek);
   }
 
-  function changed(member: MemberRow, change: RoleChange, fromPeek: boolean, handed = "") {
+  function changed(member: MemberRow, change: RoleChange, fromPeek = false, handed = "") {
     toast.done(change.presets.length > 0
       ? `${memberInSentence(member)} now holds ${presetLabels(change.presets)}.${handed}`
       : `${memberInSentence(member)} is now ${change.role === "operator" ? "an" : "a"} ${memberRoles[change.role].toLowerCase()}.${handed}`);
@@ -421,7 +421,7 @@ export default function MembersView({
     deactivated(member, fromPeek);
   }
 
-  function deactivated(member: MemberRow, fromPeek: boolean, handed = "") {
+  function deactivated(member: MemberRow, fromPeek = false, handed = "") {
     toast.done(`${memberInSentence(member)} was deactivated.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
