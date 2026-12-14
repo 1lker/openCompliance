@@ -113,7 +113,7 @@ async fn a_failed_or_insufficient_check_leaves_the_request_waiting_and_a_passing
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["id"] == control.to_string())
+            .find(|row| row["id"].as_str().and_then(|id| id.parse().ok()) == Some(control))
             .unwrap()["sectionCounts"]["openEvidenceRequests"]
             .clone()
     };
