@@ -98,8 +98,8 @@ jobs:
       - name: hadolint (Dockerfile)
         run: |
           set -uo pipefail
-          hadolint --format sarif Dockerfile > hadolint.sarif
-          status=$?
+          status=0
+          hadolint --format sarif Dockerfile > hadolint.sarif || status=$?
           # 1 = rule violations (reported in the Security tab); anything else is an error.
           if [ "$status" -gt 1 ]; then exit "$status"; fi
       - name: Upload Trivy results
@@ -173,8 +173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          pipx run "zizmor==${ZIZMOR_VERSION}" --format=sarif .github > zizmor.sarif
-          status=$?
+          status=0
+          pipx run "zizmor==${ZIZMOR_VERSION}" --format=sarif .github > zizmor.sarif || status=$?
           # 10-14 = findings by severity (reported in the Security tab); anything else is an error.
           if [ "$status" -ne 0 ] && { [ "$status" -lt 10 ] || [ "$status" -gt 14 ]; }; then exit "$status"; fi
       - name: Upload zizmor results

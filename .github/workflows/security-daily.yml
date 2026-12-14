@@ -51,10 +51,10 @@ jobs:
       - name: osv-scanner (Cargo.lock and pnpm-lock.yaml)
         run: |
           set -uo pipefail
+          status=0
           osv-scanner scan source --config osv-scanner.toml \
             -L Cargo.lock -L apps/web/pnpm-lock.yaml \
-            --format sarif --output-file osv.sarif
-          status=$?
+            --format sarif --output-file osv.sarif || status=$?
           # 0 = clean, 1 = vulnerabilities found (reported in the Security tab); anything else is an error.
           if [ "$status" -gt 1 ]; then exit "$status"; fi
           osv-scanner scan source --config osv-scanner.toml \

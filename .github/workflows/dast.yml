@@ -85,10 +85,10 @@ jobs:
       - name: Verdict
         run: |
           set -uo pipefail
+          status=0
           python3 scripts/security-scan/dynamic_gate.py \
             "$RUNNER_TEMP/dast/dynamic-check.json" "$RUNNER_TEMP/dast/zap/zap-summary.json" \
-            > "$RUNNER_TEMP/dast/summary.md"
-          status=$?
+            > "$RUNNER_TEMP/dast/summary.md" || status=$?
           cat "$RUNNER_TEMP/dast/summary.md" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
