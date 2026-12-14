@@ -1696,7 +1696,7 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
             .unwrap(),
         store::CodeLifetime::Invitation
     ));
-    crate::access::signed_in(&mut tx, &workspace, "noor")
+    crate::access::event(&mut tx, &workspace, "noor", "signed_in", None)
         .await
         .unwrap();
     sqlx::query("DELETE FROM access_events WHERE workspace_id = $1 AND member_id = 'noor'")

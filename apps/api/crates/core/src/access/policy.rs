@@ -200,25 +200,6 @@ pub async fn event(
     Ok(())
 }
 
-/// Records a sign-in, and the member's first one on the membership itself: the access event
-/// can be removed by evidence retention, the first sign-in decides how long a new code lasts.
-pub async fn signed_in(
-    connection: &mut PgConnection,
-    workspace: &str,
-    member: &str,
-) -> Result<(), sqlx::Error> {
-    event(&mut *connection, workspace, member, "signed_in", None).await?;
-    sqlx::query(
-        "UPDATE workspace_members SET first_signed_in_at = statement_timestamp()
-         WHERE workspace_id = $1 AND member_id = $2 AND first_signed_in_at IS NULL",
-    )
-    .bind(workspace)
-    .bind(member)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
 /// Membership changes lock the workspace row first, then membership rows. Every path that
 /// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
 /// against a count no concurrent transaction can change. A membership change that also moves

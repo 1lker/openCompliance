@@ -15,6 +15,18 @@ CREATE INDEX identity_invitations_expiry ON identity_invitations (expires_at);
 -- A member's first sign-in. A new code for a member who never signed in is an invitation and
 -- lasts longer; the access events that also record it can be removed by evidence retention.
 ALTER TABLE workspace_members ADD COLUMN first_signed_in_at timestamptz;
+CREATE FUNCTION workspace_members_first_sign_in() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE workspace_members SET first_signed_in_at = NEW.occurred_at
+     WHERE workspace_id = NEW.workspace_id AND member_id = NEW.member_id
+       AND first_signed_in_at IS NULL;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER access_events_first_sign_in
+    AFTER INSERT ON access_events
+    FOR EACH ROW WHEN (NEW.kind = 'signed_in' AND NEW.member_id IS NOT NULL)
+    EXECUTE FUNCTION workspace_members_first_sign_in();
 UPDATE workspace_members m SET first_signed_in_at = first.occurred_at
   FROM (SELECT workspace_id, member_id, min(occurred_at) AS occurred_at FROM access_events
          WHERE kind = 'signed_in' GROUP BY workspace_id, member_id) first
