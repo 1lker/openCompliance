@@ -238,7 +238,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="People joins could not be loaded."
+          title="People joins could not be loaded"
           onRetry={() => void status.refetch()}
         />
       </Page>
@@ -295,7 +295,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           kind="refresh"
           headingLevel={2}
           announcement="alert"
-          title="The latest results could not be loaded."
+          title="The latest results could not be loaded"
           onRetry={() => void status.refetch()}
         />
       ) : undefined}
