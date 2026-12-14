@@ -25,7 +25,7 @@ pub fn routes() -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 invitation_email::read,
             )
-            .post(
+            .post_collecting(
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 invitation_email::send,
             )
