@@ -68,6 +68,7 @@ async fn adopting_starter_risks_creates_drafts_linked_to_adopted_controls_once()
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
 
@@ -189,6 +190,23 @@ async fn adopting_starter_risks_creates_drafts_linked_to_adopted_controls_once()
     assert_eq!(risk["treatment"]["strategy"], "mitigate");
     assert_eq!(risk["treatmentControlCount"], 2);
     assert!(!risk["annexACodes"].as_array().unwrap().is_empty());
+
+    // Handing a draft to another owner is no reassessment: it stays a draft.
+    let second_id = created[1]["riskId"].as_str().unwrap();
+    let (status, handed) = call(
+        &app,
+        &format!("{RISKS}/reassign-owner"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "hand-over",
+            "riskIds": [second_id], "ownerMemberId": "second"
+        })),
+    )
+    .await;
+    assert!(status.is_success(), "{handed}");
+    let (_, second) = call(&app, &format!("{RISKS}/{second_id}"), Some(&operator), None).await;
+    assert_eq!(second["risk"]["revision"], 2, "{second}");
+    assert_eq!(second["risk"]["draft"], true, "{second}");
 
     // Reassessing a draft makes it an ordinary risk.
     let (status, revised) = call(

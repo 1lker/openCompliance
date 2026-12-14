@@ -26789,8 +26789,9 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /**
-             * @description Adopted from the starter risk library and not reassessed since: its likelihood, impact
-             *     and treatment are the library's suggestions until the team reviews them.
+             * @description Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+             *     impact and treatment are the library's suggestions until the team reassesses it. A revision
+             *     that only changes the owner does not end the draft.
              */
             draft?: boolean;
             /** @description Check exceptions that name this risk as the one they accept, newest first. */

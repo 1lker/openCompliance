@@ -88,13 +88,21 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
         return;
       }
       const code = apiErrorCode(failure);
-      setError((code && conflicts[code]) ?? "Could not add the risks. Nothing was added. Try again.");
-      if (code && conflicts[code]) requestId.current = createRequestId("starter-risks");
+      const conflict = code ? conflicts[code] : undefined;
+      setError(conflict ?? "Could not add the risks. Nothing was added. Try again.");
+      if (conflict) {
+        requestId.current = createRequestId("starter-risks");
+        void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access), exact: true });
+      }
     },
   });
 
   const busy = adopt.isPending;
-  const changed = () => { if (error) setError(""); };
+  // A retry of the same choice replays its request; a different choice is a new request.
+  const changed = () => {
+    requestId.current = createRequestId("starter-risks");
+    if (error) setError("");
+  };
   const submit = () => {
     if (!library || selected.length === 0) return;
     adopt.mutate({ entryIds: selected, ownerMemberId: owner, libraryVersion: library.version });

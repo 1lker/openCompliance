@@ -127858,7 +127858,7 @@
           },
           "draft": {
             "type": "boolean",
-            "description": "Adopted from the starter risk library and not reassessed since: its likelihood, impact\nand treatment are the library's suggestions until the team reviews them."
+            "description": "Adopted from the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",

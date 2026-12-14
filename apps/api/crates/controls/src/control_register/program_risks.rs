@@ -43,10 +43,11 @@ macro_rules! risk_fields_head {
     snapshot.likelihood, snapshot.impact, snapshot.residual_likelihood, snapshot.residual_impact,
     snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
-    (snapshot.revision = 1 AND EXISTS (
+    EXISTS (
         SELECT 1 FROM starter_risk_adoption_entries adopted
         WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
-    )) AS draft, ",
+          AND (adopted.reassessed_revision IS NULL OR adopted.reassessed_revision > snapshot.revision)
+    ) AS draft, ",
             person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
             " AS owner, ",
             person_sql!("risk.workspace_id", "risk.created_by_member_id"),
@@ -294,8 +295,9 @@ struct ProgramRisk {
     revision: i32,
     revised_at: DateTime<Utc>,
     revised_by_member_id: String,
-    /// Adopted from the starter risk library and not reassessed since: its likelihood, impact
-    /// and treatment are the library's suggestions until the team reviews them.
+    /// Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+    /// impact and treatment are the library's suggestions until the team reassesses it. A revision
+    /// that only changes the owner does not end the draft.
     #[schema(required = false)]
     draft: bool,
     /// The owner by display name.
@@ -631,9 +633,10 @@ pub async fn list(
                    OR ($9 = 'review_due' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'review_due')
                    OR ($9 = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
                        AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
-                   OR ($9 = 'draft' AND risk.closed_at IS NULL AND snapshot.revision = 1 AND EXISTS (
+                   OR ($9 = 'draft' AND risk.closed_at IS NULL AND EXISTS (
                        SELECT 1 FROM starter_risk_adoption_entries adopted
-                       WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)))
+                       WHERE (adopted.workspace_id, adopted.risk_id) = (risk.workspace_id, risk.id)
+                         AND adopted.reassessed_revision IS NULL))
                )
                AND (
                    $10::text IS NULL

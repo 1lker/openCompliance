@@ -232,16 +232,21 @@ pub struct StarterRiskLibrary {
 }
 
 /// Adopted starter controls that are still in the register, by library entry ID.
+/// With `lock`, the controls are held until the transaction ends, so none of them is retired
+/// before an adoption links it.
 async fn adopted_controls(
     connection: &mut PgConnection,
     member: &Member,
+    lock: bool,
 ) -> Result<HashMap<String, i64>, AppError> {
-    let rows = sqlx::query_as::<_, (String, i64)>(
+    let lock = if lock { "FOR SHARE OF c" } else { "" };
+    let rows = sqlx::query_as::<_, (String, i64)>(&format!(
         "SELECT e.library_entry_id, e.control_id
          FROM control_adoption_entries e
          JOIN program_controls c ON (c.workspace_id, c.id) = (e.workspace_id, e.control_id)
-         WHERE e.workspace_id = $1 AND e.library_entry_id IS NOT NULL AND c.retired_at IS NULL",
-    )
+         WHERE e.workspace_id = $1 AND e.library_entry_id IS NOT NULL AND c.retired_at IS NULL
+         {lock}"
+    ))
     .bind(&member.workspace_id)
     .fetch_all(connection)
     .await
@@ -297,7 +302,7 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = shipped()?;
     let controls = starter_controls::library::shipped()?;
-    let adopted = adopted_controls(&mut tx, &member).await?;
+    let adopted = adopted_controls(&mut tx, &member, false).await?;
     let risks = adopted_risks(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let entries = library
@@ -400,6 +405,7 @@ async fn read(
         "SELECT e.library_entry_id, e.risk_id, r.title,
                 (SELECT count(*) FROM risk_treatment_controls link
                  WHERE (link.workspace_id, link.risk_id, link.risk_revision) = (e.workspace_id, e.risk_id, 1)
+                   AND link.unlinked_at IS NULL
                 ) AS linked_controls
          FROM starter_risk_adoption_entries e
          JOIN program_risks r ON (r.workspace_id, r.id) = (e.workspace_id, e.risk_id)
@@ -455,33 +461,11 @@ pub async fn adopt(
         return Err(invalid());
     }
     let request_id = std::mem::take(&mut input.binding.request_id);
-    let library = shipped()?;
-    let mut entries: Vec<&StarterRiskEntry> = Vec::with_capacity(input.entry_ids.len());
-    {
-        let mut seen = HashSet::new();
-        for id in &input.entry_ids {
-            if !seen.insert(id.as_str()) {
-                return Err(invalid());
-            }
-            match library.entries.iter().find(|entry| entry.id == *id) {
-                Some(entry) => entries.push(entry),
-                None if input.library_version == library.version => return Err(invalid()),
-                None => return Err(errors::conflict(ErrorCode::LibraryChanged)),
-            }
-        }
-    }
-    if entries.is_empty() {
+    let mut sorted_ids: Vec<&str> = input.entry_ids.iter().map(String::as_str).collect();
+    sorted_ids.sort_unstable();
+    if sorted_ids.is_empty() || sorted_ids.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(invalid());
     }
-    // Created in library order, whatever order the request named them in.
-    entries.sort_by_key(|entry| {
-        library
-            .entries
-            .iter()
-            .position(|candidate| candidate.id == entry.id)
-    });
-    let mut sorted_ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
-    sorted_ids.sort_unstable();
     let digest = super::starter_controls::request_digest(&(
         input.library_version,
         &sorted_ids,
@@ -490,6 +474,8 @@ pub async fn adopt(
     access::lock_workspace(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
+    // A recorded request replays before anything is checked against the library, which may have
+    // changed since.
     let recorded = sqlx::query_as::<_, (i64, String)>(
         "SELECT id, request_digest FROM starter_risk_adoptions
          WHERE workspace_id = $1 AND recorded_by_member_id = $2 AND request_id = $3",
@@ -514,6 +500,22 @@ pub async fn adopt(
             }),
         ));
     }
+    let library = shipped()?;
+    // Created in library order, whatever order the request named them in.
+    let mut entries: Vec<&StarterRiskEntry> = Vec::with_capacity(sorted_ids.len());
+    for id in &sorted_ids {
+        match library.entries.iter().find(|entry| entry.id == *id) {
+            Some(entry) => entries.push(entry),
+            None if input.library_version == library.version => return Err(invalid()),
+            None => return Err(errors::conflict(ErrorCode::LibraryChanged)),
+        }
+    }
+    entries.sort_by_key(|entry| {
+        library
+            .entries
+            .iter()
+            .position(|candidate| candidate.id == entry.id)
+    });
     if input.library_version != library.version {
         return Err(errors::conflict(ErrorCode::LibraryChanged));
     }
@@ -529,7 +531,7 @@ pub async fn adopt(
         return Err(errors::conflict(ErrorCode::EntryUnavailable));
     }
     let controls = starter_controls::library::shipped()?;
-    let adopted = adopted_controls(&mut tx, &member).await?;
+    let adopted = adopted_controls(&mut tx, &member, true).await?;
 
     let adoption_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO starter_risk_adoptions
@@ -561,7 +563,8 @@ pub async fn adopt(
         .bind(&entry.treatment.rationale)
         .bind(annex_a_codes(entry, controls))
         .bind(&member.member_id)
-        .bind(format!("starter-risks-{adoption_id}-{position}"))
+        // The colon keeps this request ID out of the IDs a client may send when it creates a risk.
+        .bind(format!("starter-risks:{adoption_id}:{position}"))
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_input)?;

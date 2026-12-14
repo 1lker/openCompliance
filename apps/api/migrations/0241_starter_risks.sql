@@ -1,5 +1,6 @@
 -- Risks an operator created from the starter risk library. Each entry of the library is adopted
--- at most once per workspace; an adopted risk stays a draft until its first reassessment.
+-- at most once per workspace; an adopted risk stays a draft until its first reassessment, the
+-- revision recorded here. A revision that only hands the risk to another owner is no reassessment.
 CREATE TABLE starter_risk_adoptions (
     workspace_id text NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,
@@ -24,6 +25,7 @@ CREATE TABLE starter_risk_adoption_entries (
     -- The library entry as it was adopted.
     library_entry jsonb NOT NULL CHECK (jsonb_typeof(library_entry) = 'object'),
     risk_id bigint NOT NULL,
+    reassessed_revision integer CHECK (reassessed_revision > 1),
     PRIMARY KEY (workspace_id, adoption_id, position),
     UNIQUE (workspace_id, library_entry_id),
     UNIQUE (workspace_id, risk_id),
