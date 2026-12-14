@@ -580,8 +580,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return workspaceHref("policies", { policy: item.id });
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
+    // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
-      return views["risk-register"].href;
+      return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":
     case "risk_acceptance_decision":

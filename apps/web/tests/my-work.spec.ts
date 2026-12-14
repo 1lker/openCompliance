@@ -727,6 +727,18 @@ test("lists risk acceptance decisions, owner residual acceptances, and acceptanc
   );
 });
 
+test("a risk whose owner cannot own it opens that risk, not the register", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      noDate: group([item({ kind: "risk_owner", id: "17", title: "Vendor data export without a retention rule" })]),
+    }),
+  }));
+  await page.goto("/my-work");
+  const row = page.getByRole("region", { name: "No due date" }).getByRole("listitem").filter({ hasText: "Vendor data export" });
+  await expect(row.getByRole("link", { name: /Vendor data export/ })).toHaveAttribute("href", "/risk-register?risk=17");
+});
+
 test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", { tag: "@matrix" }, async ({ page }) => {
   const check = {
     id: "chk-1",
