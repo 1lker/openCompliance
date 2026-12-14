@@ -461,9 +461,15 @@ test("a number of days and a label are checked before they are sent, and show as
   await expect(row(section, "Days to resolve")).toContainText("30 days");
 
   await menu(page, section, "Security label", "Change security label");
-  const label = dialog.getByRole("textbox", { name: "Label" });
+  // The field carries the setting's own name, and says what is missing only once the member has edited it.
+  const label = dialog.getByRole("textbox", { name: "Security label" });
+  const missing = dialog.getByRole("status").filter({ hasText: /\S/ });
+  await expect(save).toBeDisabled();
+  await expect(missing).toHaveCount(0);
+  await label.fill("x");
   await label.fill("   ");
   await expect(save).toBeDisabled();
+  await expect(missing).toHaveCount(1);
   await label.fill(" security ");
   await save.click();
   await expect(dialog).toHaveCount(0);

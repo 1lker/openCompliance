@@ -82,6 +82,22 @@ pub struct CustomRuleDefinition {
     #[sqlx(json)]
     pub created_by: PersonRef,
     pub created_at: DateTime<Utc>,
+    /// The definition's version: 1 as defined, one more with each edit. A result keeps the
+    /// wording of the version it was reported under.
+    pub version: i32,
+    /// Who retired the rule and when; null while it is in use. A retired rule accepts no result
+    /// and is no longer expected.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub retirement: Option<CustomRuleRetirement>,
+}
+
+/// Who retired a custom rule and when.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomRuleRetirement {
+    pub retired_at: DateTime<Utc>,
+    pub retired_by: PersonRef,
 }
 
 /// SQL: whether a custom rule is reported at `at` (a `timestamptz` expression): its latest result
@@ -97,8 +113,11 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
 /// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's
 /// result and that rule is not reported at `at` ([`reported_at`]), judged from the results
 /// received before `received_before` (a `timestamptz` expression; every result when it or the
-/// value is null). False for any other check. A passed check whose rule is not reported does not
-/// count as passing: framework readiness and scoped control readiness both judge it so.
+/// value is null) and by the cadence of the rule's definition in force then: its version recorded
+/// last before the cut-off, its first when none was, and its current one without a cut-off. An
+/// edit made later never changes what a past day showed. False for any other check. A passed
+/// check whose rule is not reported does not count as passing: framework readiness and scoped
+/// control readiness both judge it so.
 pub fn check_not_reported(
     workspace: &str,
     check: &str,
@@ -108,7 +127,22 @@ pub fn check_not_reported(
     let received = received_before.map_or_else(String::new, |before| {
         format!(" AND ({before} IS NULL OR other.received_at < {before})")
     });
-    let reported = reported_at("latest_result.at", "rule.cadence_hours", at);
+    let cadence = received_before.map_or_else(
+        || "rule.cadence_hours".to_owned(),
+        |before| {
+            format!(
+                "(CASE WHEN {before} IS NULL THEN rule.cadence_hours ELSE (
+                     SELECT in_force.cadence_hours
+                     FROM custom_rule_versions in_force
+                     WHERE (in_force.workspace_id, in_force.rule_id) = (rule.workspace_id, rule.id)
+                       AND (in_force.version = 1 OR in_force.recorded_at < {before})
+                     ORDER BY in_force.version DESC
+                     LIMIT 1
+                 ) END)"
+            )
+        },
+    );
+    let reported = reported_at("latest_result.at", &cadence, at);
     format!(
         "COALESCE((
              SELECT NOT {reported}
@@ -131,8 +165,11 @@ pub fn check_not_reported(
 pub fn definition_columns() -> String {
     format!(
         "rule.id, rule.title, rule.description, rule.passes_when, rule.fails_when,
-         rule.cadence_hours, {created_by} AS created_by, rule.created_at",
+         rule.cadence_hours, {created_by} AS created_by, rule.created_at, rule.version,
+         CASE WHEN rule.retired_at IS NOT NULL THEN jsonb_build_object(
+             'retiredAt', rule.retired_at, 'retiredBy', {retired_by}) END AS retirement",
         created_by = person_json("rule.workspace_id", "rule.created_by_member_id"),
+        retired_by = person_json("rule.workspace_id", "rule.retired_by_member_id"),
     )
 }
 
@@ -140,7 +177,8 @@ pub fn definition_columns() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct CustomRuleList {
     access: Member,
-    /// The workspace's custom rules by identifier, a page at a time.
+    /// The workspace's custom rules in use by identifier, a page at a time; retired rules are left
+    /// out.
     rules: Vec<CustomRuleDefinition>,
     /// Pass as `after` to read the next page.
     #[schema(required = true)]
@@ -153,7 +191,7 @@ pub struct CustomRuleList {
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page")
     ),
     responses(
-        (status = 200, description = "The workspace's custom rules by identifier, a page at a time", body = CustomRuleList),
+        (status = 200, description = "The workspace's custom rules in use by identifier, a page at a time; retired rules are left out", body = CustomRuleList),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "The rules could not be read", body = ApiError)
@@ -168,7 +206,8 @@ pub async fn list(
     let after = after_cursor(query)?;
     let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
         "SELECT {} FROM custom_rules rule
-         WHERE rule.workspace_id = $1 AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
+         WHERE rule.workspace_id = $1 AND rule.retired_at IS NULL
+           AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
          ORDER BY rule.id COLLATE \"C\"
          LIMIT $3",
         definition_columns()
@@ -342,16 +381,7 @@ pub async fn create(
             .map_err(database_input)?;
             match created {
                 Some(created) => {
-                    sqlx::query(
-                        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id)
-                         VALUES ($1, $2, 'custom_rule_created', $3)",
-                    )
-                    .bind(&actor.workspace_id)
-                    .bind(&actor.member_id)
-                    .bind(&created)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(database_unavailable)?;
+                    rule_event(&mut tx, &actor, "custom_rule_created", &created).await?;
                     created
                 }
                 None => earlier_request(&mut tx, &actor, &input)
@@ -369,6 +399,303 @@ pub async fn create(
         access: actor,
         rule,
     }))
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedCustomRule {
+    access: Member,
+    rule: CustomRuleDefinition,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviseCustomRule {
+    request_id: String,
+    /// The version the edit was made from, which must still be the rule's current version.
+    version: i32,
+    title: String,
+    description: String,
+    passes_when: String,
+    fails_when: String,
+    /// How often, in hours, a result is expected: a whole number above zero.
+    cadence_hours: i32,
+}
+
+struct ValidRevision {
+    request_id: String,
+    version: i32,
+    title: String,
+    description: String,
+    passes_when: String,
+    fails_when: String,
+    cadence_hours: i32,
+}
+
+impl ReviseCustomRule {
+    fn validate(self) -> Result<ValidRevision, AppError> {
+        let invalid = || invalid_code(ErrorCode::InvalidCustomRule);
+        if !valid_id(&self.request_id) || self.version < 1 || self.cadence_hours < 1 {
+            return Err(invalid());
+        }
+        Ok(ValidRevision {
+            title: bounded(&self.title, TITLE_MAX).ok_or_else(invalid)?,
+            description: bounded(&self.description, TEXT_MAX).ok_or_else(invalid)?,
+            passes_when: bounded(&self.passes_when, TEXT_MAX).ok_or_else(invalid)?,
+            fails_when: bounded(&self.fails_when, TEXT_MAX).ok_or_else(invalid)?,
+            request_id: self.request_id,
+            version: self.version,
+            cadence_hours: self.cadence_hours,
+        })
+    }
+}
+
+/// The rule's identifier from the path: a path that names no possible rule reads like an unknown
+/// rule.
+fn rule_path(path: Result<Path<String>, PathRejection>) -> Result<String, AppError> {
+    path.ok()
+        .map(|Path(rule_id)| rule_id)
+        .filter(|rule_id| valid_rule_id(rule_id))
+        .ok_or_else(not_found)
+}
+
+/// The rule's current version and whether it is retired, locked until the transaction ends so
+/// edits and the retirement of one rule follow each other.
+async fn lock_rule(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: &str,
+) -> Result<(i32, bool), AppError> {
+    sqlx::query_as::<_, (i32, bool)>(
+        "SELECT version, retired_at IS NOT NULL FROM custom_rules
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+/// Records in Activity what the member did to the rule.
+async fn rule_event(
+    connection: &mut PgConnection,
+    actor: &Member,
+    kind: &str,
+    rule_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&actor.member_id)
+    .bind(kind)
+    .bind(rule_id)
+    .execute(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
+}
+
+async fn saved(
+    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    actor: Member,
+    rule_id: &str,
+) -> Result<Json<SavedCustomRule>, AppError> {
+    let rule = definition(&mut tx, &actor.workspace_id, rule_id)
+        .await
+        .map_err(database_unavailable)?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(SavedCustomRule {
+        access: actor,
+        rule,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/custom-rules/{ruleId}/versions", operation_id = "reviseCustomRule",
+    params(("ruleId" = String, Path, description = "The custom rule's identifier")),
+    request_body = ReviseCustomRule,
+    responses(
+        (status = 200, description = "A new version of the rule's definition, recorded in Activity. The identifier does not change, and a result keeps the wording of the version it was reported under. Repeating the request ID with the same request returns the rule", body = SavedCustomRule),
+        (status = 400, description = "Invalid text, cadence, version or request ID", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Unknown rule, or unavailable in the public demo", body = ApiError),
+        (status = 409, description = "custom_rule_retired: the rule is retired; revision_changed: the rule has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "The rule could not be changed", body = ApiError)
+    )
+)]
+pub async fn revise(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<ReviseCustomRule>, JsonRejection>,
+) -> Result<Json<SavedCustomRule>, AppError> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let rule_id = rule_path(path)?;
+    let Json(input) = payload.map_err(|_| invalid_code(ErrorCode::InvalidCustomRule))?;
+    let input = input.validate()?;
+    let (current, retired) = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
+    // The member's earlier request with this request ID, for this rule: the same request again
+    // returns the rule, another request is refused.
+    let earlier = sqlx::query_scalar::<_, bool>(
+        "SELECT title = $5 AND description = $6 AND passes_when = $7 AND fails_when = $8
+                AND cadence_hours = $9 AND version = $10 + 1
+         FROM custom_rule_versions
+         WHERE workspace_id = $1 AND rule_id = $2 AND recorded_by_member_id = $3
+           AND request_id = $4",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&rule_id)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .bind(input.version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    match earlier {
+        Some(true) => return saved(tx, actor, &rule_id).await,
+        Some(false) => return Err(conflict(ErrorCode::RequestIdReused)),
+        None => {}
+    }
+    if retired {
+        return Err(conflict(ErrorCode::CustomRuleRetired));
+    }
+    if input.version != current {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    let unchanged = sqlx::query_scalar::<_, bool>(
+        "SELECT title = $3 AND description = $4 AND passes_when = $5 AND fails_when = $6
+                AND cadence_hours = $7
+         FROM custom_rules WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&rule_id)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    if unchanged {
+        return Err(conflict(ErrorCode::CustomRuleUnchanged));
+    }
+    let next = current + 1;
+    sqlx::query(
+        "INSERT INTO custom_rule_versions (workspace_id, rule_id, version, title, description,
+                                          passes_when, fails_when, cadence_hours,
+                                          recorded_by_member_id, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&rule_id)
+    .bind(next)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    sqlx::query(
+        "UPDATE custom_rules
+         SET title = $3, description = $4, passes_when = $5, fails_when = $6, cadence_hours = $7,
+             version = $8
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&rule_id)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .bind(next)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    rule_event(&mut tx, &actor, "custom_rule_revised", &rule_id).await?;
+    saved(tx, actor, &rule_id).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetireCustomRule {
+    request_id: String,
+}
+
+#[utoipa::path(
+    post, path = "/api/custom-rules/{ruleId}/retire", operation_id = "retireCustomRule",
+    params(("ruleId" = String, Path, description = "The custom rule's identifier")),
+    request_body = RetireCustomRule,
+    responses(
+        (status = 200, description = "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule", body = SavedCustomRule),
+        (status = 400, description = "Invalid request ID", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Unknown rule, or unavailable in the public demo", body = ApiError),
+        (status = 409, description = "custom_rule_retired: the rule was already retired by another request", body = ApiError),
+        (status = 500, description = "The rule could not be retired", body = ApiError)
+    )
+)]
+pub async fn retire(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<RetireCustomRule>, JsonRejection>,
+) -> Result<Json<SavedCustomRule>, AppError> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let rule_id = rule_path(path)?;
+    let Json(input) = payload.map_err(|_| invalid_code(ErrorCode::InvalidCustomRule))?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid_code(ErrorCode::InvalidCustomRule));
+    }
+    let (_, retired) = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
+    if retired {
+        let same = sqlx::query_scalar::<_, bool>(
+            "SELECT retired_by_member_id = $3 AND retirement_request_id = $4
+             FROM custom_rules WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&rule_id)
+        .bind(&actor.member_id)
+        .bind(&input.request_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        if !same {
+            return Err(conflict(ErrorCode::CustomRuleRetired));
+        }
+        return saved(tx, actor, &rule_id).await;
+    }
+    sqlx::query(
+        "UPDATE custom_rules
+         SET retired_at = statement_timestamp(), retired_by_member_id = $3,
+             retirement_request_id = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&rule_id)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    rule_event(&mut tx, &actor, "custom_rule_retired", &rule_id).await?;
+    saved(tx, actor, &rule_id).await
 }
 
 /// The outcome a script reports.
@@ -560,7 +887,7 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
         (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result", body = ApiError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The idempotency key was sent before with a different request", body = ApiError),
+        (status = 409, description = "idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result", body = ApiError),
         (status = 500, description = "The result could not be stored", body = ApiError)
     )
 )]
@@ -579,12 +906,16 @@ pub async fn push(
     else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
-    let rule = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT rule.title, rule.description, rule.passes_when
+    // The rule stays locked until the result is stored: a retirement or an edit committing
+    // meanwhile is waited for, so no result lands after a retirement or under a replaced version.
+    let rule = sqlx::query_as::<_, (String, String, String, i32, bool)>(
+        "SELECT rule.title, rule.description, rule.passes_when, rule.version,
+                rule.retired_at IS NOT NULL
          FROM api_token_custom_rules granted
          JOIN custom_rules rule
            ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
-         WHERE granted.workspace_id = $1 AND granted.token_id = $2 AND granted.rule_id = $3",
+         WHERE granted.workspace_id = $1 AND granted.token_id = $2 AND granted.rule_id = $3
+         FOR SHARE OF rule",
     )
     .bind(&token.workspace_id)
     .bind(token.id)
@@ -592,7 +923,7 @@ pub async fn push(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let Some((title, description, passes_when)) = rule else {
+    let Some((title, description, passes_when, version, retired)) = rule else {
         return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
     };
     // Exactly one key: a request that carries several names no single result.
@@ -629,25 +960,27 @@ pub async fn push(
             .finalize()
     );
     let outcome = settle(input.coverage, input.outcome);
-    let created = sqlx::query_scalar::<_, String>(
-        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status,
-                             rule)
-         VALUES ($1, $2, $3, $4, $5, LEAST($6, statement_timestamp()), $7, $8)
-         ON CONFLICT (workspace_id, id) DO NOTHING
-         RETURNING id",
-    )
-    .bind(&token.workspace_id)
-    .bind(&check_id)
-    .bind(&title)
-    .bind(&description)
-    .bind(&input.subject)
-    .bind(input.observed_at)
-    .bind(outcome)
-    .bind(&passes_when)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(database_input)?
-    .is_some();
+    // A retired rule takes no new result; a key it took before still returns its result.
+    let created = !retired
+        && sqlx::query_scalar::<_, String>(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at,
+                                 status, rule)
+             VALUES ($1, $2, $3, $4, $5, LEAST($6, statement_timestamp()), $7, $8)
+             ON CONFLICT (workspace_id, id) DO NOTHING
+             RETURNING id",
+        )
+        .bind(&token.workspace_id)
+        .bind(&check_id)
+        .bind(&title)
+        .bind(&description)
+        .bind(&input.subject)
+        .bind(input.observed_at)
+        .bind(outcome)
+        .bind(&passes_when)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_input)?
+        .is_some();
     let status = if created {
         let labels: Vec<&str> = input
             .observations
@@ -675,15 +1008,16 @@ pub async fn push(
         .await
         .map_err(database_input)?;
         sqlx::query(
-            "INSERT INTO custom_rule_results (workspace_id, check_id, rule_id, api_token_id,
-                                              idempotency_key, request_digest, subject,
-                                              reported_outcome, observed_at, coverage,
+            "INSERT INTO custom_rule_results (workspace_id, check_id, rule_id, rule_version,
+                                              api_token_id, idempotency_key, request_digest,
+                                              subject, reported_outcome, observed_at, coverage,
                                               coverage_reason)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(&token.workspace_id)
         .bind(&check_id)
         .bind(&rule_id)
+        .bind(version)
         .bind(token.id)
         .bind(&key)
         .bind(&request_digest)
@@ -748,8 +1082,10 @@ pub async fn push(
         .fetch_optional(&mut *tx)
         .await
         .map_err(database_unavailable)?;
-        if same != Some(true) {
-            return Err(conflict(ErrorCode::IdempotencyKeyReused));
+        match same {
+            Some(true) => {}
+            None if retired => return Err(conflict(ErrorCode::CustomRuleRetired)),
+            _ => return Err(conflict(ErrorCode::IdempotencyKeyReused)),
         }
         StatusCode::OK
     };

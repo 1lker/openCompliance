@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { controlHref } from "../controls/links";
+import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -31,13 +32,19 @@ import {
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { isRouteRestricted } from "../workspace-session/selectors";
 import { ReportStateText, ResultCounts } from "./CustomRules";
+import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
+import { useCustomRuleActions } from "./useCustomRuleActions";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -80,6 +87,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
   useRecordTitle(loaded?.entry.rule.title);
+  const actions = useCustomRuleActions({
+    access,
+    rule: loaded?.entry.rule,
+    onAccessChange,
+    onWithdrawn: detail.withdraw,
+  });
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -137,6 +150,40 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const { entry, results } = loaded;
   const { rule } = entry;
   const { page } = detail;
+  // A token that reports for this rule is created where tokens are, by a member who may create them.
+  const tokenHref = !rule.retirement && !isRouteRestricted(access, "api-tokens", false)
+    ? workspaceHref("api-tokens", { create: "push_results", rule: rule.id })
+    : undefined;
+  const overlays = (
+    <>
+      <OverlayPresence value={actions.editing}>
+        {(editing) => (
+          <DefineCustomRuleDrawer
+            rule={editing}
+            busy={actions.busy}
+            error={actions.error}
+            onClose={actions.close}
+            onSubmit={({ title, description, passesWhen, failsWhen, cadenceHours }) =>
+              void actions.edit(editing, { title, description, passesWhen, failsWhen, cadenceHours })}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={actions.retiring}>
+        {(retiring) => (
+          <ConfirmDialog
+            onClose={actions.close}
+            title={`Retire ${retiring.title}?`}
+            description="Scripts can no longer report results for it, and it is no longer expected. Its past results stay."
+            error={actions.error?.message}
+            actionLabel="Retire rule"
+            isBusy={actions.busy}
+            returnFocusFallbackRef={heading}
+            onConfirm={() => void actions.retire(retiring)}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  );
   const narrowColumns: TableColumn<CustomRuleResult>[] = [{
     key: "subject",
     header: "Result",
@@ -160,6 +207,21 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       title={rule.title}
       description={rule.description}
       headingRef={heading}
+      primaryAction={actions.canManage
+        ? <Button label="Edit rule" variant="primary" onClick={actions.openEdit} />
+        : undefined}
+      secondaryActions={tokenHref || actions.canManage ? (
+        <>
+          {tokenHref && <Button label="Create API token" variant="secondary" href={tokenHref} />}
+          {actions.canManage && (
+            <PageHeaderMenu
+              label={`More actions for ${rule.title}`}
+              items={[{ label: "Retire rule", variant: "destructive", onClick: actions.openRetire }]}
+            />
+          )}
+        </>
+      ) : undefined}
+      overlays={overlays}
       notice={detail.failure ? (
         <PageFailure
           kind="refresh"
@@ -175,15 +237,17 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <MetadataListItem label="Last reported">
             {entry.latestReportedAt ? <DateText value={entry.latestReportedAt} withTime /> : "Never"}
           </MetadataListItem>
-          <MetadataListItem label="Expected">{cadenceLabel(rule.cadenceHours)}</MetadataListItem>
+          {!rule.retirement && <MetadataListItem label="Expected">{cadenceLabel(rule.cadenceHours)}</MetadataListItem>}
           <MetadataListItem label="Source">Self-reported through an API token</MetadataListItem>
         </Facts>
       )}
     >
       <Region title="Results" level={2} meta={results.length > 0 ? "Newest first" : undefined}>
         {results.length === 0 && page === 1 ? (
-          <EmptyState isCompact headingLevel={3} title="No result yet"
-            description="A script reports one with an API token that holds the push scope for this rule." />
+          rule.retirement
+            ? <EmptyState isCompact headingLevel={3} title="No results" description="The rule was retired before a script reported one." />
+            : <EmptyState isCompact headingLevel={3} title="No result yet"
+              description="A script reports one with an API token that holds the push scope for this rule." />
         ) : (
           <RegisterTable
             kind="log"
@@ -209,6 +273,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <MetadataListItem label="Defined">
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
           </MetadataListItem>
+          {rule.version > 1 && <MetadataListItem label="Version">{rule.version}</MetadataListItem>}
+          {rule.retirement && (
+            <MetadataListItem label="Retired">
+              <Person person={rule.retirement.retiredBy} secondary={<DateText value={rule.retirement.retiredAt} />} inline />
+            </MetadataListItem>
+          )}
         </Facts>
       </Region>
       {access.role === "operator" && (

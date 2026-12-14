@@ -774,6 +774,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -788,7 +797,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {
@@ -856,6 +865,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -870,7 +888,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {
@@ -28129,7 +28147,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules by identifier, a page at a time",
+            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -28370,6 +28388,210 @@
           }
         },
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/custom-rules/{ruleId}/retire": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "retireCustomRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireCustomRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "custom_rule_retired: the rule was already retired by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-rules/{ruleId}/versions": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "reviseCustomRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseCustomRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A new version of the rule's definition, recorded in Activity. The identifier does not change, and a result keeps the wording of the version it was reported under. Repeating the request ID with the same request returns the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid text, cadence, version or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "custom_rule_retired: the rule is retired; revision_changed: the rule has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/data-subject-requests": {
@@ -58379,11 +58601,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "true reads only retired rules; omitted or false only the rules in use",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
+            "description": "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
             "content": {
               "application/json": {
                 "schema": {
@@ -59528,7 +59759,7 @@
             }
           },
           "409": {
-            "description": "The idempotency key was sent before with a different request",
+            "description": "idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result",
             "content": {
               "application/json": {
                 "schema": {
@@ -81862,7 +82093,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "How many rules match the search, of those this viewer may see."
+            "description": "How many rules match the search and the archived filter, of those this viewer may see."
           }
         }
       },
@@ -81970,7 +82201,9 @@
           "failsWhen",
           "cadenceHours",
           "createdBy",
-          "createdAt"
+          "createdAt",
+          "version",
+          "retirement"
         ],
         "properties": {
           "cadenceHours": {
@@ -81999,8 +82232,24 @@
           "passesWhen": {
             "type": "string"
           },
+          "retirement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomRuleRetirement",
+                "description": "Who retired the rule and when; null while it is in use. A retired rule accepts no result\nand is no longer expected."
+              }
+            ]
+          },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The definition's version: 1 as defined, one more with each edit. A result keeps the\nwording of the version it was reported under."
           }
         }
       },
@@ -82066,7 +82315,7 @@
             "items": {
               "$ref": "#/components/schemas/CustomRuleDefinition"
             },
-            "description": "The workspace's custom rules by identifier, a page at a time."
+            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left\nout."
           }
         }
       },
@@ -82118,12 +82367,30 @@
           }
         }
       },
+      "CustomRuleRetirement": {
+        "type": "object",
+        "description": "Who retired a custom rule and when.",
+        "required": [
+          "retiredAt",
+          "retiredBy"
+        ],
+        "properties": {
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retiredBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CustomRuleState": {
         "type": "string",
         "description": "Whether a custom rule has a result within its cadence.",
         "enum": [
           "reported",
-          "not_reported"
+          "not_reported",
+          "retired"
         ]
       },
       "DataDisposition": {
@@ -90717,6 +90984,8 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "custom_rule_retired",
+          "custom_rule_unchanged",
           "datadog_run_in_progress",
           "decision_reasoning_required",
           "deel_run_in_progress",
@@ -133268,6 +133537,18 @@
         },
         "additionalProperties": false
       },
+      "RetireCustomRule": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RetirePolicy": {
         "type": "object",
         "required": [
@@ -133945,6 +134226,46 @@
             }
           }
         ]
+      },
+      "ReviseCustomRule": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "version",
+          "title",
+          "description",
+          "passesWhen",
+          "failsWhen",
+          "cadenceHours"
+        ],
+        "properties": {
+          "cadenceHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often, in hours, a result is expected: a whole number above zero."
+          },
+          "description": {
+            "type": "string"
+          },
+          "failsWhen": {
+            "type": "string"
+          },
+          "passesWhen": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version the edit was made from, which must still be the rule's current version."
+          }
+        },
+        "additionalProperties": false
       },
       "ReviseEvidenceItem": {
         "allOf": [
@@ -136042,6 +136363,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "SavedCustomRule": {
+        "type": "object",
+        "required": [
+          "access",
+          "rule"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CustomRuleDefinition"
+          }
+        }
       },
       "ScheduleCadence": {
         "type": "object",

@@ -130,6 +130,8 @@ define_error_codes! {
     CrowdstrikeFalconRunInProgress => "crowdstrike_falcon_run_in_progress",
     CsvHasInvalidRows => "csv_has_invalid_rows",
     CustomEndpointNotAllowed => "custom_endpoint_not_allowed",
+    CustomRuleRetired => "custom_rule_retired",
+    CustomRuleUnchanged => "custom_rule_unchanged",
     DatadogRunInProgress => "datadog_run_in_progress",
     DecisionReasoningRequired => "decision_reasoning_required",
     DeelRunInProgress => "deel_run_in_progress",

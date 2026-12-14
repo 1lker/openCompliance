@@ -31,8 +31,12 @@ export { customRuleHref };
 
 type CustomRuleRow = CustomCatalogEntry & { id: string };
 
-/** Whether a rule had a result within its cadence. A rule that is not reported is never shown as passed. */
+/**
+ * Whether a rule had a result within its cadence. A rule that is not reported is never shown as passed; a retired
+ * rule is no longer expected.
+ */
 export function ReportStateText({ entry }: { entry: CustomCatalogEntry }) {
+  if (entry.state === "retired") return <LifecycleText kind="record" state="retired" />;
   return entry.state === "reported"
     ? <LifecycleText kind="custom_rule" state="reported" />
     : <LifecycleText kind="custom_rule" state="not_reported" />;
@@ -81,6 +85,7 @@ function subjectsFact(results: CustomResultCounts): string | undefined {
  * ink, as an overdue review is, so it never reads as quietly fine.
  */
 function ReportFact({ entry }: { entry: CustomCatalogEntry }) {
+  if (entry.rule.retirement) return <>Retired <DateText value={entry.rule.retirement.retiredAt} /></>;
   if (entry.state === "reported") {
     return entry.latestReportedAt ? <>Reported <DateText value={entry.latestReportedAt} withTime /></> : <>Reported</>;
   }
@@ -113,9 +118,12 @@ export default function CustomRules({
   recentlySavedRowId,
   onRecentlySavedEnd,
   onAccessChange,
+  archived = false,
 }: {
   access: WorkspaceAccess;
   catalog: ReturnType<typeof useCustomCatalog>;
+  /** The list shows the retired rules in place of the rules in use. */
+  archived?: boolean;
   showEmptyForReviewer?: boolean;
   /** The catalogue's tabs name this list and hold its count, so the region heading would repeat the tab. */
   isTabbed?: boolean;
@@ -188,7 +196,9 @@ export default function CustomRules({
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched
           ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
-          : (
+          : archived
+            ? <EmptyState isCompact headingLevel={3} title="No retired custom rules" description="A retired rule is listed here with the checks it took." />
+            : (
             <EmptyState
               isCompact
               headingLevel={3}

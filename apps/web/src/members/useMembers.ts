@@ -7,6 +7,7 @@ import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { EMAIL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { memberKeys } from "./queries";
 import {
   addMember, changeRole, deactivateMember, listMembers, reissueCode,
@@ -108,8 +109,9 @@ export function useMembers(
 
   const rejectScope = useCallback((error: unknown) => {
     if (!(error instanceof ControlScopeError) && !isAuthError(error)) return false;
-    withdraw();
-    if (isAuthError(error)) onAccessChange(error);
+    // A refused save in an open member drawer: the drawer holds the refusal with what was typed, and the list stays.
+    if (isAuthError(error)) refuseUnlessDeferred(onAccessChange, error, withdraw);
+    else withdraw();
     return true;
   }, [onAccessChange, withdraw]);
 

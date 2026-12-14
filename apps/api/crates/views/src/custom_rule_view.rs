@@ -44,6 +44,8 @@ pub enum ReportState {
     Reported,
     /// No result arrived within the rule's cadence, or none ever did. It never counts as passed.
     NotReported,
+    /// The rule is retired: it takes no result and none is expected.
+    Retired,
 }
 
 /// How many subjects a rule has results for, and how many of their latest results have each
@@ -91,8 +93,9 @@ const RESULTS: &str = "FROM custom_rule_results record
      JOIN api_tokens token ON (token.workspace_id, token.id) = (record.workspace_id, record.api_token_id)";
 
 /// The custom rules the viewer may see, `latest` holding the time of each one's latest visible
-/// result: `$1` is the workspace, `$2` the reviewer, `$3` one rule's identifier and `$4` text the
-/// rule's title or identifier contains, ignoring case.
+/// result: `$1` is the workspace, `$2` the reviewer, `$3` one rule's identifier, `$4` text the
+/// rule's title or identifier contains, ignoring case, and `$5` whether only retired rules (true)
+/// or only rules in use (false) are read, or both (null).
 fn seen_rules() -> String {
     format!(
         "FROM custom_rules rule
@@ -103,7 +106,8 @@ fn seen_rules() -> String {
          WHERE rule.workspace_id = $1 AND ($3::text IS NULL OR rule.id = $3)
            AND ($2::text IS NULL OR latest.at IS NOT NULL)
            AND ($4::text IS NULL OR strpos(lower(rule.title), lower($4)) > 0
-                OR strpos(lower(rule.id), lower($4)) > 0)"
+                OR strpos(lower(rule.id), lower($4)) > 0)
+           AND ($5::boolean IS NULL OR $5 = (rule.retired_at IS NOT NULL))"
     )
 }
 
@@ -116,6 +120,8 @@ struct Selection<'a> {
     search: Option<&'a str>,
     /// Only rules after this identifier.
     after: Option<&'a str>,
+    /// Only retired rules (true) or only rules in use (false); both when unset.
+    retired: Option<bool>,
 }
 
 /// Up to `limit` of the custom rules the viewer may see, by identifier, with whether each is
@@ -131,11 +137,12 @@ async fn entries(
         "SELECT seen.*, counts.*
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
-                    CASE WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
+                    CASE WHEN rule.retired_at IS NOT NULL THEN 'retired'
+                         WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
              {seen}
-               AND ($5::text IS NULL OR rule.id COLLATE \"C\" > $5)
+               AND ($6::text IS NULL OR rule.id COLLATE \"C\" > $6)
              ORDER BY rule.id COLLATE \"C\"
-             LIMIT $6
+             LIMIT $7
          ) seen
          CROSS JOIN LATERAL (
              SELECT count(*) AS subjects,
@@ -161,6 +168,7 @@ async fn entries(
     .bind(viewer.reviewer)
     .bind(selection.rule_id)
     .bind(selection.search)
+    .bind(selection.retired)
     .bind(selection.after)
     .bind(i64::try_from(limit).unwrap_or(i64::MAX))
     .fetch_all(&mut *connection)
@@ -176,17 +184,19 @@ async fn entries(
         .collect())
 }
 
-/// How many custom rules the viewer may see match `search`.
+/// How many custom rules the viewer may see match `search`, retired or in use as `retired` says.
 async fn total(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     search: Option<&str>,
+    retired: bool,
 ) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(&format!("SELECT count(*) {}", seen_rules()))
         .bind(viewer.workspace)
         .bind(viewer.reviewer)
         .bind(None::<&str>)
         .bind(search)
+        .bind(retired)
         .fetch_one(connection)
         .await
 }
@@ -195,6 +205,7 @@ async fn total(
 pub struct CatalogQuery {
     after: Option<String>,
     search: Option<String>,
+    archived: Option<bool>,
 }
 
 /// The workspace's custom rules in the catalog, a page at a time.
@@ -207,7 +218,7 @@ pub struct CustomCatalogPage {
     /// Pass as `after` to read the next page.
     #[schema(required = true)]
     next_after: Option<String>,
-    /// How many rules match the search, of those this viewer may see.
+    /// How many rules match the search and the archived filter, of those this viewer may see.
     total: i64,
 }
 
@@ -216,10 +227,11 @@ pub struct CustomCatalogPage {
     tag = OPENAPI_TAG,
     params(
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page"),
-        ("search" = Option<String>, Query, description = "Text the rule's title or identifier contains, ignoring case; at most 160 characters")
+        ("search" = Option<String>, Query, description = "Text the rule's title or identifier contains, ignoring case; at most 160 characters"),
+        ("archived" = Option<bool>, Query, description = "true reads only retired rules; omitted or false only the rules in use")
     ),
     responses(
-        (status = 200, description = "The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them", body = CustomCatalogPage),
+        (status = 200, description = "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them", body = CustomCatalogPage),
         (status = 400, description = "Invalid page cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or reviewer access is required", body = ApiError),
@@ -253,15 +265,17 @@ pub async fn catalog(
         workspace: &member.workspace_id,
         reviewer: member.reviewer_scope(),
     };
+    let retired = query.archived.unwrap_or(false);
     let selection = Selection {
         rule_id: None,
         search,
         after: query.after.as_deref(),
+        retired: Some(retired),
     };
     let mut rules = entries(&mut tx, viewer, selection, PAGE_SIZE + 1)
         .await
         .map_err(errors::database_unavailable)?;
-    let total = total(&mut tx, viewer, search)
+    let total = total(&mut tx, viewer, search, retired)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
