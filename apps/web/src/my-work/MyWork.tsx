@@ -88,6 +88,7 @@ const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
   overdue: "overdue",
   waiting: "waiting",
+  dueToday: "due_today",
   dueSoon: "due_soon",
   upcoming: "upcoming",
   noDate: "no_date",
@@ -96,6 +97,8 @@ const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
 const URGENCY_KEY_BY_TOKEN: ReadonlyMap<string, WorkGroupKey> = new Map<string, WorkGroupKey>([
   ["overdue", "overdue"],
   ["waiting", "waiting"],
+  ["due_today", "dueToday"],
+  ["dueToday", "dueToday"],
   ["due_soon", "dueSoon"],
   ["dueSoon", "dueSoon"],
   ["upcoming", "upcoming"],

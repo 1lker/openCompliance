@@ -1357,15 +1357,17 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
     // Before retirement: visible in My work, Needs attention, overdue readiness, remediations, and ISO 27001 readiness.
     let (_, my_work_before) = call(&app, "/api/my-work", Some(&operator), None).await;
     let has_item = |payload: &Value, kind: &str, item_id: &str| {
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .iter()
-            .any(|group| {
-                payload["groups"][group]["items"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|item| item["kind"] == kind && item["id"] == item_id)
-            })
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .iter()
+        .any(|group| {
+            payload["groups"][group]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["kind"] == kind && item["id"] == item_id)
+        })
     };
     assert!(has_item(&my_work_before, "evidence_request", &ev_req_id));
     assert!(has_item(&my_work_before, "remediation_task", &rem_task_id));

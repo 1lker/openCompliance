@@ -122,6 +122,7 @@ const homeMyWork: MyWork = {
         waitingSince: "2026-12-03",
       }),
     ]),
+    dueToday: makeWorkGroup([]),
     dueSoon: makeWorkGroup([]),
     upcoming: makeWorkGroup([]),
     noDate: makeWorkGroup([]),
@@ -559,6 +560,7 @@ test("My work setup_evidence peek resolves its control from parentId, and clicki
     asked: ["setup_evidence", "engagement"],
     groups: {
       overdue: makeWorkGroup([]),
+      dueToday: makeWorkGroup([]),
       dueSoon: makeWorkGroup([]),
       upcoming: makeWorkGroup([
         makeWorkItem({
@@ -1001,6 +1003,7 @@ test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and Remediat
           dueOn: "2026-12-04",
         }),
       ]),
+      dueToday: makeWorkGroup([]),
       dueSoon: makeWorkGroup([]),
       upcoming: makeWorkGroup([]),
       waiting: makeWorkGroup([]),

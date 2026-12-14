@@ -10,7 +10,7 @@ import {
   namedTargets,
   type NamedTarget,
 } from "../activity/eventLabels";
-import { DEFAULT_ACTIVITY_FILTERS, type ActivityRecordType } from "../activity/filters";
+import { DEFAULT_ACTIVITY_FILTERS, type ActivityQueryFilters, type ActivityRecordType } from "../activity/filters";
 import { recordLinkFor } from "../activity/recordLinks";
 import {
   ActivityScopeError,
@@ -37,6 +37,9 @@ import type { WorkspaceView } from "../workspace-session/types";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "recent-activity-heading";
+
+/** Home lists what changed; people signing in is routine and stays in the Activity log. */
+const HOME_ACTIVITY_FILTERS: ActivityQueryFilters = { ...DEFAULT_ACTIVITY_FILTERS, leaveOutKinds: ["signed_in"] };
 
 const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   control: "controls",
@@ -383,8 +386,8 @@ function dayLabel(day: string): string {
 
 /**
  * Five recent workspace activity sentences on Operator Home (DESIGN.md pattern 4), each starting
- * with the actor's display name, with `View all` linking to Activity. Shares the Activity query
- * cache and feeds the page's single `HomeReadsBanner` on failure while keeping its earlier list.
+ * with the actor's display name, with `View all` linking to Activity. Reads the Activity list without
+ * sign-ins, and feeds the page's single `HomeReadsBanner` on failure while keeping its earlier list.
  */
 export default function HomeRecentActivity({
   access,
@@ -394,8 +397,8 @@ export default function HomeRecentActivity({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const query = useQuery({
-    queryKey: activityKeys.page(access, null, DEFAULT_ACTIVITY_FILTERS),
-    queryFn: ({ signal }) => listActivity(access, null, withRequestTimeout(signal), DEFAULT_ACTIVITY_FILTERS),
+    queryKey: activityKeys.page(access, null, HOME_ACTIVITY_FILTERS),
+    queryFn: ({ signal }) => listActivity(access, null, withRequestTimeout(signal), HOME_ACTIVITY_FILTERS),
   });
   const { state: rosterState } = useExampleRoster(true);
 

@@ -1033,6 +1033,7 @@ test(
         asked: ["control_review", "control_owner"],
         groups: {
           overdue: emptyGroup,
+          dueToday: emptyGroup,
           dueSoon: { total: 1, items: [queueItem], nextCursor: null },
           upcoming: emptyGroup,
           waiting: emptyGroup,

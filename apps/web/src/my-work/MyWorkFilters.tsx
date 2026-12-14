@@ -81,6 +81,8 @@ export function groupTitle(key: WorkGroupKey, scope: WorkScope): string {
       return "Overdue";
     case "waiting":
       return scope === "mine" ? "Waiting for you" : "Waiting";
+    case "dueToday":
+      return "Due today";
     case "dueSoon":
       return "Due soon";
     case "upcoming":

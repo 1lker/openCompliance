@@ -3,7 +3,7 @@ import { buildEngagementsSearch, engagementHref } from "../audit-engagements/hel
 import { changeRecordHref } from "../change-records/route";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
-import { reviewFilterHref } from "../controls/reviewFilter";
+import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
@@ -95,16 +95,17 @@ const workActions: readonly WorkAction[] = [
   "start_renewal",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
+const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
 
 /**
  * The groups in the order Home and My work list them: active work first, overdue and then waiting
  * on the member, then work by the date it comes due, then work with no date.
  */
-export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "waiting", "dueSoon", "upcoming", "noDate"];
+export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "waiting", "dueToday", "dueSoon", "upcoming", "noDate"];
 /** The path segment that names each group when the next page is requested. */
 const groupPaths: Record<WorkGroupKey, Schemas["WorkState"]> = {
   overdue: "overdue",
+  dueToday: "due_today",
   dueSoon: "due_soon",
   upcoming: "upcoming",
   waiting: "waiting",
@@ -290,7 +291,11 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
   const groups = payload.groups;
-  const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key, true)]));
+  // A server that predates the Due today group sends none, and its due-today work sits in the other groups.
+  const decoded = Object.fromEntries(workGroupKeys.map((key) => [
+    key,
+    key === "dueToday" && groups[key] === undefined ? { total: 0, items: [], nextCursor: null } : decodeGroup(groups[key], key, true),
+  ]));
   return {
     access: received,
     asOf: payload.asOf,
@@ -486,9 +491,7 @@ export function isGroupedRow(item: WorkItem): boolean {
 /** The register filtered to exactly the records a grouped row counts. */
 function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
   const state = groupPaths[group];
-  return state === "overdue" || state === "due_soon" || state === "upcoming"
-    ? reviewFilterHref(access.memberId, state)
-    : views.controls.href;
+  return isReviewState(state) ? reviewFilterHref(access.memberId, state) : views.controls.href;
 }
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
@@ -580,8 +583,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return workspaceHref("policies", { policy: item.id });
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
+    // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
-      return views["risk-register"].href;
+      return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":
     case "risk_acceptance_decision":
