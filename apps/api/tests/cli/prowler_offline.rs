@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, process::Command};
 
 use serde_json::json;
@@ -19,7 +20,7 @@ fn verifies_report_fields_and_rejects_changed_source_or_verdict() {
     }])
     .to_string();
     let mut attachment = json!({"evidence":{
-        "sourceDigest":format!("sha256:{:x}",Sha256::digest(input.as_bytes())),
+        "sourceDigest":format!("sha256:{}", hex_lower(Sha256::digest(input.as_bytes()))),
         "scannerVersion":"5.53.0","accountId":account,"checkId":check,"resourceId":resource,
         "observedAt":"1970-01-01T00:00:00Z","reportedVerdict":"fail"
     }});
@@ -60,7 +61,7 @@ fn verifies_report_fields_and_rejects_changed_source_or_verdict() {
         }])
         .to_string();
         let versioned_receipt = json!({"evidence":{
-            "sourceDigest":format!("sha256:{:x}",Sha256::digest(versioned_input.as_bytes())),
+            "sourceDigest":format!("sha256:{}", hex_lower(Sha256::digest(versioned_input.as_bytes()))),
             "scannerVersion":version,"accountId":account,"checkId":check,"resourceId":resource,
             "observedAt":"1970-01-01T00:00:00Z","reportedVerdict":"pass"
         }});
@@ -98,7 +99,7 @@ fn verifies_report_fields_and_rejects_changed_source_or_verdict() {
         }])
         .to_string();
         let bad_receipt = json!({"evidence":{
-            "sourceDigest":format!("sha256:{:x}",Sha256::digest(bad_input.as_bytes())),
+            "sourceDigest":format!("sha256:{}", hex_lower(Sha256::digest(bad_input.as_bytes()))),
             "scannerVersion":unsupported,"accountId":account,"checkId":check,"resourceId":resource,
             "observedAt":"1970-01-01T00:00:00Z","reportedVerdict":"pass"
         }});
@@ -313,7 +314,7 @@ fn verifies_single_finding_from_300_finding_multi_region_report_offline() {
         row["metadata"]["product"]["version"] = json!("4.2.4");
     }
     let unsupported_bytes = serde_json::to_vec(&unsupported_rows).unwrap();
-    let unsupported_digest = format!("sha256:{:x}", Sha256::digest(&unsupported_bytes));
+    let unsupported_digest = format!("sha256:{}", hex_lower(Sha256::digest(&unsupported_bytes)));
     let mut unsupported_source_receipt = receipt_value.clone();
     unsupported_source_receipt["finding"]["sourceDigest"] = json!(&unsupported_digest);
     fs::write(&source, &unsupported_bytes).unwrap();

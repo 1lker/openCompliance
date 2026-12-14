@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path as FilePath};
 
 use axum::{
@@ -18,7 +19,7 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const DOCUMENTS: &str = "/api/documents";
 
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
@@ -499,10 +500,7 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     fs::set_permissions(restored_root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let restored = EvidenceStore::open(restored_root.path().to_path_buf()).unwrap();
     restored
-        .restore(
-            archive.as_slice(),
-            &format!("{:x}", Sha256::digest(&archive)),
-        )
+        .restore(archive.as_slice(), &hex_lower(Sha256::digest(&archive)))
         .unwrap();
     for (stored, original) in versions.iter().zip([&first, &second]) {
         let bytes = restored.read(stored).await.unwrap();

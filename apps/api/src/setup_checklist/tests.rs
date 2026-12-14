@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
@@ -346,7 +347,7 @@ impl Fixture {
 
     async fn upload_document(&self, name: &str) -> String {
         let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
-        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
         let response = self
             .app
             .clone()

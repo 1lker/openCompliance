@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::{
     POLICY_SCOPE, SCOPES, SourceError,
     system_alerts::{
@@ -107,7 +108,11 @@ fn readdressed(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) 
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
-        check_id: format!("{}-{address:x}", SYSTEM_ALERT_NOTIFICATIONS.check_prefix),
+        check_id: format!(
+            "{}-{}",
+            SYSTEM_ALERT_NOTIFICATIONS.check_prefix,
+            hex_lower(address)
+        ),
         record: document,
     }
 }

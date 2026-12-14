@@ -1,5 +1,6 @@
 //! Writes contract results into the shared check record.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::fmt;
 
 use open_compliance_core::notification_events::{
@@ -230,7 +231,7 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
         direct
     } else {
         let digest = Sha256::digest(check_id.as_bytes());
-        format!("check_failed:sha256:{digest:x}")
+        format!("check_failed:sha256:{}", hex_lower(digest))
     }
 }
 

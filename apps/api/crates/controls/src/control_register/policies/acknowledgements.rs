@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -780,7 +781,7 @@ pub fn revision_digest(
     let mut digest = Sha256::new();
     digest.update(b"oc-policy-acknowledgement-v1\0");
     digest.update(bytes);
-    Ok(format!("sha256:{:x}", digest.finalize()))
+    Ok(format!("sha256:{}", hex_lower(digest.finalize())))
 }
 
 async fn assignment(

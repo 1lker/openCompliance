@@ -516,8 +516,10 @@ fn historical_pre_roster_evidence_and_portable_bundle_still_deserialize_and_repl
     assert_eq!(replayed.outcome, ContractOutcome::Failed);
 
     let digest = format!(
-        "sha256:{:x}",
-        Sha256::digest(HISTORICAL_ENTRA_CHECK_EXPORT_JSON.as_bytes())
+        "sha256:{}",
+        open_compliance_core::canonical_json::hex_lower(Sha256::digest(
+            HISTORICAL_ENTRA_CHECK_EXPORT_JSON.as_bytes()
+        ))
     );
     let verified = portable::verify(
         HISTORICAL_ENTRA_CHECK_EXPORT_JSON.as_bytes(),
