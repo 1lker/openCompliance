@@ -713,10 +713,13 @@ mod tests {
             &pool,
             &live_state,
             &browser,
-            &ws_attempt,
             &live_pending,
-            gen1,
-            None,
+            StartContext {
+                workspace: &ws_attempt,
+                generation: gen1,
+                previous_session_digest: None,
+                invitation_digest: None,
+            },
         )
         .await
         .unwrap();

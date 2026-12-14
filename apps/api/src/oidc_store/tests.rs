@@ -128,10 +128,13 @@ async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
         &pool,
         &state,
         &[3; 32],
-        &workspace,
         &pending,
-        generation,
-        Some(&replaced_session),
+        StartContext {
+            workspace: &workspace,
+            generation,
+            previous_session_digest: Some(&replaced_session),
+            invitation_digest: None,
+        },
     )
     .await
     .unwrap();

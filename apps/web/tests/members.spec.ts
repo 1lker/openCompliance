@@ -909,7 +909,7 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   await page.getByRole("menuitem", { name: "New invitation link" }).click();
   const toastRegion = notifications(page);
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-  await expect(toastRegion).toContainText(/new link/i);
+  await expect(toastRegion).toContainText(/sign-in links are not used/i);
   await expect(toastRegion.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
   await expect(main.getByRole("alert")).toHaveCount(1);
