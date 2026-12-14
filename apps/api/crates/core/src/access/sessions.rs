@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use super::{
     Role, SESSION_MAX_AGE_SECONDS, digest_token,
     ended::{self, AccessEndedRefusal},
-    random_token, signed_in, unauthorized,
+    event, random_token, signed_in, unauthorized,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, errors, oidc_store,
