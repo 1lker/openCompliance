@@ -35,6 +35,30 @@ dialog[data-oc-drawer-closing="true"] {
   animation: oc-row-saved-highlight var(--duration-slow) var(--ease-standard) 1;
 }
 
+/*
+ * Theme change (DESIGN.md Motion, "Theme change"): the new mode or accent grows in a circle from the point the reader
+ * pressed. `ui/motion/themeTransition.ts` sets the attribute and the origin only for this transition, so no other view
+ * transition picks these rules up.
+ */
+@keyframes oc-theme-reveal {
+  from {
+    clip-path: circle(0 at var(--oc-theme-reveal-x, 50%) var(--oc-theme-reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--oc-theme-reveal-radius, 150%) at var(--oc-theme-reveal-x, 50%) var(--oc-theme-reveal-y, 50%));
+  }
+}
+
+html[data-oc-theme-transition]::view-transition-old(root),
+html[data-oc-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-oc-theme-transition]::view-transition-new(root) {
+  animation: oc-theme-reveal var(--duration-medium-max) var(--ease-standard) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

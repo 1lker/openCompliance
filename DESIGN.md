@@ -370,6 +370,7 @@ States the inventory found in code but the sheet did not capture:
 - Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
 - The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same in a pane as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
 - Module CSS does not exist outside `src/ui`.
+- **The page is one inset panel.** From 1024 px wide and 640 px tall the rail colour is the app's canvas and the page (`.astryx-layout-content[role="main"]`) sits on it with a `--spacing-2` margin, a hairline `--color-border` edge, a `--radius-container` corner and the theme's smallest shadow; the rail draws no rule of its own beside it. Narrower or shorter windows keep the full-bleed page. `ui/shell.css` alone sets this; it is the shell's frame, not a frame inside the page, so "one frame level" still holds for everything the page draws.
 
 ### 4.2 Headings
 
@@ -591,6 +592,12 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 
 ---
 
+### Command menu
+
+`Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) or the Search control opens the command menu, one Astryx `CommandPalette` that `WorkspaceShellFrame` owns. It lists, under `Go to`, exactly the pages the member's rail offers (its groups, the pinned `Settings`, or the public shell's links), the current one noted `Current page`; under `Theme`, the three modes of the Appearance menu; and under `Layout`, `Collapse sidebar` / `Expand sidebar` on desktop. It holds no records and no page actions, so it adds a faster way to places the rail and the account menu already reach and no new place (Check 16 holds). A page opens as a click on its rail link does (`followRailHref`), through the shell's one document click listener, with the rail's rules. Typing narrows the list; `Enter` with no highlighted row takes the first one. The shortcut does nothing while a modal (a form drawer or a dialog) is open.
+
+The Search control is an icon button beside `Collapse sidebar` in the open rail's heading row, so the rail keeps its height and its 17 items still fit at 1440 × 900; under the expand button in the collapsed rail; and a full-width search row with the shortcut at the top of the navigation drawer and the narrow-screen sheet. On a touch screen the shortcut and the palette's key hints are not shown.
+
 ## Navigation map
 
 Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
@@ -716,6 +723,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?, reload?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
+| `CommandMenu`, `CommandMenuTrigger` (`ui/CommandMenu.tsx`) | `CommandPalette`, `createStaticSource`, `Kbd`, `Button` | `commands` (`ShellCommand[]`: `id`, `label`, `group`, `icon?`, `keywords?`, `hint?`, `run`), `isOpen`, `onOpenChange` / `compact`, `onOpen` | See "Command menu" below |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
 | `breakpoints.ts`, `shell.css`, `ui.css`, `motion.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives, shared motion & reduced-motion rules | All module CSS, per-screen media queries, ad-hoc animations |
 
@@ -776,6 +784,10 @@ Open Compliance uses one motion language and one corner-radius scale, driven dir
   - Keeping `tempo: 1` on `neutralTheme` preserves Neutral's documented duration scale (`{ fast: 125, medium: 300, slow: 700, ratio: 0.75 }`): `--duration-fast-min` (`95ms`), `--duration-fast` (`125ms`), `--duration-fast-max` (`165ms`), `--duration-medium-min` (`225ms`), `--duration-medium` (`300ms`), `--duration-medium-max` (`400ms`), `--duration-slow-min` (`525ms`), `--duration-slow` (`700ms`), `--duration-slow-max` (`935ms`), and `--duration-exit` (`var(--duration-fast)`, `125ms`).
   - `character: "crisp"` sets `--ease-entrance` and `--ease-move` to `cubic-bezier(0, 0, 0.2, 1)` (no overshoot), alongside Astryx's `--ease-standard` (`cubic-bezier(0.24, 1, 0.4, 1)`) and `--ease-exit` (`cubic-bezier(0.3, 0, 0.6, 0.6)`).
   - Every transition and keyframe in `apps/web/src/ui/motion.css` consumes these Astryx CSS tokens. `motion: { tempo: 1, character: "crisp" }` is the decided setting across every accent; no screen or stylesheet invents its own duration or easing curve.
+
+### Theme change
+
+A change of mode (Light, Dark, System) or accent, from the Appearance menu, the public Trust Center's theme menu or the command menu, reveals the new theme in a circle that grows from the point the reader last pressed (the middle of the window after a keyboard choice) until it covers the window. `apps/web/src/ui/motion/themeTransition.ts` runs it through the View Transitions API: it marks `<html>` with `data-oc-theme-transition` for the transition's length, so no other view transition picks the rules up, and `appearance.tsx` writes the theme and renders it synchronously (`flushSync`) inside the transition's update. `apps/web/src/ui/motion.css` plays `@keyframes oc-theme-reveal` (a `clip-path` circle) over `--duration-medium-max` (`400ms`) / `--ease-standard`. The change is instant where the browser has no `document.startViewTransition`, under `prefers-reduced-motion: reduce`, and while the document is hidden. Page changes stay instant (below).
 
 ### Overlays
 

@@ -68,6 +68,66 @@
   padding-block-start: var(--spacing-0-5, var(--spacing-1));
 }
 
+/*
+ * The command menu's trigger at the top of the rail (`ui/CommandMenu.tsx`): a quiet search row, rail-coloured with a
+ * hairline, its label at the start and the shortcut at the end, as a search field reads.
+ */
+.oc-rail-search {
+  padding-block: var(--spacing-1) var(--spacing-0-5, var(--spacing-1));
+  padding-inline: var(--spacing-2);
+}
+
+.oc-command-trigger {
+  justify-content: flex-start;
+  background-color: var(--oc-card-bg);
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-command-trigger > span:first-child {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+}
+
+.oc-command-trigger > span:first-child > span:last-child {
+  margin-inline-start: auto;
+}
+
+.oc-command-trigger:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-emphasized);
+}
+
+/* Search and Collapse share the open rail's heading row with the product name, so each takes 24 px there. */
+@media (pointer: fine) {
+  .oc-rail-heading-actions > * > button,
+  .oc-rail-heading-actions > button {
+    inline-size: var(--spacing-6);
+    block-size: var(--spacing-6);
+    min-inline-size: var(--spacing-6);
+  }
+}
+
+.oc-command-trigger-icon {
+  color: var(--color-icon-secondary);
+}
+
+/* The query field sits in the palette's own header row; the caret marks focus there, so it draws no second ring. */
+.oc-command-menu input:focus-visible {
+  outline: none;
+}
+
+/* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
+dialog.oc-command-menu {
+  margin-block: min(14vh, var(--spacing-24, 6rem)) auto;
+}
+
+.oc-command-label {
+  min-inline-size: 0;
+}
+
 .workspace-sidebar-section {
   padding-block: 0;
 }
@@ -436,4 +496,39 @@
   flex-direction: column;
   block-size: 100%;
   contain: size;
+}
+
+/*
+ * Inset page panel (DESIGN.md 4.1 "Frames"): from 1024 px wide and 640 px tall the rail colour is the app's canvas and
+ * the page sits on it as one panel with a hairline edge and the theme's container corner, so the rail and the page read
+ * as two surfaces without a rule between them. Narrower or shorter windows keep the full-bleed page.
+ */
+@media (width >= 64rem) and (height >= 40rem) {
+  .signed-workspace .astryx-app-shell-sidenav {
+    border-inline-end-color: transparent;
+  }
+
+  .signed-workspace .astryx-layout-content[role="main"] {
+    box-sizing: border-box;
+    block-size: calc(100% - 2 * var(--spacing-2));
+    margin-block: var(--spacing-2);
+    margin-inline-end: var(--spacing-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-container);
+    box-shadow: 0 1px 2px var(--color-shadow);
+  }
+}
+
+/* Scrollbars inside the app follow the theme: thin, on the border colour, with no track. */
+.signed-workspace,
+.signed-workspace * {
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+/* On a touch screen the shortcut and the palette's key hints mean nothing, so they are left out there. */
+@media (pointer: coarse) {
+  .oc-command-shortcut,
+  .oc-command-footer {
+    display: none;
+  }
 }

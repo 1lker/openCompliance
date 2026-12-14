@@ -20,8 +20,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
+import { CommandMenu, CommandMenuTrigger, followRailHref, useCommandMenuShortcut, type ShellCommand } from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import "../shell.css";
@@ -69,6 +70,8 @@ function SidebarToggleIcon({ isCollapsed }: { isCollapsed: boolean }) {
 }
 
 const railCollapsedKey = "open-compliance.rail-collapsed";
+
+function noop() {}
 
 function readRailCollapsed(): boolean {
   try {
@@ -157,18 +160,37 @@ function WorkspaceRailDockSkeleton() {
   );
 }
 
-function RailTopToggle({ onExpandActivate }: { onExpandActivate: () => void }) {
+function RailTopContent({
+  isCompact,
+  onExpandActivate,
+  onOpenCommandMenu,
+}: {
+  isCompact: boolean;
+  onExpandActivate: () => void;
+  onOpenCommandMenu?: () => void;
+}) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
-  if (!isCollapsed || renderMode === "drawer" || renderMode === "drawer-content") return null;
+  const compactRail = !isCompact && isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  if (compactRail) {
+    return (
+      <VStack gap={1} hAlign="center" className="rail-collapsed-expand">
+        <Tooltip content="Expand sidebar" placement="end">
+          <SideNavCollapseButton size="sm" className="rail-collapse-btn" onClick={onExpandActivate}>
+            <SidebarToggleIcon isCollapsed />
+          </SideNavCollapseButton>
+        </Tooltip>
+        {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
+      </VStack>
+    );
+  }
+  // The open desktop rail carries the trigger in its heading row (beside Collapse), so the rail keeps its height and
+  // its 17 items still fit at 1440 × 900. The navigation drawer and sheet scroll, so they show the full search row.
+  if (!onOpenCommandMenu || (!isCompact && renderMode !== "drawer" && renderMode !== "drawer-content")) return null;
   return (
-    <HStack justify="center" className="rail-collapsed-expand">
-      <Tooltip content="Expand sidebar" placement="end">
-        <SideNavCollapseButton size="sm" className="rail-collapse-btn" onClick={onExpandActivate}>
-          <SidebarToggleIcon isCollapsed />
-        </SideNavCollapseButton>
-      </Tooltip>
-    </HStack>
+    <div className="oc-rail-search">
+      <CommandMenuTrigger compact={false} onOpen={onOpenCommandMenu} />
+    </div>
   );
 }
 
@@ -176,10 +198,12 @@ function WorkspaceRailHeader({
   isCompact,
   headingHref,
   expandFocusPendingRef,
+  onOpenCommandMenu,
 }: {
   isCompact: boolean;
   headingHref: string;
   expandFocusPendingRef: RefObject<boolean>;
+  onOpenCommandMenu?: () => void;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -200,11 +224,14 @@ function WorkspaceRailHeader({
       headingHref={headingHref}
       headerEndContent={
         showInlineCollapse ? (
-          <Tooltip content="Collapse sidebar" placement="below">
-            <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
-              <SidebarToggleIcon isCollapsed={false} />
-            </SideNavCollapseButton>
-          </Tooltip>
+          <HStack gap={0} vAlign="center" className="oc-rail-heading-actions">
+            {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
+            <Tooltip content="Collapse sidebar" placement="below">
+              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
+                <SidebarToggleIcon isCollapsed={false} />
+              </SideNavCollapseButton>
+            </Tooltip>
+          </HStack>
         ) : undefined
       }
       className="workspace-rail-heading"
@@ -612,6 +639,7 @@ export function WorkspaceShellFrame({
   railPending = false,
   onNavigate,
   overlays,
+  commands,
   children,
 }: {
   headingHref: string;
@@ -623,6 +651,11 @@ export function WorkspaceShellFrame({
   railPending?: boolean;
   onNavigate?: (event: MouseEvent) => void;
   overlays?: ReactNode;
+  /**
+   * Shell commands the command menu lists after the pages (theme and the like). Given only in a shell that someone can
+   * use; without it there is no command menu.
+   */
+  commands?: readonly ShellCommand[];
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -663,6 +696,44 @@ export function WorkspaceShellFrame({
     pinnedFooterNav?.key ?? "",
   ].join(",");
 
+  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const hasCommandMenu = commands !== undefined && !railPending;
+  const openCommandMenu = useCallback(() => {
+    setMoreOpen(false);
+    setCommandMenuOpen(true);
+  }, []);
+  const handleCommandMenuOpenChange = useCallback((open: boolean) => {
+    if (open) setMoreOpen(false);
+    setCommandMenuOpen(open);
+  }, []);
+  useCommandMenuShortcut(hasCommandMenu && commandMenuOpen, hasCommandMenu ? handleCommandMenuOpenChange : noop);
+
+  const allCommands = useMemo<readonly ShellCommand[]>(() => {
+    if (!commands) return [];
+    const pages: ShellCommand[] = [
+      ...(publicLinks ?? []).map((item) => ({ item, area: "" })),
+      ...navGroups.flatMap((group) => group.items.map((item) => ({ item, area: group.isHeaderHidden ? "" : group.title }))),
+      ...(pinnedFooterNav ? [{ item: pinnedFooterNav, area: "" }] : []),
+    ].map(({ item, area }) => ({
+      id: `go:${item.key}`,
+      label: item.label,
+      group: "Go to",
+      icon: item.icon,
+      keywords: area ? [area] : [],
+      hint: item.isSelected ? "Current page" : undefined,
+      run: () => followRailHref(item.href),
+    }));
+    const layout: ShellCommand[] = isCompact ? [] : [{
+      id: "shell:rail",
+      label: isRailCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      group: "Layout",
+      icon: "oc:sidebar",
+      keywords: ["sidebar", "navigation", "rail"],
+      run: () => handleRailCollapsedChange(!isRailCollapsed),
+    }];
+    return [...pages, ...commands, ...layout];
+  }, [commands, publicLinks, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+
   const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
   const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
   const isMoreSelected = selectedKey !== undefined && !tabBarItems.some((item) => item.key === selectedKey);
@@ -690,16 +761,19 @@ export function WorkspaceShellFrame({
             isCompact={isCompact}
             headingHref={headingHref}
             expandFocusPendingRef={expandFocusPendingRef}
+            onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
           />
         </RailNavScope>
       )}
-      topContent={!isCompact ? (
-        <RailTopToggle
+      topContent={(
+        <RailTopContent
+          isCompact={isCompact}
           onExpandActivate={() => {
             expandFocusPendingRef.current = true;
           }}
+          onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
         />
-      ) : undefined}
+      )}
       footer={(
         <div
           ref={railFooterRef}
@@ -849,6 +923,9 @@ export function WorkspaceShellFrame({
     >
       {children}
       {overlays}
+      {hasCommandMenu && (
+        <CommandMenu commands={allCommands} isOpen={commandMenuOpen} onOpenChange={handleCommandMenuOpenChange} />
+      )}
     </AppShell>
   );
 }
