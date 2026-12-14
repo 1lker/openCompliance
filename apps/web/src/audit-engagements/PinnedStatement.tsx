@@ -61,7 +61,7 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
   }
   return (
     <ContentStack as="section" aria-label="Pinned statement details">
-      {controls.page && <StatementControlList entries={controls.page.items} total={statement.entryCount} />}
+      {controls.page && <StatementControlList entries={controls.page.items} total={statement.entryCount} pageStart={controls.pageStart} />}
       {!controls.page && controls.status === "loading" && <RegionSkeleton label="Loading statement controls" rows={2} />}
       {!controls.page && controls.status === "error" && (
         <PageFailure kind="load" title="Could not load statement controls." onRetry={controls.retry} />
