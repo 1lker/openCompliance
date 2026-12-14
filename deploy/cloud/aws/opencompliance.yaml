@@ -103,6 +103,8 @@ Conditions:
   CreateTrustRecord: !And [!Condition HasZone, !Condition HasTrustDomain]
 
 Resources:
+  # One server behind a security group; flow logs would add CloudWatch cost for little gain here.
+  #trivy:ignore:AWS-0178
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -152,7 +154,9 @@ Resources:
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+      # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
       SecurityGroupEgress:
+        #trivy:ignore:AWS-0104
         - { IpProtocol: "-1", CidrIp: 0.0.0.0/0 }
 
   ElasticIp:
@@ -165,6 +169,8 @@ Resources:
   # Nightly backups. The server may only add objects, and versioning keeps anything it replaces;
   # the bucket deletes them after
   # BackupRetentionDays. Deleting the stack keeps the bucket.
+  # SSE-S3 encryption; a customer managed KMS key adds cost and a key to look after.
+  #trivy:ignore:AWS-0132
   BackupBucket:
     Type: AWS::S3::Bucket
     DeletionPolicy: Retain
@@ -252,6 +258,8 @@ Resources:
           - DeviceName: /dev/sda1
             Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
 
+  # The launch template above encrypts the root disk; the scanner does not follow launch templates.
+  #trivy:ignore:AWS-0131
   Server:
     Type: AWS::EC2::Instance
     DependsOn: DefaultRoute
