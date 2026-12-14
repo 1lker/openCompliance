@@ -110,8 +110,8 @@ export function layout(page, { stars, cssHref, jsHref }) {
 <meta name="description" content="${esc(page.description)}">
 <link rel="canonical" href="${url}">
 ${page.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" content="index, follow, max-image-preview:large">'}
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f0e7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0c" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="${page.type === "article" ? "article" : "website"}">
 <meta property="og:site_name" content="Open Compliance">
 <meta property="og:title" content="${esc(page.socialTitle ?? page.title)}">

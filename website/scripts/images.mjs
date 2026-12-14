@@ -10,54 +10,56 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const font = readFileSync(join(root, "assets/fonts/inter-latin.woff2")).toString("base64");
-const shot = readFileSync(join(root, "assets/images/home-1440.webp")).toString("base64");
+const inter = readFileSync(join(root, "assets/fonts/inter-latin.woff2")).toString("base64");
+const pixel = readFileSync(join(root, "assets/fonts/departure-mono.woff2")).toString("base64");
+const shot = readFileSync(join(root, "assets/images/home-detail-1880.webp")).toString("base64");
+const { pixelIcons } = await import("../lib/pixel-icons.mjs");
 
 const base = `
-@font-face { font-family: Inter; src: url(data:font/woff2;base64,${font}) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Inter; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: Pixel; src: url(data:font/woff2;base64,${pixel}) format("woff2"); }
 * { box-sizing: border-box; margin: 0; }
-body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font-family: Pixel, monospace; -webkit-font-smoothing: antialiased; }
 `;
 
-const mark = (size, fill = "#0b0b0c", check = "#fff") =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="${fill}"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="${check}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// The logo: a black square with the pixel check, drawn on a 24-unit grid.
+const mark = (size, fill = "#121211", check = "#f3f0e7") =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="crispEdges"><rect width="24" height="24" fill="${fill}"/><path fill="${check}" d="${pixelIcons.check}"/></svg>`;
 
 function card(width, height) {
   return `<!doctype html><html><head><style>${base}
-  body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; background: #fff; color: #0b0b0c; }
-  .grid { position: absolute; inset: 0;
-    background:
-      radial-gradient(520px 320px at 18% 20%, rgba(21,128,61,.16), transparent 70%),
-      linear-gradient(to right, #ececef 1px, transparent 1px) 0 0 / 48px 48px,
-      linear-gradient(to bottom, #ececef 1px, transparent 1px) 0 0 / 48px 48px; }
-  .grid::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(255,255,255,.2) 0%, #fff 75%); }
-  .text { position: absolute; left: 72px; top: 60px; width: 560px; }
-  .brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
-  h1 { margin-top: 40px; font-size: 62px; line-height: 1.02; letter-spacing: -0.045em; font-weight: 750; }
-  p { margin-top: 22px; font-size: 24px; line-height: 1.4; color: #4b4d54; }
+  body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; color: #121211;
+    background-color: #f3f0e7; background-image: radial-gradient(#cfc9b8 1.5px, transparent 1.7px); background-size: 24px 24px; }
+  .text { position: absolute; left: 64px; top: 56px; width: 600px; }
+  .brand { display: flex; align-items: center; gap: 16px; font-size: 33px; }
+  h1 { margin-top: 44px; font-size: 66px; line-height: 1.12; font-weight: 400; }
+  h1 .hl { background: #121211; color: #f3f0e7; padding: 0 8px; }
+  p { margin-top: 26px; font-family: Inter, sans-serif; font-size: 25px; line-height: 1.4; color: #33322e; }
   .chips { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; }
-  .chips span { padding: 8px 14px; border-radius: 999px; border: 1px solid #d6d6db; background: #fff; font-size: 19px; font-weight: 550; }
-  .foot { position: absolute; left: 72px; bottom: 44px; font-size: 20px; color: #5d5f66; display: flex; gap: 10px; align-items: center; }
-  .foot b { color: #15803d; font-weight: 600; }
-  .shot { position: absolute; left: ${width - 520}px; top: 92px; width: 900px; border-radius: 16px; overflow: hidden; border: 1px solid #d6d6db; box-shadow: 0 40px 80px -30px rgba(16,24,40,.4); background: #fff; }
-  .bar { height: 30px; background: #f4f4f5; border-bottom: 1px solid #e4e4e7; display: flex; gap: 7px; align-items: center; padding-left: 14px; }
-  .bar i { width: 11px; height: 11px; border-radius: 50%; background: #d4d4d8; }
+  .chips span { padding: 8px 12px; border: 3px solid #121211; background: #fbfaf6; font-size: 20px; }
+  .foot { position: absolute; left: 64px; bottom: 40px; font-size: 20px; color: #6b685f; display: flex; gap: 12px; align-items: center; }
+  .foot b { font-weight: 400; color: #0b6b35; }
+  .shot { position: absolute; left: ${width - 500}px; top: 110px; width: 820px; border: 3px solid #121211; background: #fff; box-shadow: 12px 12px 0 #12a150; }
+  .bar { height: 34px; background: #fbfaf6; border-bottom: 3px solid #121211; display: flex; gap: 8px; align-items: center; padding-left: 12px; font-size: 14px; color: #6b685f; }
+  .bar i { width: 13px; height: 13px; border: 3px solid #121211; background: #d3cec0; }
+  .bar span { margin-left: 8px; letter-spacing: .06em; }
   .shot img { display: block; width: 100%; }
+  .dither { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; background: repeating-linear-gradient(90deg, #121211 0 4px, transparent 4px 8px); opacity: .9; }
   </style></head><body>
-  <div class="grid"></div>
-  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="data:image/webp;base64,${shot}"></div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i><span>OPEN-COMPLIANCE</span></div><img src="data:image/webp;base64,${shot}"></div>
   <div class="text">
     <div class="brand">${mark(48)}Open Compliance</div>
-    <h1>Open-source compliance automation</h1>
-    <p>Self-hosted. Free. 22 frameworks and 40 evidence connectors.</p>
+    <h1>Open-source <span class="hl">compliance</span> automation</h1>
+    <p>Self-hosted and free. 22 frameworks, 40 evidence connectors.</p>
     <div class="chips"><span>SOC 2</span><span>ISO 27001</span><span>GDPR</span><span>HIPAA</span><span>EU AI Act</span></div>
   </div>
-  <div class="foot"><b>Apache 2.0</b> · github.com/1lker/openCompliance</div>
+  <div class="foot"><b>■ Apache 2.0</b> · github.com/1lker/openCompliance</div>
+  <div class="dither"></div>
   </body></html>`;
 }
 
 function icon(size, padding = 0) {
-  return `<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${padding ? "#fff" : "transparent"}; }</style></head><body>${mark(size - padding * 2)}</body></html>`;
+  return `<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${padding ? "#f3f0e7" : "transparent"}; }</style></head><body>${mark(size - padding * 2)}</body></html>`;
 }
 
 const browser = await chromium.launch();
