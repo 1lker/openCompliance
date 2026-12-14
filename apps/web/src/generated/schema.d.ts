@@ -52539,7 +52539,7 @@ export interface operations {
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
-                review?: "overdue" | "due_soon" | "upcoming";
+                review?: "overdue" | "due_today" | "due_soon" | "upcoming";
                 /** @description Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc */
                 sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
                 /** @description 1-based page number; cannot be combined with before */

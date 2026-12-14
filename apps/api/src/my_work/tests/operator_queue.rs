@@ -207,6 +207,12 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         behind(today, 4),
     )
     .await;
+    let mut due_today = Vec::new();
+    for title in ["Key rotation", "Network review"] {
+        due_today.push(seed::control(&pool, &workspace, "priya-shah", title, today).await);
+    }
+    let colleagues_today =
+        seed::control(&pool, &workspace, "marcus-lee", "Change window", today).await;
 
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -219,6 +225,10 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
     assert_eq!(
         body["groups"]["overdue"]["items"][0]["dueOn"],
         json!(behind(today, 9))
+    );
+    assert_eq!(
+        rows(&body, "dueToday"),
+        [row("control_review", sorted(&due_today)[0].clone(), 2)]
     );
     assert_eq!(rows(&body, "dueSoon"), [row("control_review", due_soon, 1)]);
     assert_eq!(
@@ -234,8 +244,11 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
     );
 
     // The grouped row opens the register filtered to exactly the controls it counts.
+    // The register reads a review due today as My work does, whatever the due-soon window, so a
+    // row's filter never lists the day's reviews under another group.
     for (state, expected) in [
         ("overdue", sorted(&overdue)),
+        ("due_today", sorted(&due_today)),
         ("due_soon", sorted(&[due_soon])),
         ("upcoming", sorted(&upcoming)),
     ] {
@@ -249,6 +262,11 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         control_ids(&body),
         sorted(&[overdue.as_slice(), &[colleagues]].concat())
     );
+    let (_, body) = call(&app, "/api/controls?review=due_today", Some(&priya), None).await;
+    assert_eq!(
+        control_ids(&body),
+        sorted(&[due_today.as_slice(), &[colleagues_today]].concat())
+    );
     for bad in [
         "/api/controls?review=late",
         "/api/controls?owner=Priya%20Shah",
@@ -260,7 +278,7 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         );
     }
 
-    // Reminders still list each review on its own.
+    // Reminders still list each review on its own; with a window set, those due today are due soon.
     let member = access::Member::new(
         &workspace,
         "priya-shah",
@@ -271,7 +289,7 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
     let due = due_work(&mut connection, &member, Some(7), None)
         .await
         .unwrap();
-    assert_eq!(due.items.len(), 4);
+    assert_eq!(due.items.len(), 6);
 }
 
 #[tokio::test]

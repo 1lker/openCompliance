@@ -1144,7 +1144,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
     assert_eq!(listed["nextReviewOn"], json!(past));
     assert!(my_control_reviews(&app, &owner).await.is_empty());
     assert!(overview_overdue_reviews(&app, &owner).await.is_empty());
-    for state in ["overdue", "due_soon", "upcoming"] {
+    for state in ["overdue", "due_today", "due_soon", "upcoming"] {
         assert!(
             registered_with_review_state(&app, &owner, state)
                 .await

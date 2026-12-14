@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
@@ -752,6 +754,73 @@ test("work due today is listed in its own group, apart from work due later", asy
   await expect(page.getByRole("region", { name: "Due soon" }).getByRole("link", { name: /due tomorrow/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Upcoming" }).getByRole("link", { name: /due next month/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Upcoming" }).getByText(/due today/)).toHaveCount(0);
+});
+
+test("a grouped Due today row opens the register at the owner's reviews due today", async ({ page }) => {
+  const priya = person("priya-shah", "Priya Shah");
+  const marcus = person("marcus-lee", "Marcus Lee");
+  const control = (id: string, title: string, dueOn: string, owner = priya): Control => ({
+    id,
+    title,
+    objective: `${title} on schedule.`,
+    scope: "Production",
+    ownerMemberId: owner.id,
+    ownerActive: true,
+    owner,
+    applicability: "applicable",
+    applicabilityRationale: null,
+    nextReviewOn: dueOn,
+    reviewDueOn: dueOn,
+    reviewState: dueOn === "2026-12-03" ? "due_soon" : "upcoming",
+    freshness: { state: "current", date: "2026-12-01" },
+    evidenceCadence: "periodic_manual",
+    createdByMemberId: priya.id,
+    createdAt: "2026-06-01T09:00:00Z",
+    revision: 1,
+    revisedByMemberId: priya.id,
+    revisedBy: priya,
+    revisedAt: "2026-11-01T09:00:00Z",
+  });
+  const dueToday = [
+    control("720", "Access review", "2026-12-03"),
+    control("721", "Backup restore test", "2026-12-03"),
+    control("722", "Vendor review", "2026-12-03"),
+  ];
+  const others = [
+    control("723", "Incident drill", "2026-12-05"),
+    control("724", "Change approval", "2026-12-03", marcus),
+  ];
+  const registerReads: URLSearchParams[] = [];
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      dueToday: group([item({ kind: "control_review", id: "720", revision: 1, title: "Access review", dueOn: "2026-12-03", count: 3 })]),
+      dueSoon: group([item({ kind: "control_review", id: "723", revision: 1, title: "Incident drill", dueOn: "2026-12-05" })]),
+    }),
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    registerReads.push(params);
+    const controls = [...dueToday, ...others].filter((listed) =>
+      (!params.get("owner") || listed.ownerMemberId === params.get("owner"))
+      && (params.get("review") !== "due_today" || listed.reviewDueOn === "2026-12-03"));
+    return route.fulfill({ json: { access: operator, controls, nextBefore: null, hasMore: false, owners: [priya, marcus] } });
+  });
+
+  await page.goto("/my-work");
+  const grouped = page.getByRole("region", { name: "Due today" }).getByRole("link", { name: "Review 3 controls", exact: true });
+  await expect(grouped).toHaveAttribute("href", "/controls?owner=priya-shah&review=due_today");
+  await expect(page.getByRole("region", { name: "Due soon" }).getByRole("link", { name: /Incident drill/ }))
+    .toHaveAttribute("href", "/controls/723?revision=1");
+
+  await grouped.click();
+  await expect(page).toHaveURL(/\/controls\?owner=priya-shah&review=due_today$/);
+  for (const { title } of dueToday) await expect(page.getByRole("link", { name: title })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Incident drill" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Change approval" })).toHaveCount(0);
+  expect(registerReads.at(-1)?.get("owner")).toBe("priya-shah");
+  expect(registerReads.at(-1)?.get("review")).toBe("due_today");
+  await expect(await revealFilterCombobox(page, "Review")).toContainText("Due today");
 });
 
 test("a risk whose owner cannot own it opens that risk, not the register", async ({ page }) => {

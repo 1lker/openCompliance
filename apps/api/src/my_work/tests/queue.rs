@@ -212,8 +212,8 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
         ids(&groups["overdue"], "evidence_request"),
         [late_request.to_string()]
     );
-    // The review due today has a group of its own; the review in a week is due soon. The register's
-    // due soon filter still lists both, as it counts the window from today.
+    // The review due today has a group of its own; the review in a week is due soon. The register
+    // filters by the same groups, so each filter lists exactly the reviews of its group.
     assert_eq!(
         ids(&groups["dueToday"], "control_review"),
         [due_today.to_string()]
@@ -224,14 +224,11 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
         [in_a_week.to_string()]
     );
     assert_eq!(count(&groups["dueSoon"], "control_review"), 1);
-    let (_, register) = call(
-        &app,
-        "/api/controls?owner=priya-shah&review=due_soon",
-        Some(&priya),
-        None,
-    )
-    .await;
-    assert_eq!(control_ids(&register), sorted(&[due_today, in_a_week]));
+    for (state, expected) in [("due_today", due_today), ("due_soon", in_a_week)] {
+        let path = format!("/api/controls?owner=priya-shah&review={state}");
+        let (_, register) = call(&app, &path, Some(&priya), None).await;
+        assert_eq!(control_ids(&register), sorted(&[expected]), "{state}");
+    }
     assert_eq!(
         ids(&groups["dueSoon"], "evidence_request"),
         [soon_request.to_string()]

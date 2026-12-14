@@ -23304,9 +23304,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters and reports it.",
+              "description": "The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.",
               "enum": [
                 "overdue",
+                "due_today",
                 "due_soon",
                 "upcoming"
               ]

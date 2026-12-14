@@ -3,7 +3,7 @@ import { buildEngagementsSearch, engagementHref } from "../audit-engagements/hel
 import { changeRecordHref } from "../change-records/route";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
-import { reviewFilterHref } from "../controls/reviewFilter";
+import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
@@ -491,9 +491,7 @@ export function isGroupedRow(item: WorkItem): boolean {
 /** The register filtered to exactly the records a grouped row counts. */
 function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
   const state = groupPaths[group];
-  return state === "overdue" || state === "due_soon" || state === "upcoming"
-    ? reviewFilterHref(access.memberId, state)
-    : views.controls.href;
+  return isReviewState(state) ? reviewFilterHref(access.memberId, state) : views.controls.href;
 }
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */

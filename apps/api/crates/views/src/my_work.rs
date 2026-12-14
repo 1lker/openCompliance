@@ -19,7 +19,7 @@ use crate::{
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, invalid_setting, setting},
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
-    control_register::{PAGE_SIZE, TODAY_UTC, date_state, policies::distribution},
+    control_register::{PAGE_SIZE, policies::distribution, work_date_state},
     errors, github_inventory,
     people::{self, NamesPeople, PersonRef, person_json},
     route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
@@ -756,10 +756,7 @@ pub(crate) fn queue_sql_for(
             )
         });
     // Date-based work due today leaves the window's group, so a day's work reads as due today.
-    let dated_state = format!(
-        "CASE WHEN due_on = {TODAY_UTC} THEN 'due_today' ELSE {} END",
-        date_state("due_on", "$4::int")
-    );
+    let dated_state = work_date_state("due_on", "$4::int");
     let item_json = item_json();
     let group = |state: WorkState| {
         let state = state.as_str();
