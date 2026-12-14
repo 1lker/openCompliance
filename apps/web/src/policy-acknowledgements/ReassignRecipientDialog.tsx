@@ -7,11 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { Actions, PageFailure, TightStack } from "../ui/layout";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   reassignPolicyRecipient,
@@ -166,7 +168,9 @@ export default function ReassignRecipientDialog({
       setSubmitting(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        onCloseRef.current();
+        // A refused reassignment stays in the drawer with what was chosen while the drawer holds the refusal.
+        if (isAuthError(failure)) stopUnlessDeferred(() => onCloseRef.current());
+        else onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;

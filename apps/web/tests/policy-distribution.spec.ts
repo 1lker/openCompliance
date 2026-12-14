@@ -7,6 +7,7 @@ import type {
   PolicyDistributionRoundDetail,
 } from "../src/policy-acknowledgements/transport";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
@@ -527,6 +528,53 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   await expect.poll(() =>
     roundQueries.some((q) => q.includes("/distribution/rounds/") && q.includes("status=overdue")),
   ).toBe(true);
+});
+
+test("a refused Assign policy keeps the drawer with the chosen person, and the retry after signing in again saves it", async ({ page }) => {
+  await routePolicyBase(page);
+  const refusal = await refusedSave(page, operator);
+  const round1Recipients = makeRound1Recipients();
+  const round1 = makeRoundSummary("801", 1, round1Recipients, "initial");
+  const round2Recipients = round1Recipients.map((recipient, idx) => ({ ...recipient, id: `92${idx + 1}` }));
+  const round2 = makeRoundSummary("802", 2, round2Recipients, "reissue");
+  const detail = (round: RoundSummary, recipients: RoundRecipient[]): RoundDetail => ({
+    access: operator, policyId: POLICY_ID, policyTitle: POLICY_TITLE, round, counts: round.counts, recipients,
+    nextBefore: null, snapshotHistory: [], nextHistoryBefore: null, snapshotHistoryTotal: 0,
+  });
+  let rounds: RoundSummary[] = [round1];
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) => route.fulfill({ json: {
+    access: operator, policyId: POLICY_ID, inForceRevision: 2,
+    settings: {
+      dueDays: 14, renewalIntervalMonths: 12, updatedAt: "2026-11-01T09:05:00Z", updatedByMemberId: operator.memberId,
+      updatedBy: person(operator.memberId, "Priya Shah"),
+    },
+    audienceRules: { groups: [], people: [] }, rounds, nextBefore: null, latestOpenRoundId: rounds[0]?.id ?? null,
+    latestOpenCounts: rounds[0]?.counts ?? null, renewalDueOn: null, legacyAssignmentsCount: 0, legacyAcknowledgedCount: 0,
+  } satisfies DistributionOverview }));
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/rounds`, (route) => refusal.answer(route, () => {
+    rounds = [round2, round1];
+    return route.fulfill({ status: 201, json: detail(round2, round2Recipients) });
+  }));
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/(\\d+)(?:\\?|$)`), (route) => {
+    const roundId = new URL(route.request().url()).pathname.split("/").at(-1);
+    return route.fulfill({ json: roundId === "802" ? detail(round2, round2Recipients) : detail(round1, round1Recipients) });
+  });
+
+  await page.goto(`/policies?policy=${POLICY_ID}`);
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign policy" });
+  await drawer.getByRole("button", { name: /^People/ }).click();
+  await page.getByRole("option", { name: /Nadia Patel/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toContainText("Nadia Patel");
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Assign policy", exact: true }).click(),
+    expectKept: () => expect(drawer).toContainText("Nadia Patel"),
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ personIds: ["504"] });
 });
 
 test("operator reassigns a recipient, sends reminders, excludes with reason, and exports CSV and JSON", async ({
