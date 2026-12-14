@@ -1047,7 +1047,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   const reviewItem = sampleReviewSummary();
   const ncItem = sampleNonconformitySummary();
 
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
     json: {
@@ -1429,7 +1429,7 @@ test("converts a prior-day auditor exception using the exception date default an
   let raisedNc: MockNonconformityDetail | null = null;
   const conversionAttempts: Array<{ status: number; dueOn: unknown; ownerMemberId: unknown }> = [];
 
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/eng-1", (route) =>
     route.fulfill({ json: { access: operator, engagement, selections: [selection] } }));
@@ -1942,7 +1942,7 @@ test("pinned governance records display frozen revision details inline and open 
     rootCause: "Frozen rev 1 root cause text",
   });
 
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/eng-pin", (route) =>
     route.fulfill({
@@ -2755,7 +2755,7 @@ test("a governance record opened from an engagement links back to it, and every 
     createdAt: "2026-10-04T12:00:00Z",
     createdBy: priya,
   };
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/eng-pin", (route) =>
     route.fulfill({

@@ -182,7 +182,7 @@ test("selects twenty records with the keyboard alone and lists them in the tray"
 test("creates an engagement with twenty checks chosen by search and filter", async ({ page }) => {
   const { drawer } = await openPicker(page);
   const created: Array<Record<string, unknown> & { selections: Array<{ kind: string; checkId?: string }> }> = [];
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as (typeof created)[number];
     created.push(body);
@@ -328,7 +328,7 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
   expect(reads.filter((read) => !read.searchParams.has("afterKey"))).toHaveLength(1);
 
   // While the engagement is being created, the picker reads nothing more.
-  await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
+  await page.route("**/api/audit-engagements*", (route) => route.request().method() === "POST"
     ? new Promise(() => undefined)
     : route.fallback());
   await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
@@ -625,7 +625,7 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
       "7": { date: "2026-11-01", kind: "in_force" },
     },
   );
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     createdPayloads.push(body);
@@ -897,7 +897,7 @@ test("mixed cached and uncached select-all commits cached checks immediately and
     { [cachedCheck.key]: "2026-12-01", [pendingCheck.key]: "2026-12-01" },
     { [policyItem.key]: { date: "2026-11-01", kind: "in_force" } },
   );
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     createdPayloads.push(body);

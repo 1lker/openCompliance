@@ -1164,6 +1164,31 @@ test("Open and Closed tabs read open and closed risks from the server and keep t
   expect(statuses.at(-1)).toBe("open");
 });
 
+test("the Open and Closed tabs show how many risks each list holds under the search and filters", async ({ page }) => {
+  await mockSession(page);
+  const lena = person(owner, "Lena Fischer");
+  const openRisk: Risk = { ...original, id: "29", title: "Backups are not restored in drills", ownerMemberId: owner, ownerActive: true, owner: lena, closure: null };
+  const reads: URLSearchParams[] = [];
+  await page.route(riskPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    reads.push(params);
+    const counts = params.get("q") ? { open: 1, closed: 0 } : { open: 12, closed: 3 };
+    return route.fulfill({ json: { access: operator, risks: [openRisk], nextBefore: null, hasMore: false, owners: [lena], counts } });
+  });
+
+  await page.goto("/risk-register");
+  const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
+  await expect(lists.getByRole("link", { name: "Open 12", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(lists.getByRole("link", { name: "Closed 3", exact: true })).toBeVisible();
+  // The row count is the list's total, for screen readers, rather than the rows on this page.
+  await expect(page.getByRole("status").filter({ hasText: "12 risks" })).toHaveCount(1);
+
+  await page.getByRole("searchbox", { name: "Search risks" }).fill("backups");
+  await expect(lists.getByRole("link", { name: "Open 1", exact: true })).toBeVisible();
+  await expect(lists.getByRole("link", { name: "Closed 0", exact: true })).toBeVisible();
+  expect(reads.at(-1)?.get("q")).toBe("backups");
+});
+
 /**
  * A register holding one risk (29) that Close and Reopen move between the lists: the mock applies each write and
  * answers the Open and Closed lists and the record read from it. `holdDetail` keeps the record read from answering

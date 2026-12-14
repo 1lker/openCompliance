@@ -219,7 +219,7 @@ test("a reviewer downloads the selected report's file through the engagement", a
     findingRouteCalls += 1;
     return route.abort();
   });
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewer, engagements: [engagement], nextAfter: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
