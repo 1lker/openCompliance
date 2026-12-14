@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { SlackConnection } from "../src/slack-connection/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
+import { overlayExitSeen, watchOverlayExit } from "./support/overlayExit";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -310,6 +311,18 @@ test.describe("Slack connection", () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
     await expect.poll(() => disconnects).toBe(1);
     await expect(header.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  });
+
+  test("the disconnect confirmation closes with the shared exit instead of vanishing", async ({ page }) => {
+    await open(page, operatorAccess, () => connected);
+    await pageHeader(page).getByRole("button", { name: "Slack connection actions" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await watchOverlayExit(dialog);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await overlayExitSeen(page)).toBe(true);
   });
 
   test("a failed initial read shows a non-dismissable load failure with Retry and recovers when retried", async ({ page }) => {
