@@ -124871,6 +124871,14 @@
         ],
         "description": "Structural parse failure. Carries only a machine-readable reason code and 1-based row number —\nnever raw cell values or CSV fragments."
       },
+      "PeopleJoinsImportKind": {
+        "type": "string",
+        "description": "The two kinds of file an operator imports for the people-joins checks.",
+        "enum": [
+          "screening",
+          "training"
+        ]
+      },
       "PeopleJoinsRawScreeningRecord": {
         "type": "object",
         "description": "Unvalidated structured screening record accepted by `POST /api/people-joins/screening-imports`.",
@@ -125212,6 +125220,7 @@
           "latestTrainingImport",
           "apiTrainingSnapshots",
           "latestRun",
+          "importsAfterLatestRun",
           "setupNote"
         ],
         "properties": {
@@ -125236,6 +125245,13 @@
                 "type": "null"
               }
             ]
+          },
+          "importsAfterLatestRun": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleJoinsImportKind"
+            },
+            "description": "Each kind whose latest import the latest run did not read, because it was imported after\nthe run; empty before the first run and once a run has read the latest import of each kind."
           },
           "latestRun": {
             "oneOf": [

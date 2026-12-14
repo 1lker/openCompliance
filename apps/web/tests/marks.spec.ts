@@ -36,6 +36,7 @@ const emptyPeopleJoins: components["schemas"]["PeopleJoinsStatus"] = {
   latestTrainingImport: null,
   apiTrainingSnapshots: [],
   latestRun: null,
+  importsAfterLatestRun: [],
   setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
 };
 

@@ -763,6 +763,96 @@ async fn failure_boundaries_unparseable_upload_empty_training_disconnected_hr_an
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_file_imported_after_the_latest_run_is_named_until_a_run_reads_it() {
+    let pool = pool().await;
+    let deployment = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let operator =
+        sign_in_with_presets(&pool, &deployment, &workspace, "priya", Role::Operator, &[]).await;
+    configure_all_settings(&deployment, &operator).await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        Provider::Bamboohr,
+        vec![hr_person("bhr-1", "alice@northwind.example", 20)],
+    )
+    .await;
+    let today = Utc::now().date_naive();
+    let screened_on = today - Duration::days(22);
+    let trained_on = today - Duration::days(15);
+    let screening = |source_name: &str, complete: bool| {
+        json!({
+            "sourceKind": "screening_csv",
+            "sourceName": source_name,
+            "complete": complete,
+            "csv": format!("work_email,status,outcome_category,completed_on\nalice@northwind.example,completed,clear,{screened_on}\n"),
+        })
+    };
+    let read_status = || get(&deployment, "/api/people-joins", &operator);
+
+    let (status, imported) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr full", true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let (_, before_run) = read_status().await;
+    assert_eq!(before_run["importsAfterLatestRun"], json!([]));
+
+    let (status, run) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{run}");
+    assert_eq!(run["backgroundCheck"]["outcome"], "passed");
+    let (_, after_run) = read_status().await;
+    assert_eq!(after_run["importsAfterLatestRun"], json!([]));
+
+    // A partial screening file imported after the run leaves its Passed in place, so it is named.
+    let (status, partial) = post(
+        &deployment,
+        "/api/people-joins/screening-imports",
+        &operator,
+        screening("Checkr partial", false),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{partial}");
+    let (_, after_partial) = read_status().await;
+    assert_eq!(after_partial["latestRun"]["id"], run["run"]["id"]);
+    assert_eq!(
+        after_partial["latestRun"]["outcomes"]["backgroundCheck"],
+        "passed"
+    );
+    assert_eq!(after_partial["importsAfterLatestRun"], json!(["screening"]));
+
+    let (status, training) = post(
+        &deployment,
+        "/api/people-joins/training-imports",
+        &operator,
+        json!({
+            "sourceKind": "knowbe4_csv",
+            "sourceName": "KnowBe4 manual export",
+            "csv": format!("work_email,campaign_name,status,completed_on\nalice@northwind.example,Security Onboarding,completed,{trained_on}\n"),
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{training}");
+    let (_, after_training) = read_status().await;
+    assert_eq!(
+        after_training["importsAfterLatestRun"],
+        json!(["screening", "training"])
+    );
+
+    // The next run reads both files: nothing is named, and the partial file reads as insufficient.
+    let (status, rerun) = post(&deployment, "/api/people-joins/runs", &operator, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{rerun}");
+    assert_eq!(rerun["backgroundCheck"]["outcome"], "insufficient_evidence");
+    let (_, after_rerun) = read_status().await;
+    assert_eq!(after_rerun["latestRun"]["id"], rerun["run"]["id"]);
+    assert_eq!(after_rerun["importsAfterLatestRun"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn permission_cross_workspace_and_input_validation_boundaries() {
     let pool = pool().await;
     let deployment = app(&pool, None);

@@ -138,11 +138,14 @@ function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
 function NoRuns({
   entry,
   connects,
+  screenHref,
   reviewer,
   setupNote,
 }: {
   entry: TestCatalogEntry;
   connects: boolean;
+  /** The connector's own screen, when the member may open it and the page header does not already link it. */
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
 }) {
@@ -153,7 +156,9 @@ function NoRuns({
         headingLevel={2}
         isCompact
         description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
-        actions={<Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
+        actions={screenHref
+          ? <Link href={screenHref} hasUnderline>{providerDisplay.people_joins.setup.label}</Link>
+          : <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
       />
     );
   }
@@ -194,6 +199,7 @@ function Runs({
   runs,
   runHref,
   connects,
+  screenHref,
   reviewer,
   setupNote,
   page,
@@ -205,6 +211,7 @@ function Runs({
   runs: TestRun[];
   runHref: RunHrefResolver;
   connects: boolean;
+  screenHref: string | null;
   reviewer: boolean;
   setupNote?: string;
   page: number;
@@ -243,7 +250,7 @@ function Runs({
       aria-label="Runs"
       data={runs}
       idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} reviewer={reviewer} setupNote={setupNote} />}
+      emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
@@ -785,6 +792,7 @@ export default function TestRecord({
             runs={runs}
             runHref={runHref}
             connects={connects}
+            screenHref={connects && !connectorAction ? setup.href : null}
             reviewer={reviewer}
             setupNote={peopleJoinsStatus.data?.setupNote}
             page={runsPage}

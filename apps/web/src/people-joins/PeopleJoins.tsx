@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -36,6 +36,8 @@ import ImportDrawer from "./ImportDrawer";
 import {
   PEOPLE_JOINS_TESTS,
   SOURCE_KIND_LABELS,
+  importedAfterRunText,
+  peopleCount,
   recordCount,
   type ImportKind,
 } from "./text";
@@ -195,11 +197,32 @@ function RecordsRows({ label, sources }: { label: string; sources: readonly Reco
   );
 }
 
-function rosterFact(status: PeopleJoinsStatus): string {
+/**
+ * The roster the checks join: its HR sources and people, and what keeps the checks from reading all of it. With no
+ * roster the server cannot tell an HR system that is not connected from one that has not collected yet, so neither is
+ * claimed.
+ */
+function rosterFact(status: PeopleJoinsStatus): ReactNode {
   const roster = status.hrRosterSources;
-  if (!roster) return "Not connected";
-  const people = roster.peopleCount === 1 ? "1 person" : `${roster.peopleCount} people`;
-  return `${roster.sourceLabel}, ${people}`;
+  if (!roster) return "No roster collected yet";
+  // A roster not read in full lists nobody, so its count would read as an empty roster.
+  if (!roster.complete) {
+    return (
+      <TightStack>
+        <Text>{roster.sourceLabel}</Text>
+        <CoverageText coverage="partly_collected" />
+      </TightStack>
+    );
+  }
+  const sources = `${roster.sourceLabel}, ${peopleCount(roster.peopleCount)}`;
+  if (roster.conflictCount === 0) return sources;
+  // People whose HR records conflict are left out of the roster, and the checks cannot judge them.
+  return (
+    <TightStack>
+      <Text>{sources}</Text>
+      <StatusMark form="attention" label="Records conflict" detail={peopleCount(roster.conflictCount)} />
+    </TightStack>
+  );
 }
 
 function runFailureText(failure: unknown): string {
@@ -338,6 +361,9 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
       )}
     >
       <Region title="Tests">
+        {latestRun && state.importsAfterLatestRun.length > 0 && (
+          <Text as="p" color="secondary" role="status">{importedAfterRunText(state.importsAfterLatestRun)}</Text>
+        )}
         {latestRun && !latestRun.complete && (
           <Text as="p" color="secondary" role="status">
             Some input was missing or partial, so a check reads as insufficient evidence. Open a check to see why.

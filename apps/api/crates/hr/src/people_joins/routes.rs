@@ -71,6 +71,15 @@ pub enum ImportBadRequest {
     InvalidRequest(ApiError),
 }
 
+/// The two kinds of file an operator imports for the people-joins checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PeopleJoinsImportKind)]
+pub enum ImportKind {
+    Screening,
+    Training,
+}
+
 /// Workspace status returned by `GET /api/people-joins`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -87,7 +96,30 @@ pub struct StatusResponse {
     pub api_training_snapshots: Vec<ApiTrainingSnapshotSummary>,
     #[schema(required = true)]
     pub latest_run: Option<RunSummary>,
+    /// Each kind whose latest import the latest run did not read, because it was imported after
+    /// the run; empty before the first run and once a run has read the latest import of each kind.
+    pub imports_after_latest_run: Vec<ImportKind>,
     pub setup_note: &'static str,
+}
+
+/// Each kind whose latest import differs from the one `receipt` records the run reading.
+fn imports_after_run(
+    receipt: &Receipt,
+    screening: Option<&ScreeningImportSummary>,
+    training: Option<&TrainingImportSummary>,
+) -> Vec<ImportKind> {
+    let mut kinds = Vec::new();
+    if screening.is_some_and(|latest| {
+        receipt.inputs.screening_import.imported_at() != Some(latest.imported_at)
+    }) {
+        kinds.push(ImportKind::Screening);
+    }
+    if training.is_some_and(|latest| {
+        receipt.inputs.training_import.imported_at() != Some(latest.imported_at)
+    }) {
+        kinds.push(ImportKind::Training);
+    }
+    kinds
 }
 
 /// Query parameters accepted only when uploading a raw `text/csv` screening export
@@ -396,10 +428,20 @@ pub async fn status(
         .into_iter()
         .map(|(provider, snapshot)| ApiTrainingSnapshotSummary::from_snapshot(provider, &snapshot))
         .collect();
-    let latest_run = store::latest_run_summary(&mut tx, &member.workspace_id)
+    let latest_run = store::latest_run(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let imports_after_latest_run = latest_run
+        .as_ref()
+        .map(|run| {
+            imports_after_run(
+                &run.receipt,
+                latest_screening_import.as_ref(),
+                latest_training_import.as_ref(),
+            )
+        })
+        .unwrap_or_default();
 
     Ok(Json(StatusResponse {
         access: member,
@@ -408,7 +450,8 @@ pub async fn status(
         latest_screening_import,
         latest_training_import,
         api_training_snapshots,
-        latest_run,
+        latest_run: latest_run.map(|run| run.summary),
+        imports_after_latest_run,
         setup_note: SETUP_NOTE,
     }))
 }

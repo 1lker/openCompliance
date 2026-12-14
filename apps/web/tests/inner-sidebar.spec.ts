@@ -106,6 +106,7 @@ const peopleJoinsVerified: components["schemas"]["PeopleJoinsStatus"] = {
     trainingAnnualCheckId: "chk-annual-1",
     outcomes: { backgroundCheck: "passed", trainingOnHire: "passed", trainingAnnual: "passed" },
   },
+  importsAfterLatestRun: [],
   setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
 };
 

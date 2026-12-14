@@ -26,6 +26,7 @@ const empty: PeopleJoinsStatus = {
   latestTrainingImport: null,
   apiTrainingSnapshots: [],
   latestRun: null,
+  importsAfterLatestRun: [],
   setupNote,
 };
 
@@ -171,7 +172,7 @@ test("a screening file goes to the server as it is chosen, and its record appear
   });
 });
 
-test("a file the server refuses stays out, the drawer names the reason and the row, and a corrected file is kept", { tag: "@webkit" }, async ({ page }) => {
+test("a file the server refuses stays out, the drawer names the reason and the row, and a corrected file is kept", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {
   const bad = "work_email,status\nana@northwind.example,cleared\nnot-an-email,cleared\n";
   const answer: Answer = (write, state) => (write.url.searchParams.get("fileName") === "bad-screening.csv"
     ? { status: 400, json: { error: "people_joins_import_invalid", detail: { reason: "invalid_email", row: 3 } } }
@@ -275,6 +276,61 @@ test("a run shows each check's result with a link to the check it recorded and w
   expect(writes[0]?.method).toBe("POST");
   expect(writes[0]?.url.pathname).toBe("/api/people-joins/runs");
   await expectAccessible(page);
+});
+
+test("the HR roster fact says when the roster was not read in full, when people's records conflict, and when none was collected", async ({ page }) => {
+  const hrRoster = fact(page, "HR roster");
+  await open(page, {
+    ...empty,
+    hrRosterSources: { ...roster, providers: ["bamboohr", "deel"], sourceLabel: "BambooHR and Deel", complete: false, peopleCount: 0 },
+  });
+  await expect(hrRoster).toContainText("BambooHR and Deel");
+  await expect(hrRoster).toContainText("Partly collected");
+  // A roster not read in full lists nobody; that is not an empty roster.
+  await expect(hrRoster).not.toContainText("0 people");
+
+  await page.unrouteAll({ behavior: "wait" });
+  await open(page, { ...empty, hrRosterSources: { ...roster, peopleCount: 10, conflictCount: 2 } });
+  await expect(hrRoster).toContainText("BambooHR, 10 people");
+  await expect(hrRoster).toContainText("Records conflict");
+  await expect(hrRoster).toContainText("2 people");
+
+  await page.unrouteAll({ behavior: "wait" });
+  await open(page, { ...empty, hrRosterSources: null });
+  await expect(hrRoster).toHaveText("No roster collected yet");
+  await expect(hrRoster).not.toContainText("Not connected");
+});
+
+test("a file imported after the latest run says the results do not include it until the checks run again", async ({ page }) => {
+  // The server names each kind whose latest file the latest run did not read.
+  const answer: Answer = (write, state) => {
+    const answered = kept(write, state);
+    if (!answered.state) return answered;
+    if (write.url.pathname.endsWith("/runs")) return { ...answered, state: { ...answered.state, importsAfterLatestRun: [] } };
+    const kind = write.url.pathname.endsWith("/screening-imports") ? "screening" : "training";
+    return { ...answered, state: { ...answered.state, importsAfterLatestRun: [kind] } };
+  };
+  await open(page, { ...empty, latestScreeningImport: screeningFile, latestRun: run }, answer);
+  const tests = region(page, "Tests");
+  const predates = tests.getByRole("status").filter({ hasText: "imported after this run" });
+  await expect(tests.getByRole("table", { name: "People joins tests" })).toContainText("Passed");
+  await expect(predates).toHaveCount(0);
+
+  await region(page, "Screening records").getByRole("button", { name: "Import screening file" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import screening file" });
+  await drawer.locator('input[type="file"]').setInputFiles(csv("work_email,status\nana@northwind.example,cleared\n", "partial-screening.csv"));
+  await drawer.getByRole("checkbox", { name: "Complete export" }).uncheck();
+  await drawer.getByRole("button", { name: "Import file", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // The run still reads Passed, and the page says it predates the partial file.
+  await expect(predates).toContainText("screening file");
+  await expect(predates).toContainText("Run again to include it");
+  await expect(tests.getByRole("table", { name: "People joins tests" })).toContainText("Passed");
+
+  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  await expect(notifications(page)).toContainText("Checks run");
+  await expect(predates).toHaveCount(0);
 });
 
 test("a page loaded after a run shows each check's result and its recorded check", async ({ page }) => {

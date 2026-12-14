@@ -1314,6 +1314,7 @@ export const peopleJoins = {
     latestTrainingImport: null,
     apiTrainingSnapshots: [],
     latestRun: null,
+    importsAfterLatestRun: [],
     setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
   },
   ran: {
@@ -1330,6 +1331,7 @@ export const peopleJoins = {
       complete: true, backgroundCheckId: "check-pj-1", trainingOnHireCheckId: "check-pj-2", trainingAnnualCheckId: "check-pj-3",
       outcomes: { backgroundCheck: "passed", trainingOnHire: "passed", trainingAnnual: "passed" },
     },
+    importsAfterLatestRun: [],
     setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
   },
 };
