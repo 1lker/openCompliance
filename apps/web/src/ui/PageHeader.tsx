@@ -293,7 +293,7 @@ export function PageHeader({
       {title}
     </Heading>
   );
-  const firstLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
+  const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
   const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
 
   const nodes: ActionNode[] = [];
@@ -302,6 +302,8 @@ export function PageHeader({
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const arranged = arrangeActions(nodes, narrow, title, menuTrigger);
+  // On its own line under a narrow title, the primary grows with a label that wraps: at least one title line tall.
+  const firstLine = arranged.titlePrimary ? ({ minBlockSize: titleLine.blockSize } as CSSProperties) : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const hasActions = nodes.length > 0 || areaRefs !== undefined;
 

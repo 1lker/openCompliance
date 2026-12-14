@@ -749,6 +749,13 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
   await expect.poll(() => horizontalOverflow(page)).toBe(0);
   await expect(header.getByRole("button", { name: "More policy actions", exact: true })).toBeInViewport({ ratio: 1 });
   await expect.poll(() => clippedButtons(header)).toEqual([]);
+  // The header's buttons end above the tabs under it.
+  const firstTab = page.getByRole("tab").first();
+  await expect.poll(async () => {
+    const tabTop = (await firstTab.boundingBox())?.y ?? 0;
+    const bottoms = await header.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom));
+    return bottoms.filter((bottom) => bottom > tabTop + 1).length;
+  }).toBe(0);
   await expect.poll(() => clippedStatuses(facts)).toEqual([]);
   await expect.poll(() => splitWords(facts)).toEqual([]);
 });
