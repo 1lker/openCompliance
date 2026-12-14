@@ -384,7 +384,7 @@ async fn an_auditor_follow_up_waits_for_operators_until_answered_or_resolved() {
     let (_, auditor_work) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(
         auditor_work["asked"],
-        json!(["policy_acknowledgement", "engagement"])
+        json!(["policy_acknowledgement", "engagement", "training"])
     );
     assert!(rows(&auditor_work, "waiting").is_empty(), "{auditor_work}");
 

@@ -1,0 +1,404 @@
+//! The People register (IAN-106): every person of the people directory with where they stand on
+//! what the program asks of them. One row per person: the policies sent to them and how many they
+//! acknowledged, the trainings assigned to them and how many they completed, the latest recorded
+//! pre-employment screening that names their work email, their groups and whether an exclusion
+//! takes them out of the counts.
+//!
+//! The register only reads. People come from workspace members, the HR roster sync and manual
+//! entries (`control_register::policies::audience`); policy counts come from the open distribution
+//! rounds of in-force policies; training counts from `training_person_status`; screening from the
+//! newest screening import (`people_joins`), which keeps a status and a date and never a report.
+
+use axum::{
+    Json,
+    extract::{Query, State, rejection::QueryRejection},
+    http::HeaderMap,
+};
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use utoipa::{IntoParams, ToSchema};
+
+use crate::{
+    ApiError, AppError, AppState,
+    access::{self, Member, Role},
+    control_register::policies::audience::ensure_workspace_members_present_in_tx,
+    errors,
+    limits::TITLE_MAX,
+    validation,
+};
+
+const PAGE_SIZE: i64 = 50;
+
+/// Where a person of the directory came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum PersonSource {
+    /// A member of this workspace: someone who signs in to Open Compliance.
+    Member,
+    /// The HR roster of a connected HR system.
+    HrRoster,
+    /// Added by hand.
+    Manual,
+}
+
+/// The latest recorded pre-employment screening of a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ScreeningState {
+    Completed,
+    Pending,
+    /// The import names the person with a status it could not map.
+    Unknown,
+    /// No screening import names the person's work email.
+    NotRecorded,
+}
+
+/// Which people the register lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PeopleStatusFilter {
+    #[default]
+    Active,
+    Left,
+    All,
+}
+
+/// Counts of what was asked of a person.
+#[derive(Clone, Copy, Debug, Default, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonTaskCounts {
+    /// Asked of them: policies in an open round, trainings assigned.
+    pub assigned: i64,
+    /// Acknowledged or completed.
+    pub done: i64,
+    /// Not done, and the due date has passed.
+    pub overdue: i64,
+}
+
+/// A group the person belongs to.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonGroup {
+    pub id: String,
+    pub name: String,
+}
+
+/// One person of the register.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterPerson {
+    /// The directory person's ID.
+    pub id: String,
+    pub display_name: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
+    #[schema(required = true)]
+    pub department: Option<String>,
+    pub source: PersonSource,
+    /// Their workspace role, when they are a member.
+    #[schema(required = true)]
+    pub member_role: Option<Role>,
+    pub active: bool,
+    pub joined_on: NaiveDate,
+    #[schema(required = true)]
+    pub left_on: Option<NaiveDate>,
+    pub groups: Vec<PersonGroup>,
+    /// Why an active workspace-wide exclusion takes them out of the counts.
+    #[schema(required = true)]
+    pub excluded_reason: Option<String>,
+    pub policies: PersonTaskCounts,
+    pub trainings: PersonTaskCounts,
+    pub screening: ScreeningState,
+    #[schema(required = true)]
+    pub screening_completed_on: Option<NaiveDate>,
+}
+
+/// Totals over the active people of the directory, whatever the filters.
+#[derive(Clone, Copy, Debug, Default, Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleSummary {
+    pub active: i64,
+    /// Active people with at least one overdue policy acknowledgement.
+    pub overdue_policies: i64,
+    /// Active people with at least one overdue training.
+    pub overdue_trainings: i64,
+    pub excluded: i64,
+}
+
+/// A page of the register, by name.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleRegisterPage {
+    pub access: Member,
+    pub people: Vec<RegisterPerson>,
+    /// People matching the filters.
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
+    pub summary: PeopleSummary,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct PeopleRegisterQuery {
+    /// Name, email or department contains this text (case-insensitive).
+    pub q: Option<String>,
+    /// `active` (default), `left` or `all`.
+    #[param(inline)]
+    pub status: Option<PeopleStatusFilter>,
+    /// Only people with something overdue.
+    pub overdue: Option<bool>,
+    /// Only people in this group.
+    pub group: Option<String>,
+    /// 1-based page number.
+    pub page: Option<String>,
+}
+
+#[derive(FromRow)]
+struct PersonRow {
+    id: i64,
+    display_name: String,
+    email: Option<String>,
+    department: Option<String>,
+    source: PersonSource,
+    member_role: Option<Role>,
+    active: bool,
+    joined_on: NaiveDate,
+    left_on: Option<NaiveDate>,
+    #[sqlx(json)]
+    groups: Vec<PersonGroup>,
+    excluded_reason: Option<String>,
+    policies_assigned: i64,
+    policies_done: i64,
+    policies_overdue: i64,
+    trainings_assigned: i64,
+    trainings_done: i64,
+    trainings_overdue: i64,
+    screening: ScreeningState,
+    screening_completed_on: Option<NaiveDate>,
+    total: i64,
+}
+
+/// Every directory person of workspace `$1` with the columns the register shows. The screening
+/// import is the newest one; a record matches a person by work email, case-insensitively.
+const PEOPLE_CTE: &str = "WITH latest_screening AS (
+         SELECT records
+         FROM people_joins_screening_imports
+         WHERE workspace_id = $1
+         ORDER BY imported_at DESC, id DESC
+         LIMIT 1
+     ),
+     screening AS (
+         SELECT DISTINCT ON (lower(record->>'workEmail'))
+                lower(record->>'workEmail') AS email,
+                record->>'status' AS status,
+                (record->>'completedOn')::date AS completed_on
+         FROM latest_screening, jsonb_array_elements(records) AS record
+         WHERE record ? 'workEmail'
+         ORDER BY lower(record->>'workEmail'),
+                  (record->>'status' = 'completed') DESC,
+                  (record->>'completedOn')::date DESC NULLS LAST
+     ),
+     people AS (
+         SELECT person.id, person.display_name, person.email, person.department,
+                CASE WHEN person.member_id IS NOT NULL THEN 'member'
+                     WHEN person.external_ref ~ '^(rippling|bamboohr|deel):' THEN 'hr_roster'
+                     ELSE 'manual' END AS source,
+                account.role AS member_role,
+                person.active, person.joined_on, person.left_on,
+                COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('id', grp.id::text, 'name', grp.name)
+                                     ORDER BY lower(grp.name), grp.id)
+                    FROM policy_audience_group_members membership
+                    JOIN policy_audience_groups grp
+                      ON (grp.workspace_id, grp.id) = (membership.workspace_id, membership.group_id)
+                    WHERE (membership.workspace_id, membership.person_id)
+                          = (person.workspace_id, person.id)
+                      AND membership.removed_at IS NULL
+                      AND grp.archived_at IS NULL
+                ), '[]'::jsonb) AS groups,
+                (SELECT exclusion.reason FROM policy_directory_exclusions exclusion
+                 WHERE (exclusion.workspace_id, exclusion.person_id)
+                       = (person.workspace_id, person.id)
+                   AND exclusion.policy_id IS NULL AND exclusion.ended_at IS NULL
+                 ORDER BY exclusion.id DESC LIMIT 1) AS excluded_reason,
+                policy.assigned AS policies_assigned,
+                policy.done AS policies_done,
+                policy.overdue AS policies_overdue,
+                training.assigned AS trainings_assigned,
+                training.done AS trainings_done,
+                training.overdue AS trainings_overdue,
+                CASE WHEN screening.status IN ('completed', 'pending', 'unknown')
+                     THEN screening.status ELSE 'not_recorded' END AS screening,
+                screening.completed_on AS screening_completed_on
+         FROM policy_directory_people person
+         LEFT JOIN workspace_members account
+           ON (account.workspace_id, account.member_id) = (person.workspace_id, person.member_id)
+         CROSS JOIN LATERAL (
+             SELECT count(*) FILTER (WHERE recipient.closed_state IS NULL
+                                        OR recipient.acknowledged_at IS NOT NULL) AS assigned,
+                    count(*) FILTER (WHERE recipient.acknowledged_at IS NOT NULL) AS done,
+                    count(*) FILTER (WHERE recipient.acknowledged_at IS NULL
+                                       AND recipient.closed_state IS NULL
+                                       AND recipient.due_on
+                                           < (statement_timestamp() AT TIME ZONE 'UTC')::date)
+                        AS overdue
+             FROM policy_distribution_recipients recipient
+             JOIN policy_distribution_active_rounds round
+               ON (round.workspace_id, round.round_id) = (recipient.workspace_id, recipient.round_id)
+             WHERE (recipient.workspace_id, recipient.person_id) = (person.workspace_id, person.id)
+         ) policy
+         CROSS JOIN LATERAL (
+             SELECT count(*) FILTER (WHERE status.state <> 'excluded') AS assigned,
+                    count(*) FILTER (WHERE status.state = 'complete') AS done,
+                    count(*) FILTER (WHERE status.state = 'overdue') AS overdue
+             FROM training_person_status status
+             WHERE (status.workspace_id, status.person_id) = (person.workspace_id, person.id)
+         ) training
+         LEFT JOIN screening ON screening.email = lower(person.email)
+         WHERE person.workspace_id = $1
+     )";
+
+#[utoipa::path(
+    get,
+    path = "/api/program/people",
+    operation_id = "listPeopleRegister",
+    params(PeopleRegisterQuery),
+    responses(
+        (status = 200, description = "Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion", body = PeopleRegisterPage),
+        (status = 400, description = "Invalid filter or page", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "People could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<PeopleRegisterQuery>, QueryRejection>,
+) -> Result<Json<PeopleRegisterPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let search = match query.q.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(text) => Some(
+            validation::single_line_text(text, TITLE_MAX)
+                .ok_or_else(errors::invalid)?
+                .to_lowercase(),
+        ),
+    };
+    let pattern = search.map(|term| {
+        format!(
+            "%{}%",
+            term.replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        )
+    });
+    let group = query
+        .group
+        .as_deref()
+        .map(validation::positive_id)
+        .transpose()?;
+    let page = match query.page.as_deref() {
+        None => 1,
+        Some(raw) => validation::positive_id(raw)?,
+    };
+    if page > 100_000 {
+        return Err(errors::invalid());
+    }
+    let status = query.status.unwrap_or_default();
+
+    ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
+
+    let rows = sqlx::query_as::<_, PersonRow>(&format!(
+        "{PEOPLE_CTE}
+         SELECT people.*, count(*) OVER () AS total
+         FROM people
+         WHERE ($2::text = 'all' OR people.active = ($2::text = 'active'))
+           AND ($3::text IS NULL
+                OR lower(people.display_name) LIKE $3
+                OR lower(COALESCE(people.email, '')) LIKE $3
+                OR lower(COALESCE(people.department, '')) LIKE $3)
+           AND (NOT $4 OR people.policies_overdue > 0 OR people.trainings_overdue > 0)
+           AND ($5::bigint IS NULL OR EXISTS (
+                SELECT 1 FROM policy_audience_group_members membership
+                WHERE (membership.workspace_id, membership.group_id, membership.person_id)
+                      = ($1, $5, people.id)
+                  AND membership.removed_at IS NULL))
+         ORDER BY lower(people.display_name), people.id
+         LIMIT $6 OFFSET $7"
+    ))
+    .bind(&member.workspace_id)
+    .bind(match status {
+        PeopleStatusFilter::Active => "active",
+        PeopleStatusFilter::Left => "left",
+        PeopleStatusFilter::All => "all",
+    })
+    .bind(pattern)
+    .bind(query.overdue.unwrap_or(false))
+    .bind(group)
+    .bind(PAGE_SIZE)
+    .bind((page - 1) * PAGE_SIZE)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let summary = sqlx::query_as::<_, PeopleSummary>(&format!(
+        "{PEOPLE_CTE}
+         SELECT count(*) AS active,
+                count(*) FILTER (WHERE policies_overdue > 0 AND excluded_reason IS NULL)
+                    AS overdue_policies,
+                count(*) FILTER (WHERE trainings_overdue > 0) AS overdue_trainings,
+                count(*) FILTER (WHERE excluded_reason IS NOT NULL) AS excluded
+         FROM people
+         WHERE people.active"
+    ))
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let total = rows.first().map_or(0, |row| row.total);
+    let people = rows
+        .into_iter()
+        .map(|row| RegisterPerson {
+            id: row.id.to_string(),
+            display_name: row.display_name,
+            email: row.email,
+            department: row.department,
+            source: row.source,
+            member_role: row.member_role,
+            active: row.active,
+            joined_on: row.joined_on,
+            left_on: row.left_on,
+            groups: row.groups,
+            excluded_reason: row.excluded_reason,
+            policies: PersonTaskCounts {
+                assigned: row.policies_assigned,
+                done: row.policies_done,
+                overdue: row.policies_overdue,
+            },
+            trainings: PersonTaskCounts {
+                assigned: row.trainings_assigned,
+                done: row.trainings_done,
+                overdue: row.trainings_overdue,
+            },
+            screening: row.screening,
+            screening_completed_on: row.screening_completed_on,
+        })
+        .collect();
+    Ok(Json(PeopleRegisterPage {
+        access: member,
+        people,
+        total,
+        page,
+        page_size: PAGE_SIZE,
+        summary,
+    }))
+}

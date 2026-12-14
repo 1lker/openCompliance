@@ -18,6 +18,7 @@ mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
 pub(super) mod setup;
+mod trainings;
 mod vendor_certificates;
 mod vendor_reviews;
 
@@ -71,4 +72,5 @@ pub const SOURCES: &[&Source] = &[
     &incidents::FOLLOW_UPS,
     &policy_acknowledgement_follow_ups::OVERDUE,
     &policy_acknowledgement_follow_ups::RENEWALS,
+    &trainings::SOURCE,
 ];

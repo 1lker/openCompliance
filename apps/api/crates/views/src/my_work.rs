@@ -73,10 +73,11 @@ pub enum WorkKind {
     IncidentFollowUp,
     PolicyAcknowledgementsOverdue,
     PolicyAcknowledgementRenewal,
+    Training,
 }
 
 impl WorkKind {
-    const ALL: [Self; 34] = [
+    const ALL: [Self; 35] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -111,6 +112,7 @@ impl WorkKind {
         Self::IncidentFollowUp,
         Self::PolicyAcknowledgementsOverdue,
         Self::PolicyAcknowledgementRenewal,
+        Self::Training,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -149,6 +151,7 @@ impl WorkKind {
             Self::IncidentFollowUp => "incident_follow_up",
             Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
             Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
+            Self::Training => "training",
         }
     }
 
@@ -209,6 +212,7 @@ pub(crate) enum WorkAction {
     OpenIncidentFollowUp,
     SendReminders,
     StartRenewal,
+    CompleteTraining,
 }
 
 impl WorkAction {
@@ -246,6 +250,7 @@ impl WorkAction {
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
             Self::SendReminders => "send_reminders",
             Self::StartRenewal => "start_renewal",
+            Self::CompleteTraining => "complete_training",
         }
     }
 }
